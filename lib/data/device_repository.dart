@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:sqflite/sqflite.dart';
 
 import 'app_database.dart';
 import 'auth_repository.dart';
@@ -34,7 +35,7 @@ class DeviceRepository {
 
   static String tokenDigest(String token) => sha256.convert(utf8.encode(token)).toString();
 
-  Future<void> _requireOwner(txn, AuthSession actor) async {
+  Future<void> _requireOwner(Transaction txn, AuthSession actor) async {
     final rows = await txn.query('users', columns: ['role', 'is_active'],
       where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
     if (rows.isEmpty || rows.single['is_active'] != 1 || rows.single['role'] != 'owner') {
