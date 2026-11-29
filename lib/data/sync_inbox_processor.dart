@@ -388,8 +388,10 @@ class SyncInboxProcessor {
       // A replay after a lost acknowledgement is safe only if it is the same
       // order identity. Conflicting reuse is rejected.
       final row = existing.single;
-      if (row['id'] != orderId || row['total_paise'] != total) {
-        throw StateError('Incoming order conflicts with an existing master order.');
+      if (row['id'] != orderId || row['total_paise'] != total ||
+          row['device_id'] != sourceDeviceId ||
+          row['idempotency_key'] != 'sync:$sourceDeviceId:$orderId') {
+        throw StateError('Incoming order conflicts with an existing master order or source terminal.');
       }
       return;
     }
