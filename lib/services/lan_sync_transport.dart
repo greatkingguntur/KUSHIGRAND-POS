@@ -5,6 +5,23 @@ import '../data/sync_inbox_repository.dart';
 import '../data/sync_inbox_processor.dart';
 import '../data/sync_queue_repository.dart';
 
+/// Returns true only for loopback (used by local tests) or private LAN IPs.
+/// Public, link-local and unspecified addresses are deliberately rejected.
+bool isTrustedLanAddress(InternetAddress address) {
+  if (address.isLoopback) return true;
+  final bytes = address.rawAddress;
+  if (address.type == InternetAddressType.IPv4 && bytes.length == 4) {
+    return bytes[0] == 10 ||
+        (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) ||
+        (bytes[0] == 192 && bytes[1] == 168);
+  }
+  if (address.type == InternetAddressType.IPv6 && bytes.length == 16) {
+    // IPv6 Unique Local Addresses (fc00::/7).
+    return (bytes[0] & 0xfe) == 0xfc;
+  }
+  return false;
+}
+
 /// HTTP transport for a terminal-to-master LAN connection.
 ///
 /// Bind only on a trusted restaurant LAN. Pairing credentials authenticate
@@ -42,6 +59,14 @@ class LanSyncServer {
   }
 
   Future<void> _handleRequest(HttpRequest request) async {
+    final remoteAddress = request.connectionInfo?.remoteAddress;
+    if (remoteAddress == null || !isTrustedLanAddress(remoteAddress)) {
+      request.response.statusCode = HttpStatus.forbidden;
+      await _writeJson(request.response, {
+        'error': 'Master sync is available only to devices on a private LAN.',
+      });
+      return;
+    }
     if (request.method == 'GET' && request.uri.path == '/v1/health') {
       request.response.statusCode = HttpStatus.ok;
       request.response.headers.contentType = ContentType.json;
