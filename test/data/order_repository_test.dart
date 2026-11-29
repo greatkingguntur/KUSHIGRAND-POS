@@ -106,6 +106,47 @@ void main() {
     expect((await db.query('sync_queue', where: 'entity_type = ?', whereArgs: ['payment'])).length, 2);
   });
 
+  test('order completion requires full payment and ready kitchen state', () async {
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'complete-order',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+    await expectLater(orders.completeOrder(actor: owner, orderId: order.id),
+      throwsA(isA<StateError>()));
+    final db = await database.database;
+    final ticket = (await db.query('kot_tickets')).single;
+    await orders.updateKitchenTicketStatus(actor: owner, ticketId: ticket['id'] as String, status: 'preparing');
+    await orders.updateKitchenTicketStatus(actor: owner, ticketId: ticket['id'] as String, status: 'ready');
+    await orders.recordPayment(actor: owner, orderId: order.id, idempotencyKey: 'complete-payment',
+      method: 'cash', amountPaise: order.totalPaise);
+    await orders.completeOrder(actor: owner, orderId: order.id);
+    expect((await orders.getOrders()).single['status'], 'completed');
+    expect((await db.query('sync_queue', where: 'idempotency_key = ?',
+      whereArgs: ['order:${order.id}:completed'])), hasLength(1));
+    expect((await db.query('audit_logs', where: 'action = ?', whereArgs: ['order_completed'])), hasLength(1));
+  });
+
+  test('cancelling an unpaid order cancels its KOT and records sync and audit', () async {
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'cancel-order',
+      orderType: 'dine_in', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+    await orders.cancelOrder(actor: owner, orderId: order.id);
+    expect((await orders.getOrders()).single['status'], 'cancelled');
+    final db = await database.database;
+    expect((await db.query('kot_tickets')).single['status'], 'cancelled');
+    expect((await db.query('kot_items')).single['status'], 'cancelled');
+    expect((await db.query('sync_queue', where: 'idempotency_key = ?',
+      whereArgs: ['order:${order.id}:cancelled'])), hasLength(1));
+    expect((await db.query('audit_logs', where: 'action = ?', whereArgs: ['order_cancelled'])), hasLength(1));
+  });
+
+  test('prevents cancellation of partially paid orders', () async {
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'partial-cancel-order',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+    await orders.recordPayment(actor: owner, orderId: order.id, idempotencyKey: 'partial-cancel-payment',
+      method: 'cash', amountPaise: 1000);
+    await expectLater(orders.cancelOrder(actor: owner, orderId: order.id),
+      throwsA(isA<StateError>()));
+    expect((await orders.getOrders()).single['status'], 'placed');
+  });
+
   test('rejects reuse of payment idempotency key with different payload', () async {
     final order = await orders.createOrder(actor: owner, idempotencyKey: 'pay-key-order',
       orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
