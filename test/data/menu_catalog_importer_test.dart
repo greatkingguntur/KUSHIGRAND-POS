@@ -36,11 +36,11 @@ void main() {
       'SELECT COUNT(DISTINCT source_page) AS page_count FROM menu_items',
     );
 
-    expect(kushiGrandCatalog.length, 72);
-    expect(firstCount, 72);
+    expect(kushiGrandCatalog.length, 174);
+    expect(firstCount, 174);
     expect(secondCount, 0);
-    expect(rows, hasLength(72));
-    expect(reviewRows, hasLength(72));
+    expect(rows, hasLength(174));
+    expect(reviewRows, hasLength(174));
     expect(sourcePages.single['page_count'], 4);
   });
 
