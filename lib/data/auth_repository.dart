@@ -235,12 +235,6 @@ class AuthRepository {
       ..writeCharCode(36)
       ..write(_hex(derived));
     return encoded.toString();
-      ..write(_iterations)
-      ..writeCharCode(36)
-      ..write(_hex(salt))
-      ..writeCharCode(36)
-      ..write(_hex(derived));
-    return encoded.toString();
   }
 
   static bool _verifyPin(String pin, String encoded) {
