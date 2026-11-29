@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../data/menu_repository.dart';
@@ -41,7 +42,7 @@ class _MenuPageState extends State<MenuPage> {
     return rupees * 100 + (p.length == 1 ? 0 : int.parse(p[1].padRight(2, '0')));
   }
 
-  String money(int p) => '₹' + (p ~/ 100).toString() + '.' + (p % 100).toString().padLeft(2, '0');
+  String money(int p) => '₹${p ~/ 100}.${(p % 100).toString().padLeft(2, '0')}';
 
   Future<void> editCategory([MenuCategory? category]) async {
     final name = TextEditingController(text: category?.name ?? '');
@@ -73,7 +74,7 @@ class _MenuPageState extends State<MenuPage> {
   Future<void> editItem([MenuItem? item]) async {
     final name = TextEditingController(text: item?.name ?? '');
     final desc = TextEditingController(text: item?.description ?? '');
-    final initialPrice = item == null ? '' : (item.pricePaise ~/ 100).toString() + '.' + (item.pricePaise % 100).toString().padLeft(2, '0');
+    final initialPrice = item == null ? '' : '${item.pricePaise ~/ 100}.${(item.pricePaise % 100).toString().padLeft(2, '0')}';
     final price = TextEditingController(text: initialPrice);
     final active = categories.where((c) => c.isActive).toList();
     String? categoryId = item?.categoryId;
@@ -90,7 +91,7 @@ class _MenuPageState extends State<MenuPage> {
           TextField(controller: desc, decoration: const InputDecoration(labelText: 'Description'), maxLines: 2),
           TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Price (₹)')),
           DropdownButtonFormField<String?>(
-            value: categoryId, decoration: const InputDecoration(labelText: 'Category'),
+            initialValue: categoryId, decoration: const InputDecoration(labelText: 'Category'),
             items: [
               const DropdownMenuItem<String?>(value: null, child: Text('Uncategorised')),
               ...active.map((c) => DropdownMenuItem<String?>(value: c.id, child: Text(c.name))),
@@ -98,8 +99,8 @@ class _MenuPageState extends State<MenuPage> {
             onChanged: (v) => setDialog(() => categoryId = v),
           ),
           DropdownButtonFormField<int>(
-            value: tax, decoration: const InputDecoration(labelText: 'GST rate'),
-            items: [0, 500, 1200, 1800, 2800].map((v) => DropdownMenuItem(value: v, child: Text((v / 100).toString() + '%'))).toList(),
+            initialValue: tax, decoration: const InputDecoration(labelText: 'GST rate'),
+            items: [0, 500, 1200, 1800, 2800].map((v) => DropdownMenuItem(value: v, child: Text('${v / 100}%'))).toList(),
             onChanged: (v) { if (v != null) setDialog(() => tax = v); },
           ),
           SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Vegetarian'), value: veg, onChanged: (v) => setDialog(() => veg = v)),
@@ -129,7 +130,7 @@ class _MenuPageState extends State<MenuPage> {
   Future<void> deleteItem(MenuItem item) async {
     final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: const Text('Delete menu item?'),
-      content: Text('Delete ' + item.name + '?'),
+      content: Text('Delete ${item.name}?'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
         FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
@@ -163,8 +164,8 @@ class _MenuPageState extends State<MenuPage> {
           return Card(child: ListTile(
             leading: Icon(Icons.circle, size: 14, color: item.isVegetarian ? Colors.green : Colors.red),
             title: Text(item.name),
-            subtitle: Text(categoryName + ' • GST ' + (item.taxRateBasisPoints / 100).toString() + '% • ' + (item.isAvailable ? 'Available' : 'Unavailable')),
-            trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+            subtitle: Text('$categoryName • GST ${item.taxRateBasisPoints / 100}% • ${item.isAvailable ? 'Available' : 'Unavailable'}'),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               Text(money(item.pricePaise)),
               IconButton(onPressed: () => editItem(item), icon: const Icon(Icons.edit_outlined)),
               IconButton(onPressed: () => deleteItem(item), icon: const Icon(Icons.delete_outline)),
