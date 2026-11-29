@@ -95,9 +95,11 @@ class TerminalConnectionSettings {
       client.close(force: true);
     }
 
-    final db = await database.database;
-    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
-    await db.transaction((txn) async {
+    await _storage.write(key: _key, value: jsonEncode(config.toJson()));
+    try {
+      final db = await database.database;
+      final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+      await db.transaction((txn) async {
       final existing = await txn.query('devices',
         columns: ['device_role'],
         where: 'id = ?', whereArgs: [config.deviceId], limit: 1);
@@ -123,8 +125,11 @@ class TerminalConnectionSettings {
           'last_seen_utc_ms': now,
         }, where: 'id = ?', whereArgs: [config.deviceId]);
       }
-    });
-    await _storage.write(key: _key, value: jsonEncode(config.toJson()));
+      });
+    } catch (_) {
+      await _storage.delete(key: _key);
+      rethrow;
+    }
   }
 
   Future<void> disconnect() async {
