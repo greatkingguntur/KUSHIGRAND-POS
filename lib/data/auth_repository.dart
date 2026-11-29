@@ -187,6 +187,49 @@ class AuthRepository {
     return id;
   }
 
+  Future<void> updateStaffPermissions({
+    required AuthSession actor,
+    required String userId,
+    required Set<PosPermission> permissions,
+  }) async {
+    if (!actor.isOwner) throw const AuthException('Only the owner can manage staff.');
+    if (userId == actor.user.id) {
+      throw StateError('Staff permissions cannot be changed on the owner account.');
+    }
+    if (permissions.contains(PosPermission.manageStaff)) {
+      throw ArgumentError('Staff accounts cannot be granted owner-only staff management.');
+    }
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      final members = await txn.query('users',
+        columns: ['id'], where: "id = ? AND role != 'owner'", whereArgs: [userId], limit: 1);
+      if (members.isEmpty) throw StateError('Staff account not found.');
+      final previousRows = await txn.query('user_permissions',
+        columns: ['permission'], where: 'user_id = ? AND granted = 1', whereArgs: [userId]);
+      final previous = previousRows.map((row) => row['permission'] as String).toList()..sort();
+      final updated = permissions.map((permission) => permission.name).toList()..sort();
+      await txn.delete('user_permissions', where: 'user_id = ?', whereArgs: [userId]);
+      final now = _now();
+      for (final permission in permissions) {
+        await txn.insert('user_permissions', {
+          'user_id': userId,
+          'permission': permission.name,
+          'granted': 1,
+          'updated_at_utc_ms': now,
+        });
+      }
+      await txn.insert('audit_logs', {
+        'id': _id(),
+        'actor_user_id': actor.user.id,
+        'action': 'staff_permissions_updated',
+        'entity_type': 'user',
+        'entity_id': userId,
+        'details_json': jsonEncode({'previous': previous, 'granted': updated}),
+        'created_at_utc_ms': now,
+      });
+    });
+  }
+
   Future<void> setStaffActive({
     required AuthSession actor,
     required String userId,
