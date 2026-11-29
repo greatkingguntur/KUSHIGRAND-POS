@@ -23,20 +23,30 @@ class MasterTlsIdentity {
   final String fingerprint;
 
   static Future<MasterTlsIdentity> generateEphemeral() async {
-    final pair = CryptoUtils.generateEcKeyPair();
-    final privateKey = pair.privateKey as ECPrivateKey;
-    final publicKey = pair.publicKey as ECPublicKey;
-    final privatePem = CryptoUtils.encodeEcPrivateKeyToPem(privateKey);
-    final csr = X509Utils.generateEccCsrPem(
-      {'CN': 'KUSHIGRAND POS Test Master'}, privateKey, publicKey,
-      signingAlgorithm: 'SHA-256');
+    // RSA is broadly supported by the Dart/Android TLS stacks used by this app.
+    final pair = CryptoUtils.generateRSAKeyPair(keySize: 2048);
+    final privateKey = pair.privateKey as RSAPrivateKey;
+    final publicKey = pair.publicKey as RSAPublicKey;
+    final privatePem = CryptoUtils.encodeRSAPrivateKeyToPem(privateKey);
+    final csr = X509Utils.generateRsaCsrPem(
+      {'CN': 'KUSHIGRAND POS Master'},
+      privateKey,
+      publicKey,
+      signingAlgorithm: 'SHA-256',
+    );
+    // Keep the certificate profile minimal and standards-compatible. The
+    // exact DER certificate is pinned by terminals, so no public CA is needed.
     final certificate = X509Utils.generateSelfSignedCertificate(
-      privateKey, csr, 3650,
-      keyUsage: [KeyUsage.DIGITAL_SIGNATURE, KeyUsage.KEY_ENCIPHERMENT],
-      extKeyUsage: [ExtendedKeyUsage.SERVER_AUTH]);
+      privateKey,
+      csr,
+      3650,
+    );
     final der = CryptoUtils.getBytesFromPEMString(certificate);
-    return MasterTlsIdentity(certificatePem: certificate,
-      privateKeyPem: privatePem, fingerprint: sha256.convert(der).toString());
+    return MasterTlsIdentity(
+      certificatePem: certificate,
+      privateKeyPem: privatePem,
+      fingerprint: sha256.convert(der).toString(),
+    );
   }
 
   SecurityContext createSecurityContext() {
