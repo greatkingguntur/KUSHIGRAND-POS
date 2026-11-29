@@ -1,0 +1,68 @@
+import 'app_database.dart';
+
+/// Date-bounded local-device sales figures. Captures and refunds are grouped
+/// by their own transaction timestamps, so a later refund is not backdated.
+class SalesReportRepository {
+  SalesReportRepository(this._database);
+  final AppDatabase _database;
+
+  Future<Map<String, Object?>> getReport({
+    required DateTime startDate,
+    required DateTime endDate,
+  }) async {
+    final start = DateTime(startDate.year, startDate.month, startDate.day)
+        .toUtc().millisecondsSinceEpoch;
+    final endExclusive = DateTime(endDate.year, endDate.month, endDate.day + 1)
+        .toUtc().millisecondsSinceEpoch;
+    if (endExclusive <= start) {
+      throw ArgumentError('End date must be on or after start date.');
+    }
+    final db = await _database.database;
+    final totals = await db.rawQuery('''
+      SELECT
+        COALESCE((SELECT SUM(amount_paise) FROM payments
+          WHERE status = 'captured' AND created_at_utc_ms >= ? AND created_at_utc_ms < ?), 0) AS captured_paise,
+        COALESCE((SELECT SUM(amount_paise) FROM refunds
+          WHERE created_at_utc_ms >= ? AND created_at_utc_ms < ?), 0) AS refunded_paise,
+        (SELECT COUNT(*) FROM orders
+          WHERE created_at_utc_ms >= ? AND created_at_utc_ms < ?
+          AND status != 'cancelled') AS order_count,
+        (SELECT COUNT(*) FROM orders
+          WHERE created_at_utc_ms >= ? AND created_at_utc_ms < ?
+          AND status = 'cancelled') AS cancelled_count
+    ''', [start, endExclusive, start, endExclusive, start, endExclusive, start, endExclusive]);
+    final methods = await db.rawQuery('''
+      SELECT p.payment_method,
+        COALESCE(SUM(CASE WHEN p.status = 'captured' THEN p.amount_paise ELSE 0 END), 0) AS captured_paise,
+        COALESCE((SELECT SUM(r.amount_paise) FROM refunds r
+          WHERE r.payment_id = p.id AND r.created_at_utc_ms >= ? AND r.created_at_utc_ms < ?), 0) AS refunded_paise
+      FROM payments p
+      WHERE p.created_at_utc_ms >= ? AND p.created_at_utc_ms < ?
+      GROUP BY p.payment_method
+      ORDER BY p.payment_method
+    ''', [start, endExclusive, start, endExclusive]);
+    final items = methods.map((row) {
+      final captured = (row['captured_paise'] as num).toInt();
+      final refunded = (row['refunded_paise'] as num).toInt();
+      return <String, Object?>{
+        'payment_method': row['payment_method'],
+        'captured_paise': captured,
+        'refunded_paise': refunded,
+        'net_paise': captured - refunded,
+      };
+    }).toList();
+    final total = totals.single;
+    final captured = (total['captured_paise'] as num).toInt();
+    final refunded = (total['refunded_paise'] as num).toInt();
+    return {
+      'captured_paise': captured,
+      'refunded_paise': refunded,
+      'net_paise': captured - refunded,
+      'order_count': (total['order_count'] as num).toInt(),
+      'cancelled_count': (total['cancelled_count'] as num).toInt(),
+      'payment_methods': items,
+      'start_utc_ms': start,
+      'end_exclusive_utc_ms': endExclusive,
+    };
+  }
+}
