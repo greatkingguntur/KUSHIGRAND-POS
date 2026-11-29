@@ -79,7 +79,9 @@ class _OrdersPageState extends State<OrdersPage> {
       if (mounted) messenger.showSnackBar(SnackBar(
         content: Text(complete ? 'Order completed.' : 'Order cancelled.')));
     } catch (e) {
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     } finally {
       if (mounted) setState(() => updating.remove(id));
     }
@@ -164,7 +166,7 @@ class _OrdersPageState extends State<OrdersPage> {
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: DropdownButtonFormField<String>(
-          value: filter,
+          initialValue: filter,
           decoration: const InputDecoration(labelText: 'Show orders', border: OutlineInputBorder(), isDense: true),
           items: const [
             DropdownMenuItem(value: 'all', child: Text('All orders')),
