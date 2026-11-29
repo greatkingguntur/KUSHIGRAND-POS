@@ -110,6 +110,81 @@ class ReceiptService {
     return pdf.save();
   }
 
+
+  /// Builds a kitchen-only ticket. No prices or payment details are included.
+  /// The page width can be selected for common 58mm and 80mm thermal rolls.
+  Future<Uint8List> buildKotPdf({
+    required Map<String, Object?> ticket,
+    required List<Map<String, Object?>> items,
+    double paperWidthMm = 80,
+  }) async {
+    if (paperWidthMm != 58 && paperWidthMm != 80) {
+      throw ArgumentError.value(paperWidthMm, 'paperWidthMm',
+          'Only 58mm and 80mm paper widths are supported.');
+    }
+    final pdf = pw.Document();
+    final pageFormat = PdfPageFormat(
+      paperWidthMm * PdfPageFormat.mm,
+      200 * PdfPageFormat.mm,
+    );
+    final createdAt = ticket['created_at_utc_ms'] as int? ?? 0;
+    final created = DateTime.fromMillisecondsSinceEpoch(createdAt).toLocal();
+    final dateText =
+        '${created.day.toString().padLeft(2, '0')}/${created.month.toString().padLeft(2, '0')}/${created.year} '
+        '${created.hour.toString().padLeft(2, '0')}:${created.minute.toString().padLeft(2, '0')}';
+    pdf.addPage(pw.MultiPage(
+      pageFormat: pageFormat,
+      margin: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      build: (context) => [
+        pw.Center(child: pw.Text('KITCHEN ORDER',
+            style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold))),
+        pw.Center(child: pw.Text(ticket['ticket_number'] as String? ?? '-',
+            style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold))),
+        pw.Divider(thickness: 1.5),
+        pw.Text('Order: ${ticket['order_number'] ?? '-'}',
+            style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+        pw.Text('Time: $dateText', style: const pw.TextStyle(fontSize: 8)),
+        pw.Text('Type: ${(ticket['order_type'] as String? ?? '').replaceAll('_', ' ').toUpperCase()}',
+            style: const pw.TextStyle(fontSize: 9)),
+        if (ticket['table_name'] != null)
+          pw.Text('TABLE: ${ticket['table_name']}',
+              style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+        if ((ticket['order_notes'] as String?)?.trim().isNotEmpty ?? false)
+          pw.Text('ORDER NOTE: ${ticket['order_notes']}',
+              style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+        if ((ticket['kitchen_note'] as String?)?.trim().isNotEmpty ?? false)
+          pw.Text('KITCHEN NOTE: ${ticket['kitchen_note']}',
+              style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+        pw.Divider(thickness: 1.5),
+        for (final item in items)
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 5),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  '${_quantity(item['quantity_milli'])} x  ${item['item_name_snapshot'] ?? 'Item'}',
+                  style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+                ),
+                if ((item['notes'] as String?)?.trim().isNotEmpty ?? false)
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.only(left: 8, top: 2),
+                    child: pw.Text('NOTE: ${item['notes']}',
+                        style: const pw.TextStyle(fontSize: 9)),
+                  ),
+              ],
+            ),
+          ),
+        if (items.isEmpty)
+          pw.Text('No items on this ticket.', style: const pw.TextStyle(fontSize: 9)),
+        pw.Divider(thickness: 1.5),
+        pw.Center(child: pw.Text('--- END OF TICKET ---',
+            style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold))),
+      ],
+    ));
+    return pdf.save();
+  }
+
   static pw.Widget _total(String title, Object? amount, {bool bold = false}) =>
       pw.Padding(
         padding: const pw.EdgeInsets.symmetric(vertical: 2),
