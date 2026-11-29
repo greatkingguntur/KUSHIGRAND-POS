@@ -1,0 +1,180 @@
+import 'package:flutter/material.dart';
+import '../data/app_database.dart';
+import '../data/menu_repository.dart';
+
+class MenuPage extends StatefulWidget {
+  const MenuPage({super.key});
+  @override
+  State<MenuPage> createState() => _MenuPageState();
+}
+
+class _MenuPageState extends State<MenuPage> {
+  final repo = MenuRepository(AppDatabase.instance);
+  List<MenuCategory> categories = [];
+  List<MenuItem> items = [];
+  String? filter;
+  bool loading = true;
+  String? error;
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  Future<void> load() async {
+    setState(() { loading = true; error = null; });
+    try {
+      final c = await repo.getCategories();
+      final m = await repo.getMenuItems(categoryId: filter);
+      if (!mounted) return;
+      setState(() { categories = c; items = m; loading = false; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { error = e.toString(); loading = false; });
+    }
+  }
+
+  int? parsePrice(String input) {
+    final s = input.trim();
+    if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(s)) return null;
+    final p = s.split('.');
+    final rupees = int.tryParse(p[0]);
+    if (rupees == null) return null;
+    return rupees * 100 + (p.length == 1 ? 0 : int.parse(p[1].padRight(2, '0')));
+  }
+
+  String money(int p) => '₹' + (p ~/ 100).toString() + '.' + (p % 100).toString().padLeft(2, '0');
+
+  Future<void> editCategory([MenuCategory? category]) async {
+    final name = TextEditingController(text: category?.name ?? '');
+    final order = TextEditingController(text: (category?.sortOrder ?? 0).toString());
+    final saved = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(category == null ? 'Add category' : 'Edit category'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: name, decoration: const InputDecoration(labelText: 'Category name')),
+        TextField(controller: order, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Display order')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () async {
+          final sort = int.tryParse(order.text.trim());
+          if (name.text.trim().isEmpty || sort == null) return;
+          try {
+            await repo.saveCategory(id: category?.id, name: name.text, sortOrder: sort, isActive: category?.isActive ?? true);
+            if (ctx.mounted) Navigator.pop(ctx, true);
+          } catch (e) {
+            if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
+          }
+        }, child: const Text('Save')),
+      ],
+    ));
+    name.dispose(); order.dispose();
+    if (saved == true) await load();
+  }
+
+  Future<void> editItem([MenuItem? item]) async {
+    final name = TextEditingController(text: item?.name ?? '');
+    final desc = TextEditingController(text: item?.description ?? '');
+    final initialPrice = item == null ? '' : (item.pricePaise ~/ 100).toString() + '.' + (item.pricePaise % 100).toString().padLeft(2, '0');
+    final price = TextEditingController(text: initialPrice);
+    final active = categories.where((c) => c.isActive).toList();
+    String? categoryId = item?.categoryId;
+    int tax = item?.taxRateBasisPoints ?? 500;
+    bool veg = item?.isVegetarian ?? true;
+    bool available = item?.isAvailable ?? true;
+    String? validation;
+
+    final saved = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: Text(item == null ? 'Add menu item' : 'Edit menu item'),
+        content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'Item name')),
+          TextField(controller: desc, decoration: const InputDecoration(labelText: 'Description'), maxLines: 2),
+          TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Price (₹)')),
+          DropdownButtonFormField<String?>(
+            value: categoryId, decoration: const InputDecoration(labelText: 'Category'),
+            items: [
+              const DropdownMenuItem<String?>(value: null, child: Text('Uncategorised')),
+              ...active.map((c) => DropdownMenuItem<String?>(value: c.id, child: Text(c.name))),
+            ],
+            onChanged: (v) => setDialog(() => categoryId = v),
+          ),
+          DropdownButtonFormField<int>(
+            value: tax, decoration: const InputDecoration(labelText: 'GST rate'),
+            items: [0, 500, 1200, 1800, 2800].map((v) => DropdownMenuItem(value: v, child: Text((v / 100).toString() + '%'))).toList(),
+            onChanged: (v) { if (v != null) setDialog(() => tax = v); },
+          ),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Vegetarian'), value: veg, onChanged: (v) => setDialog(() => veg = v)),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Available'), value: available, onChanged: (v) => setDialog(() => available = v)),
+          if (validation != null) Text(validation!, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+        ]))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () async {
+            final paise = parsePrice(price.text);
+            if (name.text.trim().isEmpty || paise == null) {
+              setDialog(() => validation = 'Enter an item name and valid price with up to 2 decimals.');
+              return;
+            }
+            try {
+              await repo.saveMenuItem(id: item?.id, categoryId: categoryId, name: name.text, description: desc.text, pricePaise: paise, taxRateBasisPoints: tax, isVegetarian: veg, isAvailable: available);
+              if (ctx.mounted) Navigator.pop(ctx, true);
+            } catch (e) { setDialog(() => validation = e.toString()); }
+          }, child: const Text('Save item')),
+        ],
+      ),
+    ));
+    name.dispose(); desc.dispose(); price.dispose();
+    if (saved == true) await load();
+  }
+
+  Future<void> deleteItem(MenuItem item) async {
+    final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Delete menu item?'),
+      content: Text('Delete ' + item.name + '?'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+      ],
+    ));
+    if (yes == true) { await repo.deleteMenuItem(item.id); await load(); }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, runSpacing: 8, children: [
+        Text('Menu management', style: Theme.of(context).textTheme.headlineSmall),
+        Wrap(spacing: 8, children: [
+          OutlinedButton.icon(onPressed: () => editCategory(), icon: const Icon(Icons.category_outlined), label: const Text('Add category')),
+          FilledButton.icon(onPressed: () => editItem(), icon: const Icon(Icons.add), label: const Text('Add item')),
+        ]),
+      ]),
+      const SizedBox(height: 12),
+      if (categories.isNotEmpty) SizedBox(height: 44, child: ListView(scrollDirection: Axis.horizontal, children: [
+        ChoiceChip(label: const Text('All'), selected: filter == null, onSelected: (_) { setState(() => filter = null); load(); }),
+        ...categories.where((c) => c.isActive).map((c) => Padding(padding: const EdgeInsets.only(left: 6), child: ChoiceChip(label: Text(c.name), selected: filter == c.id, onSelected: (_) { setState(() => filter = c.id); load(); }))),
+      ])),
+      const SizedBox(height: 8),
+      Expanded(child: loading ? const Center(child: CircularProgressIndicator()) : error != null ? Center(child: Text(error!)) : items.isEmpty
+        ? const Center(child: Text('No menu items yet. Add your first item.'))
+        : ListView.builder(itemCount: items.length, itemBuilder: (ctx, i) {
+          final item = items[i];
+          final matches = categories.where((c) => c.id == item.categoryId).toList();
+          final categoryName = matches.isEmpty ? 'Uncategorised' : matches.first.name;
+          return Card(child: ListTile(
+            leading: Icon(Icons.circle, size: 14, color: item.isVegetarian ? Colors.green : Colors.red),
+            title: Text(item.name),
+            subtitle: Text(categoryName + ' • GST ' + (item.taxRateBasisPoints / 100).toString() + '% • ' + (item.isAvailable ? 'Available' : 'Unavailable')),
+            trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+              Text(money(item.pricePaise)),
+              IconButton(onPressed: () => editItem(item), icon: const Icon(Icons.edit_outlined)),
+              IconButton(onPressed: () => deleteItem(item), icon: const Icon(Icons.delete_outline)),
+            ]),
+          ));
+        })),
+      if (categories.any((c) => !c.isActive)) ExpansionTile(title: const Text('Inactive categories'), children: categories.where((c) => !c.isActive).map((c) => ListTile(
+        title: Text(c.name),
+        trailing: TextButton(onPressed: () async { await repo.setCategoryActive(c.id, true); await load(); }, child: const Text('Reactivate')),
+      )).toList()),
+    ]));
+  }
+}
