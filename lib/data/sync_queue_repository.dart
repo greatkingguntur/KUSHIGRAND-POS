@@ -163,6 +163,23 @@ class SyncQueueRepository {
     });
   }
 
+  /// Returns permanent/exhausted failures for operator diagnosis. Payloads and
+  /// idempotency keys are deliberately excluded from the UI-facing result.
+  Future<List<Map<String, Object?>>> getFailedEvents({int limit = 100}) async {
+    if (limit < 1 || limit > 500) {
+      throw ArgumentError.value(limit, 'limit', 'Must be between 1 and 500.');
+    }
+    final db = await _database.database;
+    return db.query(
+      'sync_queue',
+      columns: ['entity_type', 'entity_id', 'operation', 'attempt_count',
+        'last_error', 'created_at_utc_ms'],
+      where: "status = 'failed'",
+      orderBy: 'updated_at_utc_ms DESC, id DESC',
+      limit: limit,
+    );
+  }
+
   Future<Map<String, int>> getStats() async {
     final db = await _database.database;
     final rows = await db.rawQuery(
