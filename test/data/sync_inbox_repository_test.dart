@@ -79,6 +79,42 @@ void main() {
     expect(await inbox.getReceived(), isEmpty);
   });
 
+
+  test('scopes identical idempotency keys independently to each terminal', () async {
+    final auth = AuthRepository(database);
+    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    final second = await DeviceRepository(database).registerTerminal(
+      actor: owner, deviceName: 'Counter 2');
+
+    final firstReceipt = await inbox.receive(
+      sourceDeviceId: deviceId, pairingToken: pairingToken,
+      entityType: 'order', entityId: 'order-terminal-1',
+      operation: 'upsert', idempotencyKey: 'local-order-1',
+      payload: {'id': 'order-terminal-1'}, receivedAtUtcMs: 1000,
+    );
+    final secondReceipt = await inbox.receive(
+      sourceDeviceId: second.deviceId, pairingToken: second.pairingToken,
+      entityType: 'order', entityId: 'order-terminal-2',
+      operation: 'upsert', idempotencyKey: 'local-order-1',
+      payload: {'id': 'order-terminal-2'}, receivedAtUtcMs: 1001,
+    );
+
+    expect(firstReceipt.duplicate, isFalse);
+    expect(secondReceipt.duplicate, isFalse);
+    expect(secondReceipt.id, isNot(firstReceipt.id));
+    expect(await inbox.getReceived(), hasLength(2));
+
+    final retry = await inbox.receive(
+      sourceDeviceId: second.deviceId, pairingToken: second.pairingToken,
+      entityType: 'order', entityId: 'order-terminal-2',
+      operation: 'upsert', idempotencyKey: 'local-order-1',
+      payload: {'id': 'order-terminal-2'}, receivedAtUtcMs: 1002,
+    );
+    expect(retry.duplicate, isTrue);
+    expect(retry.id, secondReceipt.id);
+    expect(await inbox.getReceived(), hasLength(2));
+  });
+
   test('validates envelope and payload limits', () async {
     final valid = await inbox.receive(sourceDeviceId: deviceId, pairingToken: pairingToken,
       entityType: 'order', entityId: '1', operation: 'upsert',

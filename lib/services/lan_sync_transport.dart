@@ -115,7 +115,8 @@ class LanSyncServer {
       }
       await _processor.processReceived(limit: 50);
       final finalStatus = await _inbox.getEventStatus(
-        decoded['idempotency_key'] as String? ?? '',
+        sourceDeviceId: deviceId,
+        idempotencyKey: decoded['idempotency_key'] as String? ?? '',
       );
       if (finalStatus == null || finalStatus['status'] == 'received') {
         request.response.statusCode = HttpStatus.serviceUnavailable;

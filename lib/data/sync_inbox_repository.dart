@@ -78,8 +78,11 @@ class SyncInboxRepository {
       }
       await txn.update('devices', {'last_seen_utc_ms': now},
         where: 'id = ?', whereArgs: [source]);
+      // Idempotency is scoped to the authenticated source terminal. Two
+      // terminals may legitimately generate the same local key.
+      final scopedKey = '$source:$key';
       final existing = await txn.query('sync_inbox',
-        where: 'idempotency_key = ?', whereArgs: [key], limit: 1);
+        where: 'idempotency_key = ?', whereArgs: [scopedKey], limit: 1);
       if (existing.isNotEmpty) {
         final row = existing.single;
         final sameEvent = row['source_device_id'] == source &&
@@ -99,7 +102,7 @@ class SyncInboxRepository {
         'entity_id': entity,
         'operation': operation,
         'payload_json': encoded,
-        'idempotency_key': key,
+        'idempotency_key': scopedKey,
         'status': 'received',
         'received_at_utc_ms': now,
       });
@@ -117,12 +120,15 @@ class SyncInboxRepository {
       limit: limit);
   }
 
-  Future<Map<String, Object?>?> getEventStatus(String idempotencyKey) async {
+  Future<Map<String, Object?>?> getEventStatus({
+    required String sourceDeviceId,
+    required String idempotencyKey,
+  }) async {
     final rows = await (await _database.database).query(
       'sync_inbox',
       columns: ['status', 'last_error'],
       where: 'idempotency_key = ?',
-      whereArgs: [idempotencyKey],
+      whereArgs: ['${sourceDeviceId.trim()}:$idempotencyKey'],
       limit: 1,
     );
     return rows.isEmpty ? null : rows.single;
