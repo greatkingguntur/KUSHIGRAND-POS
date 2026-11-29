@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
+import '../services/master_sync_runtime.dart';
 
 class StaffManagementPage extends StatefulWidget {
   const StaffManagementPage({super.key, required this.actor});
@@ -17,6 +18,8 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
   List<Map<String, Object?>> staff = [];
   bool loading = true;
   String? error;
+  bool syncBusy = false;
+  List<String> syncAddresses = MasterSyncRuntime.instance.addresses;
 
   @override
   void initState() {
@@ -39,6 +42,25 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     }
   }
 
+  Future<void> toggleMasterSync() async {
+    setState(() => syncBusy = true);
+    try {
+      if (MasterSyncRuntime.instance.isRunning) {
+        await MasterSyncRuntime.instance.stop();
+        if (mounted) setState(() => syncAddresses = const []);
+      } else {
+        final addresses = await MasterSyncRuntime.instance.start();
+        if (mounted) setState(() => syncAddresses = addresses);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => syncBusy = false);
+    }
+  }
   Future<void> addStaff() async {
     final name = TextEditingController();
     final pin = TextEditingController();
@@ -208,6 +230,36 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
         ]),
         const SizedBox(height: 8),
         const Text('New staff accounts start with no additional permissions. Changes are recorded in the audit log.'),
+        const SizedBox(height: 12),
+        Card(child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.lan_outlined),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Master LAN sync', style: Theme.of(context).textTheme.titleMedium)),
+              if (MasterSyncRuntime.instance.isRunning)
+                const Chip(label: Text('Listening'), avatar: Icon(Icons.circle, size: 10, color: Colors.green)),
+            ]),
+            const SizedBox(height: 6),
+            const Text('Start this listener on the dedicated master tablet. Paired terminals on the same trusted restaurant Wi-Fi/LAN can send orders and payments to it.'),
+            if (syncAddresses.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              for (final address in syncAddresses)
+                SelectableText('http://$address:${MasterSyncRuntime.instance.port ?? 8765}'),
+            ],
+            const SizedBox(height: 8),
+            Align(alignment: Alignment.centerRight, child: OutlinedButton.icon(
+              onPressed: syncBusy ? null : toggleMasterSync,
+              icon: syncBusy
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : Icon(MasterSyncRuntime.instance.isRunning ? Icons.stop : Icons.play_arrow),
+              label: Text(MasterSyncRuntime.instance.isRunning ? 'Stop master listener' : 'Start master listener'),
+            )),
+            const Text('Use only on a private restaurant network. This listener uses HTTP without TLS; do not expose it to the internet.',
+              style: TextStyle(fontSize: 12, color: Colors.deepOrange)),
+          ]),
+        )),
         const SizedBox(height: 12),
         Expanded(child: loading
           ? const Center(child: CircularProgressIndicator())
