@@ -1,9 +1,11 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../data/order_repository.dart';
+import '../services/receipt_service.dart';
 
 class OrdersPage extends StatefulWidget {
   const OrdersPage({super.key, required this.actor});
@@ -15,6 +17,7 @@ class OrdersPage extends StatefulWidget {
 
 class _OrdersPageState extends State<OrdersPage> {
   final repository = OrderRepository(AppDatabase.instance);
+  final receiptService = ReceiptService();
   List<Map<String, Object?>> orders = [];
   bool loading = true;
   String? error;
@@ -140,8 +143,27 @@ class _OrdersPageState extends State<OrdersPage> {
               ],
             )),
           ),
-          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'))],
+          actions: [
+            TextButton.icon(
+              onPressed: () async {
+                try {
+                  final bytes = await receiptService.buildReceiptPdf(
+                    order: order, items: items, payments: payments);
+                  await Printing.layoutPdf(
+                    name: 'Receipt-${order['order_number']}',
+                    onLayout: (_) async => bytes,
+                  );
+                } catch (e) {
+                  if (mounted) messenger.showSnackBar(
+                    SnackBar(content: Text('Could not open print dialog: $e')));
+                }
+              },
+              icon: const Icon(Icons.print_outlined),
+              label: const Text('Print receipt'),
+            ),
+            TextButton(onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close')),
+          ],
         );
       });
     } catch (e) {
