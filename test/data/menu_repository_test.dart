@@ -111,6 +111,28 @@ void main() {
     expect(logs.map((e) => e['action']), isNot(contains('menu_item_deleted')));
   });
 
+  test('catalog import is denied without manageMenu and leaves database unchanged', () async {
+    final staffId = await auth.createStaff(actor: owner, displayName: 'Read Only',
+      pin: '9876', role: 'cashier');
+    final readOnly = await auth.signIn(displayName: 'Read Only', pin: '9876');
+    expect(readOnly.user.id, staffId);
+    await expectLater(MenuCatalogImporter(database).importReadableItems(actor: readOnly),
+      throwsA(isA<AuthException>()));
+    final db = await database.database;
+    expect(await db.query('menu_items'), isEmpty);
+    expect(await db.query('categories'), isEmpty);
+    expect(await db.query('audit_logs', where: 'action = ?', whereArgs: ['menu_catalog_imported']), isEmpty);
+  });
+
+  test('catalog import rejects a staff session after account deactivation', () async {
+    await auth.setStaffActive(actor: owner, userId: cashier.user.id, active: false);
+    await expectLater(MenuCatalogImporter(database).importReadableItems(actor: cashier),
+      throwsA(isA<AuthException>()));
+    final db = await database.database;
+    expect(await db.query('menu_items'), isEmpty);
+    expect(await db.query('categories'), isEmpty);
+  });
+
   test('imports readable printed menu items idempotently and flags review', () async {
     final importer = MenuCatalogImporter(database);
     final firstCount = await importer.importReadableItems(actor: owner);
