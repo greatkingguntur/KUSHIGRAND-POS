@@ -1,13 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:kushigrand_pos/main.dart';
 
 void main() {
-  testWidgets('renders the KUSHIGRAND POS foundation', (tester) async {
-    await tester.pumpWidget(const KushiGrandPosApp());
+  setUpAll(() {
+    sqfliteFfiInit();
+    sqflite.databaseFactory = databaseFactoryFfi;
+  });
 
-    expect(find.text('KUSHIGRAND POS'), findsOneWidget);
-    expect(find.text('Restaurant overview'), findsOneWidget);
-    expect(find.text('Project foundation created'), findsOneWidget);
-    expect(find.text('Today’s sales'), findsOneWidget);
+  testWidgets('requires owner setup before entering the POS', (tester) async {
+    await tester.pumpWidget(const KushiGrandPosApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Set up restaurant owner'), findsOneWidget);
+    expect(find.text('Create owner account'), findsOneWidget);
+    expect(find.text('Staff sign in'), findsNothing);
   });
 }
