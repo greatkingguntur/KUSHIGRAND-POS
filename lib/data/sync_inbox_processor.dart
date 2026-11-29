@@ -7,8 +7,8 @@ import 'app_database.dart';
 
 /// Applies durable inbox events to the master's business tables.
 ///
-/// The first supported event is an order creation. Unknown event types are
-/// rejected explicitly rather than silently acknowledged as applied.
+/// Order creation, payment capture, and kitchen-ticket status updates are
+/// applied transactionally. Unknown event types are rejected explicitly.
 class SyncInboxProcessor {
   SyncInboxProcessor(this._database);
 
@@ -54,6 +54,9 @@ class SyncInboxProcessor {
             case 'payment':
               await _applyPayment(txn, event, decoded);
               break;
+            case 'kot_ticket':
+              await _applyKotStatus(txn, event, decoded);
+              break;
             default:
               throw const FormatException('Unsupported sync event type.');
           }
@@ -76,6 +79,87 @@ class SyncInboxProcessor {
       }
     }
     return InboxProcessResult(processed: processed, rejected: rejected);
+  }
+
+  Future<void> _applyKotStatus(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final ticketId = payload['id'];
+    final orderId = payload['order_id'];
+    final status = payload['status'];
+    final updatedAt = payload['updated_at_utc_ms'];
+
+    if (ticketId is! String || ticketId.isEmpty ||
+        ticketId != event['entity_id'] ||
+        orderId is! String || orderId.isEmpty ||
+        !['preparing', 'ready', 'served', 'cancelled'].contains(status) ||
+        updatedAt is! int || updatedAt <= 0) {
+      throw const FormatException('Kitchen status payload is missing valid required fields.');
+    }
+
+    final orders = await txn.query('orders',
+      where: 'id = ? AND device_id = ?', whereArgs: [orderId, sourceDeviceId], limit: 1);
+    if (orders.isEmpty) {
+      throw StateError('Kitchen status references an order that has not been synchronized.');
+    }
+    final order = orders.single;
+    final tickets = await txn.query('kot_tickets',
+      where: 'order_id = ?', whereArgs: [orderId], limit: 2);
+    if (tickets.length != 1) {
+      throw StateError('Master kitchen ticket is missing or ambiguous for this order.');
+    }
+    final ticket = tickets.single;
+    final current = ticket['status'] as String;
+    if (current == status) return;
+
+    const transitions = {
+      'queued': 'preparing',
+      'preparing': 'ready',
+      'ready': 'served',
+    };
+    final isCancellation = status == 'cancelled';
+    if (isCancellation) {
+      if (current == 'served' || order['payment_status'] != 'unpaid' ||
+          order['status'] == 'completed' || order['status'] == 'cancelled') {
+        throw StateError('Kitchen ticket cannot be cancelled in its current order state.');
+      }
+    } else if (transitions[current] != status) {
+      throw StateError('Kitchen ticket cannot move from $current to $status.');
+    }
+
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.update('kot_tickets', {
+      'status': status,
+      'updated_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [ticket['id']]);
+    await txn.update('kot_items', {'status': status},
+      where: 'kot_ticket_id = ?', whereArgs: [ticket['id']]);
+    final orderStatus = status == 'cancelled' ? 'cancelled'
+        : status == 'preparing' ? 'preparing'
+        : status == 'ready' ? 'ready' : 'served';
+    await txn.update('orders', {
+      'status': orderStatus,
+      'updated_at_utc_ms': now,
+      'synced_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [orderId]);
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'terminal_kot_status_synced',
+      'entity_type': 'kot_ticket',
+      'entity_id': ticketId,
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId,
+        'order_id': orderId,
+        'from': current,
+        'to': status,
+        'source_updated_at_utc_ms': updatedAt,
+      }),
+      'created_at_utc_ms': now,
+    });
   }
 
   Future<void> _applyPayment(

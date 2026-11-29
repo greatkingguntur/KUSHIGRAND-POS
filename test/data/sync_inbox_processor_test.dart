@@ -1,0 +1,173 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:kushigrand_pos/data/app_database.dart';
+import 'package:kushigrand_pos/data/auth_repository.dart';
+import 'package:kushigrand_pos/data/device_repository.dart';
+import 'package:kushigrand_pos/data/sync_inbox_processor.dart';
+import 'package:kushigrand_pos/data/sync_inbox_repository.dart';
+
+void main() {
+  late AppDatabase database;
+  late SyncInboxRepository inbox;
+  late SyncInboxProcessor processor;
+  late String deviceId;
+  late String pairingToken;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  setUp(() async {
+    database = AppDatabase(databasePath: inMemoryDatabasePath);
+    await database.database;
+    final auth = AuthRepository(database);
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    final terminal = await DeviceRepository(database).registerTerminal(
+      actor: owner, deviceName: 'Kitchen terminal');
+    deviceId = terminal.deviceId;
+    pairingToken = terminal.pairingToken;
+    inbox = SyncInboxRepository(database);
+    processor = SyncInboxProcessor(database);
+  });
+
+  tearDown(() async => database.close());
+
+  Future<void> receive({
+    required String type,
+    required String id,
+    required String key,
+    required Map<String, Object?> payload,
+    int receivedAt = 1000,
+  }) async {
+    await inbox.receive(
+      sourceDeviceId: deviceId,
+      pairingToken: pairingToken,
+      entityType: type,
+      entityId: id,
+      operation: 'upsert',
+      idempotencyKey: key,
+      payload: payload,
+      receivedAtUtcMs: receivedAt,
+    );
+  }
+
+  Future<void> syncOrder() async {
+    await receive(
+      type: 'order',
+      id: 'order-1',
+      key: 'order:terminal:1',
+      payload: {
+        'id': 'order-1',
+        'order_number': 'T-1',
+        'order_type': 'takeaway',
+        'subtotal_paise': 1000,
+        'tax_paise': 0,
+        'total_paise': 1000,
+        'created_at_utc_ms': 1000,
+        'items': [
+          {
+            'id': 'item-1',
+            'item_name_snapshot': 'Tea',
+            'quantity_milli': 1000,
+            'unit_price_paise': 1000,
+            'tax_rate_basis_points': 0,
+            'discount_paise': 0,
+            'line_total_paise': 1000,
+            'created_at_utc_ms': 1000,
+          },
+        ],
+      },
+    );
+    final result = await processor.processReceived();
+    expect(result.processed, 1);
+    expect(result.rejected, 0);
+  }
+
+  test('applies terminal KOT status transitions to the matching master ticket', () async {
+    await syncOrder();
+    final db = await database.database;
+    final masterTicket = (await db.query('kot_tickets')).single;
+    expect(masterTicket['status'], 'queued');
+
+    for (final status in ['preparing', 'ready', 'served']) {
+      const eventId = 'terminal-ticket-1';
+      await receive(
+        type: 'kot_ticket',
+        id: eventId,
+        key: 'kot:$eventId:$status',
+        payload: {
+          'id': eventId,
+          'order_id': 'order-1',
+          'status': status,
+          'updated_at_utc_ms': 2000 + ['preparing', 'ready', 'served'].indexOf(status),
+        },
+        receivedAt: 2000 + ['preparing', 'ready', 'served'].indexOf(status),
+      );
+      final result = await processor.processReceived();
+      expect(result.processed, 1);
+      expect(result.rejected, 0);
+    }
+
+    expect((await db.query('kot_tickets')).single['status'], 'served');
+    expect((await db.query('kot_items')).single['status'], 'served');
+    expect((await db.query('orders')).single['status'], 'served');
+    expect(await db.query('audit_logs',
+      where: "action = 'terminal_kot_status_synced'"), hasLength(3));
+  });
+
+  test('rejects out-of-order KOT transitions without mutating master state', () async {
+    await syncOrder();
+    await receive(
+      type: 'kot_ticket',
+      id: 'terminal-ticket-ready',
+      key: 'kot:terminal-ticket-ready:ready',
+      payload: {
+        'id': 'terminal-ticket-ready',
+        'order_id': 'order-1',
+        'status': 'ready',
+        'updated_at_utc_ms': 3000,
+      },
+      receivedAt: 3000,
+    );
+
+    final result = await processor.processReceived();
+    expect(result.processed, 0);
+    expect(result.rejected, 1);
+    final db = await database.database;
+    expect((await db.query('kot_tickets')).single['status'], 'queued');
+    final event = await inbox.getEventStatus('kot:terminal-ticket-ready:ready');
+    expect(event?['status'], 'rejected');
+    expect(event?['last_error'], 'Kitchen ticket cannot move from queued to ready.');
+  });
+
+  test('rejects KOT status events for orders owned by another terminal', () async {
+    await syncOrder();
+    await receive(
+      type: 'kot_ticket',
+      id: 'terminal-ticket-preparing',
+      key: 'kot:terminal-ticket-preparing:preparing',
+      payload: {
+        'id': 'terminal-ticket-preparing',
+        'order_id': 'order-1',
+        'status': 'preparing',
+        'updated_at_utc_ms': 3000,
+      },
+      receivedAt: 3000,
+    );
+
+    // Change the event source after receipt to simulate a forged cross-device
+    // reference; the processor must bind the order to the authenticated source.
+    final db = await database.database;
+    await db.update('sync_inbox', {'source_device_id': 'another-device'},
+      where: "idempotency_key = ?",
+      whereArgs: ['kot:terminal-ticket-preparing:preparing']);
+
+    final result = await processor.processReceived();
+    expect(result.processed, 0);
+    expect(result.rejected, 1);
+    expect((await db.query('kot_tickets')).single['status'], 'queued');
+  });
+}
