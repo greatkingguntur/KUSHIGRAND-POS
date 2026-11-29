@@ -137,24 +137,24 @@ class ReceiptService {
       margin: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 8),
       build: (context) => [
         pw.Center(child: pw.Text('KITCHEN ORDER',
-            style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold))),
+            style: const pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold))),
         pw.Center(child: pw.Text(ticket['ticket_number'] as String? ?? '-',
-            style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold))),
+            style: const pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold))),
         pw.Divider(thickness: 1.5),
         pw.Text('Order: ${ticket['order_number'] ?? '-'}',
-            style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+            style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
         pw.Text('Time: $dateText', style: const pw.TextStyle(fontSize: 8)),
         pw.Text('Type: ${(ticket['order_type'] as String? ?? '').replaceAll('_', ' ').toUpperCase()}',
             style: const pw.TextStyle(fontSize: 9)),
         if (ticket['table_name'] != null)
           pw.Text('TABLE: ${ticket['table_name']}',
-              style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+              style: const pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
         if ((ticket['order_notes'] as String?)?.trim().isNotEmpty ?? false)
           pw.Text('ORDER NOTE: ${ticket['order_notes']}',
-              style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+              style: const pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
         if ((ticket['kitchen_note'] as String?)?.trim().isNotEmpty ?? false)
           pw.Text('KITCHEN NOTE: ${ticket['kitchen_note']}',
-              style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+              style: const pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
         pw.Divider(thickness: 1.5),
         for (final item in items)
           pw.Padding(
@@ -164,7 +164,7 @@ class ReceiptService {
               children: [
                 pw.Text(
                   '${_quantity(item['quantity_milli'])} x  ${item['item_name_snapshot'] ?? 'Item'}',
-                  style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+                  style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
                 ),
                 if ((item['notes'] as String?)?.trim().isNotEmpty ?? false)
                   pw.Padding(
@@ -179,7 +179,7 @@ class ReceiptService {
           pw.Text('No items on this ticket.', style: const pw.TextStyle(fontSize: 9)),
         pw.Divider(thickness: 1.5),
         pw.Center(child: pw.Text('--- END OF TICKET ---',
-            style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold))),
+            style: const pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold))),
       ],
     ));
     return pdf.save();
