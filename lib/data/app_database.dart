@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -47,6 +47,17 @@ class AppDatabase {
     if (oldVersion < 2) {
       await db.execute('ALTER TABLE menu_items ADD COLUMN source_page INTEGER');
       await db.execute('ALTER TABLE menu_items ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1))');
+    }
+    if (oldVersion < 3) {
+      await db.execute('''CREATE TABLE user_permissions (
+        user_id TEXT NOT NULL,
+        permission TEXT NOT NULL,
+        granted INTEGER NOT NULL DEFAULT 0 CHECK (granted IN (0, 1)),
+        updated_at_utc_ms INTEGER NOT NULL,
+        PRIMARY KEY (user_id, permission),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )''');
+      await db.execute('CREATE INDEX idx_user_permissions_user ON user_permissions(user_id)');
     }
   }
 
@@ -97,7 +108,7 @@ class AppDatabase {
     )
     ''',
     '''
-    CREATE TABLE categories (
+    CREATE TABLE user_permissions (\n      user_id TEXT NOT NULL,\n      permission TEXT NOT NULL,\n      granted INTEGER NOT NULL DEFAULT 0 CHECK (granted IN (0, 1)),\n      updated_at_utc_ms INTEGER NOT NULL,\n      PRIMARY KEY (user_id, permission),\n      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n    )\n    ''',\n    '''\n    CREATE TABLE categories (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       sort_order INTEGER NOT NULL DEFAULT 0,
