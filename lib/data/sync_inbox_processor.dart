@@ -7,8 +7,8 @@ import 'app_database.dart';
 
 /// Applies durable inbox events to the master's business tables.
 ///
-/// Order creation, payment capture, and kitchen-ticket status updates are
-/// applied transactionally. Unknown event types are rejected explicitly.
+/// Order, payment, kitchen-ticket, and supported stock updates are applied
+/// transactionally. Unsupported or unsafe event types are rejected explicitly.
 class SyncInboxProcessor {
   SyncInboxProcessor(this._database);
 
@@ -56,6 +56,9 @@ class SyncInboxProcessor {
               break;
             case 'kot_ticket':
               await _applyKotStatus(txn, event, decoded);
+              break;
+            case 'stock_movement':
+              await _applyStockMovement(txn, event, decoded);
               break;
             default:
               throw const FormatException('Unsupported sync event type.');
@@ -249,6 +252,108 @@ class SyncInboxProcessor {
       'created_at_utc_ms': now,
     });
   }
+
+  Future<void> _applyStockMovement(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final eventId = event['entity_id'];
+    final sku = payload['sku'];
+    final movementType = payload['movement_type'];
+    final delta = payload['quantity_delta_milli'];
+    final incomingKey = payload['idempotency_key'];
+    final reason = payload['reason'];
+    final sourceCreatedAt = payload['created_at_utc_ms'];
+
+    if (eventId is! String || eventId.isEmpty ||
+        incomingKey is! String || incomingKey.isEmpty ||
+        incomingKey != eventId ||
+        sku is! String || sku.trim().isEmpty ||
+        sku != sku.trim().toUpperCase() ||
+        movementType is! String ||
+        delta is! int || delta == 0 ||
+        reason is! String || reason.trim().isEmpty || reason.length > 500 ||
+        sourceCreatedAt is! int || sourceCreatedAt <= 0) {
+      throw const FormatException('Stock movement payload is missing valid required fields.');
+    }
+
+    // Opening balances are not additive events: several terminals may each
+    // have copied the same opening quantity. Sale events are also excluded
+    // until order-driven inventory deduction is implemented end-to-end.
+    if (movementType != 'restock' && movementType != 'adjustment') {
+      throw const FormatException('Only restock and manual adjustment stock events are supported.');
+    }
+    if (movementType == 'restock' && delta <= 0) {
+      throw const FormatException('A restock must add a positive quantity.');
+    }
+
+    final masterKey = 'sync:$sourceDeviceId:$incomingKey';
+    final prior = await txn.query('stock_movements',
+      where: 'idempotency_key = ?', whereArgs: [masterKey], limit: 1);
+    if (prior.isNotEmpty) {
+      final row = prior.single;
+      if (row['movement_type'] != movementType ||
+          row['quantity_delta_milli'] != delta) {
+        throw StateError('Incoming stock movement conflicts with an existing master movement.');
+      }
+      return;
+    }
+
+    final matches = await txn.query('menu_items',
+      where: 'UPPER(sku) = ?', whereArgs: [sku], limit: 2);
+    if (matches.length != 1) {
+      throw StateError(matches.isEmpty
+          ? 'No master menu item has the shared SKU $sku.'
+          : 'The shared SKU $sku is ambiguous on the master device.');
+    }
+    final item = matches.single;
+    if (item['inventory_enabled'] != 1) {
+      throw StateError('Inventory tracking is not enabled for master item $sku.');
+    }
+
+    final current = item['stock_quantity_milli'] as int;
+    final updated = current + delta;
+    if (updated < 0) {
+      throw StateError('Stock movement would make master inventory negative.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.update('menu_items', {
+      'stock_quantity_milli': updated,
+      'updated_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [item['id']]);
+    await txn.insert('stock_movements', {
+      'id': _id(),
+      'menu_item_id': item['id'],
+      'movement_type': movementType,
+      'quantity_delta_milli': delta,
+      'stock_after_milli': updated,
+      'reference_id': '$sourceDeviceId:$incomingKey',
+      'idempotency_key': masterKey,
+      'reason': reason.trim(),
+      'actor_user_id': null,
+      'created_at_utc_ms': now,
+    });
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'terminal_stock_movement_synced',
+      'entity_type': 'menu_item',
+      'entity_id': item['id'],
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId,
+        'sku': sku,
+        'movement_type': movementType,
+        'quantity_delta_milli': delta,
+        'stock_after_milli': updated,
+        'source_idempotency_key': incomingKey,
+        'source_created_at_utc_ms': sourceCreatedAt,
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
+
   Future<void> _applyOrder(
     Transaction txn,
     Map<String, Object?> event,
