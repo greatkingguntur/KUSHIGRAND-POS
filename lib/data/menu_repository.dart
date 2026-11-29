@@ -90,9 +90,15 @@ class MenuRepository {
   Future<List<MenuItem>> getMenuItems({String? categoryId, bool availableOnly = false}) async {
     final clauses = <String>[];
     final args = <Object?>[];
-    if (categoryId != null) { clauses.add('category_id = ?'); args.add(categoryId); }
-    if (availableOnly) clauses.add('is_available = 1 AND needs_review = 0');
-    else clauses.add('needs_review = 0');
+    if (categoryId != null) {
+      clauses.add('category_id = ?');
+      args.add(categoryId);
+    }
+    if (availableOnly) {
+      clauses.add('is_available = 1 AND needs_review = 0');
+    } else {
+      clauses.add('needs_review = 0');
+    }
     final rows = await (await _database.database).query('menu_items',
       where: clauses.join(' AND '), whereArgs: args.isEmpty ? null : args,
       orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
