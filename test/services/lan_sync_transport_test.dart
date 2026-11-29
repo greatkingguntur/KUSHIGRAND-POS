@@ -12,6 +12,7 @@ import 'package:kushigrand_pos/data/sync_inbox_repository.dart';
 import 'package:kushigrand_pos/data/sync_queue_repository.dart';
 import 'package:kushigrand_pos/data/sync_inbox_processor.dart';
 import 'package:kushigrand_pos/services/lan_sync_transport.dart';
+import 'package:kushigrand_pos/services/master_tls_identity.dart';
 
 void main() {
   group('trusted LAN address policy', () {
@@ -61,6 +62,7 @@ void main() {
   late String token;
   LanSyncServer? server;
   late Uri masterUri;
+  late String certificateFingerprint;
 
   setUpAll(() {
     sqfliteFfiInit();
@@ -99,7 +101,10 @@ void main() {
       actor: terminalOwner, idempotencyKey: 'lan-test-order',
       orderType: 'takeaway',
       lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]);
-    server = LanSyncServer(inbox, processor: SyncInboxProcessor(masterDb));
+    final tlsIdentity = await MasterTlsIdentity.generateEphemeral();
+    certificateFingerprint = tlsIdentity.fingerprint;
+    server = LanSyncServer(inbox, tlsIdentity: tlsIdentity,
+      processor: SyncInboxProcessor(masterDb));
     masterUri = await server!.start(
       bindAddress: InternetAddress.loopbackIPv4, port: 0);
   });
@@ -113,26 +118,27 @@ void main() {
 
   test('health endpoint confirms protocol compatibility', () async {
     final client = LanSyncClient(masterUri: masterUri,
-      deviceId: deviceId, pairingToken: token);
+      deviceId: deviceId, pairingToken: token, certificateFingerprint: certificateFingerprint);
     expect(await client.checkMaster(), isTrue);
     client.close(force: true);
   });
 
   test('pairing endpoint validates active terminal credentials', () async {
     final client = LanSyncClient(masterUri: masterUri,
-      deviceId: deviceId, pairingToken: token);
+      deviceId: deviceId, pairingToken: token, certificateFingerprint: certificateFingerprint);
     expect(await client.validateCredentials(), isTrue);
     client.close(force: true);
   });
 
   test('pairing endpoint rejects an invalid token and unknown device', () async {
     final invalidTokenClient = LanSyncClient(masterUri: masterUri,
-      deviceId: deviceId, pairingToken: 'invalid-token');
+      deviceId: deviceId, pairingToken: 'invalid-token', certificateFingerprint: certificateFingerprint);
     expect(await invalidTokenClient.validateCredentials(), isFalse);
     invalidTokenClient.close(force: true);
 
     final unknownDeviceClient = LanSyncClient(masterUri: masterUri,
-      deviceId: '0123456789abcdef0123456789abcdef', pairingToken: token);
+      deviceId: '0123456789abcdef0123456789abcdef', pairingToken: token,
+      certificateFingerprint: certificateFingerprint);
     expect(await unknownDeviceClient.validateCredentials(), isFalse);
     unknownDeviceClient.close(force: true);
   });
@@ -243,7 +249,8 @@ void main() {
     final secondQueue = SyncQueueRepository(secondDb);
     final secondClient = LanSyncClient(masterUri: masterUri,
       deviceId: secondPairing.deviceId,
-      pairingToken: secondPairing.pairingToken);
+      pairingToken: secondPairing.pairingToken,
+      certificateFingerprint: certificateFingerprint);
 
     try {
       final deliveries = await Future.wait([
@@ -316,7 +323,7 @@ void main() {
 
   test('invalid pairing credential leaves event unacknowledged for retry', () async {
     final client = LanSyncClient(masterUri: masterUri,
-      deviceId: deviceId, pairingToken: 'invalid-token');
+      deviceId: deviceId, pairingToken: 'invalid-token', certificateFingerprint: certificateFingerprint);
     final result = await client.syncPending(queue: queue);
     expect(result['sent'], 0);
     expect(result['failed'], 1);
