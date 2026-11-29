@@ -76,8 +76,11 @@ class _OrdersPageState extends State<OrdersPage> {
         await repository.cancelOrder(actor: widget.actor, orderId: id);
       }
       await refresh();
-      if (mounted) messenger.showSnackBar(SnackBar(
-        content: Text(complete ? 'Order completed.' : 'Order cancelled.')));
+      if (mounted) {
+        messenger.showSnackBar(SnackBar(
+          content: Text(complete ? 'Order completed.' : 'Order cancelled.'),
+        ));
+      }
     } catch (e) {
       if (mounted) {
         messenger.showSnackBar(SnackBar(content: Text(e.toString())));
