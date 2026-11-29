@@ -239,6 +239,35 @@ void main() {
     expect((await orders.getOrders()).single['payment_status'], 'partial');
   });
 
+
+  test('tracked stock is deducted on order creation and restored exactly once on cancellation', () async {
+    final db = await database.database;
+    await db.update('menu_items', {
+      'inventory_enabled': 1, 'stock_quantity_milli': 5000,
+      'low_stock_threshold_milli': 1000,
+    }, where: 'id = ?', whereArgs: [teaId]);
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'tracked-stock-order',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)]);
+    expect((await db.query('menu_items', where: 'id = ?', whereArgs: [teaId])).single['stock_quantity_milli'], 3000);
+    await orders.cancelOrder(actor: owner, orderId: order.id);
+    expect((await db.query('menu_items', where: 'id = ?', whereArgs: [teaId])).single['stock_quantity_milli'], 5000);
+    await orders.cancelOrder(actor: owner, orderId: order.id);
+    expect((await db.query('menu_items', where: 'id = ?', whereArgs: [teaId])).single['stock_quantity_milli'], 5000);
+  });
+
+  test('insufficient tracked stock rolls back order creation', () async {
+    final db = await database.database;
+    await db.update('menu_items', {
+      'inventory_enabled': 1, 'stock_quantity_milli': 1000,
+      'low_stock_threshold_milli': 0,
+    }, where: 'id = ?', whereArgs: [teaId]);
+    await expectLater(orders.createOrder(actor: owner, idempotencyKey: 'insufficient-stock-order',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)]),
+      throwsA(isA<StateError>()));
+    expect(await orders.getOrders(), isEmpty);
+    expect((await db.query('menu_items', where: 'id = ?', whereArgs: [teaId])).single['stock_quantity_milli'], 1000);
+  });
+
   test('rejects reuse of payment idempotency key with different payload', () async {
     final order = await orders.createOrder(actor: owner, idempotencyKey: 'pay-key-order',
       orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
