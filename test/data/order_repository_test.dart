@@ -33,6 +33,57 @@ void main() {
 
   tearDown(() async => database.close());
 
+  test('checkout attempt survives repository recreation and retains idempotency keys', () async {
+    final attempt = <String, Object?>{
+      'order_key': 'durable-order-key',
+      'payment_key': 'durable-payment-key',
+      'order_type': 'takeaway',
+      'table_id': null,
+      'method': 'cash',
+      'lines': [
+        {'menu_item_id': teaId, 'quantity_milli': 1000},
+      ],
+    };
+    await orders.saveCheckoutAttempt(attempt);
+    final reopenedRepository = OrderRepository(database);
+    expect(await reopenedRepository.getCheckoutAttempt(), attempt);
+
+    final order = await reopenedRepository.createOrder(
+      actor: owner,
+      idempotencyKey: attempt['order_key']! as String,
+      orderType: attempt['order_type']! as String,
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    final retry = await reopenedRepository.createOrder(
+      actor: owner,
+      idempotencyKey: attempt['order_key']! as String,
+      orderType: attempt['order_type']! as String,
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    expect(retry.id, order.id);
+    expect(retry.reused, isTrue);
+
+    await reopenedRepository.recordPayment(
+      actor: owner,
+      orderId: order.id,
+      idempotencyKey: attempt['payment_key']! as String,
+      method: attempt['method']! as String,
+      amountPaise: order.totalPaise,
+    );
+    await reopenedRepository.recordPayment(
+      actor: owner,
+      orderId: order.id,
+      idempotencyKey: attempt['payment_key']! as String,
+      method: attempt['method']! as String,
+      amountPaise: order.totalPaise,
+    );
+    expect(await (await database.database).query('orders'), hasLength(1));
+    expect(await (await database.database).query('payments'), hasLength(1));
+
+    await reopenedRepository.completeCheckoutAttempt();
+    expect(await reopenedRepository.getCheckoutAttempt(), isNull);
+  });
+
   test('creates order, snapshots item pricing, and queues one KOT and sync event', () async {
     final created = await orders.createOrder(actor: owner, idempotencyKey: 'checkout-1',
       orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)]);
