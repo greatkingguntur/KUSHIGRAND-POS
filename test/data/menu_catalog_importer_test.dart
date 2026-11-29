@@ -3,9 +3,11 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:kushigrand_pos/data/app_database.dart';
 import 'package:kushigrand_pos/data/menu_catalog_importer.dart';
+import 'package:kushigrand_pos/data/auth_repository.dart';
 
 void main() {
   late AppDatabase database;
+  late AuthSession owner;
 
   setUpAll(() {
     sqfliteFfiInit();
@@ -15,6 +17,9 @@ void main() {
   setUp(() async {
     database = AppDatabase(databasePath: inMemoryDatabasePath);
     await database.database;
+    final auth = AuthRepository(database);
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    owner = await auth.signIn(displayName: 'Owner', pin: '1234');
   });
 
   tearDown(() async => database.close());
@@ -22,7 +27,7 @@ void main() {
   test('imports all transcribed entries once and is safe to repeat', () async {
     final importer = MenuCatalogImporter(database);
 
-    final firstCount = await importer.importReadableItems();
+    final firstCount = await importer.importReadableItems(actor: owner);
     final secondCount = await importer.importReadableItems();
 
     final db = await database.database;
@@ -45,7 +50,7 @@ void main() {
   });
 
   test('stores exact printed rupee prices as integer paise', () async {
-    await MenuCatalogImporter(database).importReadableItems();
+    await MenuCatalogImporter(database).importReadableItems(actor: owner);
 
     final db = await database.database;
     final rows = await db.query(
