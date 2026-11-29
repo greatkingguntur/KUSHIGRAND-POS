@@ -1,6 +1,7 @@
 import 'dart:math';
 
-// Flutter 3.50 deprecates the umbrella import; keep it until the stable\n// Material UI package migration is complete for this app.\n// ignore: deprecated_member_use\nimport 'package:flutter/material.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
