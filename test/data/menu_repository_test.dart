@@ -28,6 +28,7 @@ void main() {
       pin: '4321', role: 'cashier', permissions: {PosPermission.manageMenu});
     cashier = await auth.signIn(displayName: 'Cashier', pin: '4321');
     expect(cashier.user.id, cashierId);
+    expect(cashier.user.role, 'cashier');
     repository = MenuRepository(database);
   });
 
@@ -106,7 +107,7 @@ void main() {
     await repository.setMenuItemAvailable(cashier, id, false);
     final logs = await (await database.database).query('audit_logs',
       where: 'entity_id = ?', whereArgs: [id]);
-    expect(logs.map((e) => e['action']), contains('menu_item_enabled'));
+    expect(logs.map((e) => e['action']), contains('menu_item_disabled'));
     expect(logs.map((e) => e['action']), isNot(contains('menu_item_deleted')));
   });
 
