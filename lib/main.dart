@@ -10,6 +10,7 @@ import 'pages/menu_page.dart';
 import 'pages/kitchen_page.dart';
 import 'pages/dining_tables_page.dart';
 import 'pages/staff_management_page.dart';
+import 'pages/orders_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -186,6 +187,7 @@ class _PosShellState extends State<PosShell> {
           0 => const DashboardPage(),
           1 => BillingPage(actor: widget.session),
           2 => MenuPage(actor: widget.session),
+          3 => OrdersPage(actor: widget.session),
           4 => KitchenPage(actor: widget.session),
           5 => DiningTablesPage(actor: widget.session),
           6 => StaffManagementPage(actor: widget.session),
