@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -43,8 +43,11 @@ class AppDatabase {
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
-    // Add versioned migrations here. Never delete user data during an upgrade.
-    // Version 1 is the first released schema.
+    // Additive migrations preserve existing restaurant data.
+    if (oldVersion < 2) {
+      await db.execute('ALTER TABLE menu_items ADD COLUMN source_page INTEGER');
+      await db.execute('ALTER TABLE menu_items ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1))');
+    }
   }
 
   /// Closes this instance. Primarily useful for tests and controlled shutdown.
@@ -116,6 +119,8 @@ class AppDatabase {
       is_vegetarian INTEGER NOT NULL DEFAULT 0 CHECK (is_vegetarian IN (0, 1)),
       is_available INTEGER NOT NULL DEFAULT 1 CHECK (is_available IN (0, 1)),
       sort_order INTEGER NOT NULL DEFAULT 0,
+      source_page INTEGER,
+      needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1)),
       created_at_utc_ms INTEGER NOT NULL,
       updated_at_utc_ms INTEGER NOT NULL,
       FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL
