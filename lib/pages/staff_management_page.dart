@@ -119,7 +119,6 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     PosPermission.approveMenuItems => 'Approve imported menu items',
     PosPermission.deleteMenuItems => 'Delete menu items',
     PosPermission.manageInventory => 'Manage inventory and stock',
-    PosPermission.manageInventory => 'Manage inventory and stock',
   };
 
   Future<void> editPermissions(Map<String, Object?> member) async {
