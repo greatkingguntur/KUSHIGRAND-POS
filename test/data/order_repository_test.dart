@@ -63,7 +63,7 @@ void main() {
     expect(retry.reused, isTrue);
     expect(retry.totalPaise, 10500);
     expect((await orders.getOrderItems(first.id)).single['unit_price_paise'], 10000);
-    expect((await database.database).then((db) => db.query('orders')), completion(hasLength(1)));
+    expect(await (await database.database).query('orders'), hasLength(1));
   });
 
   test('rejects unreviewed or unavailable menu items and invalid quantities', () async {
