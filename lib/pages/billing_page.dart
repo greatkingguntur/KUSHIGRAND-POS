@@ -147,6 +147,7 @@ class _BillingPageState extends State<BillingPage> {
     );
     if (method == null || !mounted) return;
 
+    final messenger = ScaffoldMessenger.of(context);
     setState(() { submitting = true; error = null; });
     try {
       final lines = menuItems.where((item) => (quantities[item.id] ?? 0) > 0)
@@ -169,7 +170,7 @@ class _BillingPageState extends State<BillingPage> {
       if (!mounted) return;
       setState(() { quantities.clear(); submitting = false; selectedTableId = null; });
       await loadTables();
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(content: Text('Order ${order.orderNumber} placed and payment recorded.')),
       );
     } catch (e) {
