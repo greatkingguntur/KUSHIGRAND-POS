@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'data/app_database.dart';
 import 'data/auth_repository.dart';
 import 'pages/menu_page.dart';
+import 'pages/staff_management_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -86,7 +87,7 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (session != null) return PosShell(session: session!);
+    if (session != null) return PosShell(session: session!, onSignOut: () => setState(() => session = null));
     if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     return Scaffold(
       body: Center(child: ConstrainedBox(
@@ -121,8 +122,9 @@ class _AuthGateState extends State<AuthGate> {
 }
 
 class PosShell extends StatefulWidget {
-  const PosShell({super.key, required this.session});
+  const PosShell({super.key, required this.session, required this.onSignOut});
   final AuthSession session;
+  final VoidCallback onSignOut;
 
   @override
   State<PosShell> createState() => _PosShellState();
@@ -150,6 +152,8 @@ class _PosShellState extends State<PosShell> {
           Text('KUSHIGRAND POS', style: TextStyle(fontWeight: FontWeight.w800)),
         ]),
         actions: [
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Center(child: Text(widget.session.user.displayName))),
+          IconButton(tooltip: 'Sign out', onPressed: widget.onSignOut, icon: const Icon(Icons.logout)),
           const Tooltip(
             message: 'Local-first foundation. Synchronization is not implemented yet.',
             child: Chip(
@@ -176,6 +180,7 @@ class _PosShellState extends State<PosShell> {
         Expanded(child: switch (selectedIndex) {
           0 => const DashboardPage(),
           2 => MenuPage(actor: widget.session),
+          4 => StaffManagementPage(actor: widget.session),
           _ => FeaturePlaceholder(title: destinations[selectedIndex].label),
         }),
       ]),
