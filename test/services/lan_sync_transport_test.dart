@@ -145,7 +145,7 @@ void main() {
 
   test('transfers outbox event and acknowledges only after inbox receipt', () async {
     final client = LanSyncClient(masterUri: masterUri,
-      deviceId: deviceId, pairingToken: token);
+      deviceId: deviceId, pairingToken: token, certificateFingerprint: certificateFingerprint);
     final result = await client.syncPending(queue: queue);
     expect(result, {'sent': 1, 'duplicates': 0, 'failed': 0});
     expect((await queue.getStats())['synced'], 1);
@@ -157,7 +157,7 @@ void main() {
 
   test('master processes a received order into orders, items and kitchen ticket', () async {
     final client = LanSyncClient(masterUri: masterUri,
-      deviceId: deviceId, pairingToken: token);
+      deviceId: deviceId, pairingToken: token, certificateFingerprint: certificateFingerprint);
     final delivery = await client.syncPending(queue: queue);
     expect(delivery['sent'], 1);
 
@@ -187,7 +187,7 @@ void main() {
 
   test('master applies terminal payments idempotently and updates order balance', () async {
     final client = LanSyncClient(masterUri: masterUri,
-      deviceId: deviceId, pairingToken: token);
+      deviceId: deviceId, pairingToken: token, certificateFingerprint: certificateFingerprint);
     final terminalOrders = await (await terminalDb.database).query('orders');
     final orderId = terminalOrders.single['id'] as String;
     final firstDelivery = await client.syncPending(queue: queue);
@@ -245,7 +245,7 @@ void main() {
     );
 
     final firstClient = LanSyncClient(masterUri: masterUri,
-      deviceId: deviceId, pairingToken: token);
+      deviceId: deviceId, pairingToken: token, certificateFingerprint: certificateFingerprint);
     final secondQueue = SyncQueueRepository(secondDb);
     final secondClient = LanSyncClient(masterUri: masterUri,
       deviceId: secondPairing.deviceId,
@@ -293,7 +293,7 @@ void main() {
 
   test('unsupported event is explicitly rejected and permanently failed at sender', () async {
     final client = LanSyncClient(masterUri: masterUri,
-      deviceId: deviceId, pairingToken: token);
+      deviceId: deviceId, pairingToken: token, certificateFingerprint: certificateFingerprint);
     // Replace the fixture outbox with a validly formed but unsupported event.
     final db = await terminalDb.database;
     await db.delete('sync_queue');
