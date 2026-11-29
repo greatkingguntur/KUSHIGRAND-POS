@@ -14,6 +14,44 @@ import 'package:kushigrand_pos/data/sync_inbox_processor.dart';
 import 'package:kushigrand_pos/services/lan_sync_transport.dart';
 
 void main() {
+  group('trusted LAN address policy', () {
+    test('allows loopback for local-only diagnostics and tests', () {
+      expect(isTrustedLanAddress(InternetAddress('127.0.0.1')), isTrue);
+      expect(isTrustedLanAddress(InternetAddress('::1')), isTrue);
+    });
+
+    test('allows RFC1918 private IPv4 ranges', () {
+      for (final address in [
+        '10.2.3.4',
+        '172.16.0.1',
+        '172.31.255.254',
+        '192.168.1.20',
+      ]) {
+        expect(isTrustedLanAddress(InternetAddress(address)), isTrue,
+            reason: '$address should be accepted as a private LAN address');
+      }
+    });
+
+    test('allows IPv6 unique-local addresses', () {
+      expect(isTrustedLanAddress(InternetAddress('fc00::10')), isTrue);
+      expect(isTrustedLanAddress(InternetAddress('fd12:3456::10')), isTrue);
+    });
+
+    test('rejects public, link-local and unspecified addresses', () {
+      for (final address in [
+        '8.8.8.8',
+        '1.1.1.1',
+        '169.254.1.2',
+        '0.0.0.0',
+        '2001:4860:4860::8888',
+        'fe80::1',
+        '::',
+      ]) {
+        expect(isTrustedLanAddress(InternetAddress(address)), isFalse,
+            reason: '$address must not access the master sync listener');
+      }
+    });
+  });
   late Directory databaseDirectory;
   late AppDatabase masterDb;
   late AppDatabase terminalDb;
