@@ -120,6 +120,65 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     PosPermission.deleteMenuItems => 'Delete menu items',
   };
 
+  Future<void> editPermissions(Map<String, Object?> member) async {
+    final userId = member['id'] as String;
+    final db = await AppDatabase.instance.database;
+    final rows = await db.query('user_permissions',
+      columns: ['permission'], where: 'user_id = ? AND granted = 1', whereArgs: [userId]);
+    final selected = <PosPermission>{
+      for (final row in rows)
+        for (final permission in PosPermission.values)
+          if (permission.name == row['permission'] && permission != PosPermission.manageStaff)
+            permission,
+    };
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialog) => AlertDialog(
+          title: Text('Permissions — ${member['display_name']}'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Select the additional permissions this staff member needs.'),
+                const SizedBox(height: 8),
+                ...PosPermission.values.where((p) => p != PosPermission.manageStaff).map((permission) =>
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: selected.contains(permission),
+                    title: Text(_permissionLabel(permission)),
+                    onChanged: (checked) => setDialog(() {
+                      if (checked == true) { selected.add(permission); }
+                      else { selected.remove(permission); }
+                    }),
+                  )),
+              ],
+            )),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () async {
+              try {
+                await auth.updateStaffPermissions(
+                  actor: widget.actor, userId: userId, permissions: selected);
+                if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+              } catch (e) {
+                if (dialogContext.mounted) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text(e.toString())));
+                }
+              }
+            }, child: const Text('Save permissions')),
+          ],
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Staff permissions updated.')));
+    }
+  }
+
   Future<void> toggleActive(Map<String, Object?> member) async {
     final active = member['is_active'] == 1;
     try {
@@ -159,9 +218,19 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                 leading: CircleAvatar(child: Text((member['display_name'] as String).characters.first.toUpperCase())),
                 title: Text(member['display_name'] as String),
                 subtitle: Text('${member['role']} • ${active ? 'Active' : 'Deactivated'}'),
-                trailing: TextButton(
-                  onPressed: () => toggleActive(member),
-                  child: Text(active ? 'Deactivate' : 'Reactivate'),
+                trailing: Wrap(
+                  spacing: 4,
+                  children: [
+                    IconButton(
+                      tooltip: 'Edit permissions',
+                      onPressed: () => editPermissions(member),
+                      icon: const Icon(Icons.admin_panel_settings_outlined),
+                    ),
+                    TextButton(
+                      onPressed: () => toggleActive(member),
+                      child: Text(active ? 'Deactivate' : 'Reactivate'),
+                    ),
+                  ],
                 ),
               ));
             })),
