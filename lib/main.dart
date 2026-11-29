@@ -17,14 +17,6 @@ class KushiGrandPosApp extends StatelessWidget {
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF176B55)),
         scaffoldBackgroundColor: const Color(0xFFF7F8F7),
-        cardTheme: CardThemeData(
-          elevation: 0,
-          color: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFFE8ECE9)),
-          ),
-        ),
       ),
       home: const PosShell(),
     );
