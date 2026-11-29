@@ -42,7 +42,7 @@ class ReceiptService {
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
           pw.Center(child: pw.Text('KUSHIGRAND',
-              style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold))),
+              style: const pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold))),
           pw.Center(child: pw.Text('RESTAURANT BILL',
               style: const pw.TextStyle(fontSize: 9))),
           pw.SizedBox(height: 8),
@@ -56,11 +56,11 @@ class ReceiptService {
           pw.Divider(),
           pw.Row(children: [
             pw.Expanded(flex: 5, child: pw.Text('ITEM',
-                style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8))),
+                style: const pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8))),
             pw.Expanded(child: pw.Text('QTY', textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8))),
+                style: const pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8))),
             pw.Expanded(flex: 2, child: pw.Text('AMOUNT', textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8))),
+                style: const pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8))),
           ]),
           pw.SizedBox(height: 4),
           for (final item in items)
@@ -86,7 +86,7 @@ class ReceiptService {
           _total('TOTAL', total, bold: true),
           pw.SizedBox(height: 5),
           pw.Text('PAYMENTS',
-              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
+              style: const pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
           if (payments.isEmpty)
             pw.Text('No payment recorded', style: const pw.TextStyle(fontSize: 8)),
           for (final payment in payments)
