@@ -103,16 +103,53 @@ class LanSyncServer {
         idempotencyKey: decoded['idempotency_key'] as String? ?? '',
         payload: Map<String, Object?>.from(payload),
       );
-      // Persist first, then apply supported events before acknowledging the
-      // sender. If processing is not configured, the durable inbox remains
-      // available for a separately managed processor.
-      await _processor?.processReceived(limit: 50);
+      // A sender is acknowledged only after the master has applied the
+      // event. A durable inbox receipt alone is not business-data acceptance.
+      if (_processor == null) {
+        request.response.statusCode = HttpStatus.serviceUnavailable;
+        await _writeJson(request.response, {
+          'accepted': false,
+          'error': 'Master event processor is unavailable; retry later.',
+        });
+        return;
+      }
+      await _processor!.processReceived(limit: 50);
+      final finalStatus = await _inbox.getEventStatus(
+        decoded['idempotency_key'] as String? ?? '',
+      );
+      if (finalStatus == null || finalStatus['status'] == 'received') {
+        request.response.statusCode = HttpStatus.serviceUnavailable;
+        await _writeJson(request.response, {
+          'accepted': false,
+          'error': 'Master has not finished processing this event; retry later.',
+        });
+        return;
+      }
+      if (finalStatus['status'] == 'rejected') {
+        request.response.statusCode = HttpStatus.unprocessableEntity;
+        await _writeJson(request.response, {
+          'accepted': false,
+          'rejected': true,
+          'receipt_id': receipt.id,
+          'status': 'rejected',
+          'error': finalStatus['last_error'] ?? 'Master rejected this event.',
+        });
+        return;
+      }
+      if (finalStatus['status'] != 'processed') {
+        request.response.statusCode = HttpStatus.serviceUnavailable;
+        await _writeJson(request.response, {
+          'accepted': false,
+          'error': 'Master event processing is incomplete; retry later.',
+        });
+        return;
+      }
       request.response.statusCode = HttpStatus.ok;
       await _writeJson(request.response, {
         'accepted': true,
         'duplicate': receipt.duplicate,
         'receipt_id': receipt.id,
-        'status': receipt.status,
+        'status': 'processed',
       });
     } on ArgumentError catch (error) {
       request.response.statusCode = HttpStatus.badRequest;
@@ -208,9 +245,18 @@ class LanSyncClient {
         final response = await request.close();
         final responseBody = await utf8.decoder.bind(response).join();
         final decoded = responseBody.isEmpty ? null : jsonDecode(responseBody);
+        if (response.statusCode == HttpStatus.unprocessableEntity &&
+            decoded is Map<String, dynamic> && decoded['rejected'] == true) {
+          final reason = decoded['error'] is String
+              ? decoded['error'] as String : 'Master permanently rejected this event.';
+          await queue.reject(key, reason: reason);
+          failed++;
+          continue;
+        }
         if (response.statusCode != HttpStatus.ok ||
-            decoded is! Map<String, dynamic> || decoded['accepted'] != true) {
-          throw HttpException('Master rejected event (HTTP ${response.statusCode}).');
+            decoded is! Map<String, dynamic> || decoded['accepted'] != true ||
+            decoded['status'] != 'processed') {
+          throw HttpException('Master did not process event (HTTP ${response.statusCode}).');
         }
         if (!await queue.acknowledge(key)) {
           throw StateError('Master accepted event but local acknowledgement failed.');
