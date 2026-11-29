@@ -6,6 +6,7 @@ import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../data/device_repository.dart';
 import '../services/master_sync_runtime.dart';
+import '../services/terminal_connection_settings.dart';
 
 class StaffManagementPage extends StatefulWidget {
   const StaffManagementPage({super.key, required this.actor});
@@ -18,6 +19,12 @@ class StaffManagementPage extends StatefulWidget {
 class _StaffManagementPageState extends State<StaffManagementPage> {
   final auth = AuthRepository(AppDatabase.instance);
   final devices = DeviceRepository(AppDatabase.instance);
+  final terminalSettings = TerminalConnectionSettings();
+  final masterAddressController = TextEditingController();
+  final terminalIdController = TextEditingController();
+  final pairingTokenController = TextEditingController();
+  TerminalConnectionConfig? terminalConfig;
+  bool terminalSetupBusy = false;
   List<RegisteredDevice> terminals = [];
   List<Map<String, Object?>> staff = [];
   bool loading = true;
@@ -29,6 +36,64 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
   void initState() {
     super.initState();
     load();
+    loadTerminalConnection();
+  }
+
+  Future<void> loadTerminalConnection() async {
+    try {
+      final config = await terminalSettings.read();
+      if (!mounted) return;
+      setState(() {
+        terminalConfig = config;
+        if (config != null) {
+          masterAddressController.text = config.masterUri.toString();
+          terminalIdController.text = config.deviceId;
+          pairingTokenController.clear();
+        }
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    }
+  }
+
+  Future<void> pairThisTerminal() async {
+    setState(() => terminalSetupBusy = true);
+    try {
+      await terminalSettings.pair(
+        database: AppDatabase.instance,
+        masterAddress: masterAddressController.text,
+        deviceId: terminalIdController.text,
+        pairingToken: pairingTokenController.text,
+      );
+      final config = await terminalSettings.read();
+      if (!mounted) return;
+      setState(() => terminalConfig = config);
+      pairingTokenController.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Terminal paired. Orders created on this device will use the registered terminal ID.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) setState(() => terminalSetupBusy = false);
+    }
+  }
+
+  Future<void> disconnectThisTerminal() async {
+    setState(() => terminalSetupBusy = true);
+    try {
+      await terminalSettings.disconnect();
+      if (!mounted) return;
+      setState(() => terminalConfig = null);
+      masterAddressController.clear();
+      terminalIdController.clear();
+      pairingTokenController.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Terminal credentials removed from secure storage.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) setState(() => terminalSetupBusy = false);
+    }
   }
 
   Future<void> load() async {
@@ -362,6 +427,49 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
           ]),
         )),
 
+        const SizedBox(height: 12),
+        Card(child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.phonelink_ring),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Connect this device to a master tablet',
+                style: Theme.of(context).textTheme.titleMedium)),
+              if (terminalConfig != null)
+                const Chip(label: Text('Paired'), avatar: Icon(Icons.verified, size: 16)),
+            ]),
+            const SizedBox(height: 6),
+            const Text('On the master tablet, start Master LAN sync and register this terminal. Enter the master address, device ID and one-time pairing token below. The token is stored in encrypted device storage, not SQLite.'),
+            const SizedBox(height: 10),
+            TextField(controller: masterAddressController,
+              decoration: const InputDecoration(labelText: 'Master address', hintText: 'http://192.168.1.10:8765'),
+              keyboardType: TextInputType.url),
+            const SizedBox(height: 8),
+            TextField(controller: terminalIdController,
+              decoration: const InputDecoration(labelText: 'Terminal device ID')),
+            const SizedBox(height: 8),
+            TextField(controller: pairingTokenController, obscureText: true,
+              decoration: const InputDecoration(labelText: 'One-time pairing token')),
+            const SizedBox(height: 10),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              if (terminalConfig != null)
+                TextButton(onPressed: terminalSetupBusy ? null : disconnectThisTerminal,
+                  child: const Text('Disconnect')),
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                onPressed: terminalSetupBusy ? null : pairThisTerminal,
+                icon: terminalSetupBusy
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.link),
+                label: Text(terminalConfig == null ? 'Test & pair terminal' : 'Update connection'),
+              ),
+            ]),
+            if (terminalConfig != null)
+              const Text('Connection details are saved on this device. Sync transmission is the next step; pairing alone does not send orders.',
+                style: TextStyle(fontSize: 12, color: Colors.green)),
+          ]),
+        )),
         const SizedBox(height: 12),
         Card(
           child: Padding(
