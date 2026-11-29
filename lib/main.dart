@@ -210,6 +210,12 @@ class _PosShellState extends State<PosShell> {
                   onPressed: sync.isPaired && !sync.isBusy ? sync.syncNow : null,
                   icon: const Icon(Icons.sync),
                 ),
+                if (failed > 0)
+                  IconButton(
+                    tooltip: 'View failed sync events',
+                    onPressed: () => _showSyncFailures(context),
+                    icon: const Icon(Icons.error_outline, color: Colors.deepOrange),
+                  ),
                 Tooltip(
                   message: sync.lastError ?? 'Terminal synchronization status',
                   child: Chip(
