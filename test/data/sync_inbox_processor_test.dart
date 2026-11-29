@@ -93,7 +93,7 @@ void main() {
     expect(masterTicket['status'], 'queued');
 
     for (final status in ['preparing', 'ready', 'served']) {
-      final eventId = 'terminal-ticket-$status';
+      const eventId = 'terminal-ticket-1';
       await receive(
         type: 'kot_ticket',
         id: eventId,
