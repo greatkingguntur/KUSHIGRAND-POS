@@ -13,13 +13,14 @@ import 'package:kushigrand_pos/data/sync_queue_repository.dart';
 import 'package:kushigrand_pos/services/lan_sync_transport.dart';
 
 void main() {
+  late Directory databaseDirectory;
   late AppDatabase masterDb;
   late AppDatabase terminalDb;
   late SyncInboxRepository inbox;
   late SyncQueueRepository queue;
   late String deviceId;
   late String token;
-  late LanSyncServer server;
+  LanSyncServer? server;
   late Uri masterUri;
 
   setUpAll(() {
@@ -28,8 +29,15 @@ void main() {
   });
 
   setUp(() async {
-    masterDb = AppDatabase(databasePath: inMemoryDatabasePath);
-    terminalDb = AppDatabase(databasePath: inMemoryDatabasePath);
+    // Use distinct on-disk databases: the master and terminal must never share
+    // the same SQLite file, even in tests.
+    databaseDirectory = await Directory.systemTemp.createTemp('lan_sync_test_');
+    masterDb = AppDatabase(
+      databasePath: '${databaseDirectory.path}/master.db',
+    );
+    terminalDb = AppDatabase(
+      databasePath: '${databaseDirectory.path}/terminal.db',
+    );
     await masterDb.database;
     await terminalDb.database;
     final masterAuth = AuthRepository(masterDb);
@@ -53,14 +61,15 @@ void main() {
       orderType: 'takeaway',
       lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]);
     server = LanSyncServer(inbox);
-    masterUri = await server.start(
+    masterUri = await server!.start(
       bindAddress: InternetAddress.loopbackIPv4, port: 0);
   });
 
   tearDown(() async {
-    await server.stop();
+    await server?.stop();
     await masterDb.close();
     await terminalDb.close();
+    await databaseDirectory.delete(recursive: true);
   });
 
   test('health endpoint confirms protocol compatibility', () async {
