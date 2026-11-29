@@ -28,7 +28,7 @@ void main() {
     final importer = MenuCatalogImporter(database);
 
     final firstCount = await importer.importReadableItems(actor: owner);
-    final secondCount = await importer.importReadableItems();
+    final secondCount = await importer.importReadableItems(actor: owner);
 
     final db = await database.database;
     final rows = await db.query('menu_items');
