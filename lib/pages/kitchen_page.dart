@@ -1,9 +1,11 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../data/order_repository.dart';
+import '../services/receipt_service.dart';
 
 class KitchenPage extends StatefulWidget {
   const KitchenPage({super.key, required this.actor});
@@ -15,6 +17,7 @@ class KitchenPage extends StatefulWidget {
 
 class _KitchenPageState extends State<KitchenPage> {
   final repository = OrderRepository(AppDatabase.instance);
+  final receiptService = ReceiptService();
   List<Map<String, Object?>> tickets = [];
   final Map<String, List<Map<String, Object?>>> items = {};
   bool loading = true;
@@ -60,6 +63,48 @@ class _KitchenPageState extends State<KitchenPage> {
     _ => 'Completed',
   };
 
+
+  Future<void> _printTicket(
+    Map<String, Object?> ticket,
+    List<Map<String, Object?>> ticketItems,
+  ) async {
+    final paperWidth = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Select thermal paper size'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialogContext, 58.0),
+            child: const Text('58mm printer'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialogContext, 80.0),
+            child: const Text('80mm printer'),
+          ),
+        ],
+      ),
+    );
+    if (paperWidth == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final bytes = await receiptService.buildKotPdf(
+        ticket: ticket,
+        items: ticketItems,
+        paperWidthMm: paperWidth,
+      );
+      await Printing.layoutPdf(
+        name: 'KOT-${ticket['ticket_number'] ?? 'ticket'}',
+        onLayout: (_) async => bytes,
+      );
+    } catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Could not print kitchen ticket: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (loading) return const Center(child: CircularProgressIndicator());
@@ -99,6 +144,13 @@ class _KitchenPageState extends State<KitchenPage> {
                     Expanded(child: Text(ticket['ticket_number'] as String,
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
                     Chip(label: Text(status.toUpperCase())),
+                    IconButton(
+                      tooltip: 'Print kitchen ticket',
+                      onPressed: updating.contains(id)
+                          ? null
+                          : () => _printTicket(ticket, ticketItems),
+                      icon: const Icon(Icons.print_outlined),
+                    ),
                   ]),
                   Text('Order: ${ticket['order_number']} • ${orderType.replaceAll('_', ' ').toUpperCase()}${table == null ? '' : ' • $table'}'),
                   if ((ticket['order_notes'] as String?)?.isNotEmpty ?? false)

@@ -51,4 +51,50 @@ void main() {
     );
     expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
   });
+
+  test('builds kitchen tickets for 58mm and 80mm thermal rolls', () async {
+    final service = ReceiptService();
+    final ticket = {
+      'ticket_number': 'KOT-20261130-0001',
+      'order_number': 'KG-20261130-0001',
+      'order_type': 'dine_in',
+      'table_name': 'Table 4',
+      'order_notes': 'Less spicy',
+      'kitchen_note': 'Rush order',
+      'created_at_utc_ms': DateTime(2026, 11, 30, 12).millisecondsSinceEpoch,
+    };
+    final items = [
+      {
+        'item_name_snapshot': 'Paneer Butter Masala',
+        'quantity_milli': 2000,
+        'notes': 'No cream',
+      },
+      {
+        'item_name_snapshot': 'Butter Naan',
+        'quantity_milli': 3000,
+        'notes': '',
+      },
+    ];
+
+    for (final width in [58.0, 80.0]) {
+      final bytes = await service.buildKotPdf(
+        ticket: ticket,
+        items: items,
+        paperWidthMm: width,
+      );
+      expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+    }
+  });
+
+  test('rejects unsupported KOT paper widths', () async {
+    await expectLater(
+      ReceiptService().buildKotPdf(
+        ticket: {'ticket_number': 'KOT-1'},
+        items: const [],
+        paperWidthMm: 72,
+      ),
+      throwsArgumentError,
+    );
+  });
+
 }
