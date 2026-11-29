@@ -123,6 +123,22 @@ void main() {
     client.close(force: true);
   });
 
+  test('wrong certificate fingerprint is rejected', () async {
+    final client = LanSyncClient(masterUri: masterUri, deviceId: deviceId,
+      pairingToken: token, certificateFingerprint: List.filled(64, '0').join());
+    expect(client.checkMaster(), throwsA(anything));
+    client.close(force: true);
+  });
+
+  test('HTTP downgrade is rejected before making a request', () {
+    expect(() => LanSyncClient(
+      masterUri: masterUri.replace(scheme: 'http'),
+      deviceId: deviceId,
+      pairingToken: token,
+      certificateFingerprint: certificateFingerprint,
+    ), throwsArgumentError);
+  });
+
   test('pairing endpoint validates active terminal credentials', () async {
     final client = LanSyncClient(masterUri: masterUri,
       deviceId: deviceId, pairingToken: token, certificateFingerprint: certificateFingerprint);
