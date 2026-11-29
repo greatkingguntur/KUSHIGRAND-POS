@@ -32,14 +32,19 @@ class SalesReportRepository {
           AND status = 'cancelled') AS cancelled_count
     ''', [start, endExclusive, start, endExclusive, start, endExclusive, start, endExclusive]);
     final methods = await db.rawQuery('''
-      SELECT p.payment_method,
-        COALESCE(SUM(CASE WHEN p.status = 'captured' THEN p.amount_paise ELSE 0 END), 0) AS captured_paise,
-        COALESCE((SELECT SUM(r.amount_paise) FROM refunds r
-          WHERE r.payment_id = p.id AND r.created_at_utc_ms >= ? AND r.created_at_utc_ms < ?), 0) AS refunded_paise
-      FROM payments p
-      WHERE p.created_at_utc_ms >= ? AND p.created_at_utc_ms < ?
-      GROUP BY p.payment_method
-      ORDER BY p.payment_method
+      SELECT payment_method, SUM(captured_paise) AS captured_paise,
+        SUM(refunded_paise) AS refunded_paise
+      FROM (
+        SELECT payment_method, amount_paise AS captured_paise, 0 AS refunded_paise
+        FROM payments
+        WHERE status = 'captured' AND created_at_utc_ms >= ? AND created_at_utc_ms < ?
+        UNION ALL
+        SELECT p.payment_method, 0 AS captured_paise, r.amount_paise AS refunded_paise
+        FROM refunds r JOIN payments p ON p.id = r.payment_id
+        WHERE r.created_at_utc_ms >= ? AND r.created_at_utc_ms < ?
+      )
+      GROUP BY payment_method
+      ORDER BY payment_method
     ''', [start, endExclusive, start, endExclusive]);
     final items = methods.map((row) {
       final captured = (row['captured_paise'] as num).toInt();
