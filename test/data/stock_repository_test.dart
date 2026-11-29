@@ -36,6 +36,10 @@ void main() {
       openingQuantityMilli: 10000, lowStockThresholdMilli: 2000,
       idempotencyKey: 'opening-tea');
     expect((await stock.getInventory()).single['stock_quantity_milli'], 10000);
+    final openingEvents = await (await database.database).query('sync_queue',
+      where: "entity_type = 'stock_movement' AND entity_id = ?",
+      whereArgs: ['opening-tea']);
+    expect(openingEvents, isEmpty);
     final after = await stock.adjustStock(actor: owner, menuItemId: teaId,
       quantityDeltaMilli: 5000, reason: 'Supplier delivery', idempotencyKey: 'restock-tea-1');
     expect(after, 15000);
