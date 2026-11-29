@@ -1,3 +1,6 @@
+// Flutter 3.50 deprecates the umbrella import; keep it until the stable
+// Material UI package migration is complete for this app.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'data/app_database.dart';
@@ -55,9 +58,9 @@ class _PosShellState extends State<PosShell> {
           Text('KUSHIGRAND POS', style: TextStyle(fontWeight: FontWeight.w800)),
         ]),
         actions: [
-          Tooltip(
+          const Tooltip(
             message: 'Local-first foundation. Synchronization is not implemented yet.',
-            child: const Chip(
+            child: Chip(
               avatar: Icon(Icons.cloud_off, size: 16, color: Color(0xFF176B55)),
               label: Text('Local mode'),
               visualDensity: VisualDensity.compact,
