@@ -93,6 +93,48 @@ class _OrdersPageState extends State<OrdersPage> {
     }
   }
 
+
+  Future<void> _refundOrder(Map<String, Object?> order) async {
+    final reasonController = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Refund this order?'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('This records a full refund of ${money(order['paid_paise'])}. It does not initiate a bank, UPI or card reversal.'),
+          const SizedBox(height: 12),
+          TextField(controller: reasonController, autofocus: true,
+            maxLength: 200, decoration: const InputDecoration(
+              labelText: 'Reason for refund', border: OutlineInputBorder())),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx),
+            child: const Text('Keep payment')),
+          FilledButton(onPressed: () {
+            final value = reasonController.text.trim();
+            if (value.isNotEmpty) Navigator.pop(ctx, value);
+          }, child: const Text('Confirm refund')),
+        ],
+      ),
+    );
+    reasonController.dispose();
+    if (reason == null || !mounted) return;
+    final id = order['id'] as String;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => updating.add(id));
+    try {
+      final amount = await repository.refundOrder(
+        actor: widget.actor, orderId: id, reason: reason);
+      await refresh();
+      if (mounted) messenger.showSnackBar(
+        SnackBar(content: Text('Refund recorded: ${money(amount)}')));
+    } catch (e) {
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) setState(() => updating.remove(id));
+    }
+  }
+
   Future<void> _showDetails(Map<String, Object?> order) async {
     final id = order['id'] as String;
     final messenger = ScaffoldMessenger.of(context);
@@ -139,6 +181,7 @@ class _OrdersPageState extends State<OrdersPage> {
                 _totalRow('Tax', money(order['tax_paise'])),
                 _totalRow('Total', money(order['total_paise'])),
                 _totalRow('Paid', money(order['paid_paise'])),
+                _totalRow('Refunded', money(payments.where((p) => p['status'] == 'refunded').fold<int>(0, (sum, p) => sum + (p['amount_paise'] as int)))),
                 _totalRow('Balance', money((order['total_paise'] as int) - (order['paid_paise'] as int))),
               ],
             )),
@@ -164,6 +207,16 @@ class _OrdersPageState extends State<OrdersPage> {
               icon: const Icon(Icons.print_outlined),
               label: const Text('Print receipt'),
             ),
+            if (['owner', 'manager'].contains(widget.actor.user.role) &&
+                order['payment_status'] == 'paid')
+              TextButton.icon(
+                onPressed: () async {
+                  Navigator.pop(dialogContext);
+                  await _refundOrder(order);
+                },
+                icon: const Icon(Icons.currency_exchange),
+                label: const Text('Refund full amount'),
+              ),
             TextButton(onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Close')),
           ],
