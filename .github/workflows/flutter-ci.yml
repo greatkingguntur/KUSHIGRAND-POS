@@ -43,3 +43,9 @@ jobs:
 
       - name: Run automated tests
         run: flutter test --reporter expanded
+
+      - name: Generate Android platform runner
+        run: bash tool/ensure_android_platform.sh
+
+      - name: Build Android debug APK
+        run: flutter build apk --debug
