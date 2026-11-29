@@ -74,6 +74,22 @@ void main() {
     expect(await sync.claimBatch(nowUtcMs: 999999), isEmpty);
   });
 
+  test('lists failed event diagnostics without exposing payload or idempotency key', () async {
+    final event = (await sync.claimBatch(nowUtcMs: 100000)).single;
+    final key = event['idempotency_key'] as String;
+    expect(await sync.reject(key, reason: 'Unsupported sync event type.',
+      nowUtcMs: 100100), isTrue);
+
+    final failures = await sync.getFailedEvents();
+    expect(failures, hasLength(1));
+    expect(failures.single['entity_type'], 'order');
+    expect(failures.single['entity_id'], isNotEmpty);
+    expect(failures.single['attempt_count'], 1);
+    expect(failures.single['last_error'], 'Unsupported sync event type.');
+    expect(failures.single.containsKey('payload_json'), isFalse);
+    expect(failures.single.containsKey('idempotency_key'), isFalse);
+  });
+
   test('rejects invalid batch limits and unknown acknowledgements', () async {
     await expectLater(sync.claimBatch(limit: 0), throwsArgumentError);
     expect(await sync.acknowledge('not-a-real-event'), isFalse);
