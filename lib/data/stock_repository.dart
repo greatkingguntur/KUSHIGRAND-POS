@@ -147,15 +147,19 @@ class StockRepository {
       'idempotency_key': key, 'reason': reason, 'actor_user_id': actorId,
       'created_at_utc_ms': now,
     });
-    await txn.insert('sync_queue', {
-      'id': _id(), 'entity_type': 'stock_movement', 'entity_id': key,
-      'operation': 'upsert',
-      'payload_json': jsonEncode({'menu_item_id': menuItemId, 'sku': sku, 'movement_type': type,
-        'quantity_delta_milli': delta, 'stock_after_milli': after,
-        'idempotency_key': key, 'reason': reason, 'created_at_utc_ms': now}),
-      'idempotency_key': 'stock:$key', 'status': 'pending', 'attempt_count': 0,
-      'created_at_utc_ms': now, 'updated_at_utc_ms': now,
-    });
+    // Opening balances are local setup, not additive sync events. Sending
+    // them from several terminals could multiply the master's opening stock.
+    if (type == 'restock' || type == 'adjustment') {
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'stock_movement', 'entity_id': key,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({'menu_item_id': menuItemId, 'sku': sku, 'movement_type': type,
+          'quantity_delta_milli': delta, 'stock_after_milli': after,
+          'idempotency_key': key, 'reason': reason, 'created_at_utc_ms': now}),
+        'idempotency_key': 'stock:$key', 'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
+    }
   }
 
   Future<void> _audit(Transaction txn, AuthSession actor, String itemId,
