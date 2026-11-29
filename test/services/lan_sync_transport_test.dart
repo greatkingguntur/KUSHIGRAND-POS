@@ -123,6 +123,46 @@ void main() {
     client.close(force: true);
   });
 
+  test('master applies terminal payments idempotently and updates order balance', () async {
+    final client = LanSyncClient(masterUri: masterUri,
+      deviceId: deviceId, pairingToken: token);
+    final terminalOrders = await (await terminalDb.database).query('orders');
+    final orderId = terminalOrders.single['id'] as String;
+    final firstDelivery = await client.syncPending(queue: queue);
+    expect(firstDelivery['sent'], 1);
+    final processor = SyncInboxProcessor(masterDb);
+    expect((await processor.processReceived()).processed, 1);
+
+    final terminalAuth = AuthRepository(terminalDb);
+    final terminalOwner = await terminalAuth.signIn(
+      displayName: 'Terminal owner', pin: '5678');
+    await OrderRepository(terminalDb).recordPayment(
+      actor: terminalOwner, orderId: orderId, idempotencyKey: 'lan-test-payment',
+      method: 'upi', amountPaise: 10500, referenceNumber: 'UPI-REF-1');
+    final paymentDelivery = await client.syncPending(queue: queue);
+    expect(paymentDelivery['sent'], 1);
+    final applied = await processor.processReceived();
+    expect(applied.processed, 1);
+    expect(applied.rejected, 0);
+
+    final db = await masterDb.database;
+    final payments = await db.query('payments');
+    final masterOrder = (await db.query('orders',
+      where: 'id = ?', whereArgs: [orderId])).single;
+    expect(payments, hasLength(1));
+    expect(payments.single['amount_paise'], 10500);
+    expect(payments.single['payment_method'], 'upi');
+    expect(payments.single['reference_number'], 'UPI-REF-1');
+    expect(payments.single['device_id'], deviceId);
+    expect(masterOrder['payment_status'], 'paid');
+    expect((await db.query('audit_logs',
+      where: 'action = ?', whereArgs: ['terminal_payment_synced'])), hasLength(1));
+
+    final replay = await processor.processReceived();
+    expect(replay.processed, 0);
+    expect(await db.query('payments'), hasLength(1));
+    client.close(force: true);
+  });
   test('master rejects unsupported inbox events without applying them', () async {
     await inbox.receive(
       sourceDeviceId: deviceId,
