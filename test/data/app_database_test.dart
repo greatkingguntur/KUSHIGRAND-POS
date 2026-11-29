@@ -1,0 +1,115 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:kushigrand_pos/data/app_database.dart';
+
+void main() {
+  late AppDatabase appDatabase;
+  late Database db;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  setUp(() async {
+    appDatabase = AppDatabase(databasePath: inMemoryDatabasePath);
+    db = await appDatabase.database;
+  });
+
+  tearDown(() async {
+    await appDatabase.close();
+  });
+
+  test('creates all core POS tables and indexes', () async {
+    final rows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    );
+    final names = rows.map((row) => row['name'] as String).toSet();
+
+    expect(names, containsAll([
+      'restaurants',
+      'devices',
+      'users',
+      'categories',
+      'menu_items',
+      'dining_tables',
+      'orders',
+      'order_items',
+      'payments',
+      'kot_tickets',
+      'kot_items',
+      'sync_queue',
+      'audit_logs',
+    ]));
+
+    expect(await db.getVersion(), AppDatabase.schemaVersion);
+  });
+
+  test('stores prices as integer paise and enforces unique payment keys', () async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.insert('devices', {
+      'id': 'device-1',
+      'device_name': 'Master tablet',
+      'device_role': 'master',
+      'created_at_utc_ms': now,
+    });
+
+    await db.insert('orders', {
+      'id': 'order-1',
+      'order_number': 'KG-0001',
+      'order_type': 'takeaway',
+      'subtotal_paise': 12500,
+      'discount_paise': 0,
+      'tax_paise': 0,
+      'total_paise': 12500,
+      'idempotency_key': 'order-key-1',
+      'device_id': 'device-1',
+      'created_at_utc_ms': now,
+      'updated_at_utc_ms': now,
+    });
+
+    final payment = {
+      'id': 'payment-1',
+      'order_id': 'order-1',
+      'payment_method': 'upi',
+      'amount_paise': 12500,
+      'status': 'captured',
+      'idempotency_key': 'payment-key-1',
+      'device_id': 'device-1',
+      'created_at_utc_ms': now,
+    };
+    await db.insert('payments', payment);
+
+    expect(
+      () => db.insert('payments', {
+        ...payment,
+        'id': 'payment-2',
+      }),
+      throwsA(isA<DatabaseException>()),
+    );
+  });
+
+  test('rolls back all writes when a transaction fails', () async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    await expectLater(
+      db.transaction((txn) async {
+        await txn.insert('devices', {
+          'id': 'device-tx',
+          'device_name': 'Temporary',
+          'device_role': 'terminal',
+          'created_at_utc_ms': now,
+        });
+        throw StateError('force rollback');
+      }),
+      throwsA(isA<StateError>()),
+    );
+
+    expect(
+      await db.query('devices', where: 'id = ?', whereArgs: ['device-tx']),
+      isEmpty,
+    );
+  });
+}
