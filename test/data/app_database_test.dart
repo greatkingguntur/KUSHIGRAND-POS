@@ -82,8 +82,8 @@ void main() {
     };
     await db.insert('payments', payment);
 
-    expect(
-      () => db.insert('payments', {
+    await expectLater(
+      db.insert('payments', {
         ...payment,
         'id': 'payment-2',
       }),
