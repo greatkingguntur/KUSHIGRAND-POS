@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../data/menu_repository.dart';
 import '../data/menu_catalog_importer.dart';
+import '../data/menu_catalog_importer.dart';
 
 class MenuPage extends StatefulWidget {
   const MenuPage({super.key});
@@ -140,6 +141,34 @@ class _MenuPageState extends State<MenuPage> {
     if (saved == true) await load();
   }
 
+  Future<void> importPrintedMenu() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Import Kushi Grand menu?'),
+        content: Text('Import ${kushiGrandCatalog.length} clearly transcribed items. Existing imported items will be skipped. Imported entries require owner review before production use.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Import')),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    try {
+      final inserted = await MenuCatalogImporter(AppDatabase.instance).importReadableItems();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Imported $inserted new items. Existing items were left unchanged.')),
+      );
+      await load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Menu import failed: $e')),
+      );
+    }
+  }
+
   Future<void> deleteItem(MenuItem item) async {
     final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: const Text('Delete menu item?'),
@@ -159,6 +188,7 @@ class _MenuPageState extends State<MenuPage> {
         Text('Menu management', style: Theme.of(context).textTheme.headlineSmall),
         Wrap(spacing: 8, children: [
           OutlinedButton.icon(onPressed: importCatalog, icon: const Icon(Icons.download_outlined), label: const Text('Import printed menu')),
+          OutlinedButton.icon(onPressed: importPrintedMenu, icon: const Icon(Icons.download_outlined), label: const Text('Import printed menu')),
           OutlinedButton.icon(onPressed: () => editCategory(), icon: const Icon(Icons.category_outlined), label: const Text('Add category')),
           FilledButton.icon(onPressed: () => editItem(), icon: const Icon(Icons.add), label: const Text('Add item')),
         ]),
