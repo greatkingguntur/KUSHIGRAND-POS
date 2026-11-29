@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+
 import '../data/sync_inbox_repository.dart';
 import '../data/sync_inbox_processor.dart';
 import '../data/sync_queue_repository.dart';
+import 'master_tls_identity.dart';
 
 /// Returns true only for loopback (used by local tests) or private LAN IPs.
 /// Public, link-local and unspecified addresses are deliberately rejected.
@@ -22,18 +25,22 @@ bool isTrustedLanAddress(InternetAddress address) {
   return false;
 }
 
-/// HTTP transport for a terminal-to-master LAN connection.
+/// HTTPS transport for a terminal-to-master LAN connection.
 ///
 /// Bind only on a trusted restaurant LAN. Pairing credentials authenticate
 /// every event; use a private, isolated Wi-Fi network and do not expose this
 /// listener to the public internet.
 class LanSyncServer {
-  LanSyncServer(this._inbox, {SyncInboxProcessor? processor})
-      : _processor = processor;
+  LanSyncServer(this._inbox, {required MasterTlsIdentity tlsIdentity, SyncInboxProcessor? processor})
+      : _processor = processor,
+        _tlsIdentity = tlsIdentity;
 
   final SyncInboxRepository _inbox;
   final SyncInboxProcessor? _processor;
+  final MasterTlsIdentity _tlsIdentity;
   HttpServer? _server;
+
+  String? get certificateFingerprint => _tlsIdentity.fingerprint;
 
   InternetAddress? get address => _server?.address;
   int? get port => _server?.port;
@@ -42,14 +49,15 @@ class LanSyncServer {
   Future<Uri> start({InternetAddress? bindAddress, int port = 8765}) async {
     if (_server != null) throw StateError('LAN sync server is already running.');
     if (port < 0 || port > 65535) throw ArgumentError.value(port, 'port');
-    final server = await HttpServer.bind(
+    final server = await HttpServer.bindSecure(
       bindAddress ?? InternetAddress.anyIPv4,
       port,
+      _tlsIdentity.createSecurityContext(),
       shared: false,
     );
     _server = server;
     server.listen(_handleRequest, onError: (_) {});
-    return Uri(scheme: 'http', host: server.address.address, port: server.port);
+    return Uri(scheme: 'https', host: server.address.address, port: server.port);
   }
 
   Future<void> stop() async {
@@ -204,14 +212,114 @@ class LanSyncServer {
   }
 }
 
-/// Sends claimed outbox events and acknowledges only durable master receipts.
+/// Sends claimed outbox events over certificate-pinned HTTPS.
 class LanSyncClient {
   LanSyncClient({
     required this.masterUri,
     required this.deviceId,
     required this.pairingToken,
+    required this.certificateFingerprint,
     HttpClient? httpClient,
-  }) : _httpClient = httpClient ?? HttpClient();
+  }) : _httpClient = httpClient ?? HttpClient() {
+    if (masterUri.scheme != 'https') {
+      throw ArgumentError('LAN sync requires HTTPS; HTTP downgrade is not permitted.');
+    }
+    final pin = certificateFingerprint.replaceAll(':', '').toLowerCase();
+    if (!RegExp(r'^[a-f0-9]{64}
+
+  final Uri masterUri;
+  final String deviceId;
+  final String pairingToken;
+  final String certificateFingerprint;
+  final HttpClient _httpClient;
+
+  Future<bool> checkMaster() async {
+    final request = await _httpClient.getUrl(masterUri.resolve('/v1/health'));
+    request.followRedirects = false;
+    final response = await request.close();
+    final body = await utf8.decoder.bind(response).join();
+    if (response.statusCode != HttpStatus.ok) return false;
+    final decoded = jsonDecode(body);
+    return decoded is Map<String, dynamic> &&
+        decoded['status'] == 'ok' && decoded['protocol'] == 1;
+  }
+
+  Future<bool> validateCredentials() async {
+    final request = await _httpClient.postUrl(
+      masterUri.resolve('/v1/pairing/validate'),
+    );
+    request.followRedirects = false;
+    request.headers.set('x-device-id', deviceId);
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $pairingToken');
+    final response = await request.close();
+    final body = await utf8.decoder.bind(response).join();
+    if (response.statusCode != HttpStatus.ok) return false;
+    final decoded = jsonDecode(body);
+    return decoded is Map<String, dynamic> &&
+        decoded['paired'] == true &&
+        decoded['protocol'] == 1;
+  }
+
+  Future<Map<String, int>> syncPending({
+    required SyncQueueRepository queue,
+    int batchSize = 50,
+  }) async {
+    final events = await queue.claimBatch(limit: batchSize);
+    var sent = 0;
+    var duplicates = 0;
+    var failed = 0;
+    for (final event in events) {
+      final key = event['idempotency_key'] as String;
+      try {
+        final request = await _httpClient.postUrl(masterUri.resolve('/v1/events'));
+        request.followRedirects = false;
+        request.headers.contentType = ContentType.json;
+        request.headers.set('x-device-id', deviceId);
+        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $pairingToken');
+        request.write(jsonEncode({
+          'entity_type': event['entity_type'],
+          'entity_id': event['entity_id'],
+          'operation': event['operation'],
+          'idempotency_key': key,
+          'payload': event['payload'],
+        }));
+        final response = await request.close();
+        final responseBody = await utf8.decoder.bind(response).join();
+        final decoded = responseBody.isEmpty ? null : jsonDecode(responseBody);
+        if (response.statusCode == HttpStatus.unprocessableEntity &&
+            decoded is Map<String, dynamic> && decoded['rejected'] == true) {
+          final reason = decoded['error'] is String
+              ? decoded['error'] as String : 'Master permanently rejected this event.';
+          await queue.reject(key, reason: reason);
+          failed++;
+          continue;
+        }
+        if (response.statusCode != HttpStatus.ok ||
+            decoded is! Map<String, dynamic> || decoded['accepted'] != true ||
+            decoded['status'] != 'processed') {
+          throw HttpException('Master did not process event (HTTP ${response.statusCode}).');
+        }
+        if (!await queue.acknowledge(key)) {
+          throw StateError('Master accepted event but local acknowledgement failed.');
+        }
+        sent++;
+        if (decoded['duplicate'] == true) duplicates++;
+      } catch (error) {
+        await queue.recordFailure(key, error: error.toString());
+        failed++;
+      }
+    }
+    return {'sent': sent, 'duplicates': duplicates, 'failed': failed};
+  }
+
+  void close({bool force = false}) => _httpClient.close(force: force);
+}
+).hasMatch(pin)) {
+      throw ArgumentError('A valid SHA-256 master certificate fingerprint is required.');
+    }
+    _httpClient.badCertificateCallback = (certificate, host, port) =>
+        sha256.convert(certificate.der).toString() == pin;
+  }
 
   final Uri masterUri;
   final String deviceId;
