@@ -21,6 +21,16 @@ Offline-first restaurant point-of-sale application for Android phones and tablet
 ## Build
 `flutter build apk --release`
 
+## Database foundation
+The first SQLite schema is in `lib/data/app_database.dart`. It creates:
+- Restaurant, device, user, category, menu item and dining table records
+- Orders, immutable order-item name/price snapshots and payments
+- Kitchen order tickets and ticket items
+- A durable sync queue with unique idempotency keys
+- Audit logs and indexes for common POS queries
+
+Money is stored as integer paise to avoid floating-point rounding. Dates are stored as UTC epoch milliseconds. The database enables SQLite foreign-key enforcement and uses schema versioning. Unit tests use the FFI SQLite implementation so database behavior can be tested without an Android emulator.
+
 ## Project principles
 - Billing must work without internet access.
 - Persist transactions locally before synchronization.
@@ -28,4 +38,4 @@ Offline-first restaurant point-of-sale application for Android phones and tablet
 - Never silently discard queued transactions.
 - Test calculations and persistence before production use.
 
-The initial Flutter foundation is not yet a production billing system. Billing, database migrations, printer support, and LAN synchronization will be implemented and tested in subsequent milestones.
+The initial database schema is a foundation, not a complete billing system. GST calculation rules, order workflows, LAN synchronization, printer support, backups and production hardening still need implementation and device testing.
