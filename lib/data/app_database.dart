@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -47,6 +47,18 @@ class AppDatabase {
     if (oldVersion < 2) {
       await db.execute('ALTER TABLE menu_items ADD COLUMN source_page INTEGER');
       await db.execute('ALTER TABLE menu_items ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1))');
+    }
+    if (oldVersion < 5) {
+      await db.execute('''CREATE TABLE refunds (
+        id TEXT PRIMARY KEY, payment_id TEXT NOT NULL UNIQUE, order_id TEXT NOT NULL,
+        amount_paise INTEGER NOT NULL CHECK (amount_paise > 0), reason TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL UNIQUE, created_by_user_id TEXT,
+        created_at_utc_ms INTEGER NOT NULL,
+        FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE RESTRICT,
+        FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT,
+        FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+      )''');
+      await db.execute('CREATE INDEX idx_refunds_order ON refunds(order_id, created_at_utc_ms)');
     }
     if (oldVersion < 4) {
       await db.execute('''CREATE TABLE checkout_attempts (
@@ -228,6 +240,17 @@ class AppDatabase {
     )
     ''',
     '''
+    CREATE TABLE refunds (
+      id TEXT PRIMARY KEY, payment_id TEXT NOT NULL UNIQUE, order_id TEXT NOT NULL,
+      amount_paise INTEGER NOT NULL CHECK (amount_paise > 0), reason TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL UNIQUE, created_by_user_id TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE RESTRICT,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT,
+      FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )
+    ''',
+    '''
     CREATE TABLE kot_tickets (
       id TEXT PRIMARY KEY,
       order_id TEXT NOT NULL,
@@ -294,6 +317,7 @@ class AppDatabase {
     'CREATE INDEX idx_orders_status ON orders(status, payment_status)',
     'CREATE INDEX idx_order_items_order ON order_items(order_id)',
     'CREATE INDEX idx_payments_order ON payments(order_id, created_at_utc_ms)',
+    'CREATE INDEX idx_refunds_order ON refunds(order_id, created_at_utc_ms)',
     'CREATE INDEX idx_kot_order_status ON kot_tickets(order_id, status)',
     'CREATE INDEX idx_sync_pending ON sync_queue(status, next_attempt_utc_ms, created_at_utc_ms)',
     'CREATE INDEX idx_audit_entity ON audit_logs(entity_type, entity_id, created_at_utc_ms)',
