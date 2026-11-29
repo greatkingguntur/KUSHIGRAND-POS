@@ -133,7 +133,7 @@ class SyncInboxProcessor {
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     await txn.update('kot_tickets', {
       'status': status,
-      'updated_at_utc_ms': updatedAt,
+      'updated_at_utc_ms': now,
     }, where: 'id = ?', whereArgs: [ticket['id']]);
     await txn.update('kot_items', {'status': status},
       where: 'kot_ticket_id = ?', whereArgs: [ticket['id']]);
@@ -142,7 +142,7 @@ class SyncInboxProcessor {
         : status == 'ready' ? 'ready' : 'served';
     await txn.update('orders', {
       'status': orderStatus,
-      'updated_at_utc_ms': updatedAt,
+      'updated_at_utc_ms': now,
       'synced_at_utc_ms': now,
     }, where: 'id = ?', whereArgs: [orderId]);
     await txn.insert('audit_logs', {
@@ -156,6 +156,7 @@ class SyncInboxProcessor {
         'order_id': orderId,
         'from': current,
         'to': status,
+        'source_updated_at_utc_ms': updatedAt,
       }),
       'created_at_utc_ms': now,
     });
