@@ -1,0 +1,225 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:sqflite/sqflite.dart';
+
+import 'app_database.dart';
+
+/// Applies durable inbox events to the master's business tables.
+///
+/// The first supported event is an order creation. Unknown event types are
+/// rejected explicitly rather than silently acknowledged as applied.
+class SyncInboxProcessor {
+  SyncInboxProcessor(this._database);
+
+  final AppDatabase _database;
+
+  static String _id() {
+    final random = Random.secure();
+    return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
+  }
+
+  Future<InboxProcessResult> processReceived({int limit = 50}) async {
+    if (limit < 1 || limit > 500) {
+      throw ArgumentError.value(limit, 'limit', 'Must be between 1 and 500.');
+    }
+    final db = await _database.database;
+    final rows = await db.query(
+      'sync_inbox',
+      where: "status = 'received'",
+      orderBy: 'received_at_utc_ms ASC, id ASC',
+      limit: limit,
+    );
+    var processed = 0;
+    var rejected = 0;
+    for (final row in rows) {
+      try {
+        await db.transaction((txn) async {
+          final current = await txn.query('sync_inbox',
+            where: "id = ? AND status = 'received'",
+            whereArgs: [row['id']], limit: 1);
+          if (current.isEmpty) return;
+          final event = current.single;
+          if (event['entity_type'] != 'order' || event['operation'] != 'upsert') {
+            throw const FormatException('Unsupported sync event. Only order upserts are supported.');
+          }
+          final decoded = jsonDecode(event['payload_json'] as String);
+          if (decoded is! Map<String, dynamic>) {
+            throw const FormatException('Order payload must be a JSON object.');
+          }
+          await _applyOrder(txn, event, decoded);
+          await txn.update('sync_inbox', {
+            'status': 'processed',
+            'processed_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+            'last_error': null,
+          }, where: 'id = ?', whereArgs: [event['id']]);
+        });
+        processed++;
+      } on FormatException catch (error) {
+        await _reject(db, row['id'] as String, error.message);
+        rejected++;
+      } on ArgumentError catch (error) {
+        await _reject(db, row['id'] as String, error.message);
+        rejected++;
+      } on StateError catch (error) {
+        await _reject(db, row['id'] as String, error.message);
+        rejected++;
+      }
+    }
+    return InboxProcessResult(processed: processed, rejected: rejected);
+  }
+
+  Future<void> _applyOrder(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final orderId = payload['id'];
+    final orderNumber = payload['order_number'];
+    final orderType = payload['order_type'];
+    final subtotal = payload['subtotal_paise'];
+    final tax = payload['tax_paise'];
+    final total = payload['total_paise'];
+    final createdAt = payload['created_at_utc_ms'];
+    final rawItems = payload['items'];
+
+    if (orderId is! String || orderId.isEmpty ||
+        orderId != event['entity_id'] ||
+        orderNumber is! String || orderNumber.isEmpty ||
+        !['dine_in', 'takeaway', 'delivery'].contains(orderType) ||
+        subtotal is! int || subtotal < 0 ||
+        tax is! int || tax < 0 ||
+        total is! int || total != subtotal + tax ||
+        createdAt is! int || createdAt <= 0 ||
+        rawItems is! List || rawItems.isEmpty || rawItems.length > 200) {
+      throw const FormatException('Order payload is missing valid required fields.');
+    }
+
+    final existing = await txn.query('orders',
+      where: 'id = ? OR idempotency_key = ?',
+      whereArgs: [orderId, 'sync:$sourceDeviceId:$orderId'], limit: 1);
+    if (existing.isNotEmpty) {
+      // A replay after a lost acknowledgement is safe only if it is the same
+      // order identity. Conflicting reuse is rejected.
+      final row = existing.single;
+      if (row['id'] != orderId || row['total_paise'] != total) {
+        throw StateError('Incoming order conflicts with an existing master order.');
+      }
+      return;
+    }
+
+    final itemRows = <Map<String, Object?>>[];
+    for (final raw in rawItems) {
+      if (raw is! Map<String, dynamic>) {
+        throw const FormatException('Order item must be an object.');
+      }
+      final id = raw['id'];
+      final name = raw['item_name_snapshot'];
+      final quantity = raw['quantity_milli'];
+      final unitPrice = raw['unit_price_paise'];
+      final taxRate = raw['tax_rate_basis_points'];
+      final discount = raw['discount_paise'];
+      final lineTotal = raw['line_total_paise'];
+      final itemCreatedAt = raw['created_at_utc_ms'];
+      if (id is! String || id.isEmpty || name is! String || name.isEmpty ||
+          quantity is! int || quantity <= 0 ||
+          unitPrice is! int || unitPrice < 0 ||
+          taxRate is! int || taxRate < 0 || taxRate > 10000 ||
+          discount is! int || discount < 0 ||
+          lineTotal is! int || lineTotal < 0 ||
+          itemCreatedAt is! int || itemCreatedAt <= 0) {
+        throw const FormatException('Order contains an invalid item snapshot.');
+      }
+      itemRows.add({
+        'id': id,
+        'order_id': orderId,
+        // Menu catalogue IDs are device-local. Preserve the immutable name,
+        // quantity and price snapshot; link to a master menu row only if it exists.
+        'menu_item_id': null,
+        'item_name_snapshot': name,
+        'quantity_milli': quantity,
+        'unit_price_paise': unitPrice,
+        'tax_rate_basis_points': taxRate,
+        'discount_paise': discount,
+        'line_total_paise': lineTotal,
+        'notes': raw['notes'] is String ? raw['notes'] as String : null,
+        'created_at_utc_ms': itemCreatedAt,
+      });
+    }
+
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.insert('orders', {
+      'id': orderId,
+      'order_number': orderNumber,
+      'order_type': orderType,
+      // Table IDs are also local to a device; don't attach an unrelated master table.
+      'table_id': null,
+      'customer_name': null,
+      'customer_phone': null,
+      'status': 'placed',
+      'payment_status': 'unpaid',
+      'subtotal_paise': subtotal,
+      'discount_paise': 0,
+      'tax_paise': tax,
+      'total_paise': total,
+      'notes': null,
+      'idempotency_key': 'sync:$sourceDeviceId:$orderId',
+      'device_id': sourceDeviceId,
+      'created_by_user_id': null,
+      'created_at_utc_ms': createdAt,
+      'updated_at_utc_ms': now,
+      'synced_at_utc_ms': now,
+    });
+    for (final item in itemRows) {
+      await txn.insert('order_items', item);
+    }
+
+    final ticketId = _id();
+    await txn.insert('kot_tickets', {
+      'id': ticketId,
+      'order_id': orderId,
+      'ticket_number': 'KOT-$orderNumber',
+      'status': 'queued',
+      'created_at_utc_ms': createdAt,
+      'updated_at_utc_ms': now,
+    });
+    for (final item in itemRows) {
+      await txn.insert('kot_items', {
+        'id': _id(),
+        'kot_ticket_id': ticketId,
+        'order_item_id': item['id'],
+        'quantity_milli': item['quantity_milli'],
+        'status': 'queued',
+      });
+    }
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'terminal_order_synced',
+      'entity_type': 'order',
+      'entity_id': orderId,
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId,
+        'order_number': orderNumber,
+        'total_paise': total,
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
+
+  Future<void> _reject(Database db, String id, String reason) async {
+    final clean = reason.length > 1000 ? reason.substring(0, 1000) : reason;
+    await db.update('sync_inbox', {
+      'status': 'rejected',
+      'processed_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+      'last_error': clean,
+    }, where: "id = ? AND status = 'received'", whereArgs: [id]);
+  }
+}
+
+class InboxProcessResult {
+  const InboxProcessResult({required this.processed, required this.rejected});
+  final int processed;
+  final int rejected;
+}
