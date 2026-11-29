@@ -1,0 +1,102 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'app_database.dart';
+
+/// Durable, idempotent receiver for events delivered to the master device.
+///
+/// Receiving an event only stores it in the inbox. Domain changes are applied
+/// by a separate processor so malformed or unsupported events cannot partially
+/// mutate orders, payments, inventory, or kitchen state.
+class SyncInboxRepository {
+  SyncInboxRepository(this._database);
+
+  final AppDatabase _database;
+
+  static String _newId() {
+    final random = Random.secure();
+    return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
+  }
+
+  Future<InboxReceipt> receive({
+    required String sourceDeviceId,
+    required String entityType,
+    required String entityId,
+    required String operation,
+    required String idempotencyKey,
+    required Map<String, Object?> payload,
+    int? receivedAtUtcMs,
+  }) async {
+    final source = sourceDeviceId.trim();
+    final type = entityType.trim();
+    final entity = entityId.trim();
+    final key = idempotencyKey.trim();
+    if (source.isEmpty || type.isEmpty || entity.isEmpty || key.isEmpty) {
+      throw ArgumentError('Source device, entity type, entity ID and idempotency key are required.');
+    }
+    if (operation != 'upsert' && operation != 'delete') {
+      throw ArgumentError.value(operation, 'operation', 'Must be upsert or delete.');
+    }
+    if (payload.length > 500 || jsonEncode(payload).length > 1024 * 1024) {
+      throw ArgumentError('Sync payload exceeds the supported size.');
+    }
+    final encoded = jsonEncode(payload);
+    final now = receivedAtUtcMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      final existing = await txn.query('sync_inbox',
+        where: 'idempotency_key = ?', whereArgs: [key], limit: 1);
+      if (existing.isNotEmpty) {
+        final row = existing.single;
+        final sameEvent = row['source_device_id'] == source &&
+            row['entity_type'] == type && row['entity_id'] == entity &&
+            row['operation'] == operation && row['payload_json'] == encoded;
+        if (!sameEvent) {
+          throw StateError('Idempotency key conflict: this key was already used for a different event.');
+        }
+        return InboxReceipt(id: row['id'] as String, duplicate: true,
+          status: row['status'] as String);
+      }
+      final id = _newId();
+      await txn.insert('sync_inbox', {
+        'id': id,
+        'source_device_id': source,
+        'entity_type': type,
+        'entity_id': entity,
+        'operation': operation,
+        'payload_json': encoded,
+        'idempotency_key': key,
+        'status': 'received',
+        'received_at_utc_ms': now,
+      });
+      return InboxReceipt(id: id, duplicate: false, status: 'received');
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getReceived({int limit = 50}) async {
+    if (limit < 1 || limit > 500) {
+      throw ArgumentError.value(limit, 'limit', 'Must be between 1 and 500.');
+    }
+    return (await _database.database).query('sync_inbox',
+      where: "status = 'received'",
+      orderBy: 'received_at_utc_ms ASC, id ASC',
+      limit: limit);
+  }
+
+  Future<Map<String, int>> getStats() async {
+    final rows = await (await _database.database).rawQuery(
+      'SELECT status, COUNT(*) AS count FROM sync_inbox GROUP BY status');
+    final result = <String, int>{'received': 0, 'processed': 0, 'rejected': 0};
+    for (final row in rows) {
+      result[row['status'] as String] = row['count'] as int;
+    }
+    return result;
+  }
+}
+
+class InboxReceipt {
+  const InboxReceipt({required this.id, required this.duplicate, required this.status});
+  final String id;
+  final bool duplicate;
+  final String status;
+}
