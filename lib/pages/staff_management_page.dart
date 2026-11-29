@@ -199,7 +199,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
         content: SizedBox(
           width: 460,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Save these credentials now. The pairing token is shown only once and cannot be recovered later. Enter the master address, device ID and token on the terminal when terminal setup is available.'),
+            const Text('Save these credentials now. The pairing token is shown only once and cannot be recovered later. Enter the HTTPS master address, the master SHA-256 fingerprint shown above, the device ID and token on the terminal.'),
             const SizedBox(height: 12),
             const Text('Device ID', style: TextStyle(fontWeight: FontWeight.bold)),
             SelectableText(result.deviceId),
