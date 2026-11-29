@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'data/app_database.dart';
 import 'data/auth_repository.dart';
 import 'data/dashboard_repository.dart';
+import 'data/sync_queue_repository.dart';
 import 'pages/billing_page.dart';
 import 'pages/menu_page.dart';
 import 'pages/kitchen_page.dart';
@@ -209,6 +210,12 @@ class _PosShellState extends State<PosShell> {
                   onPressed: sync.isPaired && !sync.isBusy ? sync.syncNow : null,
                   icon: const Icon(Icons.sync),
                 ),
+                if (failed > 0)
+                  IconButton(
+                    tooltip: 'View failed sync events',
+                    onPressed: () => _showSyncFailures(context),
+                    icon: const Icon(Icons.error_outline, color: Colors.deepOrange),
+                  ),
                 Tooltip(
                   message: sync.lastError ?? 'Terminal synchronization status',
                   child: Chip(
@@ -255,6 +262,56 @@ class _PosShellState extends State<PosShell> {
       ),
     );
   }
+}
+
+Future<void> _showSyncFailures(BuildContext context) async {
+  final failures = await SyncQueueRepository(AppDatabase.instance).getFailedEvents();
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Failed sync events'),
+      content: SizedBox(
+        width: 520,
+        child: failures.isEmpty
+            ? const Text('No failed events remain.')
+            : ListView.separated(
+                shrinkWrap: true,
+                itemCount: failures.length,
+                separatorBuilder: (_, __) => const Divider(height: 20),
+                itemBuilder: (context, index) {
+                  final event = failures[index];
+                  final created = event['created_at_utc_ms'] as int?;
+                  final date = created == null
+                      ? 'Unknown time'
+                      : DateTime.fromMillisecondsSinceEpoch(created).toLocal().toString();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${event['entity_type']} • ${event['operation']}',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      Text('ID: ${event['entity_id']}'),
+                      Text('Attempts: ${event['attempt_count']} • Created: $date'),
+                      const SizedBox(height: 4),
+                      Text(
+                        (event['last_error'] as String?) ?? 'No error detail recorded.',
+                        style: TextStyle(color: Theme.of(context).colorScheme.error),
+                      ),
+                    ],
+                  );
+                },
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
 }
 
 class DashboardPage extends StatefulWidget {
