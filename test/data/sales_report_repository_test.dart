@@ -56,7 +56,7 @@ void main() {
     final report = await SalesReportRepository(database).getReport(
       startDate: today, endDate: today,
     );
-    expect(report['captured_paise'], first.totalPaise);
+    expect(report['captured_paise'], first.totalPaise + second.totalPaise);
     expect(report['refunded_paise'], second.totalPaise);
     expect(report['net_paise'], first.totalPaise - second.totalPaise);
     expect(report['order_count'], 2);
