@@ -2,11 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:kushigrand_pos/data/app_database.dart';
+import 'package:kushigrand_pos/data/auth_repository.dart';
+import 'package:kushigrand_pos/data/device_repository.dart';
 import 'package:kushigrand_pos/data/sync_inbox_repository.dart';
 
 void main() {
   late AppDatabase database;
   late SyncInboxRepository inbox;
+  late String deviceId;
+  late String pairingToken;
 
   setUpAll(() {
     sqfliteFfiInit();
@@ -16,82 +20,81 @@ void main() {
   setUp(() async {
     database = AppDatabase(databasePath: inMemoryDatabasePath);
     await database.database;
+    final auth = AuthRepository(database);
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    final paired = await DeviceRepository(database).registerTerminal(
+      actor: owner, deviceName: 'Front counter');
+    deviceId = paired.deviceId;
+    pairingToken = paired.pairingToken;
     inbox = SyncInboxRepository(database);
   });
 
   tearDown(() async => database.close());
 
-  test('persists an incoming event and returns it in receive order', () async {
-    final receipt = await inbox.receive(
-      sourceDeviceId: 'terminal-1', entityType: 'order', entityId: 'order-1',
-      operation: 'upsert', idempotencyKey: 'order:terminal-1:1',
-      payload: {'id': 'order-1', 'total_paise': 12500},
-      receivedAtUtcMs: 1000,
-    );
+  Future<dynamic> receive({String? source, String? token, String? entity,
+      String? key, Map<String, Object?> payload = const {'id': 'order-1'},
+      String operation = 'upsert'}) => inbox.receive(
+    sourceDeviceId: source ?? deviceId,
+    pairingToken: token ?? pairingToken,
+    entityType: 'order',
+    entityId: entity ?? 'order-1',
+    operation: operation,
+    idempotencyKey: key ?? 'order:terminal-1:1',
+    payload: payload,
+    receivedAtUtcMs: 1000,
+  );
+
+  test('persists an authenticated incoming event', () async {
+    final receipt = await receive(payload: {'id': 'order-1', 'total_paise': 12500});
     expect(receipt.duplicate, isFalse);
     expect(receipt.status, 'received');
     final rows = await inbox.getReceived();
     expect(rows, hasLength(1));
-    expect(rows.single['source_device_id'], 'terminal-1');
+    expect(rows.single['source_device_id'], deviceId);
     expect(rows.single['payload_json'], '{"id":"order-1","total_paise":12500}');
   });
 
   test('same event retry is acknowledged as duplicate without another row', () async {
-    final args = {
-      'sourceDeviceId': 'terminal-1', 'entityType': 'order',
-      'entityId': 'order-1', 'operation': 'upsert',
-      'idempotencyKey': 'order:terminal-1:1',
-      'payload': <String, Object?>{'id': 'order-1', 'total_paise': 12500},
-      'receivedAtUtcMs': 1000,
-    };
-    final first = await inbox.receive(
-      sourceDeviceId: args['sourceDeviceId']! as String,
-      entityType: args['entityType']! as String,
-      entityId: args['entityId']! as String,
-      operation: args['operation']! as String,
-      idempotencyKey: args['idempotencyKey']! as String,
-      payload: args['payload']! as Map<String, Object?>,
-      receivedAtUtcMs: args['receivedAtUtcMs']! as int,
-    );
-    final second = await inbox.receive(
-      sourceDeviceId: args['sourceDeviceId']! as String,
-      entityType: args['entityType']! as String,
-      entityId: args['entityId']! as String,
-      operation: args['operation']! as String,
-      idempotencyKey: args['idempotencyKey']! as String,
-      payload: args['payload']! as Map<String, Object?>,
-      receivedAtUtcMs: 2000,
-    );
+    final first = await receive();
+    final second = await receive();
     expect(second.id, first.id);
     expect(second.duplicate, isTrue);
     expect(await inbox.getReceived(), hasLength(1));
   });
 
   test('rejects reuse of an idempotency key for different content', () async {
-    await inbox.receive(sourceDeviceId: 'terminal-1', entityType: 'order',
-      entityId: 'order-1', operation: 'upsert', idempotencyKey: 'same-key',
-      payload: {'id': 'order-1'});
-    await expectLater(inbox.receive(sourceDeviceId: 'terminal-1',
-      entityType: 'order', entityId: 'order-2', operation: 'upsert',
-      idempotencyKey: 'same-key', payload: {'id': 'order-2'}),
+    await receive();
+    await expectLater(receive(entity: 'order-2', payload: {'id': 'order-2'}),
       throwsStateError);
   });
 
+  test('rejects unknown, revoked and incorrectly authenticated devices', () async {
+    await expectLater(receive(source: 'unknown-device'), throwsStateError);
+    await expectLater(receive(token: 'wrong-secret'), throwsStateError);
+    final auth = AuthRepository(database);
+    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    await DeviceRepository(database).revokeTerminal(actor: owner, deviceId: deviceId);
+    await expectLater(receive(), throwsStateError);
+    expect(await inbox.getReceived(), isEmpty);
+  });
+
   test('validates envelope and payload limits', () async {
-    await expectLater(inbox.receive(sourceDeviceId: ' ', entityType: 'order',
-      entityId: '1', operation: 'upsert', idempotencyKey: 'k', payload: {}),
+    await expectLater(inbox.receive(sourceDeviceId: deviceId, pairingToken: pairingToken,
+      entityType: 'order', entityId: '1', operation: 'upsert',
+      idempotencyKey: 'k', payload: {}), returnsNormally);
+    await expectLater(inbox.receive(sourceDeviceId: deviceId, pairingToken: pairingToken,
+      entityType: 'order', entityId: '1', operation: 'patch',
+      idempotencyKey: 'k2', payload: {}), throwsArgumentError);
+    await expectLater(inbox.receive(sourceDeviceId: deviceId, pairingToken: pairingToken,
+      entityType: 'order', entityId: '1', operation: 'upsert',
+      idempotencyKey: 'k3', payload: {'data': List<String>.filled(1024 * 1024, 'x').join()}),
       throwsArgumentError);
-    await expectLater(inbox.receive(sourceDeviceId: 'd', entityType: 'order',
-      entityId: '1', operation: 'patch', idempotencyKey: 'k', payload: {}),
-      throwsArgumentError);
-    await expectLater(inbox.receive(sourceDeviceId: 'd', entityType: 'order',
-      entityId: '1', operation: 'upsert', idempotencyKey: 'k',
-      payload: {'data': List<String>.filled(1024 * 1024, 'x').join()}), throwsArgumentError);
   });
 
   test('validates retrieval limit and reports inbox counters', () async {
-    await inbox.receive(sourceDeviceId: 'terminal-1', entityType: 'payment',
-      entityId: 'payment-1', operation: 'upsert',
+    await inbox.receive(sourceDeviceId: deviceId, pairingToken: pairingToken,
+      entityType: 'payment', entityId: 'payment-1', operation: 'upsert',
       idempotencyKey: 'payment:terminal-1:1', payload: {'amount_paise': 500});
     await expectLater(inbox.getReceived(limit: 0), throwsArgumentError);
     expect(await inbox.getStats(), {'received': 1, 'processed': 0, 'rejected': 0});
