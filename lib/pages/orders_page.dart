@@ -154,8 +154,11 @@ class _OrdersPageState extends State<OrdersPage> {
                     onLayout: (_) async => bytes,
                   );
                 } catch (e) {
-                  if (mounted) messenger.showSnackBar(
-                    SnackBar(content: Text('Could not open print dialog: $e')));
+                  if (mounted) {
+                    messenger.showSnackBar(
+                      SnackBar(content: Text('Could not open print dialog: $e')),
+                    );
+                  }
                 }
               },
               icon: const Icon(Icons.print_outlined),
