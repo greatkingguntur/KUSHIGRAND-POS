@@ -40,14 +40,23 @@ class SyncInboxProcessor {
             whereArgs: [row['id']], limit: 1);
           if (current.isEmpty) return;
           final event = current.single;
-          if (event['entity_type'] != 'order' || event['operation'] != 'upsert') {
-            throw const FormatException('Unsupported sync event. Only order upserts are supported.');
+          if (event['operation'] != 'upsert') {
+            throw const FormatException('Unsupported sync operation. Only upserts are supported.');
           }
           final decoded = jsonDecode(event['payload_json'] as String);
           if (decoded is! Map<String, dynamic>) {
-            throw const FormatException('Order payload must be a JSON object.');
+            throw const FormatException('Sync payload must be a JSON object.');
           }
-          await _applyOrder(txn, event, decoded);
+          switch (event['entity_type']) {
+            case 'order':
+              await _applyOrder(txn, event, decoded);
+              break;
+            case 'payment':
+              await _applyPayment(txn, event, decoded);
+              break;
+            default:
+              throw const FormatException('Unsupported sync event type.');
+          }
           await txn.update('sync_inbox', {
             'status': 'processed',
             'processed_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
@@ -69,6 +78,93 @@ class SyncInboxProcessor {
     return InboxProcessResult(processed: processed, rejected: rejected);
   }
 
+  Future<void> _applyPayment(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final paymentId = payload['id'];
+    final orderId = payload['order_id'];
+    final method = payload['method'];
+    final amount = payload['amount_paise'];
+    final createdAt = payload['created_at_utc_ms'];
+    final reference = payload['reference_number'];
+
+    if (paymentId is! String || paymentId.isEmpty ||
+        paymentId != event['entity_id'] ||
+        orderId is! String || orderId.isEmpty ||
+        !['cash', 'upi', 'card', 'other'].contains(method) ||
+        amount is! int || amount <= 0 ||
+        createdAt is! int || createdAt <= 0 ||
+        (reference != null && reference is! String)) {
+      throw const FormatException('Payment payload is missing valid required fields.');
+    }
+
+    final existing = await txn.query('payments',
+      where: 'id = ? OR idempotency_key = ?',
+      whereArgs: [paymentId, 'sync:$sourceDeviceId:$paymentId'], limit: 1);
+    if (existing.isNotEmpty) {
+      final row = existing.single;
+      if (row['id'] != paymentId || row['order_id'] != orderId ||
+          row['payment_method'] != method || row['amount_paise'] != amount ||
+          row['device_id'] != sourceDeviceId) {
+        throw StateError('Incoming payment conflicts with an existing master payment.');
+      }
+      return;
+    }
+
+    final orders = await txn.query('orders',
+      where: 'id = ? AND device_id = ?', whereArgs: [orderId, sourceDeviceId], limit: 1);
+    if (orders.isEmpty) {
+      throw StateError('Payment references an order that has not been synchronized.');
+    }
+    final order = orders.single;
+    if (order['status'] == 'cancelled' || order['payment_status'] == 'refunded') {
+      throw StateError('Payment cannot be applied to a cancelled or refunded order.');
+    }
+    final paidRows = await txn.rawQuery(
+      "SELECT COALESCE(SUM(amount_paise), 0) AS paid FROM payments WHERE order_id = ? AND status = 'captured'",
+      [orderId],
+    );
+    final paid = paidRows.single['paid'] as int;
+    final total = order['total_paise'] as int;
+    if (amount > total - paid) {
+      throw StateError('Incoming payment exceeds the order outstanding balance.');
+    }
+
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.insert('payments', {
+      'id': paymentId,
+      'order_id': orderId,
+      'payment_method': method,
+      'amount_paise': amount,
+      'reference_number': reference,
+      'status': 'captured',
+      'idempotency_key': 'sync:$sourceDeviceId:$paymentId',
+      'device_id': sourceDeviceId,
+      'created_at_utc_ms': createdAt,
+    });
+    await txn.update('orders', {
+      'payment_status': paid + amount == total ? 'paid' : 'partial',
+      'updated_at_utc_ms': now,
+      'synced_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [orderId]);
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'terminal_payment_synced',
+      'entity_type': 'payment',
+      'entity_id': paymentId,
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId,
+        'order_id': orderId,
+        'amount_paise': amount,
+        'method': method,
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
   Future<void> _applyOrder(
     Transaction txn,
     Map<String, Object?> event,
