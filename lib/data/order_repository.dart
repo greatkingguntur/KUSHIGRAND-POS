@@ -56,6 +56,36 @@ class OrderRepository {
     return id;
   }
 
+  /// Persists the exact order/payment request before checkout starts. The single
+  /// active slot is intentionally retained after errors or app restarts so retries
+  /// reuse both idempotency keys and cannot create duplicate orders/payments.
+  Future<void> saveCheckoutAttempt(Map<String, Object?> payload) async {
+    final db = await _database.database;
+    final now = _now();
+    await db.insert('checkout_attempts', {
+      'id': 'active',
+      'payload_json': jsonEncode(payload),
+      'created_at_utc_ms': now,
+      'updated_at_utc_ms': now,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<Map<String, Object?>?> getCheckoutAttempt() async {
+    final db = await _database.database;
+    final rows = await db.query('checkout_attempts', where: 'id = ?', whereArgs: ['active'], limit: 1);
+    if (rows.isEmpty) return null;
+    final decoded = jsonDecode(rows.single['payload_json'] as String);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Saved checkout attempt is invalid.');
+    }
+    return Map<String, Object?>.from(decoded);
+  }
+
+  Future<void> completeCheckoutAttempt() async {
+    final db = await _database.database;
+    await db.delete('checkout_attempts', where: 'id = ?', whereArgs: ['active']);
+  }
+
   Future<CreatedOrder> createOrder({
     required AuthSession actor,
     required String idempotencyKey,
