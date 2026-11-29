@@ -361,6 +361,9 @@ const kushiGrandCatalog = <MenuCatalogEntry>[
   MenuCatalogEntry(id:'kg-p7-chilli-fish',category:'Chinese Non Veg Appetizers',name:'Chilli - Fish',priceRupees:379,sourcePage:7,vegetarian:false),
   MenuCatalogEntry(id:'kg-p7-65-chicken',category:'Chinese Non Veg Appetizers',name:'65 - Chicken',priceRupees:329,sourcePage:7,vegetarian:false),
   MenuCatalogEntry(id:'kg-p7-65-prawn',category:'Chinese Non Veg Appetizers',name:'65 - Prawn',priceRupees:379,sourcePage:7,vegetarian:false),
+  MenuCatalogEntry(id:'kg-p5-non-veg-combo-1',category:'South Indian Special Combos',name:'Non Veg Combo 1 (Special Rice + 3 Non Veg Curry Items; Mon/Wed/Thu/Fri/Sat)',priceRupees:599,sourcePage:5,vegetarian:false),
+  MenuCatalogEntry(id:'kg-p5-non-veg-combo-2',category:'South Indian Special Combos',name:'Non Veg Combo 2 (Special Rice + Fish Pulusu + Mutton Curry + Chicken Fry; Tuesday Only)',priceRupees:699,sourcePage:5,vegetarian:false),
+  MenuCatalogEntry(id:'kg-p5-non-veg-combo-3',category:'South Indian Special Combos',name:'Non Veg Combo 3 (Chitti Mutyalu Kodi Palav + Mutton Curry + Krishna Dist. Bommidala Pulusu + Peethala Iguru; Sunday Only)',priceRupees:799,sourcePage:5,vegetarian:false),
 ];
 
 class MenuCatalogImporter {
