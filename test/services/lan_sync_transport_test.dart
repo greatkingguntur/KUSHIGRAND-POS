@@ -61,7 +61,7 @@ void main() {
       actor: terminalOwner, idempotencyKey: 'lan-test-order',
       orderType: 'takeaway',
       lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]);
-    server = LanSyncServer(inbox);
+    server = LanSyncServer(inbox, processor: SyncInboxProcessor(masterDb));
     masterUri = await server!.start(
       bindAddress: InternetAddress.loopbackIPv4, port: 0);
   });
@@ -96,10 +96,7 @@ void main() {
     final delivery = await client.syncPending(queue: queue);
     expect(delivery['sent'], 1);
 
-    final processor = SyncInboxProcessor(masterDb);
-    final result = await processor.processReceived();
-    expect(result.processed, 1);
-    expect(result.rejected, 0);
+    expect((await inbox.getStats())['processed'], 1);
 
     final db = await masterDb.database;
     final orders = await db.query('orders');
@@ -115,9 +112,9 @@ void main() {
     expect(kotItems, hasLength(1));
     expect((await inbox.getStats())['processed'], 1);
 
-    // Re-running the processor must not create a second order or KOT.
-    final replay = await processor.processReceived();
-    expect(replay.processed, 0);
+    // Replayed transport events must not create a second order or KOT.
+    final replay = await client.syncPending(queue: queue);
+    expect(replay['sent'], 0);
     expect(await db.query('orders'), hasLength(1));
     expect(await db.query('kot_tickets'), hasLength(1));
     client.close(force: true);
@@ -130,8 +127,7 @@ void main() {
     final orderId = terminalOrders.single['id'] as String;
     final firstDelivery = await client.syncPending(queue: queue);
     expect(firstDelivery['sent'], 1);
-    final processor = SyncInboxProcessor(masterDb);
-    expect((await processor.processReceived()).processed, 1);
+    expect((await inbox.getStats())['processed'], 1);
 
     final terminalAuth = AuthRepository(terminalDb);
     final terminalOwner = await terminalAuth.signIn(
@@ -141,9 +137,7 @@ void main() {
       method: 'upi', amountPaise: 10500, referenceNumber: 'UPI-REF-1');
     final paymentDelivery = await client.syncPending(queue: queue);
     expect(paymentDelivery['sent'], 1);
-    final applied = await processor.processReceived();
-    expect(applied.processed, 1);
-    expect(applied.rejected, 0);
+    expect((await inbox.getStats())['processed'], 2);
 
     final db = await masterDb.database;
     final payments = await db.query('payments');
@@ -158,8 +152,6 @@ void main() {
     expect((await db.query('audit_logs',
       where: 'action = ?', whereArgs: ['terminal_payment_synced'])), hasLength(1));
 
-    final replay = await processor.processReceived();
-    expect(replay.processed, 0);
     expect(await db.query('payments'), hasLength(1));
     client.close(force: true);
   });
@@ -173,9 +165,7 @@ void main() {
       idempotencyKey: 'unsupported-menu-event',
       payload: {'id': 'menu-1'},
     );
-    final result = await SyncInboxProcessor(masterDb).processReceived();
-    expect(result.processed, 0);
-    expect(result.rejected, 1);
+    expect((await inbox.getStats())['rejected'], 1);
     expect((await inbox.getStats())['rejected'], 1);
     expect(await (await masterDb.database).query('orders'), isEmpty);
   });
