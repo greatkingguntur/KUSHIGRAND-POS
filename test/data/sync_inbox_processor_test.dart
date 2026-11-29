@@ -333,9 +333,13 @@ void main() {
     // Change the event source after receipt to simulate a forged cross-device
     // reference; the processor must bind the order to the authenticated source.
     final db = await database.database;
-    await db.update('sync_inbox', {'source_device_id': 'another-device'},
-      where: "idempotency_key = ?",
-      whereArgs: ['kot:terminal-ticket-preparing:preparing']);
+    final changed = await db.update(
+      'sync_inbox',
+      {'source_device_id': 'another-device'},
+      where: 'entity_id = ?',
+      whereArgs: ['terminal-ticket-preparing'],
+    );
+    expect(changed, 1);
 
     final result = await processor.processReceived();
     expect(result.processed, 0);
