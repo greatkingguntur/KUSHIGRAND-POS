@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'app_database.dart';
+import 'auth_repository.dart';
 
 class MenuCategory {
   const MenuCategory({
@@ -21,6 +23,22 @@ class MenuCategory {
         sortOrder: map['sort_order']! as int,
         isActive: (map['is_active']! as int) == 1,
       );
+  Future<void> _requirePermission(dynamic txn, AuthSession actor, PosPermission permission) async {
+    final users = await txn.query('users', columns: ['role'], where: 'id = ? AND is_active = 1', whereArgs: [actor.user.id], limit: 1);
+    if (users.isEmpty) throw const AuthException('Your account is inactive. Sign in again.');
+    if (users.single['role'] == 'owner') return;
+    final grants = await txn.query('user_permissions', columns: ['permission'], where: 'user_id = ? AND permission = ? AND granted = 1', whereArgs: [actor.user.id, permission.name], limit: 1);
+    if (grants.isEmpty) throw AuthException('Permission required: ${permission.name}.');
+  }
+
+  Future<void> _audit(dynamic txn, AuthSession actor, String action, String entityType, String entityId, Map<String,Object?> details) async {
+    await txn.insert('audit_logs', {
+      'id': _newId(), 'actor_user_id': actor.user.id, 'action': action,
+      'entity_type': entityType, 'entity_id': entityId,
+      'details_json': jsonEncode(details), 'created_at_utc_ms': _now(),
+    });
+  }
+
 }
 
 class MenuItem {
@@ -110,6 +128,7 @@ class MenuRepository {
   }
 
   Future<String> saveCategory({
+    required AuthSession actor,
     String? id,
     required String name,
     int sortOrder = 0,
@@ -158,7 +177,7 @@ class MenuRepository {
     return categoryId;
   }
 
-  Future<void> setCategoryActive(String id, bool active) async {
+  Future<void> setCategoryActive(String id, bool active, {required AuthSession actor}) async {
     final changed = await (await _database.database).update(
       'categories',
       {'is_active': active ? 1 : 0, 'updated_at_utc_ms': _now()},
@@ -169,6 +188,7 @@ class MenuRepository {
   }
 
   Future<String> saveMenuItem({
+    required AuthSession actor,
     String? id,
     String? categoryId,
     required String name,
@@ -232,7 +252,7 @@ class MenuRepository {
     return itemId;
   }
 
-  Future<void> deleteMenuItem(String id) async {
+  Future<void> deleteMenuItem(String id, {required AuthSession actor}) async {
     await (await _database.database).delete(
       'menu_items',
       where: 'id = ?',
@@ -240,7 +260,7 @@ class MenuRepository {
     );
   }
 
-  Future<void> setMenuItemAvailable(String id, bool available) async {
+  Future<void> setMenuItemAvailable(String id, bool available, {required AuthSession actor}) async {
     final changed = await (await _database.database).update(
       'menu_items',
       {
