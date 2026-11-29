@@ -96,12 +96,13 @@ class _DiningTablesPageState extends State<DiningTablesPage> {
                   trailing: PopupMenuButton<String>(
                     onSelected: (value) async {
                       if (value == 'edit') { await editTable(table: table); return; }
+                      final messenger = ScaffoldMessenger.of(context);
                       try {
                         await repository.setTableActive(actor: widget.actor,
                           tableId: table['id'] as String, active: value == 'activate');
                         await refresh();
                       } catch (e) {
-                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                        if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.toString())));
                       }
                     },
                     itemBuilder: (_) => [
