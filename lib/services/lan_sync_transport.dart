@@ -49,6 +49,25 @@ class LanSyncServer {
       await request.response.close();
       return;
     }
+    if (request.method == 'POST' && request.uri.path == '/v1/pairing/validate') {
+      final deviceId = request.headers.value('x-device-id') ?? '';
+      final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
+      if (!authorization.startsWith('Bearer ') || authorization.length <= 7) {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await _writeJson(request.response, {'paired': false, 'error': 'Pairing credential is required.'});
+        return;
+      }
+      final valid = await _inbox.validatePairing(
+        sourceDeviceId: deviceId,
+        pairingToken: authorization.substring(7),
+      );
+      request.response.statusCode = valid ? HttpStatus.ok : HttpStatus.unauthorized;
+      await _writeJson(request.response, {
+        'paired': valid,
+        'protocol': 1,
+      });
+      return;
+    }
     if (request.method != 'POST' || request.uri.path != '/v1/events') {
       request.response.statusCode = HttpStatus.notFound;
       await request.response.close();
@@ -145,6 +164,22 @@ class LanSyncClient {
     final decoded = jsonDecode(body);
     return decoded is Map<String, dynamic> &&
         decoded['status'] == 'ok' && decoded['protocol'] == 1;
+  }
+
+  Future<bool> validateCredentials() async {
+    final request = await _httpClient.postUrl(
+      masterUri.resolve('/v1/pairing/validate'),
+    );
+    request.followRedirects = false;
+    request.headers.set('x-device-id', deviceId);
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $pairingToken');
+    final response = await request.close();
+    final body = await utf8.decoder.bind(response).join();
+    if (response.statusCode != HttpStatus.ok) return false;
+    final decoded = jsonDecode(body);
+    return decoded is Map<String, dynamic> &&
+        decoded['paired'] == true &&
+        decoded['protocol'] == 1;
   }
 
   Future<Map<String, int>> syncPending({
