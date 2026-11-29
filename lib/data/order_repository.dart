@@ -367,6 +367,89 @@ class OrderRepository {
       whereArgs: [orderId], orderBy: 'created_at_utc_ms ASC');
   }
 
+
+  /// Records a full refund of every captured payment. No gateway reversal is initiated.
+  Future<int> refundOrder({
+    required AuthSession actor,
+    required String orderId,
+    required String reason,
+  }) async {
+    final cleanReason = reason.trim();
+    if (cleanReason.isEmpty) throw ArgumentError('A refund reason is required.');
+    if (!['owner', 'manager'].contains(actor.user.role)) {
+      throw const AuthException('Only the owner or a manager can process refunds.');
+    }
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireActiveActor(txn, actor);
+      final rows = await txn.query('orders', where: 'id = ?', whereArgs: [orderId], limit: 1);
+      if (rows.isEmpty) throw StateError('Order not found.');
+      final order = rows.single;
+      if (order['payment_status'] == 'refunded') {
+        final prior = await txn.rawQuery(
+          'SELECT COALESCE(SUM(amount_paise), 0) AS total FROM refunds WHERE order_id = ?',
+          [orderId]);
+        return prior.single['total'] as int;
+      }
+      if (order['payment_status'] != 'paid') {
+        throw StateError('Only fully paid orders can be refunded. Partial refunds are not supported.');
+      }
+      final captured = await txn.query('payments',
+        where: "order_id = ? AND status = 'captured'",
+        whereArgs: [orderId], orderBy: 'created_at_utc_ms ASC');
+      if (captured.isEmpty) throw StateError('No captured payments are available to refund.');
+      final now = _now();
+      var total = 0;
+      for (final payment in captured) {
+        final paymentId = payment['id'] as String;
+        final amount = payment['amount_paise'] as int;
+        final refundId = _id();
+        final key = 'refund:$paymentId';
+        await txn.insert('refunds', {
+          'id': refundId, 'payment_id': paymentId, 'order_id': orderId,
+          'amount_paise': amount, 'reason': cleanReason,
+          'idempotency_key': key, 'created_by_user_id': actor.user.id,
+          'created_at_utc_ms': now,
+        });
+        await txn.update('payments', {'status': 'refunded'},
+          where: "id = ? AND status = 'captured'", whereArgs: [paymentId]);
+        await txn.insert('sync_queue', {
+          'id': _id(), 'entity_type': 'refund', 'entity_id': refundId,
+          'operation': 'upsert',
+          'payload_json': jsonEncode({'id': refundId, 'payment_id': paymentId,
+            'order_id': orderId, 'amount_paise': amount, 'reason': cleanReason,
+            'created_at_utc_ms': now}),
+          'idempotency_key': key, 'status': 'pending', 'attempt_count': 0,
+          'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+        });
+        total += amount;
+      }
+      await txn.update('orders', {'payment_status': 'refunded', 'updated_at_utc_ms': now},
+        where: 'id = ?', whereArgs: [orderId]);
+      await txn.insert('audit_logs', {
+        'id': _id(), 'actor_user_id': actor.user.id, 'action': 'order_refunded',
+        'entity_type': 'order', 'entity_id': orderId,
+        'details_json': jsonEncode({'amount_paise': total, 'reason': cleanReason,
+          'payment_count': captured.length}),
+        'created_at_utc_ms': now,
+      });
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'order', 'entity_id': orderId, 'operation': 'upsert',
+        'payload_json': jsonEncode({'id': orderId, 'payment_status': 'refunded',
+          'updated_at_utc_ms': now}),
+        'idempotency_key': 'order:$orderId:refunded', 'status': 'pending',
+        'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
+      return total;
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getOrderRefunds(String orderId) async {
+    return (await _database.database).query('refunds',
+      where: 'order_id = ?', whereArgs: [orderId],
+      orderBy: 'created_at_utc_ms ASC');
+  }
+
   /// Completes only paid orders that have reached the appropriate kitchen state.
   /// Dine-in orders must be served; takeaway/delivery may complete when ready.
   Future<void> completeOrder({required AuthSession actor, required String orderId}) async {
