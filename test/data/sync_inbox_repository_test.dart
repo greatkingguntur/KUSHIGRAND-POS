@@ -86,7 +86,7 @@ void main() {
       throwsArgumentError);
     await expectLater(inbox.receive(sourceDeviceId: 'd', entityType: 'order',
       entityId: '1', operation: 'upsert', idempotencyKey: 'k',
-      payload: {'data': 'x' * (1024 * 1024)}), throwsArgumentError);
+      payload: {'data': List<String>.filled(1024 * 1024, 'x').join()}), throwsArgumentError);
   });
 
   test('validates retrieval limit and reports inbox counters', () async {
