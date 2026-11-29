@@ -37,7 +37,7 @@ class _InventoryPageState extends State<InventoryPage> {
         items = results[0] as List<Map<String, Object?>>;
         allItems = results[1] as List<MenuItem>;
         loading = false;
-      });
+      }); }
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); loading = false; });
     }
