@@ -74,6 +74,14 @@ class TerminalConnectionSettings {
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Saved terminal connection is invalid. Re-pair this device.');
     }
+    // Older app versions stored an HTTP address and had no certificate pin.
+    // Remove that obsolete pairing so it cannot be used as a downgrade path.
+    if (decoded['certificate_fingerprint'] == null ||
+        (decoded['master_uri'] is String &&
+            (decoded['master_uri'] as String).startsWith('http://'))) {
+      await _storage.delete(key: _key);
+      return null;
+    }
     return TerminalConnectionConfig.fromJson(decoded);
   }
 
