@@ -227,7 +227,7 @@ class AuthRepository {
       List.generate(_saltLength, (_) => random.nextInt(256)),
     );
     final derived = _pbkdf2(utf8.encode(pin), salt, _iterations, _keyLength);
-    return 'pbkdf2_sha256\$_iterations\$${_hex(salt)}\$${_hex(derived)}';
+    return 'pbkdf2_sha256$_iterations\${_hex(salt)}\${_hex(derived)}';
   }
 
   static bool _verifyPin(String pin, String encoded) {
