@@ -144,7 +144,7 @@ class _MenuPageState extends State<MenuPage> {
     );
     if (confirm != true || !mounted) return;
     try {
-      final inserted = await MenuCatalogImporter(AppDatabase.instance).importReadableItems();
+      final inserted = await MenuCatalogImporter(AppDatabase.instance).importReadableItems(actor: widget.actor);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Imported $inserted new items. Existing items were left unchanged.')),
