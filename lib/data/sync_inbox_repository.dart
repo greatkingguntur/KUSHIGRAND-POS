@@ -20,6 +20,23 @@ class SyncInboxRepository {
     return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
   }
 
+  Future<bool> validatePairing({
+    required String sourceDeviceId,
+    required String pairingToken,
+  }) async {
+    final source = sourceDeviceId.trim();
+    if (source.isEmpty || pairingToken.isEmpty) return false;
+    final rows = await (await _database.database).query('devices',
+      columns: ['pairing_token_hash'],
+      where: "id = ? AND device_role = 'terminal' AND is_active = 1",
+      whereArgs: [source], limit: 1);
+    if (rows.isEmpty) return false;
+    final expected = rows.single['pairing_token_hash'] as String?;
+    if (expected == null) return false;
+    final actual = sha256.convert(utf8.encode(pairingToken)).toString();
+    return expected == actual;
+  }
+
   Future<InboxReceipt> receive({
     required String sourceDeviceId,
     required String pairingToken,

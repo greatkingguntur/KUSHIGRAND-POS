@@ -80,6 +80,25 @@ void main() {
     client.close(force: true);
   });
 
+  test('pairing endpoint validates active terminal credentials', () async {
+    final client = LanSyncClient(masterUri: masterUri,
+      deviceId: deviceId, pairingToken: token);
+    expect(await client.validateCredentials(), isTrue);
+    client.close(force: true);
+  });
+
+  test('pairing endpoint rejects an invalid token and unknown device', () async {
+    final invalidTokenClient = LanSyncClient(masterUri: masterUri,
+      deviceId: deviceId, pairingToken: 'invalid-token');
+    expect(await invalidTokenClient.validateCredentials(), isFalse);
+    invalidTokenClient.close(force: true);
+
+    final unknownDeviceClient = LanSyncClient(masterUri: masterUri,
+      deviceId: '0123456789abcdef0123456789abcdef', pairingToken: token);
+    expect(await unknownDeviceClient.validateCredentials(), isFalse);
+    unknownDeviceClient.close(force: true);
+  });
+
   test('transfers outbox event and acknowledges only after inbox receipt', () async {
     final client = LanSyncClient(masterUri: masterUri,
       deviceId: deviceId, pairingToken: token);
