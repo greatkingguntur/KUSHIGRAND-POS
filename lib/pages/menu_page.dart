@@ -81,6 +81,7 @@ class _MenuPageState extends State<MenuPage> {
     final canChangePrices = widget.actor.can(PosPermission.managePricesAndTax);
     final name = TextEditingController(text: item?.name ?? '');
     final desc = TextEditingController(text: item?.description ?? '');
+    final sku = TextEditingController(text: item?.sku ?? '');
     final initialPrice = item == null ? '' : '${item.pricePaise ~/ 100}.${(item.pricePaise % 100).toString().padLeft(2, '0')}';
     final price = TextEditingController(text: initialPrice);
     final active = categories.where((c) => c.isActive).toList();
@@ -96,6 +97,9 @@ class _MenuPageState extends State<MenuPage> {
         content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: name, decoration: const InputDecoration(labelText: 'Item name')),
           TextField(controller: desc, decoration: const InputDecoration(labelText: 'Description'), maxLines: 2),
+          TextField(controller: sku, textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(labelText: 'SKU / shared item code',
+              helperText: 'Optional, but required to map this item across POS devices. Use the same code on every device.')),
           TextField(controller: price, readOnly: !canChangePrices, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Price (₹)', helperText: canChangePrices ? null : 'Only authorised staff can change prices')),
           DropdownButtonFormField<String?>(
             initialValue: categoryId, decoration: const InputDecoration(labelText: 'Category'),
@@ -123,14 +127,14 @@ class _MenuPageState extends State<MenuPage> {
               return;
             }
             try {
-              await repo.saveMenuItem(actor: widget.actor, id: item?.id, categoryId: categoryId, name: name.text, description: desc.text, pricePaise: paise, taxRateBasisPoints: tax, isVegetarian: veg, isAvailable: available);
+              await repo.saveMenuItem(actor: widget.actor, id: item?.id, categoryId: categoryId, name: name.text, description: desc.text, sku: sku.text, pricePaise: paise, taxRateBasisPoints: tax, isVegetarian: veg, isAvailable: available);
               if (ctx.mounted) Navigator.pop(ctx, true);
             } catch (e) { setDialog(() => validation = e.toString()); }
           }, child: const Text('Save item')),
         ],
       ),
     ));
-    name.dispose(); desc.dispose(); price.dispose();
+    name.dispose(); desc.dispose(); sku.dispose(); price.dispose();
     if (saved == true) await load();
   }
 
@@ -256,7 +260,7 @@ class _MenuPageState extends State<MenuPage> {
           return Card(child: ListTile(
             leading: Icon(Icons.circle, size: 14, color: item.isVegetarian ? Colors.green : Colors.red),
             title: Text(item.name),
-            subtitle: Text('$categoryName • GST ${item.taxRateBasisPoints / 100}% • ${item.isAvailable ? 'Available' : 'Unavailable'}${item.needsReview ? ' • REVIEW REQUIRED' : ''}'),
+            subtitle: Text('$categoryName • GST ${item.taxRateBasisPoints / 100}% • ${item.isAvailable ? 'Available' : 'Unavailable'}${item.sku == null ? '' : ' • SKU ${item.sku}'}${item.needsReview ? ' • REVIEW REQUIRED' : ''}'),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               if (item.needsReview) const Tooltip(message: 'Verify printed price and GST before use', child: Icon(Icons.warning_amber_rounded, color: Colors.deepOrange)),
               Text(money(item.pricePaise)),

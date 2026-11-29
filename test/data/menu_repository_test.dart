@@ -48,13 +48,25 @@ void main() {
     final categoryId = await repository.saveCategory(actor: owner, name: 'Beverages');
     final itemId = await repository.saveMenuItem(actor: owner, categoryId: categoryId,
       name: 'Fresh Lime Soda', description: 'Sweet or salted', pricePaise: 6500,
-      taxRateBasisPoints: 500, isVegetarian: true);
+      taxRateBasisPoints: 500, isVegetarian: true, sku: 'bev-lime-001');
     final item = (await repository.getMenuItems()).single;
     expect(item.id, itemId);
     expect(item.pricePaise, 6500);
     expect(item.taxRateBasisPoints, 500);
     expect(item.isVegetarian, isTrue);
     expect(item.description, 'Sweet or salted');
+    expect(item.sku, 'BEV-LIME-001');
+  });
+
+  test('normalizes SKU and rejects duplicate or malformed shared item codes', () async {
+    final first = await repository.saveMenuItem(actor: owner, name: 'Tea', pricePaise: 1000, sku: 'hot-tea-01');
+    expect((await repository.getMenuItems()).single.sku, 'HOT-TEA-01');
+    await expectLater(repository.saveMenuItem(actor: owner, name: 'Coffee', pricePaise: 1200, sku: 'HOT-TEA-01'),
+      throwsA(isA<ArgumentError>()));
+    await expectLater(repository.saveMenuItem(actor: owner, name: 'Coffee', pricePaise: 1200, sku: 'bad code'),
+      throwsA(isA<ArgumentError>()));
+    await repository.saveMenuItem(actor: owner, id: first, name: 'Tea', pricePaise: 1000, sku: 'HOT-TEA-02');
+    expect((await repository.getMenuItems()).single.sku, 'HOT-TEA-02');
   });
 
   test('rejects blank names, negative prices and inactive categories', () async {

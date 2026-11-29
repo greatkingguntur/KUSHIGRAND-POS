@@ -21,7 +21,7 @@ class MenuCategory {
 class MenuItem {
   const MenuItem({required this.id, required this.categoryId, required this.name, required this.description,
     required this.pricePaise, required this.taxRateBasisPoints, required this.isVegetarian,
-    required this.isAvailable, required this.sortOrder, this.sourcePage, this.needsReview = false});
+    required this.isAvailable, required this.sortOrder, this.sku, this.sourcePage, this.needsReview = false});
   final String id;
   final String? categoryId;
   final String name;
@@ -31,6 +31,7 @@ class MenuItem {
   final bool isVegetarian;
   final bool isAvailable;
   final int sortOrder;
+  final String? sku;
   final int? sourcePage;
   final bool needsReview;
   factory MenuItem.fromMap(Map<String, Object?> map) => MenuItem(
@@ -38,7 +39,7 @@ class MenuItem {
     name: map['name']! as String, description: map['description'] as String?,
     pricePaise: map['price_paise']! as int, taxRateBasisPoints: map['tax_rate_basis_points']! as int,
     isVegetarian: (map['is_vegetarian']! as int) == 1, isAvailable: (map['is_available']! as int) == 1,
-    sortOrder: map['sort_order']! as int, sourcePage: map['source_page'] as int?,
+    sortOrder: map['sort_order']! as int, sku: map['sku'] as String?, sourcePage: map['source_page'] as int?,
     needsReview: (map['needs_review'] as int? ?? 0) == 1,
   );
 }
@@ -152,11 +153,22 @@ class MenuRepository {
   }
 
   Future<String> saveMenuItem({required AuthSession actor, String? id, String? categoryId,
-      required String name, String? description, required int pricePaise,
+      required String name, String? description, String? sku, required int pricePaise,
       int taxRateBasisPoints = 0, bool isVegetarian = false,
       bool isAvailable = true, int sortOrder = 0}) async {
     final cleanName = name.trim();
+    // A shared SKU is the stable cross-device identity used by inventory sync.
+    final cleanSku = sku?.trim().toUpperCase();
     if (cleanName.isEmpty) throw ArgumentError('Item name is required.');
+    if (cleanSku != null && cleanSku.isEmpty) throw ArgumentError('SKU cannot be blank.');
+    if (cleanSku != null) {
+      final valid = cleanSku.length <= 64 &&
+        cleanSku.codeUnits.first >= 65 && cleanSku.codeUnits.first <= 90 &&
+        cleanSku.codeUnits.skip(1).every((unit) =>
+          (unit >= 65 && unit <= 90) || (unit >= 48 && unit <= 57) ||
+          unit == 46 || unit == 95 || unit == 45);
+      if (!valid) throw ArgumentError('SKU must be 1–64 characters using letters, numbers, dot, underscore or hyphen.');
+    }
     if (pricePaise < 0) throw ArgumentError('Price cannot be negative.');
     if (taxRateBasisPoints < 0 || taxRateBasisPoints > 10000) {
       throw ArgumentError('GST rate must be between 0% and 100%.');
@@ -173,6 +185,11 @@ class MenuRepository {
         existing.single['price_paise'] != pricePaise ||
         existing.single['tax_rate_basis_points'] != taxRateBasisPoints;
       if (priceChanged) await _authorize(txn, actor, PosPermission.managePricesAndTax);
+      if (cleanSku != null) {
+        final duplicateSku = await txn.query('menu_items', columns: ['id'],
+          where: 'UPPER(sku) = ? AND id != ?', whereArgs: [cleanSku, itemId], limit: 1);
+        if (duplicateSku.isNotEmpty) throw ArgumentError('This SKU is already assigned to another menu item.');
+      }
       if (categoryId != null) {
         final category = await txn.query('categories', columns: ['id'],
           where: 'id = ? AND is_active = 1', whereArgs: [categoryId], limit: 1);
@@ -180,7 +197,7 @@ class MenuRepository {
       }
       final values = {'category_id': categoryId, 'name': cleanName,
         'description': description?.trim().isEmpty ?? true ? null : description!.trim(),
-        'price_paise': pricePaise, 'tax_rate_basis_points': taxRateBasisPoints,
+        'sku': cleanSku, 'price_paise': pricePaise, 'tax_rate_basis_points': taxRateBasisPoints,
         'is_vegetarian': isVegetarian ? 1 : 0, 'is_available': isAvailable ? 1 : 0,
         'sort_order': sortOrder, 'updated_at_utc_ms': now};
       if (id == null) {
@@ -189,7 +206,7 @@ class MenuRepository {
         await txn.update('menu_items', values, where: 'id = ?', whereArgs: [id]);
       }
       await _audit(txn, actor, id == null ? 'menu_item_created' : 'menu_item_updated',
-        'menu_item', itemId, {'name': cleanName, 'price_paise': pricePaise,
+        'menu_item', itemId, {'name': cleanName, 'sku': cleanSku, 'price_paise': pricePaise,
           'tax_rate_basis_points': taxRateBasisPoints, 'price_or_tax_changed': priceChanged}, now);
     });
     return itemId;
