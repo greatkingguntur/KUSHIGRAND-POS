@@ -428,7 +428,7 @@ class MenuCatalogImporter {
         'action': 'menu_catalog_imported',
         'entity_type': 'menu_catalog',
         'entity_id': 'kushi-grand-printed-menu',
-        'details_json': '{"inserted":' + inserted.toString() + '}',
+        'details_json': '{"inserted":$inserted}',
         'created_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
       });
     });
