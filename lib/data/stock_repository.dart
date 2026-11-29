@@ -95,6 +95,7 @@ class StockRepository {
     if (quantityDeltaMilli == 0) throw ArgumentError('Stock adjustment cannot be zero.');
     final cleanReason = reason.trim();
     if (cleanReason.isEmpty) throw ArgumentError('Enter a reason for the stock adjustment.');
+    if (cleanReason.length > 500) throw ArgumentError('Stock adjustment reason must be 500 characters or fewer.');
     final key = idempotencyKey.trim();
     if (key.isEmpty) throw ArgumentError('An idempotency key is required.');
     final db = await _database.database;
@@ -153,7 +154,7 @@ class StockRepository {
       await txn.insert('sync_queue', {
         'id': _id(), 'entity_type': 'stock_movement', 'entity_id': key,
         'operation': 'upsert',
-        'payload_json': jsonEncode({'menu_item_id': menuItemId, 'sku': sku, 'movement_type': type,
+        'payload_json': jsonEncode({'sku': sku, 'movement_type': type,
           'quantity_delta_milli': delta, 'stock_after_milli': after,
           'idempotency_key': key, 'reason': reason, 'created_at_utc_ms': now}),
         'idempotency_key': 'stock:$key', 'status': 'pending', 'attempt_count': 0,
