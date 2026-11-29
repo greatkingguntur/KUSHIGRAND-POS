@@ -33,11 +33,13 @@ class _InventoryPageState extends State<InventoryPage> {
         stock.getInventory(lowStockOnly: lowOnly),
         menu.getMenuItems(),
       ]);
-      if (mounted) setState(() {
-        items = results[0] as List<Map<String, Object?>>;
-        allItems = results[1] as List<MenuItem>;
-        loading = false;
-      }); }
+      if (mounted) {
+        setState(() {
+          items = results[0] as List<Map<String, Object?>>;
+          allItems = results[1] as List<MenuItem>;
+          loading = false;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); loading = false; });
     }
