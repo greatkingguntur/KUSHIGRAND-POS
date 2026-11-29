@@ -131,6 +131,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
           if (permission.name == row['permission'] && permission != PosPermission.manageStaff)
             permission,
     };
+    if (!mounted) return;
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
