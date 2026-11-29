@@ -8,7 +8,7 @@ Offline-first restaurant point-of-sale application for Android phones and tablet
 ## Technology
 - Flutter and Dart
 - SQLite for device-local persistence
-- LAN synchronization planned for multi-device operation
+- HTTPS LAN synchronization with SHA-256 certificate fingerprint pinning
 - GitHub for source control
 
 ## Development setup
@@ -28,6 +28,33 @@ The script uses Flutter's official project generator and does not create signing
 
 ## Build
 `flutter build apk --release`
+
+## Secure multi-terminal LAN sync
+
+The dedicated master tablet starts an HTTPS listener on the restaurant LAN. Its
+self-signed certificate and private key are generated once and retained in
+encrypted platform storage. The private key is never committed to the repo.
+If the saved identity is incomplete, startup fails closed rather than silently
+creating a replacement that would invalidate terminal pins.
+
+To pair a terminal:
+1. Start Master LAN sync on the master tablet.
+2. Copy the displayed `https://` address and SHA-256 certificate fingerprint.
+3. Register the terminal and provide its device ID and one-time pairing token.
+4. On the terminal, enter all four values and test pairing. The terminal stores
+   the credentials and fingerprint in encrypted device storage.
+5. All health, pairing and event requests use HTTPS. A terminal accepts the
+   master certificate only when its SHA-256 DER fingerprint exactly matches
+   the configured pin; HTTP downgrade is rejected.
+
+The master listener also restricts peers to loopback or private LAN address
+ranges. This address policy is defense in depth, not a replacement for TLS.
+Keep the master tablet physically secure and on a trusted restaurant network.
+A changed certificate requires an intentional re-pair of every terminal.
+
+Terminal delivery currently runs while the terminal app is foregrounded and
+on app resume; it is not a background service. Orders/payments and supported
+KOT/stock event types have their documented event-specific support limits.
 
 ## Database foundation
 The first SQLite schema is in `lib/data/app_database.dart`. It creates:
