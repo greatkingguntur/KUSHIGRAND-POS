@@ -58,11 +58,11 @@ class _SalesReportsPageState extends State<SalesReportsPage> {
 
   static String _money(Object? value) {
     final paise = (value as num?)?.toInt() ?? 0;
-    return '₹\${(paise / 100).toStringAsFixed(2)}';
+    return '₹${(paise / 100).toStringAsFixed(2)}';
   }
 
   static String _date(DateTime value) =>
-      '\${value.day.toString().padLeft(2, '0')}/\${value.month.toString().padLeft(2, '0')}/\${value.year}';
+      '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
 
   @override
   Widget build(BuildContext context) {
@@ -86,15 +86,15 @@ class _SalesReportsPageState extends State<SalesReportsPage> {
                 child: Wrap(
                   spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    OutlinedButton.icon(onPressed: () => _chooseDate(isStart: true), icon: const Icon(Icons.calendar_today), label: Text('From: \${_date(startDate)}')),
-                    OutlinedButton.icon(onPressed: () => _chooseDate(isStart: false), icon: const Icon(Icons.event), label: Text('To: \${_date(endDate)}')),
+                    OutlinedButton.icon(onPressed: () => _chooseDate(isStart: true), icon: const Icon(Icons.calendar_today), label: Text('From: ${_date(startDate)}')),
+                    OutlinedButton.icon(onPressed: () => _chooseDate(isStart: false), icon: const Icon(Icons.event), label: Text('To: ${_date(endDate)}')),
                     IconButton(tooltip: 'Refresh report', onPressed: _refresh, icon: const Icon(Icons.refresh)),
                   ],
                 ),
               )),
               const SizedBox(height: 16),
               if (snapshot.hasError)
-                Card(child: Padding(padding: const EdgeInsets.all(16), child: Text('Could not load report: \${snapshot.error}'))),
+                Card(child: Padding(padding: const EdgeInsets.all(16), child: Text('Could not load report: ${snapshot.error}'))),
               if (snapshot.connectionState == ConnectionState.waiting && data == null)
                 const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
               if (data != null) ...[
@@ -109,8 +109,8 @@ class _SalesReportsPageState extends State<SalesReportsPage> {
                       _ReportMetric(title: 'Net collections', value: _money(data['net_paise']), icon: Icons.account_balance_wallet),
                       _ReportMetric(title: 'Captured payments', value: _money(data['captured_paise']), icon: Icons.payments_outlined),
                       _ReportMetric(title: 'Refunded', value: _money(data['refunded_paise']), icon: Icons.currency_exchange),
-                      _ReportMetric(title: 'Orders', value: '\${data['order_count']}', icon: Icons.receipt_long),
-                      _ReportMetric(title: 'Cancelled orders', value: '\${data['cancelled_count']}', icon: Icons.cancel_outlined),
+                      _ReportMetric(title: 'Orders', value: '${data['order_count']}', icon: Icons.receipt_long),
+                      _ReportMetric(title: 'Cancelled orders', value: '${data['cancelled_count']}', icon: Icons.cancel_outlined),
                     ],
                   );
                 }),
@@ -124,7 +124,7 @@ class _SalesReportsPageState extends State<SalesReportsPage> {
                         if (i > 0) const Divider(height: 1),
                         ListTile(
                           title: Text((methods[i]['payment_method'] as String).toUpperCase()),
-                          subtitle: Text('Captured \${_money(methods[i]['captured_paise'])}  •  Refunded \${_money(methods[i]['refunded_paise'])}'),
+                          subtitle: Text('Captured ${_money(methods[i]['captured_paise'])}  •  Refunded ${_money(methods[i]['refunded_paise'])}'),
                           trailing: Text(_money(methods[i]['net_paise']), style: const TextStyle(fontWeight: FontWeight.bold)),
                         ),
                       ],
