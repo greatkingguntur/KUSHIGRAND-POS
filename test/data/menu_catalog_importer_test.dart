@@ -36,12 +36,12 @@ void main() {
       'SELECT COUNT(DISTINCT source_page) AS page_count FROM menu_items',
     );
 
-    expect(kushiGrandCatalog.length, 174);
-    expect(firstCount, 174);
+    expect(kushiGrandCatalog.length, 174 + 156);
+    expect(firstCount, 174 + 156);
     expect(secondCount, 0);
-    expect(rows, hasLength(174));
-    expect(reviewRows, hasLength(174));
-    expect(sourcePages.single['page_count'], 4);
+    expect(rows, hasLength(174 + 156));
+    expect(reviewRows, hasLength(174 + 156));
+    expect(sourcePages.single['page_count'], 7);
   });
 
   test('stores exact printed rupee prices as integer paise', () async {
