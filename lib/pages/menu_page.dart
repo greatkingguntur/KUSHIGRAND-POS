@@ -21,18 +21,6 @@ class _MenuPageState extends State<MenuPage> {
   @override
   void initState() { super.initState(); load(); }
 
-  Future<void> importCatalog() async {
-    try {
-      final count = await MenuCatalogImporter(AppDatabase.instance).importReadableItems();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$count menu items imported. GST and source details are flagged for review.')));
-      await load();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Menu import failed: $e')));
-    }
-  }
-
   Future<void> load() async {
     setState(() { loading = true; error = null; });
     try {
@@ -186,7 +174,6 @@ class _MenuPageState extends State<MenuPage> {
       Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, runSpacing: 8, children: [
         Text('Menu management', style: Theme.of(context).textTheme.headlineSmall),
         Wrap(spacing: 8, children: [
-          OutlinedButton.icon(onPressed: importCatalog, icon: const Icon(Icons.download_outlined), label: const Text('Import printed menu')),
           OutlinedButton.icon(onPressed: importPrintedMenu, icon: const Icon(Icons.download_outlined), label: const Text('Import printed menu')),
           OutlinedButton.icon(onPressed: () => editCategory(), icon: const Icon(Icons.category_outlined), label: const Text('Add category')),
           FilledButton.icon(onPressed: () => editItem(), icon: const Icon(Icons.add), label: const Text('Add item')),
