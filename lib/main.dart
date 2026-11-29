@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'data/app_database.dart';
 import 'data/auth_repository.dart';
+import 'pages/billing_page.dart';
 import 'pages/menu_page.dart';
 import 'pages/staff_management_page.dart';
 
@@ -179,6 +180,7 @@ class _PosShellState extends State<PosShell> {
         if (wide) const VerticalDivider(width: 1),
         Expanded(child: switch (selectedIndex) {
           0 => const DashboardPage(),
+          1 => BillingPage(actor: widget.session),
           2 => MenuPage(actor: widget.session),
           4 => StaffManagementPage(actor: widget.session),
           _ => FeaturePlaceholder(title: destinations[selectedIndex].label),
