@@ -6,14 +6,19 @@ import 'package:pdf/widgets.dart' as pw;
 class ReceiptService {
   static String money(Object? value) {
     final paise = value is int ? value : 0;
-    return 'INR \${(paise / 100).toStringAsFixed(2)}';
+    return 'INR ${(paise / 100).toStringAsFixed(2)}';
   }
 
   static String _quantity(Object? value) {
     final milli = value is int ? value : 0;
-    return (milli / 1000).toStringAsFixed(3)
-        .replaceAll(RegExp(r'0+$'), '')
-        .replaceAll(RegExp(r'\.$'), '');
+    var formatted = (milli / 1000).toStringAsFixed(3);
+    while (formatted.endsWith('0')) {
+      formatted = formatted.substring(0, formatted.length - 1);
+    }
+    if (formatted.endsWith('.')) {
+      formatted = formatted.substring(0, formatted.length - 1);
+    }
+    return formatted;
   }
 
   Future<Uint8List> buildReceiptPdf({
@@ -27,8 +32,8 @@ class ReceiptService {
         .fold<int>(0, (sum, p) => sum + (p['amount_paise'] as int? ?? 0));
     final dateMs = order['created_at_utc_ms'] as int? ?? 0;
     final placed = DateTime.fromMillisecondsSinceEpoch(dateMs).toLocal();
-    final dateText = '\${placed.day.toString().padLeft(2, '0')}/\${placed.month.toString().padLeft(2, '0')}/\${placed.year} '
-        '\${placed.hour.toString().padLeft(2, '0')}:\${placed.minute.toString().padLeft(2, '0')}';
+    final dateText = '${placed.day.toString().padLeft(2, '0')}/${placed.month.toString().padLeft(2, '0')}/${placed.year} '
+        '${placed.hour.toString().padLeft(2, '0')}:${placed.minute.toString().padLeft(2, '0')}';
 
     pdf.addPage(pw.Page(
       pageFormat: PdfPageFormat.roll80,
@@ -42,12 +47,12 @@ class ReceiptService {
               style: const pw.TextStyle(fontSize: 9))),
           pw.SizedBox(height: 8),
           pw.Divider(),
-          pw.Text('Order: \${order['order_number'] ?? '-'}'),
+          pw.Text('Order: ${order['order_number'] ?? '-'}'),
           pw.Text('Date: $dateText'),
-          pw.Text('Type: \${(order['order_type'] as String? ?? '').replaceAll('_', ' ').toUpperCase()}'),
-          if (order['table_name'] != null) pw.Text('Table: \${order['table_name']}'),
+          pw.Text('Type: ${(order['order_type'] as String? ?? '').replaceAll('_', ' ').toUpperCase()}'),
+          if (order['table_name'] != null) pw.Text('Table: ${order['table_name']}'),
           if ((order['customer_name'] as String?)?.isNotEmpty ?? false)
-            pw.Text('Customer: \${order['customer_name']}'),
+            pw.Text('Customer: ${order['customer_name']}'),
           pw.Divider(),
           pw.Row(children: [
             pw.Expanded(flex: 5, child: pw.Text('ITEM',
