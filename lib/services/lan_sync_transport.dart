@@ -302,8 +302,7 @@ class LanSyncClient {
         if (response.statusCode != HttpStatus.ok ||
             decoded is! Map<String, dynamic> || decoded['accepted'] != true ||
             decoded['status'] != 'processed') {
-          throw HttpException('Master did not process event (HTTP ' +
-              response.statusCode.toString() + ').');
+          throw HttpException('Master did not process event (HTTP ${response.statusCode}).');
         }
         if (!await queue.acknowledge(key)) {
           throw StateError('Master accepted event but local acknowledgement failed.');
