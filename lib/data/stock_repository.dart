@@ -73,7 +73,8 @@ class StockRepository {
         'updated_at_utc_ms': now,
       }, where: 'id = ?', whereArgs: [menuItemId]);
       if (openingQuantityMilli > 0) {
-        await _insertMovement(txn, menuItemId: menuItemId, type: 'opening',
+        await _insertMovement(txn, menuItemId: menuItemId,
+          sku: rows.single['sku'] as String?, type: 'opening',
           delta: openingQuantityMilli, after: openingQuantityMilli,
           key: key, reason: 'Opening stock', actorId: actor.user.id, now: now);
       }
@@ -94,6 +95,7 @@ class StockRepository {
     if (quantityDeltaMilli == 0) throw ArgumentError('Stock adjustment cannot be zero.');
     final cleanReason = reason.trim();
     if (cleanReason.isEmpty) throw ArgumentError('Enter a reason for the stock adjustment.');
+    if (cleanReason.length > 500) throw ArgumentError('Stock adjustment reason must be 500 characters or fewer.');
     final key = idempotencyKey.trim();
     if (key.isEmpty) throw ArgumentError('An idempotency key is required.');
     final db = await _database.database;
@@ -118,6 +120,7 @@ class StockRepository {
       await txn.update('menu_items', {'stock_quantity_milli': updated, 'updated_at_utc_ms': now},
         where: 'id = ?', whereArgs: [menuItemId]);
       await _insertMovement(txn, menuItemId: menuItemId,
+        sku: rows.single['sku'] as String?,
         type: quantityDeltaMilli > 0 ? 'restock' : 'adjustment',
         delta: quantityDeltaMilli, after: updated, key: key,
         reason: cleanReason, actorId: actor.user.id, now: now);
@@ -134,7 +137,8 @@ class StockRepository {
   }
 
   Future<void> _insertMovement(Transaction txn, {
-    required String menuItemId, required String type, required int delta,
+    required String menuItemId, required String? sku,
+    required String type, required int delta,
     required int after, required String key, required String reason,
     required String actorId, required int now,
   }) async {
@@ -144,15 +148,19 @@ class StockRepository {
       'idempotency_key': key, 'reason': reason, 'actor_user_id': actorId,
       'created_at_utc_ms': now,
     });
-    await txn.insert('sync_queue', {
-      'id': _id(), 'entity_type': 'stock_movement', 'entity_id': key,
-      'operation': 'upsert',
-      'payload_json': jsonEncode({'menu_item_id': menuItemId, 'movement_type': type,
-        'quantity_delta_milli': delta, 'stock_after_milli': after,
-        'idempotency_key': key, 'reason': reason, 'created_at_utc_ms': now}),
-      'idempotency_key': 'stock:$key', 'status': 'pending', 'attempt_count': 0,
-      'created_at_utc_ms': now, 'updated_at_utc_ms': now,
-    });
+    // Opening balances are local setup, not additive sync events. Sending
+    // them from several terminals could multiply the master's opening stock.
+    if (type == 'restock' || type == 'adjustment') {
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'stock_movement', 'entity_id': key,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({'sku': sku, 'movement_type': type,
+          'quantity_delta_milli': delta, 'stock_after_milli': after,
+          'idempotency_key': key, 'reason': reason, 'created_at_utc_ms': now}),
+        'idempotency_key': 'stock:$key', 'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
+    }
   }
 
   Future<void> _audit(Transaction txn, AuthSession actor, String itemId,

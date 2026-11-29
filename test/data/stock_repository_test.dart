@@ -25,7 +25,7 @@ void main() {
     await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
     owner = await auth.signIn(displayName: 'Owner', pin: '1234');
     teaId = await MenuRepository(database).saveMenuItem(actor: owner,
-      name: 'Tea', pricePaise: 10000, taxRateBasisPoints: 500, isVegetarian: true);
+      name: 'Tea', sku: 'TEA-001', pricePaise: 10000, taxRateBasisPoints: 500, isVegetarian: true);
     stock = StockRepository(database);
   });
 
@@ -36,12 +36,21 @@ void main() {
       openingQuantityMilli: 10000, lowStockThresholdMilli: 2000,
       idempotencyKey: 'opening-tea');
     expect((await stock.getInventory()).single['stock_quantity_milli'], 10000);
+    final openingEvents = await (await database.database).query('sync_queue',
+      where: "entity_type = 'stock_movement' AND entity_id = ?",
+      whereArgs: ['opening-tea']);
+    expect(openingEvents, isEmpty);
     final after = await stock.adjustStock(actor: owner, menuItemId: teaId,
       quantityDeltaMilli: 5000, reason: 'Supplier delivery', idempotencyKey: 'restock-tea-1');
     expect(after, 15000);
     expect(await stock.adjustStock(actor: owner, menuItemId: teaId,
       quantityDeltaMilli: 5000, reason: 'Supplier delivery', idempotencyKey: 'restock-tea-1'), 15000);
     expect((await stock.getMovementHistory(teaId)), hasLength(2));
+    final queue = await (await database.database).query('sync_queue',
+      where: "entity_type = 'stock_movement' AND entity_id = ?",
+      whereArgs: ['restock-tea-1']);
+    expect(queue, hasLength(1));
+    expect(queue.single['payload_json'], contains('TEA-001'));
   });
 
   test('rejects stock below zero and invalid adjustments', () async {
