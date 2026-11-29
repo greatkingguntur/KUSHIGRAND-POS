@@ -100,8 +100,7 @@ class _KitchenPageState extends State<KitchenPage> {
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
                     Chip(label: Text(status.toUpperCase())),
                   ]),
-                  Text('Order: ${ticket['order_number']} • ${orderType.replaceAll('_', ' ').toUpperCase()}' +
-                    (table == null ? '' : ' • $table')),
+                  Text('Order: ${ticket['order_number']} • ${orderType.replaceAll('_', ' ').toUpperCase()}${table == null ? '' : ' • $table'}'),
                   if ((ticket['order_notes'] as String?)?.isNotEmpty ?? false)
                     Padding(padding: const EdgeInsets.only(top: 6),
                       child: Text('Order note: ${ticket['order_notes']}')),
