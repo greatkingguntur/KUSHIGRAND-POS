@@ -1,0 +1,119 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import '../data/app_database.dart';
+import '../data/auth_repository.dart';
+import '../data/dining_table_repository.dart';
+
+class DiningTablesPage extends StatefulWidget {
+  const DiningTablesPage({super.key, required this.actor});
+  final AuthSession actor;
+
+  @override
+  State<DiningTablesPage> createState() => _DiningTablesPageState();
+}
+
+class _DiningTablesPageState extends State<DiningTablesPage> {
+  final repository = DiningTableRepository(AppDatabase.instance);
+  List<Map<String, Object?>> tables = [];
+  bool loading = true;
+  String? error;
+
+  @override
+  void initState() { super.initState(); refresh(); }
+
+  Future<void> refresh() async {
+    setState(() { loading = true; error = null; });
+    try {
+      final result = await repository.getTables();
+      if (mounted) setState(() { tables = result; loading = false; });
+    } catch (e) {
+      if (mounted) setState(() { error = e.toString(); loading = false; });
+    }
+  }
+
+  Future<void> editTable({Map<String, Object?>? table}) async {
+    final name = TextEditingController(text: table?['name'] as String? ?? '');
+    final capacity = TextEditingController(text: (table?['capacity'] as int? ?? 2).toString());
+    final result = await showDialog<(String, int)>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(table == null ? 'Add dining table' : 'Edit dining table'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, autofocus: true, decoration: const InputDecoration(labelText: 'Table name')),
+          TextField(controller: capacity, keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Seating capacity')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () {
+            final count = int.tryParse(capacity.text);
+            if (name.text.trim().isNotEmpty && count != null && count > 0) {
+              Navigator.pop(context, (name.text.trim(), count));
+            }
+          }, child: const Text('Save')),
+        ],
+      ),
+    );
+    name.dispose(); capacity.dispose();
+    if (result == null) return;
+    try {
+      await repository.saveTable(actor: widget.actor, id: table?['id'] as String?,
+        name: result.$1, capacity: result.$2);
+      await refresh();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.actor.user.role != 'owner') {
+      return const Center(child: Text('Only the owner can manage dining tables.'));
+    }
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => editTable(), icon: const Icon(Icons.add), label: const Text('Add table')),
+      body: loading ? const Center(child: CircularProgressIndicator())
+        : error != null ? Center(child: Text(error!))
+        : RefreshIndicator(
+          onRefresh: refresh,
+          child: tables.isEmpty
+            ? ListView(children: const [SizedBox(height: 150), Icon(Icons.table_restaurant, size: 52),
+                Center(child: Text('No tables configured. Add your first table.'))])
+            : ListView.separated(
+              padding: const EdgeInsets.all(16), itemCount: tables.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final table = tables[index];
+                final occupied = table['active_order_id'] != null;
+                final active = table['is_active'] == 1;
+                return Card(child: ListTile(
+                  leading: CircleAvatar(child: Icon(occupied ? Icons.person : Icons.table_restaurant)),
+                  title: Text(table['name'] as String),
+                  subtitle: Text('${table['capacity']} seats • ${!active ? 'Inactive' : occupied ? 'Occupied • ${table['active_order_number']}' : 'Available'}'),
+                  trailing: PopupMenuButton<String>(
+                    onSelected: (value) async {
+                      if (value == 'edit') { await editTable(table: table); return; }
+                      try {
+                        await repository.setTableActive(actor: widget.actor,
+                          tableId: table['id'] as String, active: value == 'activate');
+                        await refresh();
+                      } catch (e) {
+                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                      PopupMenuItem(value: active ? 'deactivate' : 'activate',
+                        child: Text(active ? 'Deactivate' : 'Activate')),
+                    ],
+                  ),
+                ));
+              },
+            ),
+        ),
+    );
+  }
+}
