@@ -58,7 +58,7 @@ void main() {
     );
     expect(report['captured_paise'], first.totalPaise + second.totalPaise);
     expect(report['refunded_paise'], second.totalPaise);
-    expect(report['net_paise'], first.totalPaise - second.totalPaise);
+    expect(report['net_paise'], first.totalPaise);
     expect(report['order_count'], 2);
     expect(report['cancelled_count'], 0);
     final methods = report['payment_methods'] as List<Map<String, Object?>>;
