@@ -125,8 +125,8 @@ class SyncQueueRepository {
       if (rows.isEmpty || rows.single['status'] != 'in_progress') return false;
       final attempts = rows.single['attempt_count'] as int;
       final exhausted = attempts >= maxAttempts;
-      final delay = (1000 * (1 << (attempts - 1).clamp(0, 20)))
-          .clamp(1000, _maxBackoffMs);
+      final exponent = (attempts - 1).clamp(0, 20).toInt();
+      final delay = (1000 * (1 << exponent)).clamp(1000, _maxBackoffMs).toInt();
       await txn.update('sync_queue', {
         'status': exhausted ? 'failed' : 'pending',
         'next_attempt_utc_ms': exhausted ? null : now + delay,
