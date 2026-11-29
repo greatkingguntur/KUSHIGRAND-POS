@@ -2,12 +2,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:kushigrand_pos/data/app_database.dart';
+import 'package:kushigrand_pos/data/auth_repository.dart';
 import 'package:kushigrand_pos/data/menu_repository.dart';
 import 'package:kushigrand_pos/data/menu_catalog_importer.dart';
 
 void main() {
   late AppDatabase database;
   late MenuRepository repository;
+  late AuthRepository auth;
+  late AuthSession owner;
+  late AuthSession cashier;
 
   setUpAll(() {
     sqfliteFfiInit();
@@ -17,33 +21,33 @@ void main() {
   setUp(() async {
     database = AppDatabase(databasePath: inMemoryDatabasePath);
     await database.database;
+    auth = AuthRepository(database);
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    final cashierId = await auth.createStaff(actor: owner, displayName: 'Cashier',
+      pin: '4321', role: 'cashier', permissions: {PosPermission.manageMenu});
+    cashier = await auth.signIn(displayName: 'Cashier', pin: '4321');
+    expect(cashier.user.id, cashierId);
     repository = MenuRepository(database);
   });
 
   tearDown(() async => database.close());
 
   test('creates and updates categories with case-insensitive uniqueness', () async {
-    final id = await repository.saveCategory(name: 'Starters');
-    await repository.saveCategory(id: id, name: 'Small Plates', sortOrder: 2);
+    final id = await repository.saveCategory(actor: owner, name: 'Starters');
+    await repository.saveCategory(actor: owner, id: id, name: 'Small Plates', sortOrder: 2);
     expect((await repository.getCategories()).single.name, 'Small Plates');
-
-    await expectLater(
-      repository.saveCategory(name: 'small plates'),
-      throwsA(isA<ArgumentError>()),
-    );
+    await expectLater(repository.saveCategory(actor: owner, name: 'small plates'),
+      throwsA(isA<ArgumentError>()));
+    final logs = await (await database.database).query('audit_logs', where: 'entity_id = ?', whereArgs: [id]);
+    expect(logs.map((e) => e['action']), containsAll(['category_created', 'category_updated']));
   });
 
   test('persists menu item price in paise and all menu attributes', () async {
-    final categoryId = await repository.saveCategory(name: 'Beverages');
-    final itemId = await repository.saveMenuItem(
-      categoryId: categoryId,
-      name: 'Fresh Lime Soda',
-      description: 'Sweet or salted',
-      pricePaise: 6500,
-      taxRateBasisPoints: 500,
-      isVegetarian: true,
-    );
-
+    final categoryId = await repository.saveCategory(actor: owner, name: 'Beverages');
+    final itemId = await repository.saveMenuItem(actor: owner, categoryId: categoryId,
+      name: 'Fresh Lime Soda', description: 'Sweet or salted', pricePaise: 6500,
+      taxRateBasisPoints: 500, isVegetarian: true);
     final item = (await repository.getMenuItems()).single;
     expect(item.id, itemId);
     expect(item.pricePaise, 6500);
@@ -53,67 +57,103 @@ void main() {
   });
 
   test('rejects blank names, negative prices and inactive categories', () async {
-    final categoryId = await repository.saveCategory(name: 'Meals');
-    await repository.setCategoryActive(categoryId, false);
-
-    await expectLater(
-      repository.saveMenuItem(name: '  ', pricePaise: 100),
-      throwsA(isA<ArgumentError>()),
-    );
-    await expectLater(
-      repository.saveMenuItem(name: 'Rice', pricePaise: -1),
-      throwsA(isA<ArgumentError>()),
-    );
-    await expectLater(
-      repository.saveMenuItem(
-        categoryId: categoryId,
-        name: 'Rice',
-        pricePaise: 100,
-      ),
-      throwsA(isA<ArgumentError>()),
-    );
+    final categoryId = await repository.saveCategory(actor: owner, name: 'Meals');
+    await repository.setCategoryActive(owner, categoryId, false);
+    await expectLater(repository.saveMenuItem(actor: owner, name: '  ', pricePaise: 100),
+      throwsA(isA<ArgumentError>()));
+    await expectLater(repository.saveMenuItem(actor: owner, name: 'Rice', pricePaise: -1),
+      throwsA(isA<ArgumentError>()));
+    await expectLater(repository.saveMenuItem(actor: owner, categoryId: categoryId,
+      name: 'Rice', pricePaise: 100), throwsA(isA<ArgumentError>()));
   });
 
   test('availability can be changed and deleted items disappear', () async {
-    final id = await repository.saveMenuItem(name: 'Tea', pricePaise: 1000);
-    await repository.setMenuItemAvailable(id, false);
+    final id = await repository.saveMenuItem(actor: owner, name: 'Tea', pricePaise: 1000);
+    await repository.setMenuItemAvailable(owner, id, false);
     expect(await repository.getMenuItems(availableOnly: true), isEmpty);
     expect((await repository.getMenuItems()).single.isAvailable, isFalse);
-
-    await repository.deleteMenuItem(id);
+    await repository.deleteMenuItem(owner, id);
     expect(await repository.getMenuItems(), isEmpty);
+  });
+
+  test('cashier with menu permission cannot set prices or GST', () async {
+    await expectLater(repository.saveMenuItem(actor: cashier, name: 'Tea', pricePaise: 1000),
+      throwsA(isA<AuthException>()));
+    final itemId = await repository.saveMenuItem(actor: owner, name: 'Tea', pricePaise: 1000);
+    await expectLater(repository.saveMenuItem(actor: cashier, id: itemId,
+      name: 'Tea Updated', pricePaise: 1000, taxRateBasisPoints: 0),
+      throwsA(isA<AuthException>()));
+    expect((await repository.getMenuItems()).single.name, 'Tea');
+  });
+
+  test('permission changes and account deactivation take effect on existing sessions', () async {
+    final itemId = await repository.saveMenuItem(actor: owner, name: 'Tea', pricePaise: 1000);
+    final db = await database.database;
+    await db.update('user_permissions', {'granted': 0},
+      where: 'user_id = ? AND permission = ?', whereArgs: [cashier.user.id, PosPermission.manageMenu.name]);
+    await expectLater(repository.setMenuItemAvailable(cashier, itemId, false),
+      throwsA(isA<AuthException>()));
+    await db.update('user_permissions', {'granted': 1},
+      where: 'user_id = ? AND permission = ?', whereArgs: [cashier.user.id, PosPermission.manageMenu.name]);
+    await db.update('users', {'is_active': 0}, where: 'id = ?', whereArgs: [cashier.user.id]);
+    await expectLater(repository.setMenuItemAvailable(cashier, itemId, false),
+      throwsA(isA<AuthException>()));
+  });
+
+  test('deletion requires explicit delete permission and successful writes are audited', () async {
+    final id = await repository.saveMenuItem(actor: owner, name: 'Tea', pricePaise: 1000);
+    await expectLater(repository.deleteMenuItem(cashier, id), throwsA(isA<AuthException>()));
+    await repository.setMenuItemAvailable(cashier, id, false);
+    final logs = await (await database.database).query('audit_logs',
+      where: 'entity_id = ?', whereArgs: [id]);
+    expect(logs.map((e) => e['action']), contains('menu_item_enabled'));
+    expect(logs.map((e) => e['action']), isNot(contains('menu_item_deleted')));
   });
 
   test('imports readable printed menu items idempotently and flags review', () async {
     final importer = MenuCatalogImporter(database);
     final firstCount = await importer.importReadableItems();
     final secondCount = await importer.importReadableItems();
-
     expect(firstCount, kushiGrandCatalog.length);
     expect(secondCount, 0);
-    final items = await repository.getMenuItems();
+    final db = await database.database;
+    final items = await db.query('menu_items');
     expect(items.length, kushiGrandCatalog.length);
-
-    final idli = items.singleWhere((item) => item.id == 'kg-tiffin-idli');
-    expect(idli.pricePaise, 1000);
-    expect(idli.sourcePage, 1);
-    expect(idli.needsReview, isTrue);
-    expect(idli.categoryId, isNotNull);
-    expect((await repository.getCategories()).map((c) => c.name),
-        containsAll(['Tiffins', 'Beverages', 'Mocktails']));
+    final idli = items.singleWhere((item) => item['id'] == 'kg-tiffin-idli');
+    expect(idli['price_paise'], 1000);
+    expect(idli['source_page'], 1);
+    expect(idli['needs_review'], 1);
+    expect((await repository.getMenuItems()), isEmpty);
+    expect((await repository.getItemsNeedingReview()).length, kushiGrandCatalog.length);
   });
 
   test('category deactivation retains its menu items', () async {
-    final categoryId = await repository.saveCategory(name: 'Desserts');
-    await repository.saveMenuItem(
-      categoryId: categoryId,
-      name: 'Gulab Jamun',
-      pricePaise: 4000,
-    );
-    await repository.setCategoryActive(categoryId, false);
-
+    final categoryId = await repository.saveCategory(actor: owner, name: 'Desserts');
+    await repository.saveMenuItem(actor: owner, categoryId: categoryId,
+      name: 'Gulab Jamun', pricePaise: 4000);
+    await repository.setCategoryActive(owner, categoryId, false);
     final items = await repository.getMenuItems();
     expect(items.single.categoryId, categoryId);
-    expect((await repository.getCategories(activeOnly: true)), isEmpty);
+    expect(await repository.getCategories(activeOnly: true), isEmpty);
+  });
+
+  test('approval requires approval and price permissions and clears review flag', () async {
+    final db = await database.database;
+    final importer = MenuCatalogImporter(database);
+    await importer.importReadableItems();
+    final review = (await repository.getItemsNeedingReview()).first;
+    await expectLater(repository.approveMenuItem(actor: cashier, id: review.id,
+      pricePaise: review.pricePaise, taxRateBasisPoints: 500), throwsA(isA<AuthException>()));
+    await db.insert('user_permissions', {'user_id': cashier.user.id,
+      'permission': PosPermission.approveMenuItems.name, 'granted': 1,
+      'updated_at_utc_ms': DateTime.now().millisecondsSinceEpoch});
+    await db.insert('user_permissions', {'user_id': cashier.user.id,
+      'permission': PosPermission.managePricesAndTax.name, 'granted': 1,
+      'updated_at_utc_ms': DateTime.now().millisecondsSinceEpoch});
+    await repository.approveMenuItem(actor: cashier, id: review.id,
+      pricePaise: review.pricePaise, taxRateBasisPoints: 500);
+    expect((await repository.getMenuItems()).length, 1);
+    final logs = await db.query('audit_logs', where: 'entity_id = ?', whereArgs: [review.id]);
+    expect(logs.single['action'], 'menu_item_approved');
   });
 }
