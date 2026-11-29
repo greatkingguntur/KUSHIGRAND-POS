@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 6;
+  static const int schemaVersion = 7;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -47,6 +47,22 @@ class AppDatabase {
     if (oldVersion < 2) {
       await db.execute('ALTER TABLE menu_items ADD COLUMN source_page INTEGER');
       await db.execute('ALTER TABLE menu_items ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1))');
+    }
+    if (oldVersion < 7) {
+      await db.execute('''CREATE TABLE sync_inbox (
+        id TEXT PRIMARY KEY,
+        source_device_id TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        operation TEXT NOT NULL CHECK (operation IN ('upsert', 'delete')),
+        payload_json TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL DEFAULT 'received' CHECK (status IN ('received', 'processed', 'rejected')),
+        received_at_utc_ms INTEGER NOT NULL,
+        processed_at_utc_ms INTEGER,
+        last_error TEXT
+      )''');
+      await db.execute('CREATE INDEX idx_sync_inbox_status ON sync_inbox(status, received_at_utc_ms)');
     }
     if (oldVersion < 6) {
       await db.execute('ALTER TABLE menu_items ADD COLUMN inventory_enabled INTEGER NOT NULL DEFAULT 0 CHECK (inventory_enabled IN (0, 1))');
@@ -305,6 +321,23 @@ class AppDatabase {
       FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE RESTRICT
     )
     ''',
+    '''
+    CREATE TABLE sync_inbox (
+      id TEXT PRIMARY KEY,
+      source_device_id TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      operation TEXT NOT NULL CHECK (operation IN ('upsert', 'delete')),
+      payload_json TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'received'
+        CHECK (status IN ('received', 'processed', 'rejected')),
+      received_at_utc_ms INTEGER NOT NULL,
+      processed_at_utc_ms INTEGER,
+      last_error TEXT
+    )
+    ''',
+    'CREATE INDEX idx_sync_inbox_status ON sync_inbox(status, received_at_utc_ms)',
     '''
     CREATE TABLE sync_queue (
       id TEXT PRIMARY KEY,
