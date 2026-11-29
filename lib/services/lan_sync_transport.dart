@@ -121,15 +121,12 @@ class LanSyncClient {
     required this.masterUri,
     required this.deviceId,
     required this.pairingToken,
-    SyncQueueRepository? queue,
     HttpClient? httpClient,
-  })  : _queue = queue,
-        _httpClient = httpClient ?? HttpClient();
+  }) : _httpClient = httpClient ?? HttpClient();
 
   final Uri masterUri;
   final String deviceId;
   final String pairingToken;
-  final SyncQueueRepository? _queue;
   final HttpClient _httpClient;
 
   Future<bool> checkMaster() async {
