@@ -134,7 +134,7 @@ class _MenuPageState extends State<MenuPage> {
   }
 
   Future<void> reviewItem(MenuItem item) async {
-    final price = TextEditingController(text: '${(item.pricePaise / 100).toStringAsFixed(2)}');
+    final price = TextEditingController(text: (item.pricePaise / 100).toStringAsFixed(2));
     int tax = item.taxRateBasisPoints;
     String? validation;
     final approved = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
