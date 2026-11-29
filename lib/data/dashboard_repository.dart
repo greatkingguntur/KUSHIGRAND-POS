@@ -1,5 +1,3 @@
-import 'package:sqflite/sqflite.dart';
-
 import 'app_database.dart';
 
 /// Read-only operational totals for the local device's dashboard.
