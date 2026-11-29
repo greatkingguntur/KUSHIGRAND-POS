@@ -78,6 +78,7 @@ class _MenuPageState extends State<MenuPage> {
   }
 
   Future<void> editItem([MenuItem? item]) async {
+    final canChangePrices = widget.actor.can(PosPermission.managePricesAndTax);
     final name = TextEditingController(text: item?.name ?? '');
     final desc = TextEditingController(text: item?.description ?? '');
     final initialPrice = item == null ? '' : '${item.pricePaise ~/ 100}.${(item.pricePaise % 100).toString().padLeft(2, '0')}';
@@ -95,7 +96,7 @@ class _MenuPageState extends State<MenuPage> {
         content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: name, decoration: const InputDecoration(labelText: 'Item name')),
           TextField(controller: desc, decoration: const InputDecoration(labelText: 'Description'), maxLines: 2),
-          TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Price (₹)')),
+          TextField(controller: price, readOnly: !canChangePrices, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Price (₹)', helperText: canChangePrices ? null : 'Only authorised staff can change prices')),
           DropdownButtonFormField<String?>(
             initialValue: categoryId, decoration: const InputDecoration(labelText: 'Category'),
             items: [
@@ -107,7 +108,7 @@ class _MenuPageState extends State<MenuPage> {
           DropdownButtonFormField<int>(
             initialValue: tax, decoration: const InputDecoration(labelText: 'GST rate'),
             items: [0, 500, 1200, 1800, 2800].map((v) => DropdownMenuItem(value: v, child: Text('${v / 100}%'))).toList(),
-            onChanged: (v) { if (v != null) setDialog(() => tax = v); },
+            onChanged: canChangePrices ? (v) { if (v != null) setDialog(() => tax = v); } : null,
           ),
           SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Vegetarian'), value: veg, onChanged: (v) => setDialog(() => veg = v)),
           SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Available'), value: available, onChanged: (v) => setDialog(() => available = v)),
@@ -219,9 +220,12 @@ class _MenuPageState extends State<MenuPage> {
       Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, runSpacing: 8, children: [
         Text('Menu management', style: Theme.of(context).textTheme.headlineSmall),
         Wrap(spacing: 8, children: [
-          OutlinedButton.icon(onPressed: importPrintedMenu, icon: const Icon(Icons.download_outlined), label: const Text('Import printed menu')),
-          OutlinedButton.icon(onPressed: () => editCategory(), icon: const Icon(Icons.category_outlined), label: const Text('Add category')),
-          FilledButton.icon(onPressed: () => editItem(), icon: const Icon(Icons.add), label: const Text('Add item')),
+          if (widget.actor.can(PosPermission.manageMenu)) ...[
+            OutlinedButton.icon(onPressed: importPrintedMenu, icon: const Icon(Icons.download_outlined), label: const Text('Import printed menu')),
+            OutlinedButton.icon(onPressed: () => editCategory(), icon: const Icon(Icons.category_outlined), label: const Text('Add category')),
+          ],
+          if (widget.actor.can(PosPermission.manageMenu) && widget.actor.can(PosPermission.managePricesAndTax))
+            FilledButton.icon(onPressed: () => editItem(), icon: const Icon(Icons.add), label: const Text('Add item')),
         ]),
       ]),
       const SizedBox(height: 12),
@@ -256,14 +260,18 @@ class _MenuPageState extends State<MenuPage> {
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               if (item.needsReview) const Tooltip(message: 'Verify printed price and GST before use', child: Icon(Icons.warning_amber_rounded, color: Colors.deepOrange)),
               Text(money(item.pricePaise)),
-              IconButton(onPressed: () => editItem(item), icon: const Icon(Icons.edit_outlined)),
-              IconButton(onPressed: () => deleteItem(item), icon: const Icon(Icons.delete_outline)),
+              if (widget.actor.can(PosPermission.manageMenu))
+                IconButton(onPressed: () => editItem(item), icon: const Icon(Icons.edit_outlined)),
+              if (widget.actor.can(PosPermission.deleteMenuItems))
+                IconButton(onPressed: () => deleteItem(item), icon: const Icon(Icons.delete_outline)),
             ]),
           ));
         })),
       if (categories.any((c) => !c.isActive)) ExpansionTile(title: const Text('Inactive categories'), children: categories.where((c) => !c.isActive).map((c) => ListTile(
         title: Text(c.name),
-        trailing: TextButton(onPressed: () async { await repo.setCategoryActive(widget.actor, c.id, true); await load(); }, child: const Text('Reactivate')),
+        trailing: widget.actor.can(PosPermission.manageMenu)
+          ? TextButton(onPressed: () async { await repo.setCategoryActive(widget.actor, c.id, true); await load(); }, child: const Text('Reactivate'))
+          : const SizedBox.shrink(),
       )).toList()),
     ]));
   }
