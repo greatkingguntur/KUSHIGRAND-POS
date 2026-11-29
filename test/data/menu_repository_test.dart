@@ -114,7 +114,7 @@ void main() {
   test('imports readable printed menu items idempotently and flags review', () async {
     final importer = MenuCatalogImporter(database);
     final firstCount = await importer.importReadableItems(actor: owner);
-    final secondCount = await importer.importReadableItems();
+    final secondCount = await importer.importReadableItems(actor: owner);
     expect(firstCount, kushiGrandCatalog.length);
     expect(secondCount, 0);
     final db = await database.database;
