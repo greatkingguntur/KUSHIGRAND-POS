@@ -1,0 +1,295 @@
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+
+import 'app_database.dart';
+
+enum PosPermission {
+  manageStaff,
+  manageMenu,
+  managePricesAndTax,
+  approveMenuItems,
+  deleteMenuItems,
+}
+
+class AuthenticatedUser {
+  const AuthenticatedUser({
+    required this.id,
+    required this.displayName,
+    required this.role,
+    required this.permissions,
+  });
+
+  final String id;
+  final String displayName;
+  final String role;
+  final Set<PosPermission> permissions;
+
+  bool can(PosPermission permission) => permissions.contains(permission);
+}
+
+/// In-memory session only. A process restart requires the user to sign in again.
+class AuthSession {
+  AuthSession(this.user);
+  final AuthenticatedUser user;
+  bool get isOwner => user.role == 'owner';
+  bool can(PosPermission permission) => isOwner || user.can(permission);
+}
+
+class AuthRepository {
+  AuthRepository(this._database);
+
+  final AppDatabase _database;
+  static const int _iterations = 120000;
+  static const int _saltLength = 16;
+  static const int _keyLength = 32;
+  static const Map<String, Set<PosPermission>> _roleDefaults = {
+    'owner': {
+      PosPermission.manageStaff,
+      PosPermission.manageMenu,
+      PosPermission.managePricesAndTax,
+      PosPermission.approveMenuItems,
+      PosPermission.deleteMenuItems,
+    },
+    'manager': {PosPermission.manageMenu},
+    'cashier': {},
+    'kitchen': {},
+  };
+
+  static String _id() {
+    final random = Random.secure();
+    return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
+  }
+
+  static int _now() => DateTime.now().toUtc().millisecondsSinceEpoch;
+
+  Future<bool> needsOwnerSetup() async {
+    final db = await _database.database;
+    final rows = await db.rawQuery('SELECT COUNT(*) AS count FROM users');
+    return (rows.single['count'] as int) == 0;
+  }
+
+  Future<void> bootstrapOwner({
+    required String displayName,
+    required String pin,
+  }) async {
+    _validate(displayName, pin);
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      final rows = await txn.rawQuery('SELECT COUNT(*) AS count FROM users');
+      if ((rows.single['count'] as int) != 0) {
+        throw StateError('Owner setup has already been completed.');
+      }
+      final now = _now();
+      await txn.insert('users', {
+        'id': _id(),
+        'display_name': displayName.trim(),
+        'pin_hash': _hashPin(pin),
+        'role': 'owner',
+        'is_active': 1,
+        'created_at_utc_ms': now,
+        'updated_at_utc_ms': now,
+      });
+    });
+  }
+
+  Future<AuthSession> signIn({
+    required String displayName,
+    required String pin,
+  }) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'users',
+      where: 'display_name = ? COLLATE NOCASE AND is_active = 1',
+      whereArgs: [displayName.trim()],
+      limit: 1,
+    );
+    if (rows.isEmpty) throw const AuthException('Invalid name or PIN.');
+    final row = rows.single;
+    final stored = row['pin_hash'] as String?;
+    if (stored == null || !_verifyPin(pin, stored)) {
+      throw const AuthException('Invalid name or PIN.');
+    }
+    final userId = row['id'] as String;
+    final permissionRows = await db.query(
+      'user_permissions',
+      columns: ['permission'],
+      where: 'user_id = ? AND granted = 1',
+      whereArgs: [userId],
+    );
+    final permissions = <PosPermission>{};
+    for (final permissionRow in permissionRows) {
+      for (final permission in PosPermission.values) {
+        if (permission.name == permissionRow['permission']) {
+          permissions.add(permission);
+        }
+      }
+    }
+    return AuthSession(AuthenticatedUser(
+      id: userId,
+      displayName: row['display_name'] as String,
+      role: row['role'] as String,
+      permissions: permissions,
+    ));
+  }
+
+  Future<String> createStaff({
+    required AuthSession actor,
+    required String displayName,
+    required String pin,
+    required String role,
+    Set<PosPermission> permissions = const {},
+  }) async {
+    if (!actor.isOwner) throw const AuthException('Only the owner can manage staff.');
+    _validate(displayName, pin);
+    if (!_roleDefaults.containsKey(role) || role == 'owner') {
+      throw ArgumentError('Choose a valid non-owner staff role.');
+    }
+    final db = await _database.database;
+    final id = _id();
+    final now = _now();
+    await db.transaction((txn) async {
+      final duplicates = await txn.query('users',
+          columns: ['id'],
+          where: 'display_name = ? COLLATE NOCASE',
+          whereArgs: [displayName.trim()],
+          limit: 1);
+      if (duplicates.isNotEmpty) throw ArgumentError('A staff member with this name already exists.');
+      await txn.insert('users', {
+        'id': id,
+        'display_name': displayName.trim(),
+        'pin_hash': _hashPin(pin),
+        'role': role,
+        'is_active': 1,
+        'created_at_utc_ms': now,
+        'updated_at_utc_ms': now,
+      });
+      for (final permission in permissions) {
+        await txn.insert('user_permissions', {
+          'user_id': id,
+          'permission': permission.name,
+          'granted': 1,
+          'updated_at_utc_ms': now,
+        });
+      }
+      await txn.insert('audit_logs', {
+        'id': _id(),
+        'actor_user_id': actor.user.id,
+        'action': 'staff_created',
+        'entity_type': 'user',
+        'entity_id': id,
+        'details_json': jsonEncode({'role': role, 'permissions': permissions.map((e) => e.name).toList()}),
+        'created_at_utc_ms': now,
+      });
+    });
+    return id;
+  }
+
+  Future<void> setStaffActive({
+    required AuthSession actor,
+    required String userId,
+    required bool active,
+  }) async {
+    if (!actor.isOwner) throw const AuthException('Only the owner can manage staff.');
+    if (userId == actor.user.id && !active) {
+      throw StateError('The owner cannot deactivate the currently signed-in account.');
+    }
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      final changed = await txn.update('users', {
+        'is_active': active ? 1 : 0,
+        'updated_at_utc_ms': _now(),
+      }, where: "id = ? AND role != 'owner'", whereArgs: [userId]);
+      if (changed == 0) throw StateError('Staff account not found or cannot be changed.');
+      await txn.insert('audit_logs', {
+        'id': _id(),
+        'actor_user_id': actor.user.id,
+        'action': active ? 'staff_activated' : 'staff_deactivated',
+        'entity_type': 'user',
+        'entity_id': userId,
+        'created_at_utc_ms': _now(),
+      });
+    });
+  }
+
+  static void _validate(String name, String pin) {
+    if (name.trim().isEmpty) throw ArgumentError('Name is required.');
+    if (!RegExp(r'^\d{4,8}$').hasMatch(pin)) {
+      throw ArgumentError('PIN must contain 4 to 8 digits.');
+    }
+  }
+
+  static String _hashPin(String pin) {
+    final random = Random.secure();
+    final salt = Uint8List.fromList(
+      List.generate(_saltLength, (_) => random.nextInt(256)),
+    );
+    final derived = _pbkdf2(utf8.encode(pin), salt, _iterations, _keyLength);
+    return 'pbkdf2_sha256\$_iterations\$${_hex(salt)}\$${_hex(derived)}';
+  }
+
+  static bool _verifyPin(String pin, String encoded) {
+    final parts = encoded.split(r'$');
+    if (parts.length != 4 || parts[0] != 'pbkdf2_sha256') return false;
+    final iterations = int.tryParse(parts[1]);
+    if (iterations == null || iterations < 100000 || iterations > 1000000) return false;
+    try {
+      final salt = _fromHex(parts[2]);
+      final expected = _fromHex(parts[3]);
+      if (salt.length != _saltLength || expected.length != _keyLength) return false;
+      final actual = _pbkdf2(utf8.encode(pin), salt, iterations, _keyLength);
+      var difference = 0;
+      for (var i = 0; i < expected.length; i++) {
+        difference |= expected[i] ^ actual[i];
+      }
+      return difference == 0;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  static Uint8List _pbkdf2(List<int> password, List<int> salt, int iterations, int length) {
+    final hmac = Hmac(sha256, password);
+    final output = BytesBuilder(copy: false);
+    final blocks = (length / 32).ceil();
+    for (var block = 1; block <= blocks; block++) {
+      final counter = Uint8List(4)
+        ..[0] = (block >> 24) & 0xff
+        ..[1] = (block >> 16) & 0xff
+        ..[2] = (block >> 8) & 0xff
+        ..[3] = block & 0xff;
+      var u = hmac.convert([...salt, ...counter]).bytes;
+      final accumulator = Uint8List.fromList(u);
+      for (var i = 1; i < iterations; i++) {
+        u = hmac.convert(u).bytes;
+        for (var j = 0; j < accumulator.length; j++) {
+          accumulator[j] ^= u[j];
+        }
+      }
+      output.add(accumulator);
+    }
+    return Uint8List.fromList(output.takeBytes().sublist(0, length));
+  }
+
+  static String _hex(List<int> bytes) =>
+      bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+
+  static Uint8List _fromHex(String value) {
+    if (value.length.isOdd || !RegExp(r'^[0-9a-f]+$').hasMatch(value)) {
+      throw const FormatException('Invalid hex.');
+    }
+    return Uint8List.fromList([
+      for (var i = 0; i < value.length; i += 2)
+        int.parse(value.substring(i, i + 2), radix: 16),
+    ]);
+  }
+}
+
+class AuthException implements Exception {
+  const AuthException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
