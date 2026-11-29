@@ -144,7 +144,7 @@ void main() {
     final result = await processor.processReceived();
     expect(result.processed, 0);
     expect(result.rejected, 1);
-    final event = await inbox.getEventStatus('stock-no-sku');
+    final event = await inbox.getEventStatus(sourceDeviceId: deviceId, idempotencyKey: 'stock-no-sku');
     expect(event?['status'], 'rejected');
   });
 
