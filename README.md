@@ -18,6 +18,14 @@ Offline-first restaurant point-of-sale application for Android phones and tablet
 4. Validate with `flutter doctor`.
 5. Run with `flutter run` on an Android device or emulator.
 
+## Android platform setup
+
+This repository currently keeps the Flutter application source without a committed Android runner. Generate the standard Android project with the Flutter SDK before opening the project in Android Studio or building locally:
+
+`bash tool/ensure_android_platform.sh`
+
+The script uses Flutter's official project generator and does not create signing keys or release credentials. CI runs this setup and builds a debug APK so Android Gradle/plugin compatibility is checked on every pull request.
+
 ## Build
 `flutter build apk --release`
 
