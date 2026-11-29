@@ -1,0 +1,117 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:kushigrand_pos/data/app_database.dart';
+import 'package:kushigrand_pos/data/auth_repository.dart';
+import 'package:kushigrand_pos/data/menu_repository.dart';
+import 'package:kushigrand_pos/data/order_repository.dart';
+
+void main() {
+  late AppDatabase database;
+  late AuthRepository auth;
+  late AuthSession owner;
+  late MenuRepository menu;
+  late OrderRepository orders;
+  late String teaId;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  setUp(() async {
+    database = AppDatabase(databasePath: inMemoryDatabasePath);
+    await database.database;
+    auth = AuthRepository(database);
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    menu = MenuRepository(database);
+    orders = OrderRepository(database);
+    teaId = await menu.saveMenuItem(actor: owner, name: 'Tea', pricePaise: 10000,
+      taxRateBasisPoints: 500, isVegetarian: true);
+  });
+
+  tearDown(() async => database.close());
+
+  test('creates order, snapshots item pricing, and queues one KOT and sync event', () async {
+    final created = await orders.createOrder(actor: owner, idempotencyKey: 'checkout-1',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)]);
+    expect(created.reused, isFalse);
+    expect(created.totalPaise, 21000);
+    final db = await database.database;
+    final orderRows = await db.query('orders');
+    expect(orderRows.length, 1);
+    expect(orderRows.single['subtotal_paise'], 20000);
+    expect(orderRows.single['tax_paise'], 1000);
+    expect(orderRows.single['status'], 'placed');
+    final snapshots = await orders.getOrderItems(created.id);
+    expect(snapshots.single['item_name_snapshot'], 'Tea');
+    expect(snapshots.single['unit_price_paise'], 10000);
+    expect((await db.query('kot_tickets')).length, 1);
+    expect((await db.query('kot_items')).length, 1);
+    expect((await db.query('sync_queue', where: 'entity_type = ?', whereArgs: ['order'])).length, 1);
+  });
+
+  test('order creation is idempotent and preserves original item snapshot', () async {
+    final first = await orders.createOrder(actor: owner, idempotencyKey: 'retry-order',
+      orderType: 'dine_in', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+    await menu.saveMenuItem(actor: owner, id: teaId, name: 'Tea', pricePaise: 15000,
+      taxRateBasisPoints: 1200, isVegetarian: true);
+    final retry = await orders.createOrder(actor: owner, idempotencyKey: 'retry-order',
+      orderType: 'dine_in', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+    expect(retry.id, first.id);
+    expect(retry.reused, isTrue);
+    expect(retry.totalPaise, 10500);
+    expect((await orders.getOrderItems(first.id)).single['unit_price_paise'], 10000);
+    expect((await database.database).then((db) => db.query('orders')), completion(hasLength(1)));
+  });
+
+  test('rejects unreviewed or unavailable menu items and invalid quantities', () async {
+    final unreviewed = await (await database.database).insert('menu_items', {
+      'id': 'needs-review', 'name': 'Unknown item', 'price_paise': 1000,
+      'tax_rate_basis_points': 0, 'is_vegetarian': 1, 'is_available': 1,
+      'sort_order': 0, 'needs_review': 1,
+      'created_at_utc_ms': DateTime.now().millisecondsSinceEpoch,
+      'updated_at_utc_ms': DateTime.now().millisecondsSinceEpoch,
+    });
+    expect(unreviewed, greaterThan(0));
+    await expectLater(orders.createOrder(actor: owner, idempotencyKey: 'bad-review',
+      orderType: 'takeaway', lines: [const OrderLineInput(menuItemId: 'needs-review', quantityMilli: 1000)]),
+      throwsA(isA<StateError>()));
+    await expectLater(orders.createOrder(actor: owner, idempotencyKey: 'bad-qty',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 0)]),
+      throwsA(isA<ArgumentError>()));
+    expect(await (await database.database).query('orders'), isEmpty);
+  });
+
+  test('payment capture is idempotent, supports partial payment and prevents overpayment', () async {
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'pay-order',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+    final first = await orders.recordPayment(actor: owner, orderId: order.id,
+      idempotencyKey: 'cash-1', method: 'cash', amountPaise: 5000);
+    final retry = await orders.recordPayment(actor: owner, orderId: order.id,
+      idempotencyKey: 'cash-1', method: 'cash', amountPaise: 5000);
+    expect(retry, first);
+    var row = (await orders.getOrders()).single;
+    expect(row['payment_status'], 'partial');
+    await expectLater(orders.recordPayment(actor: owner, orderId: order.id,
+      idempotencyKey: 'too-much', method: 'upi', amountPaise: 6000),
+      throwsA(isA<ArgumentError>()));
+    await orders.recordPayment(actor: owner, orderId: order.id,
+      idempotencyKey: 'cash-2', method: 'cash', amountPaise: 5500);
+    row = (await orders.getOrders()).single;
+    expect(row['payment_status'], 'paid');
+    final db = await database.database;
+    expect((await db.query('payments')).length, 2);
+    expect((await db.query('sync_queue', where: 'entity_type = ?', whereArgs: ['payment'])).length, 2);
+  });
+
+  test('rejects reuse of payment idempotency key with different payload', () async {
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'pay-key-order',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+    await orders.recordPayment(actor: owner, orderId: order.id, idempotencyKey: 'same-key',
+      method: 'cash', amountPaise: 1000);
+    await expectLater(orders.recordPayment(actor: owner, orderId: order.id, idempotencyKey: 'same-key',
+      method: 'upi', amountPaise: 1000), throwsA(isA<StateError>()));
+  });
+}
