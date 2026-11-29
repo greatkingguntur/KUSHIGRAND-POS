@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import 'app_database.dart';
+import 'auth_repository.dart';
 
 class MenuCatalogEntry {
   const MenuCatalogEntry({
@@ -371,10 +372,23 @@ class MenuCatalogImporter {
 
   final AppDatabase _database;
 
-  Future<int> importReadableItems() async {
+  Future<int> importReadableItems({required AuthSession actor}) async {
     final db = await _database.database;
     var inserted = 0;
     await db.transaction((txn) async {
+      final users = await txn.query('users', columns: ['role', 'is_active'],
+        where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
+      if (users.isEmpty || users.single['is_active'] != 1) {
+        throw const AuthException('Your account is inactive or no longer exists. Sign in again.');
+      }
+      if (users.single['role'] != 'owner') {
+        final grants = await txn.query('user_permissions', columns: ['granted'],
+          where: 'user_id = ? AND permission = ?',
+          whereArgs: [actor.user.id, PosPermission.manageMenu.name], limit: 1);
+        if (grants.isEmpty || grants.single['granted'] != 1) {
+          throw const AuthException('Permission denied: manageMenu.');
+        }
+      }
       final categoryIds = <String, String>{};
       for (final category in kushiGrandCatalog.map((e) => e.category).toSet()) {
         final id = 'kg-category-${category.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}';
@@ -408,6 +422,15 @@ class MenuCatalogImporter {
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
         if (count > 0) inserted++;
       }
+      await txn.insert('audit_logs', {
+        'id': DateTime.now().microsecondsSinceEpoch.toString(),
+        'actor_user_id': actor.user.id,
+        'action': 'menu_catalog_imported',
+        'entity_type': 'menu_catalog',
+        'entity_id': 'kushi-grand-printed-menu',
+        'details_json': '{"inserted":' + inserted.toString() + '}',
+        'created_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+      });
     });
     return inserted;
   }
