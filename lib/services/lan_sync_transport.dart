@@ -113,7 +113,7 @@ class LanSyncServer {
         });
         return;
       }
-      await _processor!.processReceived(limit: 50);
+      await _processor.processReceived(limit: 50);
       final finalStatus = await _inbox.getEventStatus(
         decoded['idempotency_key'] as String? ?? '',
       );
