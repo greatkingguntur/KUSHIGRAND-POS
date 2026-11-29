@@ -3,6 +3,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:kushigrand_pos/data/app_database.dart';
 import 'package:kushigrand_pos/data/menu_repository.dart';
+import 'package:kushigrand_pos/data/menu_catalog_importer.dart';
 
 void main() {
   late AppDatabase database;
@@ -81,6 +82,25 @@ void main() {
 
     await repository.deleteMenuItem(id);
     expect(await repository.getMenuItems(), isEmpty);
+  });
+
+  test('imports readable printed menu items idempotently and flags review', () async {
+    final importer = MenuCatalogImporter(database);
+    final firstCount = await importer.importReadableItems();
+    final secondCount = await importer.importReadableItems();
+
+    expect(firstCount, kushiGrandCatalog.length);
+    expect(secondCount, 0);
+    final items = await repository.getMenuItems();
+    expect(items.length, kushiGrandCatalog.length);
+
+    final idli = items.singleWhere((item) => item.id == 'kg-tiffin-idli');
+    expect(idli.pricePaise, 1000);
+    expect(idli.sourcePage, 1);
+    expect(idli.needsReview, isTrue);
+    expect(idli.categoryId, isNotNull);
+    expect((await repository.getCategories()).map((c) => c.name),
+        containsAll(['Tiffins', 'Beverages', 'Mocktails']));
   });
 
   test('category deactivation retains its menu items', () async {
