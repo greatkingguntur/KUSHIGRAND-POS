@@ -113,7 +113,7 @@ void main() {
 
   test('imports readable printed menu items idempotently and flags review', () async {
     final importer = MenuCatalogImporter(database);
-    final firstCount = await importer.importReadableItems();
+    final firstCount = await importer.importReadableItems(actor: owner);
     final secondCount = await importer.importReadableItems();
     expect(firstCount, kushiGrandCatalog.length);
     expect(secondCount, 0);
@@ -126,6 +126,8 @@ void main() {
     expect(idli['needs_review'], 1);
     expect((await repository.getMenuItems()), isEmpty);
     expect((await repository.getItemsNeedingReview()).length, kushiGrandCatalog.length);
+    final importLogs = await db.query('audit_logs', where: 'action = ?', whereArgs: ['menu_catalog_imported']);
+    expect(importLogs.length, 2);
   });
 
   test('category deactivation retains its menu items', () async {
