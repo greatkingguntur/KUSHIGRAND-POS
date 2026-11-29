@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../data/sync_inbox_repository.dart';
+import '../data/sync_inbox_processor.dart';
 import '../data/sync_queue_repository.dart';
 
 /// HTTP transport for a terminal-to-master LAN connection.
@@ -10,9 +11,11 @@ import '../data/sync_queue_repository.dart';
 /// every event; use a private, isolated Wi-Fi network and do not expose this
 /// listener to the public internet.
 class LanSyncServer {
-  LanSyncServer(this._inbox);
+  LanSyncServer(this._inbox, {SyncInboxProcessor? processor})
+      : _processor = processor;
 
   final SyncInboxRepository _inbox;
+  final SyncInboxProcessor? _processor;
   HttpServer? _server;
 
   InternetAddress? get address => _server?.address;
@@ -81,6 +84,10 @@ class LanSyncServer {
         idempotencyKey: decoded['idempotency_key'] as String? ?? '',
         payload: Map<String, Object?>.from(payload),
       );
+      // Persist first, then apply supported events before acknowledging the
+      // sender. If processing is not configured, the durable inbox remains
+      // available for a separately managed processor.
+      await _processor?.processReceived(limit: 50);
       request.response.statusCode = HttpStatus.ok;
       await _writeJson(request.response, {
         'accepted': true,
