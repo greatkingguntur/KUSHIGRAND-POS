@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../data/menu_repository.dart';
+import '../data/dining_table_repository.dart';
 import '../data/order_repository.dart';
 
 class BillingPage extends StatefulWidget {
@@ -19,6 +20,9 @@ class BillingPage extends StatefulWidget {
 class _BillingPageState extends State<BillingPage> {
   final menuRepository = MenuRepository(AppDatabase.instance);
   final orderRepository = OrderRepository(AppDatabase.instance);
+  final tableRepository = DiningTableRepository(AppDatabase.instance);
+  List<Map<String, Object?>> availableTables = [];
+  String? selectedTableId;
   final searchController = TextEditingController();
   List<MenuItem> menuItems = [];
   final Map<String, int> quantities = {};
@@ -39,6 +43,7 @@ class _BillingPageState extends State<BillingPage> {
   void initState() {
     super.initState();
     loadMenu();
+    loadTables();
     searchController.addListener(() {
       if (mounted) setState(() => search = searchController.text.trim().toLowerCase());
     });
@@ -59,6 +64,21 @@ class _BillingPageState extends State<BillingPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() { error = e.toString(); loading = false; });
+    }
+  }
+
+  Future<void> loadTables() async {
+    try {
+      final rows = await tableRepository.getAvailableTables();
+      if (!mounted) return;
+      setState(() {
+        availableTables = rows;
+        if (selectedTableId != null && !rows.any((row) => row['id'] == selectedTableId)) {
+          selectedTableId = null;
+        }
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
     }
   }
 
@@ -96,6 +116,10 @@ class _BillingPageState extends State<BillingPage> {
 
   Future<void> checkout() async {
     if (itemCount == 0 || submitting) return;
+    if (orderType == 'dine_in' && selectedTableId == null) {
+      setState(() => error = 'Select an available table for dine-in orders.');
+      return;
+    }
     final method = await showDialog<String>(
       context: context,
       builder: (context) => SimpleDialog(
@@ -132,6 +156,7 @@ class _BillingPageState extends State<BillingPage> {
         actor: widget.actor,
         idempotencyKey: _key(),
         orderType: orderType,
+        tableId: orderType == 'dine_in' ? selectedTableId : null,
         lines: lines,
       );
       await orderRepository.recordPayment(
@@ -142,7 +167,8 @@ class _BillingPageState extends State<BillingPage> {
         amountPaise: order.totalPaise,
       );
       if (!mounted) return;
-      setState(() { quantities.clear(); submitting = false; });
+      setState(() { quantities.clear(); submitting = false; selectedTableId = null; });
+      await loadTables();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Order ${order.orderNumber} placed and payment recorded.')),
       );
