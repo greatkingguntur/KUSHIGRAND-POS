@@ -145,6 +145,44 @@ class OrderRepository {
           'created_at_utc_ms': now,
         });
       }
+      // Decrement tracked menu stock in the same transaction as order creation.
+      final quantitiesByItem = <String, int>{};
+      for (final line in lines) {
+        quantitiesByItem.update(line.menuItemId, (value) => value + line.quantityMilli,
+            ifAbsent: () => line.quantityMilli);
+      }
+      for (final entry in quantitiesByItem.entries) {
+        final stockRows = await txn.query('menu_items',
+          columns: ['inventory_enabled', 'stock_quantity_milli'],
+          where: 'id = ?', whereArgs: [entry.key], limit: 1);
+        if (stockRows.isEmpty) throw StateError('Menu item not found.');
+        if (stockRows.single['inventory_enabled'] == 1) {
+          final current = stockRows.single['stock_quantity_milli'] as int;
+          if (current < entry.value) {
+            throw StateError('Insufficient stock for a selected item. Available: ${current / 1000}.');
+          }
+          final after = current - entry.value;
+          await txn.update('menu_items', {'stock_quantity_milli': after, 'updated_at_utc_ms': now},
+              where: 'id = ?', whereArgs: [entry.key]);
+          await txn.insert('stock_movements', {
+            'id': _id(), 'menu_item_id': entry.key, 'movement_type': 'sale',
+            'quantity_delta_milli': -entry.value, 'stock_after_milli': after,
+            'reference_id': orderId, 'idempotency_key': 'sale:$orderId:${entry.key}',
+            'reason': 'Order $orderNumber', 'actor_user_id': actor.user.id,
+            'created_at_utc_ms': now,
+          });
+          await txn.insert('sync_queue', {
+            'id': _id(), 'entity_type': 'stock_movement', 'entity_id': orderId,
+            'operation': 'upsert',
+            'payload_json': jsonEncode({'menu_item_id': entry.key, 'movement_type': 'sale',
+              'quantity_delta_milli': -entry.value, 'stock_after_milli': after,
+              'reference_id': orderId, 'idempotency_key': 'sale:$orderId:${entry.key}'}),
+            'idempotency_key': 'stock:sale:$orderId:${entry.key}', 'status': 'pending',
+            'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+          });
+        }
+      }
+
       final total = subtotal + taxTotal;
       await txn.insert('orders', {
         'id': orderId, 'order_number': orderNumber, 'order_type': orderType,
@@ -504,6 +542,40 @@ class OrderRepository {
       }
       if (status == 'served') throw StateError('Served orders cannot be cancelled.');
       final now = _now();
+      // Restore inventory only for an unpaid cancellation; unique movement keys
+      // make repeated cancellation calls unable to add stock twice.
+      final saleMovements = await txn.query('stock_movements',
+        where: "reference_id = ? AND movement_type = 'sale'", whereArgs: [orderId]);
+      for (final movement in saleMovements) {
+        final itemId = movement['menu_item_id'] as String;
+        final sold = -(movement['quantity_delta_milli'] as int);
+        final restoreKey = 'sale-void:$orderId:$itemId';
+        final alreadyRestored = await txn.query('stock_movements',
+          columns: ['id'], where: 'idempotency_key = ?', whereArgs: [restoreKey], limit: 1);
+        if (alreadyRestored.isNotEmpty) continue;
+        final itemRows = await txn.query('menu_items',
+          columns: ['stock_quantity_milli'], where: 'id = ?', whereArgs: [itemId], limit: 1);
+        if (itemRows.isEmpty) throw StateError('Tracked menu item missing during stock restoration.');
+        final after = (itemRows.single['stock_quantity_milli'] as int) + sold;
+        await txn.update('menu_items', {'stock_quantity_milli': after, 'updated_at_utc_ms': now},
+          where: 'id = ?', whereArgs: [itemId]);
+        await txn.insert('stock_movements', {
+          'id': _id(), 'menu_item_id': itemId, 'movement_type': 'sale_void',
+          'quantity_delta_milli': sold, 'stock_after_milli': after,
+          'reference_id': orderId, 'idempotency_key': restoreKey,
+          'reason': 'Cancelled order $orderId', 'actor_user_id': actor.user.id,
+          'created_at_utc_ms': now,
+        });
+        await txn.insert('sync_queue', {
+          'id': _id(), 'entity_type': 'stock_movement', 'entity_id': orderId,
+          'operation': 'upsert',
+          'payload_json': jsonEncode({'menu_item_id': itemId, 'movement_type': 'sale_void',
+            'quantity_delta_milli': sold, 'stock_after_milli': after,
+            'reference_id': orderId, 'idempotency_key': restoreKey}),
+          'idempotency_key': 'stock:$restoreKey', 'status': 'pending',
+          'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+        });
+      }
       await txn.update('orders', {'status': 'cancelled', 'updated_at_utc_ms': now},
         where: 'id = ?', whereArgs: [orderId]);
       final tickets = await txn.query('kot_tickets', columns: ['id'],
