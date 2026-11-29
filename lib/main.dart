@@ -13,6 +13,7 @@ import 'pages/dining_tables_page.dart';
 import 'pages/staff_management_page.dart';
 import 'pages/orders_page.dart';
 import 'pages/sales_reports_page.dart';
+import 'pages/inventory_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -147,6 +148,7 @@ class _PosShellState extends State<PosShell> {
     NavigationDestination(icon: Icon(Icons.soup_kitchen_outlined), selectedIcon: Icon(Icons.soup_kitchen), label: 'Kitchen'),
     NavigationDestination(icon: Icon(Icons.table_restaurant_outlined), selectedIcon: Icon(Icons.table_restaurant), label: 'Tables'),
     NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Reports'),
+    NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Inventory'),
     NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
   ];
 
@@ -194,7 +196,8 @@ class _PosShellState extends State<PosShell> {
           4 => KitchenPage(actor: widget.session),
           5 => DiningTablesPage(actor: widget.session),
           6 => const SalesReportsPage(),
-          7 => StaffManagementPage(actor: widget.session),
+          7 => InventoryPage(actor: widget.session),
+          8 => StaffManagementPage(actor: widget.session),
           _ => FeaturePlaceholder(title: destinations[selectedIndex].label),
         }),
       ]),
