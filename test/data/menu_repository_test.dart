@@ -143,7 +143,7 @@ void main() {
   test('approval requires approval and price permissions and clears review flag', () async {
     final db = await database.database;
     final importer = MenuCatalogImporter(database);
-    await importer.importReadableItems();
+    await importer.importReadableItems(actor: owner);
     final review = (await repository.getItemsNeedingReview()).first;
     await expectLater(repository.approveMenuItem(actor: cashier, id: review.id,
       pricePaise: review.pricePaise, taxRateBasisPoints: 500), throwsA(isA<AuthException>()));
