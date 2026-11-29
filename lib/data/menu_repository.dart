@@ -157,6 +157,7 @@ class MenuRepository {
       int taxRateBasisPoints = 0, bool isVegetarian = false,
       bool isAvailable = true, int sortOrder = 0}) async {
     final cleanName = name.trim();
+    // A shared SKU is the stable cross-device identity used by inventory sync.
     final cleanSku = sku?.trim().toUpperCase();
     if (cleanName.isEmpty) throw ArgumentError('Item name is required.');
     if (cleanSku != null && cleanSku.isEmpty) throw ArgumentError('SKU cannot be blank.');
