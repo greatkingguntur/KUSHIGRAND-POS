@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 7;
+  static const int schemaVersion = 8;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -47,6 +47,9 @@ class AppDatabase {
     if (oldVersion < 2) {
       await db.execute('ALTER TABLE menu_items ADD COLUMN source_page INTEGER');
       await db.execute('ALTER TABLE menu_items ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1))');
+    }
+    if (oldVersion < 8) {
+      await db.execute('ALTER TABLE devices ADD COLUMN pairing_token_hash TEXT');
     }
     if (oldVersion < 7) {
       await db.execute('''CREATE TABLE sync_inbox (
@@ -144,6 +147,7 @@ class AppDatabase {
       id TEXT PRIMARY KEY,
       device_name TEXT NOT NULL,
       device_role TEXT NOT NULL CHECK (device_role IN ('master', 'terminal')),
+      pairing_token_hash TEXT,
       is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
       last_seen_utc_ms INTEGER,
       created_at_utc_ms INTEGER NOT NULL
