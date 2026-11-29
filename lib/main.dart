@@ -1,0 +1,216 @@
+import 'package:flutter/material.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const KushiGrandPosApp());
+}
+
+class KushiGrandPosApp extends StatelessWidget {
+  const KushiGrandPosApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'KUSHIGRAND POS',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF176B55)),
+        scaffoldBackgroundColor: const Color(0xFFF7F8F7),
+        cardTheme: CardThemeData(
+          elevation: 0,
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: Color(0xFFE8ECE9)),
+          ),
+        ),
+      ),
+      home: const PosShell(),
+    );
+  }
+}
+
+class PosShell extends StatefulWidget {
+  const PosShell({super.key});
+
+  @override
+  State<PosShell> createState() => _PosShellState();
+}
+
+class _PosShellState extends State<PosShell> {
+  int selectedIndex = 0;
+
+  static const destinations = <NavigationDestination>[
+    NavigationDestination(icon: Icon(Icons.space_dashboard_outlined), selectedIcon: Icon(Icons.space_dashboard), label: 'Dashboard'),
+    NavigationDestination(icon: Icon(Icons.point_of_sale_outlined), selectedIcon: Icon(Icons.point_of_sale), label: 'Billing'),
+    NavigationDestination(icon: Icon(Icons.restaurant_menu_outlined), selectedIcon: Icon(Icons.restaurant_menu), label: 'Menu'),
+    NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Orders'),
+    NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 700;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Row(children: [
+          Icon(Icons.restaurant, size: 25),
+          SizedBox(width: 10),
+          Text('KUSHIGRAND POS', style: TextStyle(fontWeight: FontWeight.w800)),
+        ]),
+        actions: [
+          Tooltip(
+            message: 'Local-first foundation. Synchronization is not implemented yet.',
+            child: const Chip(
+              avatar: Icon(Icons.cloud_off, size: 16, color: Color(0xFF176B55)),
+              label: Text('Local mode'),
+              visualDensity: VisualDensity.compact,
+              side: BorderSide.none,
+              backgroundColor: Color(0xFFEAF4EF),
+            ),
+          ),
+          const SizedBox(width: 12),
+        ],
+      ),
+      body: Row(children: [
+        if (wide) NavigationRail(
+          selectedIndex: selectedIndex,
+          onDestinationSelected: (value) => setState(() => selectedIndex = value),
+          labelType: NavigationRailLabelType.all,
+          destinations: destinations.map((item) => NavigationRailDestination(
+            icon: item.icon, selectedIcon: item.selectedIcon, label: Text(item.label),
+          )).toList(),
+        ),
+        if (wide) const VerticalDivider(width: 1),
+        Expanded(child: selectedIndex == 0
+            ? const DashboardPage()
+            : FeaturePlaceholder(title: destinations[selectedIndex].label)),
+      ]),
+      bottomNavigationBar: wide ? null : NavigationBar(
+        selectedIndex: selectedIndex,
+        onDestinationSelected: (value) => setState(() => selectedIndex = value),
+        destinations: destinations,
+      ),
+    );
+  }
+}
+
+class DashboardPage extends StatelessWidget {
+  const DashboardPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final padding = constraints.maxWidth >= 900 ? 32.0 : 20.0;
+      return SingleChildScrollView(
+        padding: EdgeInsets.all(padding),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1200),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Restaurant overview', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              Text('Your restaurant workspace starts here.', style: Theme.of(context).textTheme.bodyLarge),
+              const SizedBox(height: 20),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(color: const Color(0xFFEAF4EF), borderRadius: BorderRadius.circular(16)),
+                child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.check_circle_outline, color: Color(0xFF176B55)),
+                  SizedBox(width: 12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Project foundation created', style: TextStyle(fontWeight: FontWeight.bold)),
+                    SizedBox(height: 4),
+                    Text('This is the initial app shell. Sales, orders and synchronization are not shown as working until implemented.'),
+                  ])),
+                ]),
+              ),
+              const SizedBox(height: 20),
+              GridView.count(
+                crossAxisCount: constraints.maxWidth >= 850 ? 4 : constraints.maxWidth >= 520 ? 2 : 1,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 14,
+                mainAxisSpacing: 14,
+                childAspectRatio: constraints.maxWidth < 520 ? 3.2 : 1.8,
+                children: const [
+                  MetricCard(title: 'Today’s sales', icon: Icons.currency_rupee, helper: 'Sales reporting not connected'),
+                  MetricCard(title: 'Orders', icon: Icons.receipt_long, helper: 'Order workflow not enabled'),
+                  MetricCard(title: 'Active tables', icon: Icons.table_restaurant, helper: 'Table management not enabled'),
+                  MetricCard(title: 'Pending KOTs', icon: Icons.soup_kitchen_outlined, helper: 'Kitchen workflow not enabled'),
+                ],
+              ),
+              const SizedBox(height: 22),
+              Card(child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Build milestones', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 14),
+                  const Milestone(label: 'Flutter application shell', complete: true),
+                  const Milestone(label: 'SQLite schema and persistence layer'),
+                  const Milestone(label: 'Menu and item management'),
+                  const Milestone(label: 'Cart, GST calculations and billing'),
+                  const Milestone(label: 'KOT and order lifecycle'),
+                  const Milestone(label: 'Offline-safe LAN synchronization'),
+                ]),
+              )),
+            ]),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class MetricCard extends StatelessWidget {
+  const MetricCard({super.key, required this.title, required this.icon, required this.helper});
+  final String title;
+  final IconData icon;
+  final String helper;
+
+  @override
+  Widget build(BuildContext context) => Card(child: Padding(
+    padding: const EdgeInsets.all(16),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+      Row(children: [Icon(icon, color: Theme.of(context).colorScheme.primary), const SizedBox(width: 8), Expanded(child: Text(title))]),
+      Text('—', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+      Text(helper, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.black54)),
+    ]),
+  ));
+}
+
+class Milestone extends StatelessWidget {
+  const Milestone({super.key, required this.label, this.complete = false});
+  final String label;
+  final bool complete;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 7),
+    child: Row(children: [
+      Icon(complete ? Icons.check_circle : Icons.radio_button_unchecked, size: 20, color: complete ? const Color(0xFF176B55) : Colors.black38),
+      const SizedBox(width: 10),
+      Expanded(child: Text(label)),
+      if (complete) const Text('Done', style: TextStyle(color: Color(0xFF176B55), fontWeight: FontWeight.w600, fontSize: 12)),
+    ]),
+  );
+}
+
+class FeaturePlaceholder extends StatelessWidget {
+  const FeaturePlaceholder({super.key, required this.title});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Center(child: Padding(
+    padding: const EdgeInsets.all(24),
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      const Icon(Icons.construction_outlined, size: 48),
+      const SizedBox(height: 16),
+      Text(title, style: Theme.of(context).textTheme.headlineSmall),
+      const SizedBox(height: 8),
+      const Text('This module will be enabled after its data model and workflows are implemented and tested.', textAlign: TextAlign.center),
+    ]),
+  ));
+}
