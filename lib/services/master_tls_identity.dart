@@ -67,8 +67,8 @@ class MasterTlsIdentityStore {
       ecPrivateKey,
       csr,
       3650,
-      keyUsage: [KeyUsage.digitalSignature, KeyUsage.keyEncipherment],
-      extKeyUsage: [ExtendedKeyUsage.serverAuth],
+      keyUsage: [KeyUsage.DIGITAL_SIGNATURE, KeyUsage.KEY_ENCIPHERMENT],
+      extKeyUsage: [ExtendedKeyUsage.SERVER_AUTH],
     );
 
     // Persist the key first. If the second write fails, the next launch will
