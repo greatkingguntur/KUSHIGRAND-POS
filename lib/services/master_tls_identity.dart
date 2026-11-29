@@ -22,6 +22,23 @@ class MasterTlsIdentity {
   final String privateKeyPem;
   final String fingerprint;
 
+  static Future<MasterTlsIdentity> generateEphemeral() async {
+    final pair = CryptoUtils.generateEcKeyPair();
+    final privateKey = pair.privateKey as ECPrivateKey;
+    final publicKey = pair.publicKey as ECPublicKey;
+    final privatePem = CryptoUtils.encodeEcPrivateKeyToPem(privateKey);
+    final csr = X509Utils.generateEccCsrPem(
+      {'CN': 'KUSHIGRAND POS Test Master'}, privateKey, publicKey,
+      signingAlgorithm: 'SHA-256');
+    final certificate = X509Utils.generateSelfSignedCertificate(
+      privateKey, csr, 3650,
+      keyUsage: [KeyUsage.DIGITAL_SIGNATURE, KeyUsage.KEY_ENCIPHERMENT],
+      extKeyUsage: [ExtendedKeyUsage.SERVER_AUTH]);
+    final der = CryptoUtils.getBytesFromPEMString(certificate);
+    return MasterTlsIdentity(certificatePem: certificate,
+      privateKeyPem: privatePem, fingerprint: sha256.convert(der).toString());
+  }
+
   SecurityContext createSecurityContext() {
     final context = SecurityContext();
     context.useCertificateChainBytes(utf8.encode(certificatePem));
@@ -53,23 +70,9 @@ class MasterTlsIdentityStore {
       );
     }
 
-    final pair = CryptoUtils.generateEcKeyPair();
-    final ecPrivateKey = pair.privateKey as ECPrivateKey;
-    final ecPublicKey = pair.publicKey as ECPublicKey;
-    final privatePem = CryptoUtils.encodeEcPrivateKeyToPem(ecPrivateKey);
-    final csr = X509Utils.generateEccCsrPem(
-      {'CN': 'KUSHIGRAND POS Master'},
-      ecPrivateKey,
-      ecPublicKey,
-      signingAlgorithm: 'SHA-256',
-    );
-    final certificatePem = X509Utils.generateSelfSignedCertificate(
-      ecPrivateKey,
-      csr,
-      3650,
-      keyUsage: [KeyUsage.DIGITAL_SIGNATURE, KeyUsage.KEY_ENCIPHERMENT],
-      extKeyUsage: [ExtendedKeyUsage.SERVER_AUTH],
-    );
+    final generated = await MasterTlsIdentity.generateEphemeral();
+    final privatePem = generated.privateKeyPem;
+    final certificatePem = generated.certificatePem;
 
     // Persist the key first. If the second write fails, the next launch will
     // fail closed rather than generating a different certificate silently.
