@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../data/menu_repository.dart';
 import '../data/menu_catalog_importer.dart';
-import '../data/menu_catalog_importer.dart';
 
 class MenuPage extends StatefulWidget {
   const MenuPage({super.key});
