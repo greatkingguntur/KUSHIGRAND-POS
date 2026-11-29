@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import 'data/app_database.dart';
+import 'pages/menu_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -81,9 +82,11 @@ class _PosShellState extends State<PosShell> {
           )).toList(),
         ),
         if (wide) const VerticalDivider(width: 1),
-        Expanded(child: selectedIndex == 0
-            ? const DashboardPage()
-            : FeaturePlaceholder(title: destinations[selectedIndex].label)),
+        Expanded(child: switch (selectedIndex) {
+          0 => const DashboardPage(),
+          2 => const MenuPage(),
+          _ => FeaturePlaceholder(title: destinations[selectedIndex].label),
+        }),
       ]),
       bottomNavigationBar: wide ? null : NavigationBar(
         selectedIndex: selectedIndex,
