@@ -41,9 +41,13 @@ class TerminalConnectionConfig {
         uri.scheme != 'https' ||
         uri.userInfo.isNotEmpty || uri.query.isNotEmpty || uri.fragment.isNotEmpty ||
         (uri.path.isNotEmpty && uri.path != '/')) {
-      throw ArgumentError('Enter the master address shown in Staff & permissions, including https:// and the port.');
+      throw ArgumentError('Enter the HTTPS master address shown in Staff & permissions, including the port.');
     }
-    if (!RegExp(r'^[a-fA-F0-9]{64}
+    final normalizedFingerprint = fingerprint.replaceAll(':', '');
+    if (!RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(normalizedFingerprint)) {
+      throw ArgumentError('Enter the master tablet SHA-256 certificate fingerprint.');
+    }
+    if (!RegExp(r'^[a-fA-F0-9]{32}$').hasMatch(id)) {
       throw ArgumentError('The device ID is not valid.');
     }
     if (token.length < 32 || token.length > 128 ||
