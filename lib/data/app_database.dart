@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 6;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -47,6 +47,23 @@ class AppDatabase {
     if (oldVersion < 2) {
       await db.execute('ALTER TABLE menu_items ADD COLUMN source_page INTEGER');
       await db.execute('ALTER TABLE menu_items ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1))');
+    }
+    if (oldVersion < 6) {
+      await db.execute('ALTER TABLE menu_items ADD COLUMN inventory_enabled INTEGER NOT NULL DEFAULT 0 CHECK (inventory_enabled IN (0, 1))');
+      await db.execute('ALTER TABLE menu_items ADD COLUMN stock_quantity_milli INTEGER NOT NULL DEFAULT 0 CHECK (stock_quantity_milli >= 0)');
+      await db.execute('ALTER TABLE menu_items ADD COLUMN low_stock_threshold_milli INTEGER NOT NULL DEFAULT 0 CHECK (low_stock_threshold_milli >= 0)');
+      await db.execute('''CREATE TABLE stock_movements (
+        id TEXT PRIMARY KEY, menu_item_id TEXT NOT NULL,
+        movement_type TEXT NOT NULL CHECK (movement_type IN ('opening', 'restock', 'adjustment', 'sale', 'sale_void')),
+        quantity_delta_milli INTEGER NOT NULL CHECK (quantity_delta_milli != 0),
+        stock_after_milli INTEGER NOT NULL CHECK (stock_after_milli >= 0),
+        reference_id TEXT, idempotency_key TEXT NOT NULL UNIQUE,
+        reason TEXT NOT NULL, actor_user_id TEXT,
+        created_at_utc_ms INTEGER NOT NULL,
+        FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE RESTRICT,
+        FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+      )''');
+      await db.execute('CREATE INDEX idx_stock_movements_item ON stock_movements(menu_item_id, created_at_utc_ms)');
     }
     if (oldVersion < 5) {
       await db.execute('''CREATE TABLE refunds (
@@ -161,13 +178,14 @@ class AppDatabase {
       is_available INTEGER NOT NULL DEFAULT 1 CHECK (is_available IN (0, 1)),
       sort_order INTEGER NOT NULL DEFAULT 0,
       source_page INTEGER,
-      needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1)),
+      needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1)),\n      inventory_enabled INTEGER NOT NULL DEFAULT 0 CHECK (inventory_enabled IN (0, 1)),\n      stock_quantity_milli INTEGER NOT NULL DEFAULT 0 CHECK (stock_quantity_milli >= 0),\n      low_stock_threshold_milli INTEGER NOT NULL DEFAULT 0 CHECK (low_stock_threshold_milli >= 0),
       created_at_utc_ms INTEGER NOT NULL,
       updated_at_utc_ms INTEGER NOT NULL,
       FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL
     )
     ''',
     '''
+    CREATE TABLE stock_movements (\n      id TEXT PRIMARY KEY, menu_item_id TEXT NOT NULL,\n      movement_type TEXT NOT NULL CHECK (movement_type IN ('opening', 'restock', 'adjustment', 'sale', 'sale_void')),\n      quantity_delta_milli INTEGER NOT NULL CHECK (quantity_delta_milli != 0),\n      stock_after_milli INTEGER NOT NULL CHECK (stock_after_milli >= 0),\n      reference_id TEXT, idempotency_key TEXT NOT NULL UNIQUE,\n      reason TEXT NOT NULL, actor_user_id TEXT, created_at_utc_ms INTEGER NOT NULL,\n      FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE RESTRICT,\n      FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL\n    ),\n    CREATE INDEX idx_stock_movements_item ON stock_movements(menu_item_id, created_at_utc_ms)',
     CREATE TABLE dining_tables (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL UNIQUE,
