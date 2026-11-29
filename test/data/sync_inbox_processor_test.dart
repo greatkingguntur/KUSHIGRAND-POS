@@ -90,6 +90,72 @@ void main() {
   }
 
 
+
+  test('isolates identical local keys across terminals and rejects cross-terminal order replay', () async {
+    await syncOrder();
+    final second = await DeviceRepository(database).registerTerminal(
+      actor: owner, deviceName: 'Front counter');
+
+    final secondPayload = {
+      'id': 'order-2',
+      'order_number': 'T-2',
+      'order_type': 'takeaway',
+      'subtotal_paise': 1000,
+      'tax_paise': 0,
+      'total_paise': 1000,
+      'created_at_utc_ms': 2000,
+      'items': [
+        {
+          'id': 'item-2',
+          'item_name_snapshot': 'Tea',
+          'quantity_milli': 1000,
+          'unit_price_paise': 1000,
+          'tax_rate_basis_points': 0,
+          'discount_paise': 0,
+          'line_total_paise': 1000,
+          'created_at_utc_ms': 2000,
+        },
+      ],
+    };
+    await inbox.receive(
+      sourceDeviceId: second.deviceId,
+      pairingToken: second.pairingToken,
+      entityType: 'order',
+      entityId: 'order-2',
+      operation: 'upsert',
+      idempotencyKey: 'order:terminal:1',
+      payload: secondPayload,
+      receivedAtUtcMs: 2000,
+    );
+    final secondResult = await processor.processReceived();
+    expect(secondResult.processed, 1);
+    expect(secondResult.rejected, 0);
+
+    // A different terminal cannot replay an already accepted order ID,
+    // even if it supplies an identical total and a different inbox key.
+    await inbox.receive(
+      sourceDeviceId: second.deviceId,
+      pairingToken: second.pairingToken,
+      entityType: 'order',
+      entityId: 'order-1',
+      operation: 'upsert',
+      idempotencyKey: 'cross-terminal-replay',
+      payload: {
+        ...secondPayload,
+        'id': 'order-1',
+        'order_number': 'T-1',
+      },
+      receivedAtUtcMs: 3000,
+    );
+    final replayResult = await processor.processReceived();
+    expect(replayResult.processed, 0);
+    expect(replayResult.rejected, 1);
+    final orders = await (await database.database).query('orders');
+    expect(orders, hasLength(2));
+    expect(orders.map((row) => row['device_id']).toSet(),
+      {deviceId, second.deviceId});
+  });
+
   test('applies a SKU-mapped terminal restock once using master quantity', () async {
     final itemId = await MenuRepository(database).saveMenuItem(
       actor: owner, name: 'Tea', sku: 'TEA-001', pricePaise: 1000,
