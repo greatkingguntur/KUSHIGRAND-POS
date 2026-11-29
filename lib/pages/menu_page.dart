@@ -2,10 +2,12 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../data/menu_repository.dart';
+import '../data/auth_repository.dart';
 import '../data/menu_catalog_importer.dart';
 
 class MenuPage extends StatefulWidget {
-  const MenuPage({super.key});
+  const MenuPage({super.key, required this.actor});
+  final AuthSession actor;
   @override
   State<MenuPage> createState() => _MenuPageState();
 }
@@ -60,7 +62,7 @@ class _MenuPageState extends State<MenuPage> {
           final sort = int.tryParse(order.text.trim());
           if (name.text.trim().isEmpty || sort == null) return;
           try {
-            await repo.saveCategory(id: category?.id, name: name.text, sortOrder: sort, isActive: category?.isActive ?? true);
+            await repo.saveCategory(actor: widget.actor, id: category?.id, name: name.text, sortOrder: sort, isActive: category?.isActive ?? true);
             if (ctx.mounted) Navigator.pop(ctx, true);
           } catch (e) {
             if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -117,7 +119,7 @@ class _MenuPageState extends State<MenuPage> {
               return;
             }
             try {
-              await repo.saveMenuItem(id: item?.id, categoryId: categoryId, name: name.text, description: desc.text, pricePaise: paise, taxRateBasisPoints: tax, isVegetarian: veg, isAvailable: available);
+              await repo.saveMenuItem(actor: widget.actor, id: item?.id, categoryId: categoryId, name: name.text, description: desc.text, pricePaise: paise, taxRateBasisPoints: tax, isVegetarian: veg, isAvailable: available);
               if (ctx.mounted) Navigator.pop(ctx, true);
             } catch (e) { setDialog(() => validation = e.toString()); }
           }, child: const Text('Save item')),
@@ -165,7 +167,7 @@ class _MenuPageState extends State<MenuPage> {
         FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
       ],
     ));
-    if (yes == true) { await repo.deleteMenuItem(item.id); await load(); }
+    if (yes == true) { await repo.deleteMenuItem(widget.actor, item.id); await load(); }
   }
 
   @override
@@ -205,7 +207,7 @@ class _MenuPageState extends State<MenuPage> {
         })),
       if (categories.any((c) => !c.isActive)) ExpansionTile(title: const Text('Inactive categories'), children: categories.where((c) => !c.isActive).map((c) => ListTile(
         title: Text(c.name),
-        trailing: TextButton(onPressed: () async { await repo.setCategoryActive(c.id, true); await load(); }, child: const Text('Reactivate')),
+        trailing: TextButton(onPressed: () async { await repo.setCategoryActive(widget.actor, c.id, true); await load(); }, child: const Text('Reactivate')),
       )).toList()),
     ]));
   }
