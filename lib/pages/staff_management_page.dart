@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../data/app_database.dart';
@@ -59,7 +60,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                   decoration: const InputDecoration(labelText: 'PIN (4–8 digits)')),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: role,
+                  initialValue: role,
                   decoration: const InputDecoration(labelText: 'Role'),
                   items: const [
                     DropdownMenuItem(value: 'manager', child: Text('Manager')),
