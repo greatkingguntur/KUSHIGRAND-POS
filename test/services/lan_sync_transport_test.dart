@@ -10,6 +10,7 @@ import 'package:kushigrand_pos/data/order_repository.dart';
 import 'package:kushigrand_pos/data/menu_repository.dart';
 import 'package:kushigrand_pos/data/sync_inbox_repository.dart';
 import 'package:kushigrand_pos/data/sync_queue_repository.dart';
+import 'package:kushigrand_pos/data/sync_inbox_processor.dart';
 import 'package:kushigrand_pos/services/lan_sync_transport.dart';
 
 void main() {
@@ -87,6 +88,56 @@ void main() {
     expect((await queue.getStats())['synced'], 1);
     expect(await inbox.getReceived(), hasLength(1));
     client.close(force: true);
+  });
+
+  test('master processes a received order into orders, items and kitchen ticket', () async {
+    final client = LanSyncClient(masterUri: masterUri,
+      deviceId: deviceId, pairingToken: token);
+    final delivery = await client.syncPending(queue: queue);
+    expect(delivery['sent'], 1);
+
+    final processor = SyncInboxProcessor(masterDb);
+    final result = await processor.processReceived();
+    expect(result.processed, 1);
+    expect(result.rejected, 0);
+
+    final db = await masterDb.database;
+    final orders = await db.query('orders');
+    final items = await db.query('order_items');
+    final tickets = await db.query('kot_tickets');
+    final kotItems = await db.query('kot_items');
+    expect(orders, hasLength(1));
+    expect(orders.single['total_paise'], 10500);
+    expect(orders.single['device_id'], deviceId);
+    expect(items, hasLength(1));
+    expect(items.single['item_name_snapshot'], 'Tea');
+    expect(tickets, hasLength(1));
+    expect(kotItems, hasLength(1));
+    expect((await inbox.getStats())['processed'], 1);
+
+    // Re-running the processor must not create a second order or KOT.
+    final replay = await processor.processReceived();
+    expect(replay.processed, 0);
+    expect(await db.query('orders'), hasLength(1));
+    expect(await db.query('kot_tickets'), hasLength(1));
+    client.close(force: true);
+  });
+
+  test('master rejects unsupported inbox events without applying them', () async {
+    await inbox.receive(
+      sourceDeviceId: deviceId,
+      pairingToken: token,
+      entityType: 'menu_item',
+      entityId: 'menu-1',
+      operation: 'upsert',
+      idempotencyKey: 'unsupported-menu-event',
+      payload: {'id': 'menu-1'},
+    );
+    final result = await SyncInboxProcessor(masterDb).processReceived();
+    expect(result.processed, 0);
+    expect(result.rejected, 1);
+    expect((await inbox.getStats())['rejected'], 1);
+    expect(await (await masterDb.database).query('orders'), isEmpty);
   });
 
   test('invalid pairing credential leaves event unacknowledged for retry', () async {
