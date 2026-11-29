@@ -80,9 +80,10 @@ void main() {
   });
 
   test('validates envelope and payload limits', () async {
-    await expectLater(inbox.receive(sourceDeviceId: deviceId, pairingToken: pairingToken,
+    final valid = await inbox.receive(sourceDeviceId: deviceId, pairingToken: pairingToken,
       entityType: 'order', entityId: '1', operation: 'upsert',
-      idempotencyKey: 'k', payload: {}), returnsNormally);
+      idempotencyKey: 'k', payload: {});
+    expect(valid.status, 'received');
     await expectLater(inbox.receive(sourceDeviceId: deviceId, pairingToken: pairingToken,
       entityType: 'order', entityId: '1', operation: 'patch',
       idempotencyKey: 'k2', payload: {}), throwsArgumentError);
