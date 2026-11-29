@@ -160,7 +160,14 @@ class MenuRepository {
     final cleanSku = sku?.trim().toUpperCase();
     if (cleanName.isEmpty) throw ArgumentError('Item name is required.');
     if (cleanSku != null && cleanSku.isEmpty) throw ArgumentError('SKU cannot be blank.');
-    if (cleanSku != null && !RegExp(r'^[A-Z0-9][A-Z0-9._-]{0,63}
+    if (cleanSku != null) {
+      final valid = cleanSku.length <= 64 &&
+        cleanSku.codeUnits.first >= 65 && cleanSku.codeUnits.first <= 90 &&
+        cleanSku.codeUnits.skip(1).every((unit) =>
+          (unit >= 65 && unit <= 90) || (unit >= 48 && unit <= 57) ||
+          unit == 46 || unit == 95 || unit == 45);
+      if (!valid) throw ArgumentError('SKU must be 1–64 characters using letters, numbers, dot, underscore or hyphen.');
+    }
     if (pricePaise < 0) throw ArgumentError('Price cannot be negative.');
     if (taxRateBasisPoints < 0 || taxRateBasisPoints > 10000) {
       throw ArgumentError('GST rate must be between 0% and 100%.');
@@ -199,96 +206,6 @@ class MenuRepository {
       }
       await _audit(txn, actor, id == null ? 'menu_item_created' : 'menu_item_updated',
         'menu_item', itemId, {'name': cleanName, 'sku': cleanSku, 'price_paise': pricePaise,
-          'tax_rate_basis_points': taxRateBasisPoints, 'price_or_tax_changed': priceChanged}, now);
-    });
-    return itemId;
-  }
-
-  Future<void> deleteMenuItem(AuthSession actor, String id) async {
-    final db = await _database.database;
-    final now = _now();
-    await db.transaction((txn) async {
-      await _authorize(txn, actor, PosPermission.manageMenu);
-      await _authorize(txn, actor, PosPermission.deleteMenuItems);
-      final rows = await txn.query('menu_items', columns: ['name'],
-        where: 'id = ?', whereArgs: [id], limit: 1);
-      if (rows.isEmpty) throw StateError('Menu item no longer exists.');
-      await txn.delete('menu_items', where: 'id = ?', whereArgs: [id]);
-      await _audit(txn, actor, 'menu_item_deleted', 'menu_item', id,
-        {'name': rows.single['name']}, now);
-    });
-  }
-
-  Future<void> setMenuItemAvailable(AuthSession actor, String id, bool available) async {
-    final db = await _database.database;
-    final now = _now();
-    await db.transaction((txn) async {
-      await _authorize(txn, actor, PosPermission.manageMenu);
-      final changed = await txn.update('menu_items',
-        {'is_available': available ? 1 : 0, 'updated_at_utc_ms': now},
-        where: 'id = ?', whereArgs: [id]);
-      if (changed == 0) throw StateError('Menu item no longer exists.');
-      await _audit(txn, actor, available ? 'menu_item_enabled' : 'menu_item_disabled',
-        'menu_item', id, {'is_available': available}, now);
-    });
-  }
-
-  Future<void> approveMenuItem({required AuthSession actor, required String id,
-      required int pricePaise, required int taxRateBasisPoints}) async {
-    if (pricePaise < 0 || taxRateBasisPoints < 0 || taxRateBasisPoints > 10000) {
-      throw ArgumentError('Enter a valid price and GST rate.');
-    }
-    final db = await _database.database;
-    final now = _now();
-    await db.transaction((txn) async {
-      await _authorize(txn, actor, PosPermission.approveMenuItems);
-      await _authorize(txn, actor, PosPermission.managePricesAndTax);
-      final changed = await txn.update('menu_items', {
-        'price_paise': pricePaise, 'tax_rate_basis_points': taxRateBasisPoints,
-        'needs_review': 0, 'updated_at_utc_ms': now,
-      }, where: 'id = ? AND needs_review = 1', whereArgs: [id]);
-      if (changed == 0) throw StateError('Item is not awaiting review.');
-      await _audit(txn, actor, 'menu_item_approved', 'menu_item', id,
-        {'price_paise': pricePaise, 'tax_rate_basis_points': taxRateBasisPoints}, now);
-    });
-  }
-}
-).hasMatch(cleanSku)) {
-      throw ArgumentError('SKU must be 1–64 characters using letters, numbers, dot, underscore or hyphen.');
-    }
-    if (pricePaise < 0) throw ArgumentError('Price cannot be negative.');
-    if (taxRateBasisPoints < 0 || taxRateBasisPoints > 10000) {
-      throw ArgumentError('GST rate must be between 0% and 100%.');
-    }
-    final db = await _database.database;
-    final itemId = id ?? _newId();
-    final now = _now();
-    await db.transaction((txn) async {
-      await _authorize(txn, actor, PosPermission.manageMenu);
-      final existing = id == null ? <Map<String, Object?>>[] :
-        await txn.query('menu_items', where: 'id = ?', whereArgs: [id], limit: 1);
-      if (id != null && existing.isEmpty) throw StateError('Menu item no longer exists.');
-      final priceChanged = id == null ||
-        existing.single['price_paise'] != pricePaise ||
-        existing.single['tax_rate_basis_points'] != taxRateBasisPoints;
-      if (priceChanged) await _authorize(txn, actor, PosPermission.managePricesAndTax);
-      if (categoryId != null) {
-        final category = await txn.query('categories', columns: ['id'],
-          where: 'id = ? AND is_active = 1', whereArgs: [categoryId], limit: 1);
-        if (category.isEmpty) throw ArgumentError('Choose an active category.');
-      }
-      final values = {'category_id': categoryId, 'name': cleanName,
-        'description': description?.trim().isEmpty ?? true ? null : description!.trim(),
-        'price_paise': pricePaise, 'tax_rate_basis_points': taxRateBasisPoints,
-        'is_vegetarian': isVegetarian ? 1 : 0, 'is_available': isAvailable ? 1 : 0,
-        'sort_order': sortOrder, 'updated_at_utc_ms': now};
-      if (id == null) {
-        await txn.insert('menu_items', {'id': itemId, ...values, 'created_at_utc_ms': now});
-      } else {
-        await txn.update('menu_items', values, where: 'id = ?', whereArgs: [id]);
-      }
-      await _audit(txn, actor, id == null ? 'menu_item_created' : 'menu_item_updated',
-        'menu_item', itemId, {'name': cleanName, 'price_paise': pricePaise,
           'tax_rate_basis_points': taxRateBasisPoints, 'price_or_tax_changed': priceChanged}, now);
     });
     return itemId;
