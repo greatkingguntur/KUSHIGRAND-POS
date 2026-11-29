@@ -216,7 +216,7 @@ void main() {
     expect(result, {'sent': 0, 'duplicates': 0, 'failed': 1});
     expect((await queue.getStats())['failed'], 1);
     expect((await queue.getStats())['pending'], 0);
-    final inboxStatus = await inbox.getEventStatus('unsupported-menu-event');
+    final inboxStatus = await inbox.getEventStatus(sourceDeviceId: deviceId, idempotencyKey: 'unsupported-menu-event');
     expect(inboxStatus?['status'], 'rejected');
     expect(inboxStatus?['last_error'], contains('Unsupported sync event type'));
     client.close(force: true);
