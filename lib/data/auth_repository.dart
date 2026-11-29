@@ -11,7 +11,7 @@ enum PosPermission {
   manageMenu,
   managePricesAndTax,
   approveMenuItems,
-  deleteMenuItems,
+  deleteMenuItems,\n  manageInventory,
 }
 
 class AuthenticatedUser {
@@ -51,7 +51,7 @@ class AuthRepository {
       PosPermission.manageMenu,
       PosPermission.managePricesAndTax,
       PosPermission.approveMenuItems,
-      PosPermission.deleteMenuItems,
+      PosPermission.deleteMenuItems,\n      PosPermission.manageInventory,
     },
     'manager': {PosPermission.manageMenu},
     'cashier': {},
