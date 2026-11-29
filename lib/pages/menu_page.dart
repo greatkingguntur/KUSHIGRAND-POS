@@ -16,6 +16,7 @@ class _MenuPageState extends State<MenuPage> {
   final repo = MenuRepository(AppDatabase.instance);
   List<MenuCategory> categories = [];
   List<MenuItem> items = [];
+  List<MenuItem> reviewItems = [];
   String? filter;
   bool loading = true;
   String? error;
@@ -28,8 +29,10 @@ class _MenuPageState extends State<MenuPage> {
     try {
       final c = await repo.getCategories();
       final m = await repo.getMenuItems(categoryId: filter);
+      final review = widget.actor.can(PosPermission.approveMenuItems) && widget.actor.can(PosPermission.managePricesAndTax)
+          ? await repo.getItemsNeedingReview() : <MenuItem>[];
       if (!mounted) return;
-      setState(() { categories = c; items = m; loading = false; });
+      setState(() { categories = c; items = m; reviewItems = review; loading = false; });
     } catch (e) {
       if (!mounted) return;
       setState(() { error = e.toString(); loading = false; });
@@ -130,6 +133,46 @@ class _MenuPageState extends State<MenuPage> {
     if (saved == true) await load();
   }
 
+  Future<void> reviewItem(MenuItem item) async {
+    final price = TextEditingController(text: '${(item.pricePaise / 100).toStringAsFixed(2)}');
+    int tax = item.taxRateBasisPoints;
+    String? validation;
+    final approved = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('Review imported menu item'),
+        content: SizedBox(width: 380, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Align(alignment: Alignment.centerLeft, child: Text(item.name, style: Theme.of(ctx).textTheme.titleMedium)),
+          const SizedBox(height: 8),
+          Text('Source page: ${item.sourcePage ?? 'Unknown'}. Confirm the printed price and applicable GST before approval.'),
+          TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Verified price (₹)')),
+          DropdownButtonFormField<int>(
+            initialValue: tax,
+            decoration: const InputDecoration(labelText: 'Verified GST rate'),
+            items: [0, 500, 1200, 1800, 2800].map((v) => DropdownMenuItem(value: v, child: Text('${v / 100}%'))).toList(),
+            onChanged: (v) { if (v != null) setDialog(() => tax = v); },
+          ),
+          if (validation != null) Align(alignment: Alignment.centerLeft,
+            child: Text(validation!, style: TextStyle(color: Theme.of(ctx).colorScheme.error))),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () async {
+            final paise = parsePrice(price.text);
+            if (paise == null) { setDialog(() => validation = 'Enter a valid price.'); return; }
+            try {
+              await repo.approveMenuItem(actor: widget.actor, id: item.id,
+                pricePaise: paise, taxRateBasisPoints: tax);
+              if (ctx.mounted) Navigator.pop(ctx, true);
+            } catch (e) { setDialog(() => validation = e.toString()); }
+          }, child: const Text('Approve item')),
+        ],
+      ),
+    ));
+    price.dispose();
+    if (approved == true) await load();
+  }
+
   Future<void> importPrintedMenu() async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -187,6 +230,19 @@ class _MenuPageState extends State<MenuPage> {
         ...categories.where((c) => c.isActive).map((c) => Padding(padding: const EdgeInsets.only(left: 6), child: ChoiceChip(label: Text(c.name), selected: filter == c.id, onSelected: (_) { setState(() => filter = c.id); load(); }))),
       ])),
       const SizedBox(height: 8),
+      if (reviewItems.isNotEmpty) Card(
+        child: ExpansionTile(
+          initiallyExpanded: true,
+          leading: const Icon(Icons.fact_check_outlined, color: Colors.deepOrange),
+          title: Text('Owner review required (${reviewItems.length})'),
+          subtitle: const Text('These imported items are excluded from billing until approved.'),
+          children: reviewItems.map((item) => ListTile(
+            title: Text(item.name),
+            subtitle: Text('Page ${item.sourcePage ?? '—'} • Current transcribed price ${money(item.pricePaise)} • GST ${item.taxRateBasisPoints / 100}%'),
+            trailing: FilledButton.tonal(onPressed: () => reviewItem(item), child: const Text('Review')),
+          )).toList(),
+        ),
+      ),
       Expanded(child: loading ? const Center(child: CircularProgressIndicator()) : error != null ? Center(child: Text(error!)) : items.isEmpty
         ? const Center(child: Text('No menu items yet. Add your first item.'))
         : ListView.builder(itemCount: items.length, itemBuilder: (ctx, i) {
