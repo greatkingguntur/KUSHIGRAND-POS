@@ -228,6 +228,13 @@ class AuthRepository {
     );
     final derived = _pbkdf2(utf8.encode(pin), salt, _iterations, _keyLength);
     final encoded = StringBuffer('pbkdf2_sha256')
+      ..writeCharCode(36)
+      ..write(_iterations)
+      ..writeCharCode(36)
+      ..write(_hex(salt))
+      ..writeCharCode(36)
+      ..write(_hex(derived));
+    return encoded.toString();
       ..write(_iterations)
       ..writeCharCode(36)
       ..write(_hex(salt))
