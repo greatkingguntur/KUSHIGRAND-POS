@@ -1,8 +1,10 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
+import '../data/device_repository.dart';
 import '../services/master_sync_runtime.dart';
 
 class StaffManagementPage extends StatefulWidget {
@@ -15,6 +17,8 @@ class StaffManagementPage extends StatefulWidget {
 
 class _StaffManagementPageState extends State<StaffManagementPage> {
   final auth = AuthRepository(AppDatabase.instance);
+  final devices = DeviceRepository(AppDatabase.instance);
+  List<RegisteredDevice> terminals = [];
   List<Map<String, Object?>> staff = [];
   bool loading = true;
   String? error;
@@ -36,7 +40,8 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
         where: "role != 'owner'",
         orderBy: 'display_name COLLATE NOCASE',
       );
-      if (mounted) setState(() { staff = rows; loading = false; });
+      final registered = await devices.getTerminals(actor: widget.actor);
+      if (mounted) setState(() { staff = rows; terminals = registered; loading = false; });
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); loading = false; });
     }
@@ -61,6 +66,102 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
       if (mounted) setState(() => syncBusy = false);
     }
   }
+
+  Future<void> addTerminal() async {
+    final name = TextEditingController();
+    String? validation;
+    final result = await showDialog<({String deviceId, String pairingToken})?>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialog) => AlertDialog(
+          title: const Text('Register POS terminal'),
+          content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Give this device a unique name, such as Counter 1 or Billing 2.'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: name,
+                autofocus: true,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Device name'),
+              ),
+              if (validation != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(validation!, style: TextStyle(color: Theme.of(dialogContext).colorScheme.error)),
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                try {
+                  final paired = await devices.registerTerminal(actor: widget.actor, deviceName: name.text);
+                  if (dialogContext.mounted) Navigator.pop(dialogContext, paired);
+                } catch (e) {
+                  setDialog(() => validation = e.toString());
+                }
+              },
+              child: const Text('Register device'),
+            ),
+          ],
+        ),
+      ),
+    );
+    name.dispose();
+    if (result == null || !mounted) return;
+    await load();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Terminal registered'),
+        content: SizedBox(
+          width: 460,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Save these credentials now. The pairing token is shown only once and cannot be recovered later. Enter the master address, device ID and token on the terminal when terminal setup is available.'),
+            const SizedBox(height: 12),
+            const Text('Device ID', style: TextStyle(fontWeight: FontWeight.bold)),
+            SelectableText(result.deviceId),
+            const SizedBox(height: 8),
+            const Text('Pairing token', style: TextStyle(fontWeight: FontWeight.bold)),
+            SelectableText(result.pairingToken),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => Clipboard.setData(ClipboardData(text: 'device_id=${result.deviceId}\\npairing_token=${result.pairingToken}')),
+              icon: const Icon(Icons.copy),
+              label: const Text('Copy credentials'),
+            ),
+          ]),
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('I have saved it'))],
+      ),
+    );
+  }
+
+  Future<void> revokeTerminal(RegisteredDevice device) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Revoke terminal?'),
+        content: Text('“${device.name}” will no longer be able to sync with this master tablet.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Revoke')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await devices.revokeTerminal(actor: widget.actor, deviceId: device.id);
+      await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
   Future<void> addStaff() async {
     final name = TextEditingController();
     final pin = TextEditingController();
@@ -260,6 +361,43 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
               style: TextStyle(fontSize: 12, color: Colors.deepOrange)),
           ]),
         )),
+
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.devices_other),
+                const SizedBox(width: 8),
+                Expanded(child: Text('Registered POS terminals', style: Theme.of(context).textTheme.titleMedium)),
+                FilledButton.icon(
+                  onPressed: addTerminal,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Register terminal'),
+                ),
+              ]),
+              const SizedBox(height: 6),
+              const Text('Register each additional phone or tablet here. Pairing credentials are generated securely and the token is displayed only once.'),
+              if (terminals.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: Text('No terminals registered yet.'),
+                )
+              else
+                ...terminals.map((device) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(device.isActive ? Icons.devices : Icons.phonelink_erase,
+                    color: device.isActive ? Colors.green : Colors.grey),
+                  title: Text(device.name),
+                  subtitle: Text(device.isActive ? 'Active • ID: ${device.id.substring(0, 8)}…' : 'Revoked'),
+                  trailing: device.isActive
+                    ? TextButton(onPressed: () => revokeTerminal(device), child: const Text('Revoke'))
+                    : const Chip(label: Text('Revoked')),
+                )),
+            ]),
+          ),
+        ),
         const SizedBox(height: 12),
         Expanded(child: loading
           ? const Center(child: CircularProgressIndicator())
