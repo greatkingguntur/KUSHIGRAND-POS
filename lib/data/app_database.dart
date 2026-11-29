@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 4;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -47,6 +47,14 @@ class AppDatabase {
     if (oldVersion < 2) {
       await db.execute('ALTER TABLE menu_items ADD COLUMN source_page INTEGER');
       await db.execute('ALTER TABLE menu_items ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1))');
+    }
+    if (oldVersion < 4) {
+      await db.execute('''CREATE TABLE checkout_attempts (
+        id TEXT PRIMARY KEY CHECK (id = 'active'),
+        payload_json TEXT NOT NULL,
+        created_at_utc_ms INTEGER NOT NULL,
+        updated_at_utc_ms INTEGER NOT NULL
+      )''');
     }
     if (oldVersion < 3) {
       await db.execute('''CREATE TABLE user_permissions (
@@ -257,6 +265,14 @@ class AppDatabase {
       attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
       next_attempt_utc_ms INTEGER,
       last_error TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )
+    ''',
+    '''
+    CREATE TABLE checkout_attempts (
+      id TEXT PRIMARY KEY CHECK (id = 'active'),
+      payload_json TEXT NOT NULL,
       created_at_utc_ms INTEGER NOT NULL,
       updated_at_utc_ms INTEGER NOT NULL
     )
