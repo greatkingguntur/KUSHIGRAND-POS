@@ -1,5 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 
 import 'app_database.dart';
 
@@ -20,6 +23,7 @@ class SyncInboxRepository {
 
   Future<InboxReceipt> receive({
     required String sourceDeviceId,
+    required String pairingToken,
     required String entityType,
     required String entityId,
     required String operation,
@@ -31,7 +35,7 @@ class SyncInboxRepository {
     final type = entityType.trim();
     final entity = entityId.trim();
     final key = idempotencyKey.trim();
-    if (source.isEmpty || type.isEmpty || entity.isEmpty || key.isEmpty) {
+    if (source.isEmpty || pairingToken.isEmpty || type.isEmpty || entity.isEmpty || key.isEmpty) {
       throw ArgumentError('Source device, entity type, entity ID and idempotency key are required.');
     }
     if (operation != 'upsert' && operation != 'delete') {
@@ -44,6 +48,20 @@ class SyncInboxRepository {
     final now = receivedAtUtcMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
     final db = await _database.database;
     return db.transaction((txn) async {
+      final deviceRows = await txn.query('devices',
+        columns: ['pairing_token_hash'],
+        where: "id = ? AND device_role = 'terminal' AND is_active = 1",
+        whereArgs: [source], limit: 1);
+      if (deviceRows.isEmpty) {
+        throw StateError('Source device is not registered or has been revoked.');
+      }
+      final expectedDigest = deviceRows.single['pairing_token_hash'] as String?;
+      final actualDigest = sha256.convert(utf8.encode(pairingToken)).toString();
+      if (expectedDigest == null || expectedDigest != actualDigest) {
+        throw StateError('Invalid terminal pairing credential.');
+      }
+      await txn.update('devices', {'last_seen_utc_ms': now},
+        where: 'id = ?', whereArgs: [source]);
       final existing = await txn.query('sync_inbox',
         where: 'idempotency_key = ?', whereArgs: [key], limit: 1);
       if (existing.isNotEmpty) {
