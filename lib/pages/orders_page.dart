@@ -126,10 +126,15 @@ class _OrdersPageState extends State<OrdersPage> {
       final amount = await repository.refundOrder(
         actor: widget.actor, orderId: id, reason: reason);
       await refresh();
-      if (mounted) messenger.showSnackBar(
-        SnackBar(content: Text('Refund recorded: ${money(amount)}')));
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Refund recorded: ${money(amount)}')),
+        );
+      }
     } catch (e) {
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     } finally {
       if (mounted) setState(() => updating.remove(id));
     }
