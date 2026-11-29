@@ -185,7 +185,19 @@ class AppDatabase {
     )
     ''',
     '''
-    CREATE TABLE stock_movements (\n      id TEXT PRIMARY KEY, menu_item_id TEXT NOT NULL,\n      movement_type TEXT NOT NULL CHECK (movement_type IN ('opening', 'restock', 'adjustment', 'sale', 'sale_void')),\n      quantity_delta_milli INTEGER NOT NULL CHECK (quantity_delta_milli != 0),\n      stock_after_milli INTEGER NOT NULL CHECK (stock_after_milli >= 0),\n      reference_id TEXT, idempotency_key TEXT NOT NULL UNIQUE,\n      reason TEXT NOT NULL, actor_user_id TEXT, created_at_utc_ms INTEGER NOT NULL,\n      FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE RESTRICT,\n      FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL\n    ),\n    CREATE INDEX idx_stock_movements_item ON stock_movements(menu_item_id, created_at_utc_ms)',
+    CREATE TABLE stock_movements (
+      id TEXT PRIMARY KEY, menu_item_id TEXT NOT NULL,
+      movement_type TEXT NOT NULL CHECK (movement_type IN ('opening', 'restock', 'adjustment', 'sale', 'sale_void')),
+      quantity_delta_milli INTEGER NOT NULL CHECK (quantity_delta_milli != 0),
+      stock_after_milli INTEGER NOT NULL CHECK (stock_after_milli >= 0),
+      reference_id TEXT, idempotency_key TEXT NOT NULL UNIQUE,
+      reason TEXT NOT NULL, actor_user_id TEXT, created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE RESTRICT,
+      FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )
+    ''',
+    'CREATE INDEX idx_stock_movements_item ON stock_movements(menu_item_id, created_at_utc_ms)',
+    '''
     CREATE TABLE dining_tables (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL UNIQUE,
