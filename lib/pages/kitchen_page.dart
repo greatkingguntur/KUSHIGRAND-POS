@@ -63,13 +63,15 @@ class _KitchenPageState extends State<KitchenPage> {
   @override
   Widget build(BuildContext context) {
     if (loading) return const Center(child: CircularProgressIndicator());
-    if (error != null) return Center(child: Padding(
+    if (error != null) {
+      return Center(child: Padding(
       padding: const EdgeInsets.all(24),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Text(error!), const SizedBox(height: 12),
         OutlinedButton(onPressed: refresh, child: const Text('Retry')),
       ]),
-    ));
+      ));
+    }
     return RefreshIndicator(
       onRefresh: refresh,
       child: tickets.isEmpty
@@ -98,8 +100,8 @@ class _KitchenPageState extends State<KitchenPage> {
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
                     Chip(label: Text(status.toUpperCase())),
                   ]),
-                  Text('Order: ${ticket['order_number']} • ${orderType.replaceAll('_', ' ').toUpperCase()}'
-                    ${table == null ? '' : ' • $table'}),
+                  Text('Order: ${ticket['order_number']} • ${orderType.replaceAll('_', ' ').toUpperCase()}' +
+                    (table == null ? '' : ' • $table')),
                   if ((ticket['order_notes'] as String?)?.isNotEmpty ?? false)
                     Padding(padding: const EdgeInsets.only(top: 6),
                       child: Text('Order note: ${ticket['order_notes']}')),
@@ -120,14 +122,16 @@ class _KitchenPageState extends State<KitchenPage> {
                   const SizedBox(height: 10),
                   Align(alignment: Alignment.centerRight, child: FilledButton(
                     onPressed: updating.contains(id) ? null : () async {
+                      final messenger = ScaffoldMessenger.of(context);
                       setState(() => updating.add(id));
                       try {
                         await repository.updateKitchenTicketStatus(
                           actor: widget.actor, ticketId: id, status: _nextStatus(status));
                         await refresh();
                       } catch (e) {
-                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(e.toString())));
+                        if (mounted) {
+                          messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+                        }
                       } finally {
                         if (mounted) setState(() => updating.remove(id));
                       }
