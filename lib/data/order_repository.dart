@@ -315,12 +315,111 @@ class OrderRepository {
 
   Future<List<Map<String, Object?>>> getOrders({String? status}) async {
     final db = await _database.database;
-    return db.query('orders', where: status == null ? null : 'status = ?',
-      whereArgs: status == null ? null : [status], orderBy: 'created_at_utc_ms DESC');
+    final filter = status == null ? '' : 'WHERE o.status = ?';
+    return db.rawQuery('''
+      SELECT o.*, t.name AS table_name,
+        COALESCE((SELECT SUM(p.amount_paise) FROM payments p
+          WHERE p.order_id = o.id AND p.status = 'captured'), 0) AS paid_paise
+      FROM orders o
+      LEFT JOIN dining_tables t ON t.id = o.table_id
+      $filter
+      ORDER BY o.created_at_utc_ms DESC
+    ''', status == null ? [] : [status]);
   }
 
   Future<List<Map<String, Object?>>> getOrderItems(String orderId) async {
     return (await _database.database).query('order_items', where: 'order_id = ?',
       whereArgs: [orderId], orderBy: 'created_at_utc_ms ASC');
+  }
+
+  Future<List<Map<String, Object?>>> getOrderPayments(String orderId) async {
+    return (await _database.database).query('payments', where: 'order_id = ?',
+      whereArgs: [orderId], orderBy: 'created_at_utc_ms ASC');
+  }
+
+  /// Completes only paid orders that have reached the appropriate kitchen state.
+  /// Dine-in orders must be served; takeaway/delivery may complete when ready.
+  Future<void> completeOrder({required AuthSession actor, required String orderId}) async {
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireActiveActor(txn, actor);
+      final rows = await txn.query('orders', where: 'id = ?', whereArgs: [orderId], limit: 1);
+      if (rows.isEmpty) throw StateError('Order not found.');
+      final order = rows.single;
+      final status = order['status'] as String;
+      if (status == 'completed') return;
+      if (status == 'cancelled') throw StateError('Cancelled orders cannot be completed.');
+      if (order['payment_status'] != 'paid') {
+        throw StateError('The order must be fully paid before completion.');
+      }
+      final requiredKitchenStatus = order['order_type'] == 'dine_in' ? 'served' : 'ready';
+      final allowed = requiredKitchenStatus == 'served'
+          ? status == 'served'
+          : status == 'ready' || status == 'served';
+      if (!allowed) throw StateError('The order must reach $requiredKitchenStatus before completion.');
+      final now = _now();
+      await txn.update('orders', {'status': 'completed', 'updated_at_utc_ms': now},
+        where: 'id = ?', whereArgs: [orderId]);
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'order', 'entity_id': orderId, 'operation': 'upsert',
+        'payload_json': jsonEncode({'id': orderId, 'status': 'completed', 'updated_at_utc_ms': now}),
+        'idempotency_key': 'order:$orderId:completed', 'status': 'pending',
+        'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
+      await txn.insert('audit_logs', {
+        'id': _id(), 'actor_user_id': actor.user.id, 'action': 'order_completed',
+        'entity_type': 'order', 'entity_id': orderId,
+        'details_json': jsonEncode({'previous_status': status}), 'created_at_utc_ms': now,
+      });
+    });
+  }
+
+  /// Cancellation is allowed only before payment and before food is served.
+  /// Paid/part-paid orders require a separate refund workflow, not cancellation.
+  Future<void> cancelOrder({required AuthSession actor, required String orderId}) async {
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireActiveActor(txn, actor);
+      final rows = await txn.query('orders', where: 'id = ?', whereArgs: [orderId], limit: 1);
+      if (rows.isEmpty) throw StateError('Order not found.');
+      final order = rows.single;
+      final status = order['status'] as String;
+      if (status == 'cancelled') return;
+      if (status == 'completed') throw StateError('Completed orders cannot be cancelled.');
+      if (order['payment_status'] != 'unpaid') {
+        throw StateError('Paid or partially paid orders cannot be cancelled. Process a refund first.');
+      }
+      if (status == 'served') throw StateError('Served orders cannot be cancelled.');
+      final now = _now();
+      await txn.update('orders', {'status': 'cancelled', 'updated_at_utc_ms': now},
+        where: 'id = ?', whereArgs: [orderId]);
+      final tickets = await txn.query('kot_tickets', columns: ['id'],
+        where: 'order_id = ? AND status != ?', whereArgs: [orderId, 'cancelled']);
+      for (final ticket in tickets) {
+        final ticketId = ticket['id'] as String;
+        await txn.update('kot_tickets', {'status': 'cancelled', 'updated_at_utc_ms': now},
+          where: 'id = ?', whereArgs: [ticketId]);
+        await txn.update('kot_items', {'status': 'cancelled'},
+          where: 'kot_ticket_id = ?', whereArgs: [ticketId]);
+        await txn.insert('sync_queue', {
+          'id': _id(), 'entity_type': 'kot_ticket', 'entity_id': ticketId, 'operation': 'upsert',
+          'payload_json': jsonEncode({'id': ticketId, 'order_id': orderId,
+            'status': 'cancelled', 'updated_at_utc_ms': now}),
+          'idempotency_key': 'kot:$ticketId:cancelled', 'status': 'pending',
+          'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+        });
+      }
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'order', 'entity_id': orderId, 'operation': 'upsert',
+        'payload_json': jsonEncode({'id': orderId, 'status': 'cancelled', 'updated_at_utc_ms': now}),
+        'idempotency_key': 'order:$orderId:cancelled', 'status': 'pending',
+        'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
+      await txn.insert('audit_logs', {
+        'id': _id(), 'actor_user_id': actor.user.id, 'action': 'order_cancelled',
+        'entity_type': 'order', 'entity_id': orderId,
+        'details_json': jsonEncode({'previous_status': status}), 'created_at_utc_ms': now,
+      });
+    });
   }
 }
