@@ -86,7 +86,9 @@ void main() {
     final result = await client.syncPending(queue: queue);
     expect(result, {'sent': 1, 'duplicates': 0, 'failed': 0});
     expect((await queue.getStats())['synced'], 1);
-    expect(await inbox.getReceived(), hasLength(1));
+    expect(await inbox.getReceived(), isEmpty);
+    expect((await inbox.getStats())['processed'], 1);
+    expect(await (await masterDb.database).query('orders'), hasLength(1));
     client.close(force: true);
   });
 
@@ -165,7 +167,8 @@ void main() {
       idempotencyKey: 'unsupported-menu-event',
       payload: {'id': 'menu-1'},
     );
-    expect((await inbox.getStats())['rejected'], 1);
+    final rejected = await SyncInboxProcessor(masterDb).processReceived();
+    expect(rejected.rejected, 1);
     expect((await inbox.getStats())['rejected'], 1);
     expect(await (await masterDb.database).query('orders'), isEmpty);
   });
