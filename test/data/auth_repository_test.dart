@@ -69,6 +69,38 @@ void main() {
     expect(logs.single['action'], 'staff_created');
   });
 
+  test('owner can update existing staff permissions and changes are audited', () async {
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    final staffId = await auth.createStaff(
+      actor: owner, displayName: 'Manager', pin: '4321', role: 'manager');
+    await auth.updateStaffPermissions(
+      actor: owner,
+      userId: staffId,
+      permissions: {PosPermission.manageMenu, PosPermission.approveMenuItems},
+    );
+    final staff = await auth.signIn(displayName: 'Manager', pin: '4321');
+    expect(staff.can(PosPermission.manageMenu), isTrue);
+    expect(staff.can(PosPermission.approveMenuItems), isTrue);
+    expect(staff.can(PosPermission.managePricesAndTax), isFalse);
+    final logs = await (await database.database).query('audit_logs',
+      where: "entity_id = ? AND action = 'staff_permissions_updated'",
+      whereArgs: [staffId]);
+    expect(logs, hasLength(1));
+  });
+
+  test('staff cannot grant owner-only staff management permission', () async {
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    final staffId = await auth.createStaff(
+      actor: owner, displayName: 'Cashier', pin: '4321', role: 'cashier');
+    await expectLater(
+      auth.updateStaffPermissions(
+        actor: owner, userId: staffId, permissions: {PosPermission.manageStaff}),
+      throwsArgumentError,
+    );
+  });
+
   test('non-owner cannot create staff and deactivated staff cannot sign in', () async {
     await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
     final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
