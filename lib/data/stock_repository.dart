@@ -73,7 +73,8 @@ class StockRepository {
         'updated_at_utc_ms': now,
       }, where: 'id = ?', whereArgs: [menuItemId]);
       if (openingQuantityMilli > 0) {
-        await _insertMovement(txn, menuItemId: menuItemId, type: 'opening',
+        await _insertMovement(txn, menuItemId: menuItemId,
+          sku: rows.single['sku'] as String?, type: 'opening',
           delta: openingQuantityMilli, after: openingQuantityMilli,
           key: key, reason: 'Opening stock', actorId: actor.user.id, now: now);
       }
@@ -118,6 +119,7 @@ class StockRepository {
       await txn.update('menu_items', {'stock_quantity_milli': updated, 'updated_at_utc_ms': now},
         where: 'id = ?', whereArgs: [menuItemId]);
       await _insertMovement(txn, menuItemId: menuItemId,
+        sku: rows.single['sku'] as String?,
         type: quantityDeltaMilli > 0 ? 'restock' : 'adjustment',
         delta: quantityDeltaMilli, after: updated, key: key,
         reason: cleanReason, actorId: actor.user.id, now: now);
@@ -134,7 +136,8 @@ class StockRepository {
   }
 
   Future<void> _insertMovement(Transaction txn, {
-    required String menuItemId, required String type, required int delta,
+    required String menuItemId, required String? sku,
+    required String type, required int delta,
     required int after, required String key, required String reason,
     required String actorId, required int now,
   }) async {
@@ -147,7 +150,7 @@ class StockRepository {
     await txn.insert('sync_queue', {
       'id': _id(), 'entity_type': 'stock_movement', 'entity_id': key,
       'operation': 'upsert',
-      'payload_json': jsonEncode({'menu_item_id': menuItemId, 'movement_type': type,
+      'payload_json': jsonEncode({'menu_item_id': menuItemId, 'sku': sku, 'movement_type': type,
         'quantity_delta_milli': delta, 'stock_after_milli': after,
         'idempotency_key': key, 'reason': reason, 'created_at_utc_ms': now}),
       'idempotency_key': 'stock:$key', 'status': 'pending', 'attempt_count': 0,
