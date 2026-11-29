@@ -58,7 +58,6 @@ void main() {
     expect(item.sku, 'BEV-LIME-001');
   });
 
-
   test('normalizes SKU and rejects duplicate or malformed shared item codes', () async {
     final first = await repository.saveMenuItem(actor: owner, name: 'Tea', pricePaise: 1000, sku: 'hot-tea-01');
     expect((await repository.getMenuItems()).single.sku, 'HOT-TEA-01');
