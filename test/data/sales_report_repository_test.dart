@@ -70,8 +70,8 @@ void main() {
 
   test('rejects an inverted date range', () async {
     final today = DateTime.now();
-    expect(
-      () => SalesReportRepository(database).getReport(
+    await expectLater(
+      SalesReportRepository(database).getReport(
         startDate: today, endDate: today.subtract(const Duration(days: 1)),
       ),
       throwsArgumentError,
