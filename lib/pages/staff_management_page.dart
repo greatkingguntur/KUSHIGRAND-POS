@@ -91,7 +91,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
             FilledButton(onPressed: () async {
-              if (name.text.trim().isEmpty || !RegExp(r'^\d{4,8}.hasMatch(pin.text)) {
+              if (name.text.trim().isEmpty || !RegExp(r'^\d{4,8}$').hasMatch(pin.text)) {
                 setDialog(() => validation = 'Enter a name and a 4–8 digit PIN.');
                 return;
               }
