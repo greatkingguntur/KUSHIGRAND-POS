@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 // ignore: deprecated_member_use
@@ -31,6 +32,7 @@ class _BillingPageState extends State<BillingPage> {
   bool loading = true;
   bool submitting = false;
   String? error;
+  Map<String, Object?>? pendingCheckout;
 
   static String _key() {
     final random = Random.secure();
@@ -59,8 +61,22 @@ class _BillingPageState extends State<BillingPage> {
     setState(() { loading = true; error = null; });
     try {
       final items = await menuRepository.getMenuItems(availableOnly: true);
+      final attempt = await orderRepository.getCheckoutAttempt();
       if (!mounted) return;
-      setState(() { menuItems = items; loading = false; });
+      setState(() {
+        menuItems = items;
+        pendingCheckout = attempt;
+        if (attempt != null) {
+          orderType = attempt['order_type'] as String;
+          selectedTableId = attempt['table_id'] as String?;
+          final savedLines = (attempt['lines'] as List<dynamic>? ?? []);
+          for (final raw in savedLines) {
+            final line = Map<String, dynamic>.from(raw as Map);
+            quantities[line['menu_item_id'] as String] = (line['quantity_milli'] as int) ~/ 1000;
+          }
+        }
+        loading = false;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() { error = e.toString(); loading = false; });
@@ -116,59 +132,91 @@ class _BillingPageState extends State<BillingPage> {
 
   Future<void> checkout() async {
     if (itemCount == 0 || submitting) return;
-    if (orderType == 'dine_in' && selectedTableId == null) {
+    if (pendingCheckout == null && orderType == 'dine_in' && selectedTableId == null) {
       setState(() => error = 'Select an available table for dine-in orders.');
       return;
     }
-    final method = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Collect payment'),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-            child: Text('Amount due: ${money(totalPaise)}',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-          ),
-          for (final option in const [
-            ('cash', 'Cash', Icons.payments_outlined),
-            ('upi', 'UPI', Icons.qr_code_2),
-            ('card', 'Card', Icons.credit_card),
-            ('other', 'Other', Icons.more_horiz),
-          ])
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, option.$1),
-              child: Row(children: [
-                Icon(option.$3), const SizedBox(width: 12), Text(option.$2),
-              ]),
+
+    Map<String, Object?> attempt;
+    if (pendingCheckout != null) {
+      attempt = pendingCheckout!;
+    } else {
+      final method = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('Collect payment'),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+              child: Text('Amount due: ${money(totalPaise)}',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
             ),
-        ],
-      ),
-    );
-    if (method == null || !mounted) return;
+            for (final option in const [
+              ('cash', 'Cash', Icons.payments_outlined),
+              ('upi', 'UPI', Icons.qr_code_2),
+              ('card', 'Card', Icons.credit_card),
+              ('other', 'Other', Icons.more_horiz),
+            ])
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, option.$1),
+                child: Row(children: [
+                  Icon(option.$3), const SizedBox(width: 12), Text(option.$2),
+                ]),
+              ),
+          ],
+        ),
+      );
+      if (method == null || !mounted) return;
+      attempt = {
+        'order_key': _key(),
+        'payment_key': _key(),
+        'order_type': orderType,
+        'table_id': orderType == 'dine_in' ? selectedTableId : null,
+        'method': method,
+        'lines': menuItems.where((item) => (quantities[item.id] ?? 0) > 0)
+          .map((item) => {
+            'menu_item_id': item.id,
+            'quantity_milli': quantities[item.id]! * 1000,
+          }).toList(),
+      };
+      // Persist before the first write to orders/payments.
+      await orderRepository.saveCheckoutAttempt(attempt);
+      if (!mounted) return;
+      setState(() => pendingCheckout = attempt);
+    }
 
     final messenger = ScaffoldMessenger.of(context);
     setState(() { submitting = true; error = null; });
     try {
-      final lines = menuItems.where((item) => (quantities[item.id] ?? 0) > 0)
-        .map((item) => OrderLineInput(menuItemId: item.id, quantityMilli: quantities[item.id]! * 1000))
-        .toList();
+      final lines = (attempt['lines'] as List<dynamic>).map((raw) {
+        final line = Map<String, dynamic>.from(raw as Map);
+        return OrderLineInput(
+          menuItemId: line['menu_item_id'] as String,
+          quantityMilli: line['quantity_milli'] as int,
+        );
+      }).toList();
       final order = await orderRepository.createOrder(
         actor: widget.actor,
-        idempotencyKey: _key(),
-        orderType: orderType,
-        tableId: orderType == 'dine_in' ? selectedTableId : null,
+        idempotencyKey: attempt['order_key'] as String,
+        orderType: attempt['order_type'] as String,
+        tableId: attempt['table_id'] as String?,
         lines: lines,
       );
       await orderRepository.recordPayment(
         actor: widget.actor,
         orderId: order.id,
-        idempotencyKey: _key(),
-        method: method,
+        idempotencyKey: attempt['payment_key'] as String,
+        method: attempt['method'] as String,
         amountPaise: order.totalPaise,
       );
+      await orderRepository.completeCheckoutAttempt();
       if (!mounted) return;
-      setState(() { quantities.clear(); submitting = false; selectedTableId = null; });
+      setState(() {
+        quantities.clear();
+        submitting = false;
+        selectedTableId = null;
+        pendingCheckout = null;
+      });
       await loadTables();
       messenger.showSnackBar(
         SnackBar(content: Text('Order ${order.orderNumber} placed and payment recorded.')),
@@ -230,7 +278,7 @@ class _BillingPageState extends State<BillingPage> {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Current bill', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+            Text(pendingCheckout == null ? 'Current bill' : 'Pending checkout — retry safely', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: orderType,
@@ -240,7 +288,7 @@ class _BillingPageState extends State<BillingPage> {
                 DropdownMenuItem(value: 'takeaway', child: Text('Takeaway')),
                 DropdownMenuItem(value: 'delivery', child: Text('Delivery')),
               ],
-              onChanged: submitting ? null : (value) { if (value != null) setState(() => orderType = value); },
+              onChanged: submitting || pendingCheckout != null ? null : (value) { if (value != null) setState(() => orderType = value); },
             ),
             const SizedBox(height: 12),
             Expanded(child: quantities.isEmpty
@@ -272,7 +320,7 @@ class _BillingPageState extends State<BillingPage> {
               icon: submitting
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.payment),
-              label: Text(submitting ? 'Processing…' : 'Place order & collect payment'),
+              label: Text(submitting ? 'Processing…' : pendingCheckout != null ? 'Retry saved checkout' : 'Place order & collect payment'),
             ),
           ]),
         ),
