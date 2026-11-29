@@ -39,6 +39,14 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     loadTerminalConnection();
   }
 
+  @override
+  void dispose() {
+    masterAddressController.dispose();
+    terminalIdController.dispose();
+    pairingTokenController.dispose();
+    super.dispose();
+  }
+
   Future<void> loadTerminalConnection() async {
     try {
       final config = await terminalSettings.read();
