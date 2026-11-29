@@ -38,7 +38,7 @@ class MasterSyncRuntime {
     );
     _addresses = interfaces
       .expand((interface) => interface.addresses)
-      .where((address) => !address.isLoopback && !address.isLinkLocal)
+      .where(isTrustedLanAddress)
       .map((address) => address.address)
       .toSet()
       .toList()..sort();
