@@ -219,8 +219,11 @@ class LanSyncClient {
     required this.deviceId,
     required this.pairingToken,
     required this.certificateFingerprint,
-    HttpClient? httpClient,
-  }) : _httpClient = httpClient ?? HttpClient() {
+  }) : _httpClient = HttpClient(
+          // Disable platform CA roots so every peer certificate is checked by
+          // badCertificateCallback, including certificates a public CA trusts.
+          context: SecurityContext(withTrustedRoots: false),
+        ) {
     if (masterUri.scheme != 'https') {
       throw ArgumentError('LAN sync requires HTTPS; HTTP downgrade is not permitted.');
     }
