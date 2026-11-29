@@ -7,6 +7,7 @@ import 'data/app_database.dart';
 import 'data/auth_repository.dart';
 import 'pages/billing_page.dart';
 import 'pages/menu_page.dart';
+import 'pages/kitchen_page.dart';
 import 'pages/staff_management_page.dart';
 
 Future<void> main() async {
@@ -139,6 +140,7 @@ class _PosShellState extends State<PosShell> {
     NavigationDestination(icon: Icon(Icons.point_of_sale_outlined), selectedIcon: Icon(Icons.point_of_sale), label: 'Billing'),
     NavigationDestination(icon: Icon(Icons.restaurant_menu_outlined), selectedIcon: Icon(Icons.restaurant_menu), label: 'Menu'),
     NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Orders'),
+    NavigationDestination(icon: Icon(Icons.soup_kitchen_outlined), selectedIcon: Icon(Icons.soup_kitchen), label: 'Kitchen'),
     NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
   ];
 
@@ -183,6 +185,7 @@ class _PosShellState extends State<PosShell> {
           1 => BillingPage(actor: widget.session),
           2 => MenuPage(actor: widget.session),
           4 => StaffManagementPage(actor: widget.session),
+          5 => KitchenPage(actor: widget.session),
           _ => FeaturePlaceholder(title: destinations[selectedIndex].label),
         }),
       ]),
