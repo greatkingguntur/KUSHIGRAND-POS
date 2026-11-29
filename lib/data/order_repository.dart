@@ -226,6 +226,93 @@ class OrderRepository {
     });
   }
 
+
+  /// Returns kitchen tickets with their parent order and optional table name.
+  Future<List<Map<String, Object?>>> getKitchenTickets({bool activeOnly = true}) async {
+    final db = await _database.database;
+    final where = activeOnly ? "WHERE k.status NOT IN ('served', 'cancelled')" : '';
+    return db.rawQuery('''
+      SELECT k.id, k.order_id, k.ticket_number, k.status AS kot_status,
+        k.kitchen_note, k.created_at_utc_ms, o.order_number, o.order_type,
+        o.status AS order_status, o.notes AS order_notes, o.table_id,
+        t.name AS table_name
+      FROM kot_tickets k
+      JOIN orders o ON o.id = k.order_id
+      LEFT JOIN dining_tables t ON t.id = o.table_id
+      $where
+      ORDER BY CASE k.status WHEN 'queued' THEN 0 WHEN 'preparing' THEN 1
+        WHEN 'ready' THEN 2 ELSE 3 END, k.created_at_utc_ms ASC
+    ''');
+  }
+
+  Future<List<Map<String, Object?>>> getKitchenTicketItems(String ticketId) async {
+    final db = await _database.database;
+    return db.rawQuery('''
+      SELECT ki.id, ki.quantity_milli, ki.status, oi.item_name_snapshot,
+        oi.notes
+      FROM kot_items ki
+      JOIN order_items oi ON oi.id = ki.order_item_id
+      WHERE ki.kot_ticket_id = ?
+      ORDER BY oi.created_at_utc_ms ASC
+    ''', [ticketId]);
+  }
+
+  /// Kitchen staff can advance a ticket one step at a time. Every transition
+  /// updates its items, order lifecycle, audit trail and offline sync queue
+  /// in one SQLite transaction.
+  Future<void> updateKitchenTicketStatus({
+    required AuthSession actor,
+    required String ticketId,
+    required String status,
+  }) async {
+    const transitions = {
+      'queued': 'preparing',
+      'preparing': 'ready',
+      'ready': 'served',
+    };
+    if (!transitions.values.contains(status)) {
+      throw ArgumentError('Unsupported kitchen status.');
+    }
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireActiveActor(txn, actor);
+      final tickets = await txn.query('kot_tickets',
+        where: 'id = ?', whereArgs: [ticketId], limit: 1);
+      if (tickets.isEmpty) throw StateError('Kitchen ticket not found.');
+      final ticket = tickets.single;
+      final current = ticket['status'] as String;
+      if (transitions[current] != status) {
+        throw StateError('Ticket cannot move from $current to $status.');
+      }
+      final now = _now();
+      await txn.update('kot_tickets', {
+        'status': status, 'updated_at_utc_ms': now,
+      }, where: 'id = ?', whereArgs: [ticketId]);
+      await txn.update('kot_items', {'status': status},
+        where: 'kot_ticket_id = ?', whereArgs: [ticketId]);
+      final orderStatus = status == 'preparing' ? 'preparing'
+          : status == 'ready' ? 'ready' : 'served';
+      await txn.update('orders', {
+        'status': orderStatus, 'updated_at_utc_ms': now,
+      }, where: 'id = ?', whereArgs: [ticket['order_id']]);
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'kot_ticket', 'entity_id': ticketId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({'id': ticketId, 'order_id': ticket['order_id'],
+          'status': status, 'updated_at_utc_ms': now}),
+        'idempotency_key': 'kot:$ticketId:$status', 'status': 'pending',
+        'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
+      await txn.insert('audit_logs', {
+        'id': _id(), 'actor_user_id': actor.user.id,
+        'action': 'kot_status_changed', 'entity_type': 'kot_ticket',
+        'entity_id': ticketId,
+        'details_json': jsonEncode({'from': current, 'to': status}),
+        'created_at_utc_ms': now,
+      });
+    });
+  }
+
   Future<List<Map<String, Object?>>> getOrders({String? status}) async {
     final db = await _database.database;
     return db.query('orders', where: status == null ? null : 'status = ?',
