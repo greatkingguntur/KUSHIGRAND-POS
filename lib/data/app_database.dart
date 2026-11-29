@@ -108,7 +108,17 @@ class AppDatabase {
     )
     ''',
     '''
-    CREATE TABLE user_permissions (\n      user_id TEXT NOT NULL,\n      permission TEXT NOT NULL,\n      granted INTEGER NOT NULL DEFAULT 0 CHECK (granted IN (0, 1)),\n      updated_at_utc_ms INTEGER NOT NULL,\n      PRIMARY KEY (user_id, permission),\n      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n    )\n    ''',\n    '''\n    CREATE TABLE categories (
+    CREATE TABLE user_permissions (
+      user_id TEXT NOT NULL,
+      permission TEXT NOT NULL,
+      granted INTEGER NOT NULL DEFAULT 0 CHECK (granted IN (0, 1)),
+      updated_at_utc_ms INTEGER NOT NULL,
+      PRIMARY KEY (user_id, permission),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+    ''',
+    '''
+    CREATE TABLE categories (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       sort_order INTEGER NOT NULL DEFAULT 0,
