@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'data/app_database.dart';
 import 'data/auth_repository.dart';
+import 'data/dashboard_repository.dart';
 import 'pages/billing_page.dart';
 import 'pages/menu_page.dart';
 import 'pages/kitchen_page.dart';
@@ -203,86 +204,138 @@ class _PosShellState extends State<PosShell> {
   }
 }
 
-class DashboardPage extends StatelessWidget {
+class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
+  @override
+  State<DashboardPage> createState() => _DashboardPageState();
+}
+
+class _DashboardPageState extends State<DashboardPage> {
+  final repository = DashboardRepository(AppDatabase.instance);
+  Future<Map<String, Object?>>? snapshotFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    snapshotFuture = repository.getSnapshot();
+  }
+
+  Future<void> refresh() async {
+    final next = repository.getSnapshot();
+    setState(() => snapshotFuture = next);
+    await next;
+  }
+
+  static String money(int paise) => '₹${(paise / 100).toStringAsFixed(2)}';
+
+  static String dateTimeLabel(Object? raw) {
+    if (raw is! int) return '—';
+    final date = DateTime.fromMillisecondsSinceEpoch(raw).toLocal();
+    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}  $hour:${date.minute.toString().padLeft(2, '0')} ${date.hour >= 12 ? 'PM' : 'AM'}';
+  }
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final padding = constraints.maxWidth >= 900 ? 32.0 : 20.0;
-      return SingleChildScrollView(
-        padding: EdgeInsets.all(padding),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1200),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Restaurant overview', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 6),
-              Text('Your restaurant workspace starts here.', style: Theme.of(context).textTheme.bodyLarge),
-              const SizedBox(height: 20),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(color: const Color(0xFFEAF4EF), borderRadius: BorderRadius.circular(16)),
-                child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Icon(Icons.check_circle_outline, color: Color(0xFF176B55)),
-                  SizedBox(width: 12),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Project foundation created', style: TextStyle(fontWeight: FontWeight.bold)),
-                    SizedBox(height: 4),
-                    Text('This is the initial app shell. Sales, orders and synchronization are not shown as working until implemented.'),
-                  ])),
-                ]),
-              ),
-              const SizedBox(height: 20),
-              GridView.count(
-                crossAxisCount: constraints.maxWidth >= 850 ? 4 : constraints.maxWidth >= 520 ? 2 : 1,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: 14,
-                mainAxisSpacing: 14,
-                childAspectRatio: constraints.maxWidth < 520 ? 3.2 : 1.8,
-                children: const [
-                  MetricCard(title: 'Today’s sales', icon: Icons.currency_rupee, helper: 'Sales reporting not connected'),
-                  MetricCard(title: 'Orders', icon: Icons.receipt_long, helper: 'Order workflow not enabled'),
-                  MetricCard(title: 'Active tables', icon: Icons.table_restaurant, helper: 'Table management not enabled'),
-                  MetricCard(title: 'Pending KOTs', icon: Icons.soup_kitchen_outlined, helper: 'Kitchen workflow not enabled'),
-                ],
-              ),
-              const SizedBox(height: 22),
-              Card(child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Build milestones', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 14),
-                  const Milestone(label: 'Flutter application shell', complete: true),
-                  const Milestone(label: 'SQLite schema and persistence layer'),
-                  const Milestone(label: 'Menu and item management'),
-                  const Milestone(label: 'Cart, GST calculations and billing'),
-                  const Milestone(label: 'KOT and order lifecycle'),
-                  const Milestone(label: 'Offline-safe LAN synchronization'),
-                ]),
-              )),
-            ]),
+    return FutureBuilder<Map<String, Object?>>(
+      future: snapshotFuture,
+      builder: (context, snapshot) {
+        final data = snapshot.data;
+        final recent = (data?['recent_orders'] as List<Map<String, Object?>>?) ?? [];
+        final padding = MediaQuery.sizeOf(context).width >= 900 ? 28.0 : 16.0;
+        return RefreshIndicator(
+          onRefresh: refresh,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.all(padding),
+            children: [
+              Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Restaurant overview', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  Text('Today at a glance • Local device data', style: Theme.of(context).textTheme.bodyMedium),
+                ])),
+                IconButton(tooltip: 'Refresh dashboard',
+                  onPressed: snapshot.connectionState == ConnectionState.waiting ? null : refresh,
+                  icon: const Icon(Icons.refresh)),
+              ]),
+              const SizedBox(height: 18),
+              if (snapshot.hasError)
+                Card(child: Padding(padding: const EdgeInsets.all(16), child: Text('Could not load dashboard: ${snapshot.error}'))),
+              if (snapshot.connectionState == ConnectionState.waiting && data == null)
+                const Padding(padding: EdgeInsets.all(36), child: Center(child: CircularProgressIndicator())),
+              if (data != null) ...[
+                LayoutBuilder(builder: (context, constraints) {
+                  final columns = constraints.maxWidth >= 900 ? 4 : constraints.maxWidth >= 520 ? 2 : 1;
+                  return GridView.count(
+                    crossAxisCount: columns, shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    crossAxisSpacing: 12, mainAxisSpacing: 12,
+                    childAspectRatio: columns == 1 ? 3.1 : 1.65,
+                    children: [
+                      MetricCard(title: "Today's collected sales", icon: Icons.currency_rupee,
+                        value: money(data['sales_paise'] as int), helper: 'Captured payments only'),
+                      MetricCard(title: "Today's orders", icon: Icons.receipt_long,
+                        value: '${data['order_count']}', helper: '${data['open_orders']} still open'),
+                      MetricCard(title: 'Occupied tables', icon: Icons.table_restaurant,
+                        value: '${data['occupied_tables']}', helper: 'Dine-in tables with active orders'),
+                      MetricCard(title: 'Pending KOTs', icon: Icons.soup_kitchen_outlined,
+                        value: '${data['pending_kots']}', helper: 'Queued or being prepared'),
+                    ],
+                  );
+                }),
+                const SizedBox(height: 22),
+                Text('Recent orders', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Card(child: recent.isEmpty
+                  ? const Padding(padding: EdgeInsets.all(20), child: Text('No orders have been placed yet.'))
+                  : Column(children: [
+                      for (var i = 0; i < recent.length; i++) ...[
+                        if (i > 0) const Divider(height: 1),
+                        ListTile(
+                          leading: const CircleAvatar(child: Icon(Icons.receipt_long)),
+                          title: Text('${recent[i]['order_number']}'),
+                          subtitle: Text([
+                            (recent[i]['order_type'] as String).replaceAll('_', ' '),
+                            if (recent[i]['table_name'] != null) 'Table ${recent[i]['table_name']}',
+                            (recent[i]['status'] as String).replaceAll('_', ' '),
+                            dateTimeLabel(recent[i]['created_at_utc_ms']),
+                          ].join(' • ')),
+                          trailing: Column(mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end, children: [
+                              Text(money(recent[i]['total_paise'] as int),
+                                style: const TextStyle(fontWeight: FontWeight.bold)),
+                              Text((recent[i]['payment_status'] as String).replaceAll('_', ' '),
+                                style: Theme.of(context).textTheme.bodySmall),
+                            ]),
+                        ),
+                      ],
+                    ])),
+                const SizedBox(height: 10),
+                Text('Figures are from this device’s local database. They are not consolidated across terminals until LAN synchronization is implemented.',
+                  style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ],
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 }
 
 class MetricCard extends StatelessWidget {
-  const MetricCard({super.key, required this.title, required this.icon, required this.helper});
+  const MetricCard({super.key, required this.title, required this.icon, required this.helper, required this.value});
   final String title;
   final IconData icon;
   final String helper;
+  final String value;
 
   @override
   Widget build(BuildContext context) => Card(child: Padding(
     padding: const EdgeInsets.all(16),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
       Row(children: [Icon(icon, color: Theme.of(context).colorScheme.primary), const SizedBox(width: 8), Expanded(child: Text(title))]),
-      Text('—', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+      Text(value, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
       Text(helper, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.black54)),
     ]),
   ));
