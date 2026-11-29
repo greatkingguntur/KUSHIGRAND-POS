@@ -11,7 +11,7 @@ void main() {
 
   testWidgets('requires owner setup before entering the POS', (tester) async {
     await tester.pumpWidget(const KushiGrandPosApp());
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('Set up restaurant owner'), findsOneWidget);
     expect(find.text('Create owner account'), findsOneWidget);
     expect(find.text('Staff sign in'), findsNothing);
