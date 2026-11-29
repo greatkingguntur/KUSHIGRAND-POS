@@ -310,7 +310,7 @@ void main() {
     expect(result.rejected, 1);
     final db = await database.database;
     expect((await db.query('kot_tickets')).single['status'], 'queued');
-    final event = await inbox.getEventStatus('kot:terminal-ticket-ready:ready');
+    final event = await inbox.getEventStatus(sourceDeviceId: deviceId, idempotencyKey: 'kot:terminal-ticket-ready:ready');
     expect(event?['status'], 'rejected');
     expect(event?['last_error'], 'Kitchen ticket cannot move from queued to ready.');
   });
