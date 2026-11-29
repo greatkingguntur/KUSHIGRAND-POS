@@ -14,6 +14,7 @@ import 'pages/staff_management_page.dart';
 import 'pages/orders_page.dart';
 import 'pages/sales_reports_page.dart';
 import 'pages/inventory_page.dart';
+import 'services/terminal_sync_runtime.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -140,6 +141,18 @@ class PosShell extends StatefulWidget {
 class _PosShellState extends State<PosShell> {
   int selectedIndex = 0;
 
+  @override
+  void initState() {
+    super.initState();
+    TerminalSyncRuntime.instance.start();
+  }
+
+  @override
+  void dispose() {
+    TerminalSyncRuntime.instance.stop();
+    super.dispose();
+  }
+
   static const destinations = <NavigationDestination>[
     NavigationDestination(icon: Icon(Icons.space_dashboard_outlined), selectedIcon: Icon(Icons.space_dashboard), label: 'Dashboard'),
     NavigationDestination(icon: Icon(Icons.point_of_sale_outlined), selectedIcon: Icon(Icons.point_of_sale), label: 'Billing'),
@@ -165,15 +178,49 @@ class _PosShellState extends State<PosShell> {
         actions: [
           Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Center(child: Text(widget.session.user.displayName))),
           IconButton(tooltip: 'Sign out', onPressed: widget.onSignOut, icon: const Icon(Icons.logout)),
-          const Tooltip(
-            message: 'Local-first foundation. Synchronization is not implemented yet.',
-            child: Chip(
-              avatar: Icon(Icons.cloud_off, size: 16, color: Color(0xFF176B55)),
-              label: Text('Local mode'),
-              visualDensity: VisualDensity.compact,
-              side: BorderSide.none,
-              backgroundColor: Color(0xFFEAF4EF),
-            ),
+          AnimatedBuilder(
+            animation: TerminalSyncRuntime.instance,
+            builder: (context, _) {
+              final sync = TerminalSyncRuntime.instance;
+              final stats = sync.queueStats;
+              final pending = stats['pending']! + stats['in_progress']!;
+              final failed = stats['failed']!;
+              final label = !sync.isPaired
+                  ? 'Local mode'
+                  : !sync.masterReachable
+                      ? 'Offline • $pending pending'
+                      : sync.isBusy
+                          ? 'Syncing'
+                          : failed > 0
+                              ? 'Sync attention'
+                              : pending > 0
+                                  ? '$pending pending'
+                                  : 'Synced';
+              final icon = !sync.isPaired || !sync.masterReachable
+                  ? Icons.cloud_off
+                  : sync.isBusy || pending > 0
+                      ? Icons.sync
+                      : failed > 0
+                          ? Icons.cloud_sync
+                          : Icons.cloud_done;
+              return Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  tooltip: sync.isBusy ? 'Synchronization in progress' : 'Sync now',
+                  onPressed: sync.isPaired && !sync.isBusy ? sync.syncNow : null,
+                  icon: const Icon(Icons.sync),
+                ),
+                Tooltip(
+                  message: sync.lastError ?? 'Terminal synchronization status',
+                  child: Chip(
+                    avatar: Icon(icon, size: 16, color: const Color(0xFF176B55)),
+                    label: Text(label),
+                    visualDensity: VisualDensity.compact,
+                    side: BorderSide.none,
+                    backgroundColor: const Color(0xFFEAF4EF),
+                  ),
+                ),
+              ]);
+            },
           ),
           const SizedBox(width: 12),
         ],
@@ -318,7 +365,7 @@ class _DashboardPageState extends State<DashboardPage> {
                       ],
                     ])),
                 const SizedBox(height: 10),
-                Text('Figures are from this device’s local database. They are not consolidated across terminals until LAN synchronization is implemented.',
+                Text('Figures are from this device’s local database. Check the sync indicator before treating master-tablet reports as complete; unsupported or rejected events are not consolidated.',
                   style: Theme.of(context).textTheme.bodySmall),
               ],
             ],

@@ -474,7 +474,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
               ),
             ]),
             if (terminalConfig != null)
-              const Text('Connection details are saved on this device. Sync transmission is the next step; pairing alone does not send orders.',
+              const Text('Connection details are saved securely. While this terminal app is open, supported queued orders and payments are sent automatically about every 30 seconds; use Sync now in the top bar to trigger delivery immediately.',
                 style: TextStyle(fontSize: 12, color: Colors.green)),
           ]),
         )),
