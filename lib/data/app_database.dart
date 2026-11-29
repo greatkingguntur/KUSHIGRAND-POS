@@ -1,0 +1,259 @@
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+/// Owns the device-local POS database.
+///
+/// Keep one instance per app process. All monetary values are stored as
+/// integer paise, never floating-point rupees.
+class AppDatabase {
+  AppDatabase._({String? databasePath}) : _databasePath = databasePath;
+
+  AppDatabase({String? databasePath}) : _databasePath = databasePath;
+
+  static final AppDatabase instance = AppDatabase._();
+
+  static const int schemaVersion = 1;
+  static const String databaseFileName = 'kushigrand_pos.db';
+
+  final String? _databasePath;
+  Future<Database>? _databaseFuture;
+
+  Future<Database> get database => _databaseFuture ??= _open();
+
+  Future<Database> _open() async {
+    final path = _databasePath ??
+        p.join(await getDatabasesPath(), databaseFileName);
+
+    return openDatabase(
+      path,
+      version: schemaVersion,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
+      onCreate: _createSchema,
+      onUpgrade: _upgradeSchema,
+    );
+  }
+
+  Future<void> _createSchema(Database db, int version) async {
+    // Each statement is awaited. sqflite executes onCreate in a transaction.
+    for (final statement in _schemaStatements) {
+      await db.execute(statement);
+    }
+  }
+
+  Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
+    // Add versioned migrations here. Never delete user data during an upgrade.
+    // Version 1 is the first released schema.
+  }
+
+  /// Closes this instance. Primarily useful for tests and controlled shutdown.
+  Future<void> close() async {
+    final future = _databaseFuture;
+    _databaseFuture = null;
+    if (future != null) {
+      final db = await future;
+      if (db.isOpen) await db.close();
+    }
+  }
+
+  static const List<String> _schemaStatements = [
+    '''
+    CREATE TABLE restaurants (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      legal_name TEXT,
+      phone TEXT,
+      email TEXT,
+      address TEXT,
+      gstin TEXT,
+      currency_code TEXT NOT NULL DEFAULT 'INR',
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )
+    ''',
+    '''
+    CREATE TABLE devices (
+      id TEXT PRIMARY KEY,
+      device_name TEXT NOT NULL,
+      device_role TEXT NOT NULL CHECK (device_role IN ('master', 'terminal')),
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      last_seen_utc_ms INTEGER,
+      created_at_utc_ms INTEGER NOT NULL
+    )
+    ''',
+    '''
+    CREATE TABLE users (
+      id TEXT PRIMARY KEY,
+      display_name TEXT NOT NULL,
+      pin_hash TEXT,
+      role TEXT NOT NULL CHECK (role IN ('owner', 'manager', 'cashier', 'kitchen')),
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )
+    ''',
+    '''
+    CREATE TABLE categories (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )
+    ''',
+    '''
+    CREATE TABLE menu_items (
+      id TEXT PRIMARY KEY,
+      category_id TEXT,
+      name TEXT NOT NULL,
+      description TEXT,
+      sku TEXT,
+      price_paise INTEGER NOT NULL CHECK (price_paise >= 0),
+      tax_rate_basis_points INTEGER NOT NULL DEFAULT 0
+        CHECK (tax_rate_basis_points BETWEEN 0 AND 10000),
+      is_vegetarian INTEGER NOT NULL DEFAULT 0 CHECK (is_vegetarian IN (0, 1)),
+      is_available INTEGER NOT NULL DEFAULT 1 CHECK (is_available IN (0, 1)),
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL
+    )
+    ''',
+    '''
+    CREATE TABLE dining_tables (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      capacity INTEGER NOT NULL DEFAULT 2 CHECK (capacity > 0),
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      sort_order INTEGER NOT NULL DEFAULT 0
+    )
+    ''',
+    '''
+    CREATE TABLE orders (
+      id TEXT PRIMARY KEY,
+      order_number TEXT NOT NULL,
+      order_type TEXT NOT NULL CHECK (order_type IN ('dine_in', 'takeaway', 'delivery')),
+      table_id TEXT,
+      customer_name TEXT,
+      customer_phone TEXT,
+      status TEXT NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft', 'placed', 'preparing', 'ready', 'served', 'completed', 'cancelled')),
+      payment_status TEXT NOT NULL DEFAULT 'unpaid'
+        CHECK (payment_status IN ('unpaid', 'partial', 'paid', 'refunded')),
+      subtotal_paise INTEGER NOT NULL DEFAULT 0 CHECK (subtotal_paise >= 0),
+      discount_paise INTEGER NOT NULL DEFAULT 0 CHECK (discount_paise >= 0),
+      tax_paise INTEGER NOT NULL DEFAULT 0 CHECK (tax_paise >= 0),
+      total_paise INTEGER NOT NULL DEFAULT 0 CHECK (total_paise >= 0),
+      notes TEXT,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      device_id TEXT NOT NULL,
+      created_by_user_id TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL,
+      synced_at_utc_ms INTEGER,
+      FOREIGN KEY (table_id) REFERENCES dining_tables(id) ON DELETE SET NULL,
+      FOREIGN KEY (device_id) REFERENCES devices(id),
+      FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )
+    ''',
+    '''
+    CREATE TABLE order_items (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      menu_item_id TEXT,
+      item_name_snapshot TEXT NOT NULL,
+      quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0),
+      unit_price_paise INTEGER NOT NULL CHECK (unit_price_paise >= 0),
+      tax_rate_basis_points INTEGER NOT NULL DEFAULT 0
+        CHECK (tax_rate_basis_points BETWEEN 0 AND 10000),
+      discount_paise INTEGER NOT NULL DEFAULT 0 CHECK (discount_paise >= 0),
+      line_total_paise INTEGER NOT NULL CHECK (line_total_paise >= 0),
+      notes TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+      FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE SET NULL
+    )
+    ''',
+    '''
+    CREATE TABLE payments (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      payment_method TEXT NOT NULL
+        CHECK (payment_method IN ('cash', 'upi', 'card', 'other')),
+      amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+      reference_number TEXT,
+      status TEXT NOT NULL DEFAULT 'captured'
+        CHECK (status IN ('pending', 'captured', 'failed', 'refunded')),
+      idempotency_key TEXT NOT NULL UNIQUE,
+      device_id TEXT NOT NULL,
+      created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT,
+      FOREIGN KEY (device_id) REFERENCES devices(id)
+    )
+    ''',
+    '''
+    CREATE TABLE kot_tickets (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      ticket_number TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued', 'preparing', 'ready', 'served', 'cancelled')),
+      kitchen_note TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+    )
+    ''',
+    '''
+    CREATE TABLE kot_items (
+      id TEXT PRIMARY KEY,
+      kot_ticket_id TEXT NOT NULL,
+      order_item_id TEXT NOT NULL,
+      quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0),
+      status TEXT NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued', 'preparing', 'ready', 'served', 'cancelled')),
+      FOREIGN KEY (kot_ticket_id) REFERENCES kot_tickets(id) ON DELETE CASCADE,
+      FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE RESTRICT
+    )
+    ''',
+    '''
+    CREATE TABLE sync_queue (
+      id TEXT PRIMARY KEY,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      operation TEXT NOT NULL CHECK (operation IN ('upsert', 'delete')),
+      payload_json TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'in_progress', 'synced', 'failed')),
+      attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+      next_attempt_utc_ms INTEGER,
+      last_error TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )
+    ''',
+    '''
+    CREATE TABLE audit_logs (
+      id TEXT PRIMARY KEY,
+      actor_user_id TEXT,
+      action TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      details_json TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )
+    ''',
+    'CREATE INDEX idx_menu_items_category ON menu_items(category_id, is_available, sort_order)',
+    'CREATE INDEX idx_orders_created ON orders(created_at_utc_ms)',
+    'CREATE INDEX idx_orders_status ON orders(status, payment_status)',
+    'CREATE INDEX idx_order_items_order ON order_items(order_id)',
+    'CREATE INDEX idx_payments_order ON payments(order_id, created_at_utc_ms)',
+    'CREATE INDEX idx_kot_order_status ON kot_tickets(order_id, status)',
+    'CREATE INDEX idx_sync_pending ON sync_queue(status, next_attempt_utc_ms, created_at_utc_ms)',
+    'CREATE INDEX idx_audit_entity ON audit_logs(entity_type, entity_id, created_at_utc_ms)',
+  ];
+}
