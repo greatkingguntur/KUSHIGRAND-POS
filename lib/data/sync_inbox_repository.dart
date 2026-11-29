@@ -117,6 +117,17 @@ class SyncInboxRepository {
       limit: limit);
   }
 
+  Future<Map<String, Object?>?> getEventStatus(String idempotencyKey) async {
+    final rows = await (await _database.database).query(
+      'sync_inbox',
+      columns: ['status', 'last_error'],
+      where: 'idempotency_key = ?',
+      whereArgs: [idempotencyKey],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.single;
+  }
+
   Future<Map<String, int>> getStats() async {
     final rows = await (await _database.database).rawQuery(
       'SELECT status, COUNT(*) AS count FROM sync_inbox GROUP BY status');

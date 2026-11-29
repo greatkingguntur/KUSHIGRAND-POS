@@ -192,6 +192,36 @@ void main() {
     expect(await (await masterDb.database).query('orders'), isEmpty);
   });
 
+  test('unsupported event is explicitly rejected and permanently failed at sender', () async {
+    final client = LanSyncClient(masterUri: masterUri,
+      deviceId: deviceId, pairingToken: token);
+    // Replace the fixture outbox with a validly formed but unsupported event.
+    final db = await terminalDb.database;
+    await db.delete('sync_queue');
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await db.insert('sync_queue', {
+      'id': 'unsupported-event-row',
+      'entity_type': 'menu_item',
+      'entity_id': 'menu-unknown',
+      'operation': 'upsert',
+      'payload_json': '{"id":"menu-unknown"}',
+      'idempotency_key': 'unsupported-menu-event',
+      'status': 'pending',
+      'attempt_count': 0,
+      'created_at_utc_ms': now,
+      'updated_at_utc_ms': now,
+    });
+
+    final result = await client.syncPending(queue: queue);
+    expect(result, {'sent': 0, 'duplicates': 0, 'failed': 1});
+    expect((await queue.getStats())['failed'], 1);
+    expect((await queue.getStats())['pending'], 0);
+    final inboxStatus = await inbox.getEventStatus('unsupported-menu-event');
+    expect(inboxStatus?['status'], 'rejected');
+    expect(inboxStatus?['last_error'], contains('Unsupported sync event type'));
+    client.close(force: true);
+  });
+
   test('invalid pairing credential leaves event unacknowledged for retry', () async {
     final client = LanSyncClient(masterUri: masterUri,
       deviceId: deviceId, pairingToken: 'invalid-token');

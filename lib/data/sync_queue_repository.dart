@@ -135,6 +135,34 @@ class SyncQueueRepository {
     });
   }
 
+  /// Permanently rejects an event that the master explicitly cannot apply.
+  /// Unlike recordFailure, this does not schedule another network attempt.
+  Future<bool> reject(String idempotencyKey, {
+    required String reason,
+    int? nowUtcMs,
+  }) async {
+    final cleanReason = reason.trim();
+    if (cleanReason.isEmpty) throw ArgumentError('A rejection reason is required.');
+    final now = nowUtcMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('sync_queue',
+        columns: ['status'],
+        where: 'idempotency_key = ?',
+        whereArgs: [idempotencyKey],
+        limit: 1);
+      if (rows.isEmpty || rows.single['status'] != 'in_progress') return false;
+      await txn.update('sync_queue', {
+        'status': 'failed',
+        'next_attempt_utc_ms': null,
+        'last_error': cleanReason.length > 1000
+            ? cleanReason.substring(0, 1000) : cleanReason,
+        'updated_at_utc_ms': now,
+      }, where: 'idempotency_key = ?', whereArgs: [idempotencyKey]);
+      return true;
+    });
+  }
+
   Future<Map<String, int>> getStats() async {
     final db = await _database.database;
     final rows = await db.rawQuery(
