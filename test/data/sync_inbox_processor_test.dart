@@ -4,6 +4,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:kushigrand_pos/data/app_database.dart';
 import 'package:kushigrand_pos/data/auth_repository.dart';
 import 'package:kushigrand_pos/data/device_repository.dart';
+import 'package:kushigrand_pos/data/menu_repository.dart';
+import 'package:kushigrand_pos/data/stock_repository.dart';
 import 'package:kushigrand_pos/data/sync_inbox_processor.dart';
 import 'package:kushigrand_pos/data/sync_inbox_repository.dart';
 
@@ -13,6 +15,7 @@ void main() {
   late SyncInboxProcessor processor;
   late String deviceId;
   late String pairingToken;
+  late AuthSession owner;
 
   setUpAll(() {
     sqfliteFfiInit();
@@ -24,7 +27,7 @@ void main() {
     await database.database;
     final auth = AuthRepository(database);
     await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
-    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    owner = await auth.signIn(displayName: 'Owner', pin: '1234');
     final terminal = await DeviceRepository(database).registerTerminal(
       actor: owner, deviceName: 'Kitchen terminal');
     deviceId = terminal.deviceId;
@@ -85,6 +88,109 @@ void main() {
     expect(result.processed, 1);
     expect(result.rejected, 0);
   }
+
+
+  test('applies a SKU-mapped terminal restock once using master quantity', () async {
+    final itemId = await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Tea', sku: 'TEA-001', pricePaise: 1000,
+      taxRateBasisPoints: 0, isVegetarian: true);
+    await StockRepository(database).enableTracking(
+      actor: owner, menuItemId: itemId, openingQuantityMilli: 10000,
+      lowStockThresholdMilli: 1000, idempotencyKey: 'master-opening');
+    await receive(
+      type: 'stock_movement',
+      id: 'terminal-restock-1',
+      key: 'terminal-restock-1',
+      payload: {
+        'sku': 'TEA-001',
+        'movement_type': 'restock',
+        'quantity_delta_milli': 3000,
+        // This terminal snapshot must never overwrite the master's quantity.
+        'stock_after_milli': 999999,
+        'idempotency_key': 'terminal-restock-1',
+        'reason': 'Supplier delivery',
+        'created_at_utc_ms': 2000,
+      },
+      receivedAt: 2000,
+    );
+
+    final result = await processor.processReceived();
+    expect(result.processed, 1);
+    expect(result.rejected, 0);
+    final db = await database.database;
+    expect((await db.query('menu_items', where: 'id = ?', whereArgs: [itemId]))
+        .single['stock_quantity_milli'], 13000);
+    expect(await db.query('stock_movements',
+      where: 'idempotency_key = ?',
+      whereArgs: ['sync:$deviceId:terminal-restock-1']), hasLength(1));
+    expect(await db.query('audit_logs',
+      where: "action = 'terminal_stock_movement_synced'"), hasLength(1));
+  });
+
+  test('rejects stock movements with missing or unknown shared SKU', () async {
+    await receive(
+      type: 'stock_movement',
+      id: 'stock-no-sku',
+      key: 'stock-no-sku',
+      payload: {
+        'sku': null,
+        'movement_type': 'restock',
+        'quantity_delta_milli': 1000,
+        'idempotency_key': 'stock-no-sku',
+        'reason': 'Delivery',
+        'created_at_utc_ms': 2000,
+      },
+    );
+    final result = await processor.processReceived();
+    expect(result.processed, 0);
+    expect(result.rejected, 1);
+    final event = await inbox.getEventStatus('stock-no-sku');
+    expect(event?['status'], 'rejected');
+  });
+
+  test('rejects opening balances and prevents negative master stock', () async {
+    final itemId = await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Tea', sku: 'TEA-001', pricePaise: 1000,
+      taxRateBasisPoints: 0, isVegetarian: true);
+    await StockRepository(database).enableTracking(
+      actor: owner, menuItemId: itemId, openingQuantityMilli: 1000,
+      lowStockThresholdMilli: 0, idempotencyKey: 'master-opening');
+
+    await receive(
+      type: 'stock_movement',
+      id: 'terminal-opening',
+      key: 'terminal-opening',
+      payload: {
+        'sku': 'TEA-001',
+        'movement_type': 'opening',
+        'quantity_delta_milli': 5000,
+        'idempotency_key': 'terminal-opening',
+        'reason': 'Opening stock',
+        'created_at_utc_ms': 2000,
+      },
+    );
+    await receive(
+      type: 'stock_movement',
+      id: 'terminal-negative',
+      key: 'terminal-negative',
+      payload: {
+        'sku': 'TEA-001',
+        'movement_type': 'adjustment',
+        'quantity_delta_milli': -2000,
+        'idempotency_key': 'terminal-negative',
+        'reason': 'Correction',
+        'created_at_utc_ms': 3000,
+      },
+      receivedAt: 3000,
+    );
+
+    final result = await processor.processReceived();
+    expect(result.processed, 0);
+    expect(result.rejected, 2);
+    final db = await database.database;
+    expect((await db.query('menu_items', where: 'id = ?', whereArgs: [itemId]))
+        .single['stock_quantity_milli'], 1000);
+  });
 
   test('applies terminal KOT status transitions to the matching master ticket', () async {
     await syncOrder();
