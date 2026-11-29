@@ -91,6 +91,9 @@ class TerminalConnectionSettings {
       if (!await client.checkMaster()) {
         throw StateError('The master tablet did not respond with a supported sync protocol.');
       }
+      if (!await client.validateCredentials()) {
+        throw StateError('The master rejected this device ID or pairing token. Check the credentials or register this terminal again.');
+      }
     } finally {
       client.close(force: true);
     }
