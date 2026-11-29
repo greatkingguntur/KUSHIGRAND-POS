@@ -1,7 +1,5 @@
 import 'dart:math';
 
-import 'package:sqflite/sqflite.dart';
-
 import 'app_database.dart';
 
 class MenuCategory {
