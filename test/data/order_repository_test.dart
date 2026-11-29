@@ -198,6 +198,47 @@ void main() {
     expect((await orders.getOrders()).single['status'], 'placed');
   });
 
+
+  test('full refund is manager/owner-only, atomic, auditable and idempotent', () async {
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'refund-order',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+    await orders.recordPayment(actor: owner, orderId: order.id, idempotencyKey: 'refund-cash-1',
+      method: 'cash', amountPaise: 5000);
+    await orders.recordPayment(actor: owner, orderId: order.id, idempotencyKey: 'refund-upi-2',
+      method: 'upi', amountPaise: order.totalPaise - 5000);
+    await auth.createStaff(actor: owner, displayName: 'Manager',
+      pin: '5678', role: 'manager');
+    final manager = await auth.signIn(displayName: 'Manager', pin: '5678');
+    final refunded = await orders.refundOrder(actor: manager, orderId: order.id,
+      reason: 'Customer requested cancellation');
+    expect(refunded, order.totalPaise);
+    expect(await orders.refundOrder(actor: manager, orderId: order.id,
+      reason: 'Retry'), order.totalPaise);
+    final row = (await orders.getOrders()).single;
+    expect(row['payment_status'], 'refunded');
+    expect(row['paid_paise'], 0);
+    expect(await orders.getOrderRefunds(order.id), hasLength(2));
+    expect((await orders.getOrderPayments(order.id)).every((p) => p['status'] == 'refunded'), isTrue);
+    final db = await database.database;
+    expect(await db.query('audit_logs', where: "action = 'order_refunded'"), hasLength(1));
+    expect(await db.query('sync_queue', where: "entity_type = 'refund'"), hasLength(2));
+  });
+
+  test('cashier cannot refund and partial payments cannot be refunded', () async {
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'refund-denied-order',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+    await orders.recordPayment(actor: owner, orderId: order.id, idempotencyKey: 'refund-partial-payment',
+      method: 'cash', amountPaise: 1000);
+    await auth.createStaff(actor: owner, displayName: 'Cashier',
+      pin: '5678', role: 'cashier');
+    final cashier = await auth.signIn(displayName: 'Cashier', pin: '5678');
+    await expectLater(orders.refundOrder(actor: cashier, orderId: order.id,
+      reason: 'Test'), throwsA(isA<AuthException>()));
+    await expectLater(orders.refundOrder(actor: owner, orderId: order.id,
+      reason: 'Test'), throwsA(isA<StateError>()));
+    expect((await orders.getOrders()).single['payment_status'], 'partial');
+  });
+
   test('rejects reuse of payment idempotency key with different payload', () async {
     final order = await orders.createOrder(actor: owner, idempotencyKey: 'pay-key-order',
       orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
