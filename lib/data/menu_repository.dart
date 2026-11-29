@@ -34,6 +34,8 @@ class MenuItem {
     required this.isVegetarian,
     required this.isAvailable,
     required this.sortOrder,
+    this.sourcePage,
+    this.needsReview = false,
   });
 
   final String id;
@@ -45,6 +47,8 @@ class MenuItem {
   final bool isVegetarian;
   final bool isAvailable;
   final int sortOrder;
+  final int? sourcePage;
+  final bool needsReview;
 
   factory MenuItem.fromMap(Map<String, Object?> map) => MenuItem(
         id: map['id']! as String,
@@ -56,6 +60,8 @@ class MenuItem {
         isVegetarian: (map['is_vegetarian']! as int) == 1,
         isAvailable: (map['is_available']! as int) == 1,
         sortOrder: map['sort_order']! as int,
+        sourcePage: map['source_page'] as int?,
+        needsReview: (map['needs_review'] as int? ?? 0) == 1,
       );
 }
 
