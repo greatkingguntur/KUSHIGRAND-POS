@@ -21,7 +21,7 @@ class SalesReportRepository {
     final totals = await db.rawQuery('''
       SELECT
         COALESCE((SELECT SUM(amount_paise) FROM payments
-          WHERE status = 'captured' AND created_at_utc_ms >= ? AND created_at_utc_ms < ?), 0) AS captured_paise,
+          WHERE status IN ('captured', 'refunded') AND created_at_utc_ms >= ? AND created_at_utc_ms < ?), 0) AS captured_paise,
         COALESCE((SELECT SUM(amount_paise) FROM refunds
           WHERE created_at_utc_ms >= ? AND created_at_utc_ms < ?), 0) AS refunded_paise,
         (SELECT COUNT(*) FROM orders
@@ -37,7 +37,7 @@ class SalesReportRepository {
       FROM (
         SELECT payment_method, amount_paise AS captured_paise, 0 AS refunded_paise
         FROM payments
-        WHERE status = 'captured' AND created_at_utc_ms >= ? AND created_at_utc_ms < ?
+        WHERE status IN ('captured', 'refunded') AND created_at_utc_ms >= ? AND created_at_utc_ms < ?
         UNION ALL
         SELECT p.payment_method, 0 AS captured_paise, r.amount_paise AS refunded_paise
         FROM refunds r JOIN payments p ON p.id = r.payment_id
