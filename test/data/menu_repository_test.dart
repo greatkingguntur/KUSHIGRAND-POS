@@ -82,7 +82,7 @@ void main() {
       throwsA(isA<AuthException>()));
     final itemId = await repository.saveMenuItem(actor: owner, name: 'Tea', pricePaise: 1000);
     await expectLater(repository.saveMenuItem(actor: cashier, id: itemId,
-      name: 'Tea Updated', pricePaise: 1000, taxRateBasisPoints: 0),
+      name: 'Tea Updated', pricePaise: 1000, taxRateBasisPoints: 500),
       throwsA(isA<AuthException>()));
     expect((await repository.getMenuItems()).single.name, 'Tea');
   });
