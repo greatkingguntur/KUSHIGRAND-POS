@@ -176,6 +176,60 @@ void main() {
     expect(await db.query('payments'), hasLength(1));
     client.close(force: true);
   });
+
+  test('two terminals deliver concurrently with identical local idempotency keys', () async {
+    final masterAuth = AuthRepository(masterDb);
+    final owner = await masterAuth.signIn(displayName: 'Owner', pin: '1234');
+    final secondPairing = await DeviceRepository(masterDb).registerTerminal(
+      actor: owner, deviceName: 'Counter 2');
+
+    final secondDb = AppDatabase(
+      databasePath: '${databaseDirectory.path}/terminal-2.db');
+    await secondDb.database;
+    final secondAuth = AuthRepository(secondDb);
+    await secondAuth.bootstrapOwner(displayName: 'Terminal 2 owner', pin: '7890');
+    final secondOwner = await secondAuth.signIn(
+      displayName: 'Terminal 2 owner', pin: '7890');
+    final secondItemId = await MenuRepository(secondDb).saveMenuItem(
+      actor: secondOwner, name: 'Tea', pricePaise: 10000,
+      taxRateBasisPoints: 500, isVegetarian: true);
+    await OrderRepository(secondDb).createOrder(
+      actor: secondOwner,
+      idempotencyKey: 'lan-test-order',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: secondItemId, quantityMilli: 1000)],
+    );
+
+    final firstClient = LanSyncClient(masterUri: masterUri,
+      deviceId: deviceId, pairingToken: token);
+    final secondQueue = SyncQueueRepository(secondDb);
+    final secondClient = LanSyncClient(masterUri: masterUri,
+      deviceId: secondPairing.deviceId,
+      pairingToken: secondPairing.pairingToken);
+
+    try {
+      final deliveries = await Future.wait([
+        firstClient.syncPending(queue: queue),
+        secondClient.syncPending(queue: secondQueue),
+      ]);
+      expect(deliveries[0], {'sent': 1, 'duplicates': 0, 'failed': 0});
+      expect(deliveries[1], {'sent': 1, 'duplicates': 0, 'failed': 0});
+      expect((await queue.getStats())['synced'], 1);
+      expect((await secondQueue.getStats())['synced'], 1);
+
+      final orders = await (await masterDb.database).query(
+        'orders', orderBy: 'device_id');
+      expect(orders, hasLength(2));
+      expect(orders.map((row) => row['device_id']).toSet(),
+        {deviceId, secondPairing.deviceId});
+      expect((await inbox.getStats())['processed'], 2);
+    } finally {
+      firstClient.close(force: true);
+      secondClient.close(force: true);
+      await secondDb.close();
+    }
+  });
+
   test('master rejects unsupported inbox events without applying them', () async {
     await inbox.receive(
       sourceDeviceId: deviceId,
