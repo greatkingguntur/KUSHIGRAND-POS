@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../data/menu_repository.dart';
+import '../data/menu_catalog_importer.dart';
 
 class MenuPage extends StatefulWidget {
   const MenuPage({super.key});
@@ -19,6 +20,18 @@ class _MenuPageState extends State<MenuPage> {
 
   @override
   void initState() { super.initState(); load(); }
+
+  Future<void> importCatalog() async {
+    try {
+      final count = await MenuCatalogImporter(AppDatabase.instance).importReadableItems();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$count menu items imported. GST and source details are flagged for review.')));
+      await load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Menu import failed: $e')));
+    }
+  }
 
   Future<void> load() async {
     setState(() { loading = true; error = null; });
@@ -145,6 +158,7 @@ class _MenuPageState extends State<MenuPage> {
       Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, runSpacing: 8, children: [
         Text('Menu management', style: Theme.of(context).textTheme.headlineSmall),
         Wrap(spacing: 8, children: [
+          OutlinedButton.icon(onPressed: importCatalog, icon: const Icon(Icons.download_outlined), label: const Text('Import printed menu')),
           OutlinedButton.icon(onPressed: () => editCategory(), icon: const Icon(Icons.category_outlined), label: const Text('Add category')),
           FilledButton.icon(onPressed: () => editItem(), icon: const Icon(Icons.add), label: const Text('Add item')),
         ]),
@@ -164,8 +178,9 @@ class _MenuPageState extends State<MenuPage> {
           return Card(child: ListTile(
             leading: Icon(Icons.circle, size: 14, color: item.isVegetarian ? Colors.green : Colors.red),
             title: Text(item.name),
-            subtitle: Text('$categoryName • GST ${item.taxRateBasisPoints / 100}% • ${item.isAvailable ? 'Available' : 'Unavailable'}'),
+            subtitle: Text('$categoryName • GST ${item.taxRateBasisPoints / 100}% • ${item.isAvailable ? 'Available' : 'Unavailable'}${item.needsReview ? ' • REVIEW REQUIRED' : ''}'),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (item.needsReview) const Tooltip(message: 'Verify printed price and GST before use', child: Icon(Icons.warning_amber_rounded, color: Colors.deepOrange)),
               Text(money(item.pricePaise)),
               IconButton(onPressed: () => editItem(item), icon: const Icon(Icons.edit_outlined)),
               IconButton(onPressed: () => deleteItem(item), icon: const Icon(Icons.delete_outline)),
