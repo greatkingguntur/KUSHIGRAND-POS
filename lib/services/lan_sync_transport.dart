@@ -225,7 +225,12 @@ class LanSyncClient {
       throw ArgumentError('LAN sync requires HTTPS; HTTP downgrade is not permitted.');
     }
     final pin = certificateFingerprint.replaceAll(':', '').toLowerCase();
-    if (!RegExp(r'^[a-f0-9]{64}
+    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(pin)) {
+      throw ArgumentError('A valid SHA-256 master certificate fingerprint is required.');
+    }
+    _httpClient.badCertificateCallback = (certificate, host, port) =>
+        sha256.convert(certificate.der).toString() == pin;
+  }
 
   final Uri masterUri;
   final String deviceId;
@@ -297,100 +302,8 @@ class LanSyncClient {
         if (response.statusCode != HttpStatus.ok ||
             decoded is! Map<String, dynamic> || decoded['accepted'] != true ||
             decoded['status'] != 'processed') {
-          throw HttpException('Master did not process event (HTTP ${response.statusCode}).');
-        }
-        if (!await queue.acknowledge(key)) {
-          throw StateError('Master accepted event but local acknowledgement failed.');
-        }
-        sent++;
-        if (decoded['duplicate'] == true) duplicates++;
-      } catch (error) {
-        await queue.recordFailure(key, error: error.toString());
-        failed++;
-      }
-    }
-    return {'sent': sent, 'duplicates': duplicates, 'failed': failed};
-  }
-
-  void close({bool force = false}) => _httpClient.close(force: force);
-}
-).hasMatch(pin)) {
-      throw ArgumentError('A valid SHA-256 master certificate fingerprint is required.');
-    }
-    _httpClient.badCertificateCallback = (certificate, host, port) =>
-        sha256.convert(certificate.der).toString() == pin;
-  }
-
-  final Uri masterUri;
-  final String deviceId;
-  final String pairingToken;
-  final HttpClient _httpClient;
-
-  Future<bool> checkMaster() async {
-    final request = await _httpClient.getUrl(masterUri.resolve('/v1/health'));
-    request.followRedirects = false;
-    final response = await request.close();
-    final body = await utf8.decoder.bind(response).join();
-    if (response.statusCode != HttpStatus.ok) return false;
-    final decoded = jsonDecode(body);
-    return decoded is Map<String, dynamic> &&
-        decoded['status'] == 'ok' && decoded['protocol'] == 1;
-  }
-
-  Future<bool> validateCredentials() async {
-    final request = await _httpClient.postUrl(
-      masterUri.resolve('/v1/pairing/validate'),
-    );
-    request.followRedirects = false;
-    request.headers.set('x-device-id', deviceId);
-    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $pairingToken');
-    final response = await request.close();
-    final body = await utf8.decoder.bind(response).join();
-    if (response.statusCode != HttpStatus.ok) return false;
-    final decoded = jsonDecode(body);
-    return decoded is Map<String, dynamic> &&
-        decoded['paired'] == true &&
-        decoded['protocol'] == 1;
-  }
-
-  Future<Map<String, int>> syncPending({
-    required SyncQueueRepository queue,
-    int batchSize = 50,
-  }) async {
-    final events = await queue.claimBatch(limit: batchSize);
-    var sent = 0;
-    var duplicates = 0;
-    var failed = 0;
-    for (final event in events) {
-      final key = event['idempotency_key'] as String;
-      try {
-        final request = await _httpClient.postUrl(masterUri.resolve('/v1/events'));
-        request.followRedirects = false;
-        request.headers.contentType = ContentType.json;
-        request.headers.set('x-device-id', deviceId);
-        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $pairingToken');
-        request.write(jsonEncode({
-          'entity_type': event['entity_type'],
-          'entity_id': event['entity_id'],
-          'operation': event['operation'],
-          'idempotency_key': key,
-          'payload': event['payload'],
-        }));
-        final response = await request.close();
-        final responseBody = await utf8.decoder.bind(response).join();
-        final decoded = responseBody.isEmpty ? null : jsonDecode(responseBody);
-        if (response.statusCode == HttpStatus.unprocessableEntity &&
-            decoded is Map<String, dynamic> && decoded['rejected'] == true) {
-          final reason = decoded['error'] is String
-              ? decoded['error'] as String : 'Master permanently rejected this event.';
-          await queue.reject(key, reason: reason);
-          failed++;
-          continue;
-        }
-        if (response.statusCode != HttpStatus.ok ||
-            decoded is! Map<String, dynamic> || decoded['accepted'] != true ||
-            decoded['status'] != 'processed') {
-          throw HttpException('Master did not process event (HTTP ${response.statusCode}).');
+          throw HttpException('Master did not process event (HTTP ' +
+              response.statusCode.toString() + ').');
         }
         if (!await queue.acknowledge(key)) {
           throw StateError('Master accepted event but local acknowledgement failed.');
