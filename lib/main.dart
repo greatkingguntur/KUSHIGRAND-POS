@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
-void main() {
+import 'data/app_database.dart';
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppDatabase.instance.database;
   runApp(const KushiGrandPosApp());
 }
 
