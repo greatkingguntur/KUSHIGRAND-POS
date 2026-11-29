@@ -68,12 +68,29 @@ class _KitchenPageState extends State<KitchenPage> {
     Map<String, Object?> ticket,
     List<Map<String, Object?>> ticketItems,
   ) async {
+    final paperWidth = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Select thermal paper size'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialogContext, 58.0),
+            child: const Text('58mm printer'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialogContext, 80.0),
+            child: const Text('80mm printer'),
+          ),
+        ],
+      ),
+    );
+    if (paperWidth == null || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
       final bytes = await receiptService.buildKotPdf(
         ticket: ticket,
         items: ticketItems,
-        paperWidthMm: 80,
+        paperWidthMm: paperWidth,
       );
       await Printing.layoutPdf(
         name: 'KOT-${ticket['ticket_number'] ?? 'ticket'}',
