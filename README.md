@@ -87,4 +87,4 @@ Money is stored as integer paise to avoid floating-point rounding. Dates are sto
 - Never silently discard queued transactions.
 - Test calculations and persistence before production use.
 
-The initial database schema is a foundation, not a complete billing system. GST calculation rules, order workflows, LAN synchronization, printer support, backups and production hardening still need implementation and device testing.
+The application includes offline billing and order workflows, secure LAN synchronization, verified local backups with retention and owner-managed restore, and receipt/KOT PDF generation. Physical printer discovery/connection, printer reliability testing and remaining production hardening still need implementation and device testing.
