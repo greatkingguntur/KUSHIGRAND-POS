@@ -309,5 +309,18 @@ void main() {
       method: 'cash', amountPaise: 1000);
     await expectLater(orders.recordPayment(actor: owner, orderId: order.id, idempotencyKey: 'same-key',
       method: 'upi', amountPaise: 1000), throwsA(isA<StateError>()));
+    await expectLater(orders.recordPayment(actor: owner, orderId: order.id, idempotencyKey: 'same-key',
+      method: 'cash', amountPaise: 1000, referenceNumber: 'UPI-REF-CHANGED'),
+      throwsA(isA<StateError>()));
+    final sameReferenceRetry = await orders.recordPayment(
+      actor: owner,
+      orderId: order.id,
+      idempotencyKey: 'same-key',
+      method: 'cash',
+      amountPaise: 1000,
+      referenceNumber: '  ',
+    );
+    expect(sameReferenceRetry, isNotEmpty);
+    expect(await orders.getOrderPayments(order.id), hasLength(1));
   });
 }
