@@ -128,9 +128,14 @@ class PurchaseRepository {
     if (key.isEmpty) throw ArgumentError('An idempotency key is required.');
     if (lines.isEmpty) throw ArgumentError('Add at least one purchase item.');
     if (lines.length > 100) throw ArgumentError('A purchase can contain at most 100 lines.');
+    final seenItems = <String>{};
     for (final line in lines) {
-      if (line.quantityMilli <= 0 || line.unitCostPaise < 0) {
-        throw ArgumentError('Purchase quantities must be positive and unit costs cannot be negative.');
+      if (line.quantityMilli <= 0 || line.quantityMilli > 1000000000 ||
+          line.unitCostPaise < 0 || line.unitCostPaise > 1000000000) {
+        throw ArgumentError('Purchase quantities and unit costs are outside the supported range.');
+      }
+      if (!seenItems.add(line.menuItemId)) {
+        throw ArgumentError('Each stock item can appear only once on a supplier invoice.');
       }
     }
     final db = await _database.database;
@@ -142,9 +147,20 @@ class PurchaseRepository {
         where: 'idempotency_key = ?', whereArgs: [key], limit: 1);
       if (prior.isNotEmpty) {
         final row = prior.single;
-        if (row['supplier_id'] != supplierId ||
-            row['invoice_number'] != invoice) {
+        if (row['supplier_id'] != supplierId || row['invoice_number'] != invoice) {
           throw StateError('This idempotency key was already used for a different purchase.');
+        }
+        final previousLines = await txn.query('purchase_items',
+          where: 'purchase_id = ?', whereArgs: [row['id']]);
+        final sameLines = previousLines.length == lines.length && lines.every((line) {
+          final matches = previousLines.where((priorLine) =>
+            priorLine['menu_item_id'] == line.menuItemId &&
+            priorLine['quantity_milli'] == line.quantityMilli &&
+            priorLine['unit_cost_paise'] == line.unitCostPaise);
+          return matches.length == 1;
+        });
+        if (!sameLines) {
+          throw StateError('This idempotency key was already used for a different purchase payload.');
         }
         return row['id'] as String;
       }
@@ -168,7 +184,11 @@ class PurchaseRepository {
           throw StateError('Every purchase item must have inventory tracking enabled.');
         }
         final item = items.single;
-        final lineTotal = (line.quantityMilli * line.unitCostPaise / 1000).round();
+        final sku = item['sku'] as String?;
+        if (sku == null || sku.trim().isEmpty) {
+          throw StateError('Assign a unique SKU to every purchased item before receiving stock for LAN synchronization.');
+        }
+        final lineTotal = (line.quantityMilli * line.unitCostPaise + 500) ~/ 1000;
         total += lineTotal;
         prepared.add({
           'line_id': _id(), 'menu_item_id': line.menuItemId,
@@ -188,6 +208,9 @@ class PurchaseRepository {
         final menuItemId = item['menu_item_id'] as String;
         final quantity = item['quantity'] as int;
         final updated = (item['stock_before'] as int) + quantity;
+        if (updated < 0 || updated > 9000000000000000) {
+          throw StateError('The resulting stock quantity is outside the supported range.');
+        }
         final lineId = item['line_id'] as String;
         final movementKey = 'purchase:$purchaseId:$lineId';
         await txn.insert('purchase_items', {
@@ -207,8 +230,7 @@ class PurchaseRepository {
           'reason': 'Supplier purchase $invoice', 'actor_user_id': actor.user.id,
           'created_at_utc_ms': now,
         });
-        if (item['sku'] is String && (item['sku'] as String).isNotEmpty) {
-          await txn.insert('sync_queue', {
+        await txn.insert('sync_queue', {
             'id': _id(), 'entity_type': 'stock_movement',
             'entity_id': movementKey, 'operation': 'upsert',
             'payload_json': jsonEncode({
@@ -221,8 +243,7 @@ class PurchaseRepository {
             'idempotency_key': 'stock:$movementKey',
             'status': 'pending', 'attempt_count': 0,
             'created_at_utc_ms': now, 'updated_at_utc_ms': now,
-          });
-        }
+        });
       }
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
