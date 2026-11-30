@@ -52,7 +52,7 @@ jobs:
 
           source = gradle_file.read_text()
           updated, replacements = re.subn(
-              r"(?m)^(\s*compileSdk\s*=\s*)(?:flutter\.compileSdkVersion|\\d+)(\s*)$",
+              r"(?m)^(\s*compileSdk\s*=\s*)(?:flutter\.compileSdkVersion|\d+)(\s*)$",
               r"\g<1>37\g<2>",
               source,
           )
