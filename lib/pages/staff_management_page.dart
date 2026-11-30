@@ -23,6 +23,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
   final masterAddressController = TextEditingController();
   final terminalIdController = TextEditingController();
   final pairingTokenController = TextEditingController();
+  final certificateFingerprintController = TextEditingController();
   TerminalConnectionConfig? terminalConfig;
   bool terminalSetupBusy = false;
   List<RegisteredDevice> terminals = [];
@@ -44,6 +45,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     masterAddressController.dispose();
     terminalIdController.dispose();
     pairingTokenController.dispose();
+    certificateFingerprintController.dispose();
     super.dispose();
   }
 
@@ -57,6 +59,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
           masterAddressController.text = config.masterUri.toString();
           terminalIdController.text = config.deviceId;
           pairingTokenController.clear();
+          certificateFingerprintController.text = config.certificateFingerprint;
         }
       });
     } catch (e) {
@@ -72,6 +75,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
         masterAddress: masterAddressController.text,
         deviceId: terminalIdController.text,
         pairingToken: pairingTokenController.text,
+        certificateFingerprint: certificateFingerprintController.text,
       );
       final config = await terminalSettings.read();
       if (!mounted) return;
@@ -95,6 +99,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
       masterAddressController.clear();
       terminalIdController.clear();
       pairingTokenController.clear();
+      certificateFingerprintController.clear();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Terminal credentials removed from secure storage.')));
     } catch (e) {
@@ -194,7 +199,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
         content: SizedBox(
           width: 460,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Save these credentials now. The pairing token is shown only once and cannot be recovered later. Enter the master address, device ID and token on the terminal when terminal setup is available.'),
+            const Text('Save these credentials now. The pairing token is shown only once and cannot be recovered later. Enter the HTTPS master address, the master SHA-256 fingerprint shown above, the device ID and token on the terminal.'),
             const SizedBox(height: 12),
             const Text('Device ID', style: TextStyle(fontWeight: FontWeight.bold)),
             SelectableText(result.deviceId),
@@ -420,7 +425,16 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
             if (syncAddresses.isNotEmpty) ...[
               const SizedBox(height: 8),
               for (final address in syncAddresses)
-                SelectableText('http://$address:${MasterSyncRuntime.instance.port ?? 8765}'),
+                SelectableText('https://$address:${MasterSyncRuntime.instance.port ?? 8765}'),
+              if (MasterSyncRuntime.instance.certificateFingerprint != null) ...[
+                const SizedBox(height: 8),
+                const Text('Master SHA-256 certificate fingerprint', style: TextStyle(fontWeight: FontWeight.bold)),
+                SelectableText(MasterSyncRuntime.instance.certificateFingerprint!),
+                OutlinedButton.icon(
+                  onPressed: () => Clipboard.setData(ClipboardData(
+                    text: MasterSyncRuntime.instance.certificateFingerprint!)),
+                  icon: const Icon(Icons.copy), label: const Text('Copy fingerprint')),
+              ],
             ],
             const SizedBox(height: 8),
             Align(alignment: Alignment.centerRight, child: OutlinedButton.icon(
@@ -430,8 +444,8 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                 : Icon(MasterSyncRuntime.instance.isRunning ? Icons.stop : Icons.play_arrow),
               label: Text(MasterSyncRuntime.instance.isRunning ? 'Stop master listener' : 'Start master listener'),
             )),
-            const Text('Use only on a private restaurant network. This listener uses HTTP without TLS; do not expose it to the internet.',
-              style: TextStyle(fontSize: 12, color: Colors.deepOrange)),
+            const Text('TLS encrypts traffic. Share the SHA-256 fingerprint with each terminal and verify it before pairing. Keep this master tablet secure and on the restaurant LAN.',
+              style: TextStyle(fontSize: 12)),
           ]),
         )),
 
@@ -448,11 +462,14 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                 const Chip(label: Text('Paired'), avatar: Icon(Icons.verified, size: 16)),
             ]),
             const SizedBox(height: 6),
-            const Text('On the master tablet, start Master LAN sync and register this terminal. Enter the master address, device ID and one-time pairing token below. The token is stored in encrypted device storage, not SQLite.'),
+            const Text('On the master tablet, start Master LAN sync and register this terminal. Enter the HTTPS master address, its SHA-256 certificate fingerprint, device ID and one-time pairing token below. Credentials and the fingerprint are stored in encrypted device storage, not SQLite.'),
             const SizedBox(height: 10),
             TextField(controller: masterAddressController,
-              decoration: const InputDecoration(labelText: 'Master address', hintText: 'http://192.168.1.10:8765'),
+              decoration: const InputDecoration(labelText: 'Master address', hintText: 'https://192.168.1.10:8765'),
               keyboardType: TextInputType.url),
+            const SizedBox(height: 8),
+            TextField(controller: certificateFingerprintController,
+              decoration: const InputDecoration(labelText: 'Master SHA-256 certificate fingerprint')),
             const SizedBox(height: 8),
             TextField(controller: terminalIdController,
               decoration: const InputDecoration(labelText: 'Terminal device ID')),

@@ -84,6 +84,7 @@ class TerminalSyncRuntime extends ChangeNotifier with WidgetsBindingObserver {
         masterUri: config.masterUri,
         deviceId: config.deviceId,
         pairingToken: config.pairingToken,
+        certificateFingerprint: config.certificateFingerprint,
       );
       _masterReachable = await client.checkMaster();
       if (!_masterReachable) {
