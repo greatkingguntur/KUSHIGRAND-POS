@@ -55,7 +55,7 @@ class TerminalBackgroundSyncRunner {
         if (!await client.validateCredentials()) return false;
         // syncPending persists acknowledgements/retries in the local SQLite
         // outbox. The periodic worker is safe to repeat after process death.
-        await client.syncPending(queue: createQueue());
+        await client.syncPending(queue: createQueue(), batchSize: 20);
         return true;
       } finally {
         client.close(force: true);
