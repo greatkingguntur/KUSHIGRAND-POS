@@ -291,6 +291,18 @@ class ThermalPrintService {
     final total = bill['total_paise'] as int? ?? 0;
     final paid = payments.where((p) => p['status'] == 'captured')
         .fold<int>(0, (sum, p) => sum + (p['amount_paise'] as int? ?? 0));
+    var taxableGross = 0;
+    var grossTax = 0;
+    for (final item in items) {
+      final quantity = item['quantity_milli'] as int? ?? 0;
+      final unitPrice = item['unit_price_paise'] as int? ?? 0;
+      final base = (unitPrice * quantity + 500) ~/ 1000;
+      taxableGross += base;
+      grossTax += (item['line_total_paise'] as int? ?? 0) - base;
+    }
+    final discount = bill['discount_paise'] as int? ?? 0;
+    final taxDiscount = bill['tax_adjustment_paise'] as int? ?? 0;
+    final netTax = grossTax - taxDiscount;
     bytes.addAll(generator.reset());
     bytes.addAll(generator.text('KUSHIGRAND',
         styles: const PosStyles(align: PosAlign.center, bold: true,
@@ -310,10 +322,10 @@ class ThermalPrintService {
       ));
     }
     bytes.addAll(generator.hr());
-    bytes.addAll(generator.text('Items: Rs ${_money(items.fold<int>(0,
-        (sum, item) => sum + (item['line_total_paise'] as int? ?? 0)))}'));
-    bytes.addAll(generator.text('Discount: Rs ${_money(bill['discount_paise'])}'));
-    bytes.addAll(generator.text('GST adjustment: Rs ${_money(bill['tax_adjustment_paise'])}'));
+    bytes.addAll(generator.text('Taxable value: Rs ${_money(taxableGross - discount)}'));
+    bytes.addAll(generator.text('GST: Rs ${_money(grossTax)}'));
+    bytes.addAll(generator.text('GST discount: Rs ${_money(taxDiscount)}'));
+    bytes.addAll(generator.text('Net GST: Rs ${_money(netTax)}'));
     bytes.addAll(generator.text('Service charge: Rs ${_money(bill['service_charge_paise'])}'));
     bytes.addAll(generator.text('TOTAL: Rs ${_money(total)}',
         styles: const PosStyles(bold: true, height: PosTextSize.size2)));
