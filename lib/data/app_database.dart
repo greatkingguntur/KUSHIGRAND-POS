@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 11;
+  static const int schemaVersion = 12;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -59,6 +59,11 @@ class AppDatabase {
     }
     if (oldVersion < 11) {
       await _createRecipeSchema(db);
+    }
+    if (oldVersion < 12) {
+      await db.execute("ALTER TABLE orders ADD COLUMN service_charge_paise INTEGER NOT NULL DEFAULT 0 CHECK (service_charge_paise >= 0)");
+      await db.execute("ALTER TABLE payments ADD COLUMN bill_id TEXT REFERENCES split_bills(id) ON DELETE RESTRICT");
+      await _createAdvancedBillingSchema(db);
     }
     if (oldVersion < 7) {
       await db.execute('''CREATE TABLE sync_inbox (
@@ -126,6 +131,31 @@ class AppDatabase {
     }
   }
 
+
+  Future<void> _createAdvancedBillingSchema(Database db) async {
+    await db.execute('''CREATE TABLE split_bills (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      bill_number TEXT NOT NULL,
+      total_paise INTEGER NOT NULL CHECK (total_paise >= 0),
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid', 'void')),
+      idempotency_key TEXT NOT NULL UNIQUE,
+      created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT
+    )''');
+    await db.execute('CREATE INDEX idx_split_bills_order ON split_bills(order_id, created_at_utc_ms)');
+    await db.execute('''CREATE TABLE split_bill_items (
+      id TEXT PRIMARY KEY,
+      split_bill_id TEXT NOT NULL,
+      order_item_id TEXT NOT NULL,
+      quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0),
+      line_total_paise INTEGER NOT NULL CHECK (line_total_paise >= 0),
+      UNIQUE(split_bill_id, order_item_id),
+      FOREIGN KEY (split_bill_id) REFERENCES split_bills(id) ON DELETE CASCADE,
+      FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE RESTRICT
+    )''');
+    await db.execute('CREATE INDEX idx_split_bill_items_bill ON split_bill_items(split_bill_id)');
+  }
 
   Future<void> _createRecipeSchema(Database db) async {
     await db.execute('''CREATE TABLE ingredients (
@@ -330,6 +360,7 @@ class AppDatabase {
         CHECK (payment_status IN ('unpaid', 'partial', 'paid', 'refunded')),
       subtotal_paise INTEGER NOT NULL DEFAULT 0 CHECK (subtotal_paise >= 0),
       discount_paise INTEGER NOT NULL DEFAULT 0 CHECK (discount_paise >= 0),
+      service_charge_paise INTEGER NOT NULL DEFAULT 0 CHECK (service_charge_paise >= 0),
       tax_paise INTEGER NOT NULL DEFAULT 0 CHECK (tax_paise >= 0),
       total_paise INTEGER NOT NULL DEFAULT 0 CHECK (total_paise >= 0),
       notes TEXT,
@@ -376,10 +407,38 @@ class AppDatabase {
       idempotency_key TEXT NOT NULL UNIQUE,
       device_id TEXT NOT NULL,
       created_at_utc_ms INTEGER NOT NULL,
+      bill_id TEXT,
+      FOREIGN KEY (bill_id) REFERENCES split_bills(id) ON DELETE RESTRICT,
       FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT,
       FOREIGN KEY (device_id) REFERENCES devices(id)
     )
     ''',
+    '''
+    CREATE TABLE split_bills (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      bill_number TEXT NOT NULL,
+      total_paise INTEGER NOT NULL CHECK (total_paise >= 0),
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid', 'void')),
+      idempotency_key TEXT NOT NULL UNIQUE,
+      created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT
+    )
+    ''',
+    'CREATE INDEX idx_split_bills_order ON split_bills(order_id, created_at_utc_ms)',
+    '''
+    CREATE TABLE split_bill_items (
+      id TEXT PRIMARY KEY,
+      split_bill_id TEXT NOT NULL,
+      order_item_id TEXT NOT NULL,
+      quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0),
+      line_total_paise INTEGER NOT NULL CHECK (line_total_paise >= 0),
+      UNIQUE(split_bill_id, order_item_id),
+      FOREIGN KEY (split_bill_id) REFERENCES split_bills(id) ON DELETE CASCADE,
+      FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE RESTRICT
+    )
+    ''',
+    'CREATE INDEX idx_split_bill_items_bill ON split_bill_items(split_bill_id)',
     '''
     CREATE TABLE refunds (
       id TEXT PRIMARY KEY, payment_id TEXT NOT NULL UNIQUE, order_id TEXT NOT NULL,
