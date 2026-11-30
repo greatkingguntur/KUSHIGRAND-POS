@@ -120,6 +120,45 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
     }
   }
 
+  Future<void> _deleteBackup(File file) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete this backup?'),
+        content: Text(
+          'This permanently deletes ${p.basename(file.path)} from this device. '
+          'It does not delete the live POS database.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete backup'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final databaseDirectory = await getDatabasesPath();
+      final service = DatabaseBackupService(
+        appDatabase: AppDatabase.instance,
+        backupDirectory: Directory(p.join(databaseDirectory, 'backups')),
+      );
+      await service.deleteBackup(file);
+      await _loadBackups();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Backup deleted.')),
+      );
+    } catch (e) {
+      if (mounted) setState(() => error = 'Could not delete backup: $e');
+    }
+  }
+
   String _fileSize(int bytes) {
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
@@ -232,9 +271,19 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
                       subtitle: Text(snapshot.hasData
                           ? _fileSize(snapshot.data!)
                           : 'Reading file size…'),
-                      trailing: TextButton(
-                        onPressed: () => _validateBackup(file),
-                        child: const Text('Validate'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextButton(
+                            onPressed: () => _validateBackup(file),
+                            child: const Text('Validate'),
+                          ),
+                          IconButton(
+                            tooltip: 'Delete backup',
+                            onPressed: () => _deleteBackup(file),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ],
                       ),
                     ),
                   ),
