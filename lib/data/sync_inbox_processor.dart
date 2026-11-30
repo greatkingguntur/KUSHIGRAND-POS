@@ -478,13 +478,25 @@ class SyncInboxProcessor {
     }
 
     // Opening balances are not additive events: several terminals may each
-    // have copied the same opening quantity. Sale events are also excluded
-    // until order-driven inventory deduction is implemented end-to-end.
-    if (movementType != 'restock' && movementType != 'adjustment') {
-      throw const FormatException('Only restock and manual adjustment stock events are supported.');
+    // have copied the same opening quantity.
+    if (!['restock', 'adjustment', 'sale', 'sale_void'].contains(movementType)) {
+      throw const FormatException('Unsupported stock movement type.');
     }
     if (movementType == 'restock' && delta <= 0) {
       throw const FormatException('A restock must add a positive quantity.');
+    }
+    if (movementType == 'sale' && delta >= 0) {
+      throw const FormatException('A sale must remove a positive quantity from stock.');
+    }
+    if (movementType == 'sale_void' && delta <= 0) {
+      throw const FormatException('A sale void must restore a positive quantity.');
+    }
+    final referenceId = payload['reference_id'];
+    if ((movementType == 'sale' || movementType == 'sale_void') &&
+        (referenceId is! String || referenceId.isEmpty ||
+            !incomingKey.startsWith(
+              movementType == 'sale' ? 'sale:$referenceId:' : 'sale-void:$referenceId:'))) {
+      throw const FormatException('Sale stock movement must reference its source order.');
     }
 
     final masterKey = 'sync:$sourceDeviceId:$incomingKey';
@@ -530,6 +542,67 @@ class SyncInboxProcessor {
       throw StateError('Inventory tracking is not enabled for master item $sku.');
     }
 
+    if (movementType == 'sale' || movementType == 'sale_void') {
+      final orders = await txn.query('orders',
+        where: 'id = ? AND device_id = ?',
+        whereArgs: [referenceId, sourceDeviceId], limit: 1);
+      if (orders.isEmpty) {
+        throw StateError('Sale stock movement references an order not synchronized by this terminal.');
+      }
+      final order = orders.single;
+      if (movementType == 'sale') {
+        if (order['status'] == 'cancelled' || order['status'] == 'completed' ||
+            order['payment_status'] == 'refunded') {
+          throw StateError('Sale stock movement cannot be applied to a closed order.');
+        }
+        final itemRows = await txn.query('order_items',
+          columns: ['quantity_milli'],
+          where: 'order_id = ? AND sku_snapshot = ?',
+          whereArgs: [referenceId, sku]);
+        if (itemRows.isEmpty) {
+          throw StateError('Sale SKU $sku is not present in the synchronized order snapshot.');
+        }
+        final orderedQuantity = itemRows.fold<int>(
+          0, (sum, row) => sum + (row['quantity_milli'] as int));
+        final priorSales = await txn.query('audit_logs',
+          columns: ['details_json'],
+          where: "action = ? AND entity_id = ?",
+          whereArgs: ['terminal_stock_movement_synced', item['id']]);
+        var alreadyDeducted = 0;
+        for (final audit in priorSales) {
+          final details = jsonDecode(audit['details_json'] as String);
+          if (details is Map<String, dynamic> &&
+              details['source_device_id'] == sourceDeviceId &&
+              details['order_id'] == referenceId &&
+              details['sku'] == sku &&
+              details['movement_type'] == 'sale') {
+            alreadyDeducted += -(details['quantity_delta_milli'] as int);
+          }
+        }
+        if (-delta > orderedQuantity - alreadyDeducted) {
+          throw StateError('Sale stock quantity exceeds the remaining quantity in the order snapshot.');
+        }
+      } else {
+        if (order['status'] != 'cancelled') {
+          throw StateError('Sale stock can be restored only after its order is cancelled.');
+        }
+        final localItemId = incomingKey.substring('sale-void:$referenceId:'.length);
+        if (localItemId.isEmpty) {
+          throw const FormatException('Sale void idempotency key is invalid.');
+        }
+        final originalSale = await txn.query('stock_movements',
+          where: 'idempotency_key = ?',
+          whereArgs: ['sync:$sourceDeviceId:sale:$referenceId:$localItemId'],
+          limit: 1);
+        if (originalSale.isEmpty ||
+            originalSale.single['movement_type'] != 'sale' ||
+            originalSale.single['menu_item_id'] != item['id'] ||
+            originalSale.single['quantity_delta_milli'] != -delta) {
+          throw StateError('Sale void must exactly reverse a previously synchronized sale movement.');
+        }
+      }
+    }
+
     final current = item['stock_quantity_milli'] as int;
     final updated = current + delta;
     if (updated < 0) {
@@ -566,6 +639,7 @@ class SyncInboxProcessor {
         'stock_after_milli': updated,
         'reason': reason.trim(),
         'source_idempotency_key': incomingKey,
+        'order_id': (movementType == 'sale' || movementType == 'sale_void') ? referenceId : null,
         'source_created_at_utc_ms': sourceCreatedAt,
       }),
       'created_at_utc_ms': now,
