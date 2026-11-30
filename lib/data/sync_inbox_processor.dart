@@ -544,6 +544,8 @@ class SyncInboxProcessor {
     Map<String, Object?> event,
     Map<String, dynamic> payload,
   ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final sourceEventKey = event['idempotency_key'] as String;
     final purchaseId = payload['id'];
     final supplierId = payload['supplier_id'];
     final invoice = payload['invoice_number'];
@@ -641,13 +643,12 @@ class SyncInboxProcessor {
     await txn.insert('purchases', {
       'id': purchaseId, 'supplier_id': supplierId,
       'invoice_number': invoice.trim(), 'total_cost_paise': total,
-      'idempotency_key': 'sync:' + (event['source_device_id'] as String) +
-          ':' + (event['idempotency_key'] as String),
+      'idempotency_key': 'sync:$sourceDeviceId:$sourceEventKey',
       'received_by_user_id': null, 'received_at_utc_ms': receivedAt,
     });
     for (final line in resolvedItems) {
       await txn.insert('purchase_items', {
-        'id': (event['source_device_id'] as String) + ':' + (line['id'] as String),
+        'id': '$sourceDeviceId:${line['id']}',
         'purchase_id': purchaseId,
         'menu_item_id': line['menu_item_id'],
         'sku_snapshot': line['sku'],
