@@ -63,12 +63,12 @@ class _PurchaseManagementPageState extends State<PurchaseManagementPage> {
 
   String quantity(Object? raw) {
     final milli = raw as int? ?? 0;
-    return (milli / 1000).toStringAsFixed(3).replaceFirst(RegExp(r'\\.000$'), '');
+    return (milli / 1000).toStringAsFixed(3).replaceFirst(RegExp(r'\.000$'), '');
   }
 
   int? parseRupees(String raw) {
     final value = raw.trim();
-    if (!RegExp(r'^\\d+(\\.\\d{1,2})?$').hasMatch(value)) return null;
+    if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(value)) return null;
     final parts = value.split('.');
     final rupees = int.tryParse(parts[0]);
     if (rupees == null) return null;
