@@ -409,21 +409,6 @@ class SyncInboxProcessor {
       throw const FormatException('Order payload is missing valid required fields.');
     }
 
-    final existing = await txn.query('orders',
-      where: 'id = ? OR idempotency_key = ?',
-      whereArgs: [orderId, 'sync:$sourceDeviceId:$orderId'], limit: 1);
-    if (existing.isNotEmpty) {
-      // A replay after a lost acknowledgement is safe only if it is the same
-      // order identity. Conflicting reuse is rejected.
-      final row = existing.single;
-      if (row['id'] != orderId || row['total_paise'] != total ||
-          row['device_id'] != sourceDeviceId ||
-          row['idempotency_key'] != 'sync:$sourceDeviceId:$orderId') {
-        throw StateError('Incoming order conflicts with an existing master order or source terminal.');
-      }
-      return;
-    }
-
     final itemRows = <Map<String, Object?>>[];
     for (final raw in rawItems) {
       if (raw is! Map<String, dynamic>) {
@@ -461,6 +446,55 @@ class SyncInboxProcessor {
         'notes': raw['notes'] is String ? raw['notes'] as String : null,
         'created_at_utc_ms': itemCreatedAt,
       });
+    }
+
+    final existing = await txn.query('orders',
+      where: 'id = ? OR idempotency_key = ?',
+      whereArgs: [orderId, 'sync:$sourceDeviceId:$orderId'], limit: 1);
+    if (existing.isNotEmpty) {
+      final row = existing.single;
+      final sameOrder = row['id'] == orderId &&
+          row['order_number'] == orderNumber &&
+          row['order_type'] == orderType &&
+          row['subtotal_paise'] == subtotal &&
+          row['tax_paise'] == tax &&
+          row['total_paise'] == total &&
+          row['created_at_utc_ms'] == createdAt &&
+          row['device_id'] == sourceDeviceId &&
+          row['idempotency_key'] == 'sync:$sourceDeviceId:$orderId';
+      final priorItems = await txn.query(
+        'order_items',
+        where: 'order_id = ?',
+        whereArgs: [orderId],
+      );
+      const snapshotFields = [
+        'id',
+        'item_name_snapshot',
+        'quantity_milli',
+        'unit_price_paise',
+        'tax_rate_basis_points',
+        'discount_paise',
+        'line_total_paise',
+        'notes',
+        'created_at_utc_ms',
+      ];
+      final priorById = {
+        for (final item in priorItems) item['id'] as String: item,
+      };
+      final sameItems = priorItems.length == itemRows.length &&
+          itemRows.every((incoming) {
+            final priorItem = priorById[incoming['id']];
+            return priorItem != null &&
+                snapshotFields.every(
+                  (field) => priorItem[field] == incoming[field],
+                );
+          });
+      if (!sameOrder || !sameItems) {
+        throw StateError(
+          'Incoming order conflicts with an existing master order or source terminal.',
+        );
+      }
+      return;
     }
 
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
