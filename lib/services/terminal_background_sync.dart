@@ -4,8 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../data/app_database.dart';
-import 'database_maintenance_lock.dart';
 import '../data/sync_queue_repository.dart';
+import 'database_maintenance_lock.dart';
 import 'lan_sync_transport.dart';
 import 'terminal_connection_settings.dart';
 
