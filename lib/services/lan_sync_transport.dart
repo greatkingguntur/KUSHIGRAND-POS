@@ -234,6 +234,7 @@ class LanSyncClient implements TerminalSyncClient {
           // badCertificateCallback, including certificates a public CA trusts.
           context: SecurityContext(withTrustedRoots: false),
         ) {
+    _httpClient.connectionTimeout = const Duration(seconds: 10);
     if (masterUri.scheme != 'https') {
       throw ArgumentError('LAN sync requires HTTPS; HTTP downgrade is not permitted.');
     }
