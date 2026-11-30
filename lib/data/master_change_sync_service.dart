@@ -43,8 +43,22 @@ class MasterChangeSyncService {
       }
       return MasterChangeSyncResult(applied: 0, cursor: current);
     }
-    if (page.nextCursor <= current) {
-      throw const FormatException('Master page did not advance its sequence.');
+    if (page.changes.length > pageSize || page.nextCursor <= current) {
+      throw const FormatException('Master page exceeds its requested size or does not advance its sequence.');
+    }
+    // The feed is an append-only AUTOINCREMENT log. Require a complete,
+    // strictly ordered page so a malformed/truncated response cannot move
+    // the cursor past changes this terminal never received.
+    var expectedSequence = current + 1;
+    for (final change in page.changes) {
+      final sequence = change['sequence'];
+      if (sequence is! int || sequence != expectedSequence) {
+        throw const FormatException('Master change page contains a missing, duplicate, or out-of-order sequence.');
+      }
+      expectedSequence++;
+    }
+    if (page.nextCursor != expectedSequence - 1) {
+      throw const FormatException('Master page cursor does not match its final event.');
     }
 
     final db = await _database.database;
