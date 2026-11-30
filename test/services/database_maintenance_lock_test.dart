@@ -53,7 +53,7 @@ void main() {
       firstLock.synchronized<void>(() async {
         throw StateError('simulated restore failure');
       }),
-      throwsStateError,
+      throwsA(isA<StateError>()),
     );
 
     var acquired = false;
