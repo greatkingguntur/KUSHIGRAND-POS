@@ -106,9 +106,12 @@ class IngredientRepository {
           });
         }
       } else {
-        final existing = await txn.query('ingredients', columns: ['id'],
+        final existing = await txn.query('ingredients', columns: ['id', 'unit_code'],
           where: 'id = ?', whereArgs: [id], limit: 1);
         if (existing.isEmpty) throw StateError('Ingredient no longer exists.');
+        if (existing.single['unit_code'] != unitCode) {
+          throw StateError('An ingredient unit cannot be changed after creation.');
+        }
         await txn.update('ingredients', {
           'name': cleanName, 'unit_code': unitCode,
           'low_stock_threshold_milli': lowStockThresholdMilli,
@@ -301,10 +304,30 @@ class IngredientRepository {
           throw StateError('Remove this ingredient from recipes before deactivating it.');
         }
       }
-      final changed = await txn.update('ingredients', {
+      final rows = await txn.query('ingredients',
+        where: 'id = ?', whereArgs: [ingredientId], limit: 1);
+      if (rows.isEmpty) throw StateError('Ingredient not found.');
+      final ingredient = rows.single;
+      if ((ingredient['is_active'] as int) == (active ? 1 : 0)) return;
+      await txn.update('ingredients', {
         'is_active': active ? 1 : 0, 'updated_at_utc_ms': now,
       }, where: 'id = ?', whereArgs: [ingredientId]);
-      if (changed == 0) throw StateError('Ingredient not found.');
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'ingredient', 'entity_id': ingredientId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'id': ingredientId,
+          'name': ingredient['name'],
+          'unit_code': ingredient['unit_code'],
+          'low_stock_threshold_milli': ingredient['low_stock_threshold_milli'],
+          'is_active': active,
+          'created_at_utc_ms': ingredient['created_at_utc_ms'],
+          'updated_at_utc_ms': now,
+        }),
+        'idempotency_key': 'ingredient:$ingredientId:$now',
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
         'action': active ? 'ingredient_activated' : 'ingredient_deactivated',
