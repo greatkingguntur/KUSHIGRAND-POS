@@ -555,6 +555,14 @@ class AppDatabase {
     )
     ''',
     'CREATE INDEX idx_ingredient_movements_ingredient ON ingredient_movements(ingredient_id, created_at_utc_ms)',
+    '''
+    CREATE TABLE recipe_sync_versions (
+      menu_item_id TEXT PRIMARY KEY,
+      updated_at_utc_ms INTEGER NOT NULL,
+      source_device_id TEXT NOT NULL,
+      FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE CASCADE
+    )
+    ''',
 
     'CREATE INDEX idx_purchases_received ON purchases(received_at_utc_ms DESC)',
     '''
