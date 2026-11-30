@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -159,7 +160,8 @@ void main() {
       ],
     );
 
-    final masterDatabase = AppDatabase(databasePath: inMemoryDatabasePath);
+    final masterDatabasePath = '${Directory.systemTemp.path}/kushigrand-master-${DateTime.now().microsecondsSinceEpoch}.db';
+    final masterDatabase = AppDatabase(databasePath: masterDatabasePath);
     try {
       await masterDatabase.database;
       final masterAuth = AuthRepository(masterDatabase);
@@ -251,6 +253,7 @@ void main() {
       expect(await masterPurchases.getPurchaseItems(purchaseId), hasLength(2));
     } finally {
       await masterDatabase.close();
+      await databaseFactory.deleteDatabase(masterDatabasePath);
     }
   });
 
