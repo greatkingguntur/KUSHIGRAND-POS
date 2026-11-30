@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 10;
+  static const int schemaVersion = 11;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -56,6 +56,9 @@ class AppDatabase {
     }
     if (oldVersion < 10) {
       await _createPurchaseSchema(db);
+    }
+    if (oldVersion < 11) {
+      await _createRecipeSchema(db);
     }
     if (oldVersion < 7) {
       await db.execute('''CREATE TABLE sync_inbox (
@@ -123,6 +126,45 @@ class AppDatabase {
     }
   }
 
+
+  Future<void> _createRecipeSchema(Database db) async {
+    await db.execute('''CREATE TABLE ingredients (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL COLLATE NOCASE,
+      unit_code TEXT NOT NULL CHECK (unit_code IN ('g', 'ml', 'each')),
+      stock_quantity_milli INTEGER NOT NULL DEFAULT 0 CHECK (stock_quantity_milli >= 0),
+      low_stock_threshold_milli INTEGER NOT NULL DEFAULT 0 CHECK (low_stock_threshold_milli >= 0),
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )''');
+    await db.execute('CREATE UNIQUE INDEX idx_ingredients_name ON ingredients(name COLLATE NOCASE)');
+    await db.execute('''CREATE TABLE recipe_components (
+      id TEXT PRIMARY KEY,
+      menu_item_id TEXT NOT NULL,
+      ingredient_id TEXT NOT NULL,
+      quantity_per_menu_unit_milli INTEGER NOT NULL CHECK (quantity_per_menu_unit_milli > 0),
+      UNIQUE(menu_item_id, ingredient_id),
+      FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE CASCADE,
+      FOREIGN KEY (ingredient_id) REFERENCES ingredients(id) ON DELETE RESTRICT
+    )''');
+    await db.execute('CREATE INDEX idx_recipe_components_menu ON recipe_components(menu_item_id)');
+    await db.execute('''CREATE TABLE ingredient_movements (
+      id TEXT PRIMARY KEY,
+      ingredient_id TEXT NOT NULL,
+      movement_type TEXT NOT NULL CHECK (movement_type IN ('opening', 'restock', 'adjustment', 'recipe_sale', 'recipe_sale_void')),
+      quantity_delta_milli INTEGER NOT NULL CHECK (quantity_delta_milli != 0),
+      stock_after_milli INTEGER NOT NULL CHECK (stock_after_milli >= 0),
+      reference_id TEXT,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      reason TEXT NOT NULL,
+      actor_user_id TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (ingredient_id) REFERENCES ingredients(id) ON DELETE RESTRICT,
+      FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )''');
+    await db.execute('CREATE INDEX idx_ingredient_movements_ingredient ON ingredient_movements(ingredient_id, created_at_utc_ms)');
+  }
 
   Future<void> _createPurchaseSchema(Database db) async {
     await db.execute('''CREATE TABLE suppliers (
@@ -459,6 +501,49 @@ class AppDatabase {
     )
     ''',
     'CREATE INDEX idx_purchase_items_purchase ON purchase_items(purchase_id)',
+    '''
+    CREATE TABLE ingredients (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL COLLATE NOCASE,
+      unit_code TEXT NOT NULL CHECK (unit_code IN ('g', 'ml', 'each')),
+      stock_quantity_milli INTEGER NOT NULL DEFAULT 0 CHECK (stock_quantity_milli >= 0),
+      low_stock_threshold_milli INTEGER NOT NULL DEFAULT 0 CHECK (low_stock_threshold_milli >= 0),
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )
+    ''',
+    'CREATE UNIQUE INDEX idx_ingredients_name ON ingredients(name COLLATE NOCASE)',
+    '''
+    CREATE TABLE recipe_components (
+      id TEXT PRIMARY KEY,
+      menu_item_id TEXT NOT NULL,
+      ingredient_id TEXT NOT NULL,
+      quantity_per_menu_unit_milli INTEGER NOT NULL CHECK (quantity_per_menu_unit_milli > 0),
+      UNIQUE(menu_item_id, ingredient_id),
+      FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE CASCADE,
+      FOREIGN KEY (ingredient_id) REFERENCES ingredients(id) ON DELETE RESTRICT
+    )
+    ''',
+    'CREATE INDEX idx_recipe_components_menu ON recipe_components(menu_item_id)',
+    '''
+    CREATE TABLE ingredient_movements (
+      id TEXT PRIMARY KEY,
+      ingredient_id TEXT NOT NULL,
+      movement_type TEXT NOT NULL CHECK (movement_type IN ('opening', 'restock', 'adjustment', 'recipe_sale', 'recipe_sale_void')),
+      quantity_delta_milli INTEGER NOT NULL CHECK (quantity_delta_milli != 0),
+      stock_after_milli INTEGER NOT NULL CHECK (stock_after_milli >= 0),
+      reference_id TEXT,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      reason TEXT NOT NULL,
+      actor_user_id TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (ingredient_id) REFERENCES ingredients(id) ON DELETE RESTRICT,
+      FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )
+    ''',
+    'CREATE INDEX idx_ingredient_movements_ingredient ON ingredient_movements(ingredient_id, created_at_utc_ms)',
+
     'CREATE INDEX idx_purchases_received ON purchases(received_at_utc_ms DESC)',
     '''
     CREATE TABLE audit_logs (

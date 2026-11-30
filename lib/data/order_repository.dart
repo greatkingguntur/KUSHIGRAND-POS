@@ -199,6 +199,10 @@ class OrderRepository {
             ifAbsent: () => line.quantityMilli);
       }
       for (final entry in quantitiesByItem.entries) {
+        final recipeRows = await txn.query('recipe_components', columns: ['id'],
+          where: 'menu_item_id = ?', whereArgs: [entry.key], limit: 1);
+        // Recipe-controlled menu items consume ingredients, not a second finished-item balance.
+        if (recipeRows.isNotEmpty) continue;
         final stockRows = await txn.query('menu_items',
           columns: ['inventory_enabled', 'stock_quantity_milli', 'sku'],
           where: 'id = ?', whereArgs: [entry.key], limit: 1);
@@ -229,6 +233,47 @@ class OrderRepository {
             'attempt_count': 0, 'created_at_utc_ms': now + 1, 'updated_at_utc_ms': now,
           });
         }
+      }
+
+      // Deduct recipe ingredients atomically with the order. Quantities are
+      // rounded up to the smallest stored milli-unit so fractional use is never under-counted.
+      final ingredientUsage = <String, int>{};
+      for (final line in lines) {
+        final components = await txn.query('recipe_components',
+          where: 'menu_item_id = ?', whereArgs: [line.menuItemId]);
+        for (final component in components) {
+          final perUnit = component['quantity_per_menu_unit_milli'] as int;
+          if (perUnit > 9000000000000000 ~/ line.quantityMilli) {
+            throw StateError('Recipe quantity is too large to calculate safely.');
+          }
+          final required = (perUnit * line.quantityMilli + 999) ~/ 1000;
+          final ingredientId = component['ingredient_id'] as String;
+          ingredientUsage.update(ingredientId, (value) => value + required,
+            ifAbsent: () => required);
+        }
+      }
+      for (final entry in ingredientUsage.entries) {
+        final rows = await txn.query('ingredients',
+          columns: ['name', 'stock_quantity_milli', 'is_active'],
+          where: 'id = ?', whereArgs: [entry.key], limit: 1);
+        if (rows.isEmpty || rows.single['is_active'] != 1) {
+          throw StateError('A recipe ingredient is missing or inactive.');
+        }
+        final current = rows.single['stock_quantity_milli'] as int;
+        if (current < entry.value) {
+          throw StateError('Insufficient ingredient stock for ${rows.single['name']}. Available: ${current / 1000}.');
+        }
+        final after = current - entry.value;
+        final movementKey = 'recipe-sale:$orderId:${entry.key}';
+        await txn.update('ingredients', {'stock_quantity_milli': after, 'updated_at_utc_ms': now},
+          where: 'id = ?', whereArgs: [entry.key]);
+        await txn.insert('ingredient_movements', {
+          'id': _id(), 'ingredient_id': entry.key, 'movement_type': 'recipe_sale',
+          'quantity_delta_milli': -entry.value, 'stock_after_milli': after,
+          'reference_id': orderId, 'idempotency_key': movementKey,
+          'reason': 'Order $orderNumber', 'actor_user_id': actor.user.id,
+          'created_at_utc_ms': now,
+        });
       }
 
       final total = subtotal + taxTotal;
@@ -632,6 +677,29 @@ class OrderRepository {
             'reason': 'Cancelled order $orderId', 'created_at_utc_ms': now}),
           'idempotency_key': 'stock:$restoreKey', 'status': 'pending',
           'attempt_count': 0, 'created_at_utc_ms': now + 1, 'updated_at_utc_ms': now,
+        });
+      }
+      final ingredientSales = await txn.query('ingredient_movements',
+        where: "reference_id = ? AND movement_type = 'recipe_sale'", whereArgs: [orderId]);
+      for (final movement in ingredientSales) {
+        final ingredientId = movement['ingredient_id'] as String;
+        final restoreKey = 'recipe-sale-void:$orderId:$ingredientId';
+        final prior = await txn.query('ingredient_movements', columns: ['id'],
+          where: 'idempotency_key = ?', whereArgs: [restoreKey], limit: 1);
+        if (prior.isNotEmpty) continue;
+        final quantity = -(movement['quantity_delta_milli'] as int);
+        final ingredientRows = await txn.query('ingredients',
+          columns: ['stock_quantity_milli'], where: 'id = ?', whereArgs: [ingredientId], limit: 1);
+        if (ingredientRows.isEmpty) throw StateError('Recipe ingredient missing during stock restoration.');
+        final after = (ingredientRows.single['stock_quantity_milli'] as int) + quantity;
+        await txn.update('ingredients', {'stock_quantity_milli': after, 'updated_at_utc_ms': now},
+          where: 'id = ?', whereArgs: [ingredientId]);
+        await txn.insert('ingredient_movements', {
+          'id': _id(), 'ingredient_id': ingredientId, 'movement_type': 'recipe_sale_void',
+          'quantity_delta_milli': quantity, 'stock_after_milli': after,
+          'reference_id': orderId, 'idempotency_key': restoreKey,
+          'reason': 'Cancelled order $orderId', 'actor_user_id': actor.user.id,
+          'created_at_utc_ms': now,
         });
       }
       await txn.update('orders', {'status': 'cancelled', 'updated_at_utc_ms': now},
