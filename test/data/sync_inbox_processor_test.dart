@@ -92,6 +92,24 @@ void main() {
 
 
 
+  test('links terminal order items to the master menu by shared SKU', () async {
+    final masterMenuItemId = await MenuRepository(database).saveMenuItem(
+      actor: owner,
+      name: 'Tea',
+      sku: 'TEA-001',
+      pricePaise: 1000,
+      taxRateBasisPoints: 0,
+      isVegetarian: true,
+    );
+
+    await syncOrder();
+
+    final db = await database.database;
+    final orderItem = (await db.query('order_items')).single;
+    expect(orderItem['sku_snapshot'], 'TEA-001');
+    expect(orderItem['menu_item_id'], masterMenuItemId);
+  });
+
   test('syncs terminal sale stock deduction and exact cancellation restoration', () async {
     final itemId = await MenuRepository(database).saveMenuItem(
       actor: owner, name: 'Tea', sku: 'TEA-001', pricePaise: 1000,
