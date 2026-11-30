@@ -215,10 +215,12 @@ void main() {
       expect(history.single['total_cost_paise'], 13400);
       final lines = await masterPurchases.getPurchaseItems(purchaseId);
       expect(lines, hasLength(2));
+      final masterCoffeeRows = await (await masterDatabase.database).query(
+        'menu_items', columns: ['id'],
+        where: 'sku = ?', whereArgs: ['COFFEE-001']);
+      final masterCoffeeId = masterCoffeeRows.single['id'];
       expect(lines.map((line) => line['menu_item_id']).toSet(),
-        {masterTeaId, (await masterDatabase.database).query('menu_items',
-          columns: ['id'], where: 'sku = ?', whereArgs: ['COFFEE-001'])
-          .then((rows) => rows.single['id'])});
+        {masterTeaId, masterCoffeeId});
       expect(await (await masterDatabase.database).query('audit_logs',
         where: "action = 'terminal_purchase_synced' AND entity_id = ?",
         whereArgs: [purchaseId]), hasLength(1));
