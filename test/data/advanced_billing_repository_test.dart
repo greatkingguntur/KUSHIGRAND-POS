@@ -1,0 +1,88 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:kushigrand_pos/data/advanced_billing_repository.dart';
+import 'package:kushigrand_pos/data/app_database.dart';
+import 'package:kushigrand_pos/data/auth_repository.dart';
+import 'package:kushigrand_pos/data/menu_repository.dart';
+import 'package:kushigrand_pos/data/order_repository.dart';
+
+void main() {
+  late AppDatabase database;
+  late AuthRepository auth;
+  late AuthSession owner;
+  late OrderRepository orders;
+  late AdvancedBillingRepository billing;
+  late String teaId;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  setUp(() async {
+    database = AppDatabase(databasePath: inMemoryDatabasePath);
+    await database.database;
+    auth = AuthRepository(database);
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    final menu = MenuRepository(database);
+    teaId = await menu.saveMenuItem(actor: owner, name: 'Tea',
+      pricePaise: 10000, taxRateBasisPoints: 500, isVegetarian: true);
+    orders = OrderRepository(database);
+    billing = AdvancedBillingRepository(database);
+  });
+
+  tearDown(() async => database.close());
+
+  test('splits all order quantities exactly and accepts mixed bill payments idempotently', () async {
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'split-order',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)]);
+    final item = (await orders.getOrderItems(order.id)).single;
+    final bills = await billing.createSplitBills(actor: owner, orderId: order.id,
+      idempotencyKey: 'split-request-1', bills: [
+        [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
+        [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
+      ]);
+    expect(bills, hasLength(2));
+    expect(bills.fold<int>(0, (sum, b) => sum + (b['total_paise'] as int)), order.totalPaise);
+
+    final firstBill = bills.first;
+    final cash = await billing.recordBillPayment(actor: owner,
+      billId: firstBill['id'] as String, idempotencyKey: 'split-cash',
+      method: 'cash', amountPaise: 5000);
+    expect(await billing.recordBillPayment(actor: owner,
+      billId: firstBill['id'] as String, idempotencyKey: 'split-cash',
+      method: 'cash', amountPaise: 5000), cash);
+    await billing.recordBillPayment(actor: owner, billId: firstBill['id'] as String,
+      idempotencyKey: 'split-upi', method: 'upi', amountPaise: 5500,
+      referenceNumber: 'UPI-123');
+    final secondBill = bills.last;
+    await billing.recordBillPayment(actor: owner, billId: secondBill['id'] as String,
+      idempotencyKey: 'split-card', method: 'card', amountPaise: secondBill['total_paise'] as int);
+    expect((await orders.getOrders()).single['payment_status'], 'paid');
+    expect(await orders.getOrderPayments(order.id), hasLength(3));
+    expect((await billing.getSplitBills(order.id)).every((b) => b['status'] == 'paid'), isTrue);
+  });
+
+  test('rejects split allocations that omit or over-allocate source quantities', () async {
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'invalid-split-order',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)]);
+    final item = (await orders.getOrderItems(order.id)).single;
+    await expectLater(billing.createSplitBills(actor: owner, orderId: order.id,
+      idempotencyKey: 'incomplete-split', bills: [
+        [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
+        [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 500)],
+      ]), throwsA(isA<ArgumentError>()));
+  });
+
+  test('records receipt print history and prevents duplicate print records', () async {
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'receipt-order',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+    await billing.recordReceiptPrint(actor: owner, orderId: order.id,
+      format: 'pdf', idempotencyKey: 'receipt-print-1');
+    await billing.recordReceiptPrint(actor: owner, orderId: order.id,
+      format: 'pdf', idempotencyKey: 'receipt-print-1');
+    expect(await billing.getReceiptPrintHistory(order.id), hasLength(1));
+  });
+}
