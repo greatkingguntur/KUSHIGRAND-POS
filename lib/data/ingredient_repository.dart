@@ -108,6 +108,66 @@ class IngredientRepository {
     return ingredientId;
   }
 
+  Future<int> adjustIngredientStock({
+    required AuthSession actor,
+    required String ingredientId,
+    required int quantityDeltaMilli,
+    required String reason,
+    required String idempotencyKey,
+  }) async {
+    if (quantityDeltaMilli == 0) throw ArgumentError('Stock adjustment cannot be zero.');
+    final cleanReason = reason.trim();
+    if (cleanReason.isEmpty || cleanReason.length > 500) {
+      throw ArgumentError('Enter a reason of 1–500 characters.');
+    }
+    final key = idempotencyKey.trim();
+    if (key.isEmpty) throw ArgumentError('An idempotency key is required.');
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _authorize(txn, actor);
+      final prior = await txn.query('ingredient_movements',
+        where: 'idempotency_key = ?', whereArgs: [key], limit: 1);
+      if (prior.isNotEmpty) {
+        final row = prior.single;
+        if (row['ingredient_id'] != ingredientId ||
+            row['quantity_delta_milli'] != quantityDeltaMilli) {
+          throw StateError('This idempotency key was already used for a different ingredient movement.');
+        }
+        return row['stock_after_milli'] as int;
+      }
+      final rows = await txn.query('ingredients',
+        columns: ['stock_quantity_milli', 'is_active'],
+        where: 'id = ?', whereArgs: [ingredientId], limit: 1);
+      if (rows.isEmpty || rows.single['is_active'] != 1) {
+        throw StateError('Ingredient is missing or inactive.');
+      }
+      final current = rows.single['stock_quantity_milli'] as int;
+      final updated = current + quantityDeltaMilli;
+      if (updated < 0) throw StateError('Insufficient ingredient stock.');
+      final now = _now();
+      await txn.update('ingredients', {
+        'stock_quantity_milli': updated, 'updated_at_utc_ms': now,
+      }, where: 'id = ?', whereArgs: [ingredientId]);
+      await txn.insert('ingredient_movements', {
+        'id': _id(), 'ingredient_id': ingredientId,
+        'movement_type': quantityDeltaMilli > 0 ? 'restock' : 'adjustment',
+        'quantity_delta_milli': quantityDeltaMilli,
+        'stock_after_milli': updated, 'idempotency_key': key,
+        'reason': cleanReason, 'actor_user_id': actor.user.id,
+        'created_at_utc_ms': now,
+      });
+      await txn.insert('audit_logs', {
+        'id': _id(), 'actor_user_id': actor.user.id,
+        'action': quantityDeltaMilli > 0 ? 'ingredient_restocked' : 'ingredient_stock_adjusted',
+        'entity_type': 'ingredient', 'entity_id': ingredientId,
+        'details_json': jsonEncode({'delta_milli': quantityDeltaMilli,
+          'stock_after_milli': updated, 'reason': cleanReason}),
+        'created_at_utc_ms': now,
+      });
+      return updated;
+    });
+  }
+
   Future<void> saveRecipe({
     required AuthSession actor,
     required String menuItemId,
