@@ -120,4 +120,59 @@ void main() {
       isEmpty,
     );
   });
+
+  test('upgrades an existing v11 database to v12 without losing restaurant data', () async {
+    final directory = await Directory.systemTemp.createTemp('kushigrand-v11-');
+    final path = '${directory.path}/pos-v11.db';
+    final oldDatabase = AppDatabase(databasePath: path);
+    final oldDb = await oldDatabase.database;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await oldDb.insert('restaurants', {
+      'id': 'restaurant-v11',
+      'name': 'Existing Restaurant',
+      'currency_code': 'INR',
+      'created_at_utc_ms': now,
+      'updated_at_utc_ms': now,
+    });
+    await oldDatabase.close();
+
+    // Reconstruct the v11 shape from a v12-created fixture, then lower
+    // user_version. This exercises the same onUpgrade path used on devices.
+    final legacyDb = await databaseFactory.openDatabase(path);
+    await legacyDb.execute('DROP TABLE receipt_prints');
+    await legacyDb.execute('DROP TABLE split_bill_items');
+    await legacyDb.execute('DROP TABLE split_bills');
+    await legacyDb.execute('ALTER TABLE payments DROP COLUMN bill_id');
+    await legacyDb.execute('ALTER TABLE orders DROP COLUMN service_charge_paise');
+    await legacyDb.setVersion(11);
+    await legacyDb.close();
+
+    final upgraded = AppDatabase(databasePath: path);
+    final upgradedDb = await upgraded.database;
+    expect(await upgradedDb.getVersion(), 12);
+    final preserved = await upgradedDb.query(
+      'restaurants',
+      where: 'id = ?',
+      whereArgs: ['restaurant-v11'],
+    );
+    expect(preserved.single['name'], 'Existing Restaurant');
+    expect(preserved.single['currency_code'], 'INR');
+
+    final orderColumns = await upgradedDb.rawQuery('PRAGMA table_info(orders)');
+    expect(orderColumns.map((row) => row['name']),
+        contains('service_charge_paise'));
+    final paymentColumns = await upgradedDb.rawQuery('PRAGMA table_info(payments)');
+    expect(paymentColumns.map((row) => row['name']), contains('bill_id'));
+    final tables = await upgradedDb.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    );
+    expect(tables.map((row) => row['name']), containsAll([
+      'split_bills',
+      'split_bill_items',
+      'receipt_prints',
+    ]));
+
+    await upgraded.close();
+    await directory.delete(recursive: true);
+  });
 }
