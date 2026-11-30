@@ -1073,6 +1073,8 @@ class SyncInboxProcessor {
     final orderNumber = payload['order_number'];
     final orderType = payload['order_type'];
     final subtotal = payload['subtotal_paise'];
+    final discount = payload['discount_paise'] ?? 0;
+    final serviceCharge = payload['service_charge_paise'] ?? 0;
     final tax = payload['tax_paise'];
     final total = payload['total_paise'];
     final createdAt = payload['created_at_utc_ms'];
@@ -1083,8 +1085,10 @@ class SyncInboxProcessor {
         orderNumber is! String || orderNumber.isEmpty ||
         !['dine_in', 'takeaway', 'delivery'].contains(orderType) ||
         subtotal is! int || subtotal < 0 ||
+        discount is! int || discount < 0 || discount > subtotal ||
+        serviceCharge is! int || serviceCharge < 0 ||
         tax is! int || tax < 0 ||
-        total is! int || total != subtotal + tax ||
+        total is! int || total != subtotal - discount + tax + serviceCharge ||
         createdAt is! int || createdAt <= 0 ||
         rawItems is! List || rawItems.isEmpty || rawItems.length > 200) {
       throw const FormatException('Order payload is missing valid required fields.');
@@ -1145,6 +1149,8 @@ class SyncInboxProcessor {
           row['order_number'] == orderNumber &&
           row['order_type'] == orderType &&
           row['subtotal_paise'] == subtotal &&
+          row['discount_paise'] == discount &&
+          row['service_charge_paise'] == serviceCharge &&
           row['tax_paise'] == tax &&
           row['total_paise'] == total &&
           row['created_at_utc_ms'] == createdAt &&
@@ -1198,7 +1204,8 @@ class SyncInboxProcessor {
       'status': 'placed',
       'payment_status': 'unpaid',
       'subtotal_paise': subtotal,
-      'discount_paise': 0,
+      'discount_paise': discount,
+      'service_charge_paise': serviceCharge,
       'tax_paise': tax,
       'total_paise': total,
       'notes': null,
