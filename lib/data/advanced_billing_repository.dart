@@ -53,7 +53,28 @@ class AdvancedBillingRepository {
       }
       final prior = await txn.query('split_bills', where: 'idempotency_key LIKE ?',
         whereArgs: [key + ':%'], orderBy: 'created_at_utc_ms ASC');
-      if (prior.isNotEmpty) return prior;
+      if (prior.isNotEmpty) {
+        if (prior.length != bills.length) throw StateError('Split idempotency key was reused with a different number of bills.');
+        for (var i = 0; i < bills.length; i++) {
+          final saved = prior[i];
+          if (saved['idempotency_key'] != key + ':' + i.toString()) {
+            throw StateError('Split idempotency key does not match the original bill allocation.');
+          }
+          final savedItems = await txn.query('split_bill_items',
+            where: 'split_bill_id = ?', whereArgs: [saved['id']]);
+          final expected = bills[i].map((x) => x.orderItemId + ':' + x.quantityMilli.toString()).toList()..sort();
+          final actual = savedItems.map((x) => (x['order_item_id'] as String) + ':' + (x['quantity_milli'] as int).toString()).toList()..sort();
+          if (jsonEncode(expected) != jsonEncode(actual)) {
+            throw StateError('Split idempotency key was reused with different item quantities.');
+          }
+        }
+        return prior;
+      }
+      final priorPayments = await txn.query('payments',
+        where: "order_id = ? AND status = 'captured'", whereArgs: [orderId], limit: 1);
+      if (priorPayments.isNotEmpty) {
+        throw StateError('Split the order before accepting its first payment.');
+      }
 
       final sourceItems = await txn.query('order_items', where: 'order_id = ?', whereArgs: [orderId]);
       if (sourceItems.isEmpty) throw StateError('Order has no items.');
