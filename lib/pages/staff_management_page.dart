@@ -494,7 +494,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
               ),
             ]),
             if (terminalConfig != null)
-              const Text('Connection details are saved securely. While this terminal app is open, supported queued orders and payments are sent automatically about every 30 seconds; use Sync now in the top bar to trigger delivery immediately.',
+              const Text('Connection details are saved securely. While the app is open, supported queued events are sent about every 30 seconds. Android also schedules background delivery at a minimum 15-minute interval when a network is available; the OS may defer it for battery or device policy. Force-stopping the app pauses scheduled work until it is opened again.',
                 style: TextStyle(fontSize: 12, color: Colors.green)),
           ]),
         )),
