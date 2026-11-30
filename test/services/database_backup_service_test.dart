@@ -47,6 +47,22 @@ void main() {
     expect(validation.schemaVersion, AppDatabase.schemaVersion);
   });
 
+  test('deletes a backup only from the configured backup directory', () async {
+    final backup = await backups.createBackup();
+    await backups.deleteBackup(backup);
+    expect(await backup.exists(), isFalse);
+  });
+
+  test('refuses to delete a database outside the backup directory', () async {
+    final outside = File('${root.path}/important.db');
+    await outside.writeAsString('keep this file');
+    await expectLater(
+      backups.deleteBackup(outside),
+      throwsArgumentError,
+    );
+    expect(await outside.readAsString(), 'keep this file');
+  });
+
   test('restores a verified backup without losing its saved rows', () async {
     await db.insert('restaurants', {
       'id': 'restaurant-1',
