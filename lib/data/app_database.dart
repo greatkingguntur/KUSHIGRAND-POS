@@ -139,6 +139,7 @@ class AppDatabase {
       bill_number TEXT NOT NULL,
       total_paise INTEGER NOT NULL CHECK (total_paise >= 0),
       discount_paise INTEGER NOT NULL DEFAULT 0 CHECK (discount_paise >= 0),
+      tax_adjustment_paise INTEGER NOT NULL DEFAULT 0 CHECK (tax_adjustment_paise >= 0),
       service_charge_paise INTEGER NOT NULL DEFAULT 0 CHECK (service_charge_paise >= 0),
       status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid', 'void')),
       idempotency_key TEXT NOT NULL UNIQUE,
