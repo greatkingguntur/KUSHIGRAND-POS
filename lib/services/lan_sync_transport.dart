@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -312,8 +313,7 @@ class LanSyncClient implements TerminalSyncClient {
     if (response.statusCode != HttpStatus.ok) return false;
     final decoded = jsonDecode(body);
     return decoded is Map<String, dynamic> &&
-        decoded['paired'] == true &&
-        decoded['protocol'] == 1;
+        decoded['paired'] == true && decoded['protocol'] == 1;
   }
 
   @override
