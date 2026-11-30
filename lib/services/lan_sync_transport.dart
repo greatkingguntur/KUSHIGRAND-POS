@@ -39,6 +39,7 @@ class LanSyncServer {
   final SyncInboxRepository _inbox;
   final SyncInboxProcessor? _processor;
   final MasterTlsIdentity _tlsIdentity;
+  static const int _maxEventRequestBytes = 1024 * 1024;
   HttpServer? _server;
   int _activeRequests = 0;
   Completer<void>? _requestsDrained;
@@ -134,7 +135,7 @@ class LanSyncServer {
     }
 
     try {
-      if (request.contentLength > 1024 * 1024) {
+      if (request.contentLength > _maxEventRequestBytes) {
         throw const FormatException('Request exceeds 1 MiB.');
       }
       final deviceId = request.headers.value('x-device-id') ?? '';
@@ -144,8 +145,16 @@ class LanSyncServer {
         await _writeJson(request.response, {'error': 'Pairing credential is required.'});
         return;
       }
-      final body = await utf8.decoder.bind(request).join();
-      final decoded = jsonDecode(body);
+      // Enforce the limit while streaming as well as from Content-Length.
+      // Chunked requests have no declared length and must not bypass the cap.
+      final bodyBytes = BytesBuilder(copy: false);
+      await for (final chunk in request) {
+        if (bodyBytes.length + chunk.length > _maxEventRequestBytes) {
+          throw const FormatException('Request exceeds 1 MiB.');
+        }
+        bodyBytes.add(chunk);
+      }
+      final decoded = jsonDecode(utf8.decode(bodyBytes.takeBytes()));
       if (decoded is! Map<String, dynamic>) {
         throw const FormatException('Event body must be a JSON object.');
       }
