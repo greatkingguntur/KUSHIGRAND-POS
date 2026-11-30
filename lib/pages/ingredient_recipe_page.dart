@@ -133,14 +133,14 @@ class _IngredientRecipePageState extends State<IngredientRecipePage> {
             decoration: const InputDecoration(labelText: 'Quantity per 1 menu item')),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(onPressed: () {
             final value = double.tryParse(quantity.text.trim());
             if (value == null || value <= 0 || value > 1000000 || ingredientId == null) {
               ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Enter a valid positive quantity.')));
               return;
             }
-            Navigator.pop(ctx, true);
+            Navigator.pop(ctx, value);
           }, child: const Text('Add')),
         ],
       ),
