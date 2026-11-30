@@ -166,6 +166,17 @@ void main() {
     await receive(
       type: 'refund',
       id: 'refund-1',
+      key: 'refund:refund-1-identical-retry',
+      payload: refund('refund-1', 'terminal-payment-1'),
+      receivedAt: 5500,
+    );
+    final identicalRetry = await processor.processReceived();
+    expect(identicalRetry.processed, 1);
+    expect(identicalRetry.rejected, 0);
+
+    await receive(
+      type: 'refund',
+      id: 'refund-1',
       key: 'refund:refund-1-conflict',
       payload: refund('refund-1', 'terminal-payment-1', reason: 'Different reason'),
       receivedAt: 6000,
