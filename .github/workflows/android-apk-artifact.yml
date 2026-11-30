@@ -41,6 +41,34 @@ jobs:
       - name: Generate Android platform runner
         run: bash tool/ensure_android_platform.sh
 
+      - name: Set Android compile SDK for printer permissions
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          if not gradle_file.is_file():
+              raise SystemExit(f"Expected generated Gradle file not found: {gradle_file}")
+
+          source = gradle_file.read_text()
+          updated, replacements = re.subn(
+              r"(?m)^(\\s*compileSdk\\s*=\\s*)(?:flutter\\.compileSdkVersion|\\d+)(\\s*)$",
+              r"\\g<1>37\\g<2>",
+              source,
+          )
+          if replacements != 1:
+              raise SystemExit(
+                  f"Expected exactly one compileSdk assignment, found {replacements}; "
+                  "refusing to continue with an unverified Gradle edit."
+              )
+          gradle_file.write_text(updated)
+          if not re.search(r"(?m)^\\s*compileSdk\\s*=\\s*37\\s*$", updated):
+              raise SystemExit("compileSdk was not set to 37 as expected")
+          print("Verified Android compileSdk = 37")
+          PY
+
       - name: Build Android debug APK
         run: flutter build apk --debug
 
