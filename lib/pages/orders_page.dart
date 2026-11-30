@@ -6,6 +6,7 @@ import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../data/order_repository.dart';
 import '../services/receipt_service.dart';
+import '../services/thermal_print_service.dart';
 
 class OrdersPage extends StatefulWidget {
   const OrdersPage({super.key, required this.actor});
@@ -18,6 +19,7 @@ class OrdersPage extends StatefulWidget {
 class _OrdersPageState extends State<OrdersPage> {
   final repository = OrderRepository(AppDatabase.instance);
   final receiptService = ReceiptService();
+  final thermalPrintService = ThermalPrintService();
   List<Map<String, Object?>> orders = [];
   bool loading = true;
   String? error;
@@ -140,6 +142,36 @@ class _OrdersPageState extends State<OrdersPage> {
     }
   }
 
+  Future<void> _printThermalReceipt(
+    Map<String, Object?> order,
+    List<Map<String, Object?>> items,
+    List<Map<String, Object?>> payments,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final settings = await thermalPrintService.readSettings();
+      final paperWidth = int.tryParse(settings['paperWidth'] ?? '') ?? 80;
+      final bytes = await thermalPrintService.buildReceipt(
+        order: order,
+        items: items,
+        payments: payments,
+        paperWidthMm: paperWidth,
+      );
+      await thermalPrintService.printConfigured(bytes);
+      if (mounted) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Receipt data sent to the configured thermal printer.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Thermal receipt failed: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> _showDetails(Map<String, Object?> order) async {
     final id = order['id'] as String;
     final messenger = ScaffoldMessenger.of(context);
@@ -192,6 +224,11 @@ class _OrdersPageState extends State<OrdersPage> {
             )),
           ),
           actions: [
+            TextButton.icon(
+              onPressed: () => _printThermalReceipt(order, items, payments),
+              icon: const Icon(Icons.print),
+              label: const Text('Thermal print'),
+            ),
             TextButton.icon(
               onPressed: () async {
                 try {
