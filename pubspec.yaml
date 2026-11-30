@@ -17,6 +17,7 @@ dependencies:
   pdf: ^3.11.3
   printing: ^5.14.3
   flutter_secure_storage: ^9.2.4
+  workmanager: ^0.10.10
 
 dev_dependencies:
   flutter_test:
