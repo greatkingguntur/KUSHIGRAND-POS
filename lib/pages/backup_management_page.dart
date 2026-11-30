@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+// Flutter 3.50 deprecates the umbrella import; keep it until the Material UI migration is complete.\n// ignore: deprecated_member_use\nimport 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
