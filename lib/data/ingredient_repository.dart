@@ -156,6 +156,15 @@ class IngredientRepository {
         'reason': cleanReason, 'actor_user_id': actor.user.id,
         'created_at_utc_ms': now,
       });
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'ingredient_movement', 'entity_id': key,
+        'operation': 'upsert', 'payload_json': jsonEncode({'ingredient_id': ingredientId,
+          'movement_type': quantityDeltaMilli > 0 ? 'restock' : 'adjustment',
+          'quantity_delta_milli': quantityDeltaMilli, 'idempotency_key': key,
+          'reason': cleanReason, 'created_at_utc_ms': now}),
+        'idempotency_key': 'ingredient-movement:$key', 'status': 'pending',
+        'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
         'action': quantityDeltaMilli > 0 ? 'ingredient_restocked' : 'ingredient_stock_adjusted',

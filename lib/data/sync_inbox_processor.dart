@@ -63,6 +63,9 @@ class SyncInboxProcessor {
             case 'stock_movement':
               await _applyStockMovement(txn, event, decoded);
               break;
+            case 'ingredient_movement':
+              await _applyIngredientMovement(txn, event, decoded);
+              break;
             case 'supplier':
               await _applySupplier(txn, event, decoded);
               break;
@@ -92,6 +95,52 @@ class SyncInboxProcessor {
       }
     }
     return InboxProcessResult(processed: processed, rejected: rejected);
+  }
+
+  Future<void> _applyIngredientMovement(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload) async {
+    final ingredientId = payload['ingredient_id'];
+    final type = payload['movement_type'];
+    final delta = payload['quantity_delta_milli'];
+    final key = payload['idempotency_key'];
+    final reason = payload['reason'];
+    final createdAt = payload['created_at_utc_ms'];
+    if (ingredientId is! String || ingredientId.isEmpty ||
+        !['opening', 'restock', 'adjustment', 'recipe_sale', 'recipe_sale_void'].contains(type) ||
+        delta is! int || delta == 0 || key is! String || key.isEmpty ||
+        key != event['entity_id'] || reason is! String || reason.trim().isEmpty || reason.length > 500 ||
+        createdAt is! int || createdAt <= 0) {
+      throw const FormatException('Ingredient movement payload is invalid.');
+    }
+    final source = event['source_device_id'] as String;
+    final masterKey = 'sync:$source:$key';
+    final prior = await txn.query('ingredient_movements',
+      where: 'idempotency_key = ?', whereArgs: [masterKey], limit: 1);
+    if (prior.isNotEmpty) {
+      final row = prior.single;
+      if (row['ingredient_id'] != ingredientId || row['movement_type'] != type ||
+          row['quantity_delta_milli'] != delta) {
+        throw StateError('Incoming ingredient movement conflicts with an existing movement.');
+      }
+      return;
+    }
+    final rows = await txn.query('ingredients', where: 'id = ?', whereArgs: [ingredientId], limit: 1);
+    if (rows.isEmpty) throw StateError('Ingredient must synchronize before its stock movements.');
+    final updated = (rows.single['stock_quantity_milli'] as int) + delta;
+    if (updated < 0) throw StateError('Ingredient movement would make master stock negative.');
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.update('ingredients', {'stock_quantity_milli': updated, 'updated_at_utc_ms': now},
+      where: 'id = ?', whereArgs: [ingredientId]);
+    await txn.insert('ingredient_movements', {'id': _id(), 'ingredient_id': ingredientId,
+      'movement_type': type, 'quantity_delta_milli': delta, 'stock_after_milli': updated,
+      'reference_id': payload['reference_id'] == null ? null : '$source:${payload['reference_id']}',
+      'idempotency_key': masterKey, 'reason': reason.trim(), 'actor_user_id': null,
+      'created_at_utc_ms': createdAt});
+    await txn.insert('audit_logs', {'id': _id(), 'actor_user_id': null,
+      'action': 'terminal_ingredient_movement_synced', 'entity_type': 'ingredient',
+      'entity_id': ingredientId, 'details_json': jsonEncode({'source_device_id': source,
+        'movement_type': type, 'quantity_delta_milli': delta, 'source_idempotency_key': key}),
+      'created_at_utc_ms': now});
   }
 
   Future<void> _applyKotStatus(

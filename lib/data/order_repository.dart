@@ -274,6 +274,15 @@ class OrderRepository {
           'reason': 'Order $orderNumber', 'actor_user_id': actor.user.id,
           'created_at_utc_ms': now,
         });
+        await txn.insert('sync_queue', {
+          'id': _id(), 'entity_type': 'ingredient_movement', 'entity_id': movementKey,
+          'operation': 'upsert',
+          'payload_json': jsonEncode({'ingredient_id': entry.key, 'movement_type': 'recipe_sale',
+            'quantity_delta_milli': -entry.value, 'idempotency_key': movementKey,
+            'reference_id': orderId, 'reason': 'Order $orderNumber', 'created_at_utc_ms': now}),
+          'idempotency_key': 'ingredient-movement:$movementKey', 'status': 'pending',
+          'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+        });
       }
 
       final total = subtotal + taxTotal;
@@ -700,6 +709,16 @@ class OrderRepository {
           'reference_id': orderId, 'idempotency_key': restoreKey,
           'reason': 'Cancelled order $orderId', 'actor_user_id': actor.user.id,
           'created_at_utc_ms': now,
+        });
+        await txn.insert('sync_queue', {
+          'id': _id(), 'entity_type': 'ingredient_movement', 'entity_id': restoreKey,
+          'operation': 'upsert',
+          'payload_json': jsonEncode({'ingredient_id': ingredientId,
+            'movement_type': 'recipe_sale_void', 'quantity_delta_milli': quantity,
+            'idempotency_key': restoreKey, 'reference_id': orderId,
+            'reason': 'Cancelled order $orderId', 'created_at_utc_ms': now}),
+          'idempotency_key': 'ingredient-movement:$restoreKey', 'status': 'pending',
+          'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
         });
       }
       await txn.update('orders', {'status': 'cancelled', 'updated_at_utc_ms': now},
