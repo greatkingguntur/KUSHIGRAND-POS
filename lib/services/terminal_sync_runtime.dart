@@ -111,6 +111,7 @@ class TerminalSyncRuntime extends ChangeNotifier with WidgetsBindingObserver {
         database: AppDatabase.instance,
         client: client,
         masterIdentity: config.certificateFingerprint.toLowerCase(),
+        localDeviceId: config.deviceId,
       ).syncOnce();
       _queueStats = await queue.getStats();
       if (result['failed']! > 0) {

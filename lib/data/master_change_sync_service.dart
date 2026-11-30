@@ -16,13 +16,16 @@ class MasterChangeSyncService {
     required AppDatabase database,
     required LanSyncClient client,
     required String masterIdentity,
+    required String localDeviceId,
   })  : _database = database,
         _client = client,
-        _masterIdentity = masterIdentity;
+        _masterIdentity = masterIdentity,
+        _localDeviceId = localDeviceId;
 
   final AppDatabase _database;
   final LanSyncClient _client;
   final String _masterIdentity;
+  final String _localDeviceId;
 
   Future<MasterChangeSyncResult> syncOnce({int pageSize = 100}) async {
     if (_masterIdentity.trim().isEmpty) {
@@ -76,6 +79,9 @@ class MasterChangeSyncService {
         source is! String || source.isEmpty || payload is! Map) {
       throw const FormatException('Master change is missing required event fields.');
     }
+    // This terminal already committed its own event locally before queuing it.
+    // Reapplying its echoed master-feed copy would double-count stock.
+    if (source == _localDeviceId) return;
     final data = Map<String, dynamic>.from(payload);
     switch (type) {
       case 'ingredient':
