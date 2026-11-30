@@ -181,6 +181,7 @@ class OrderRepository {
         snapshots.add({
           'id': _id(),
           'menu_item_id': line.menuItemId,
+          'sku_snapshot': menu['sku'] as String?,
           'item_name_snapshot': menu['name'] as String,
           'quantity_milli': line.quantityMilli,
           'unit_price_paise': unitPrice,
@@ -199,7 +200,7 @@ class OrderRepository {
       }
       for (final entry in quantitiesByItem.entries) {
         final stockRows = await txn.query('menu_items',
-          columns: ['inventory_enabled', 'stock_quantity_milli'],
+          columns: ['inventory_enabled', 'stock_quantity_milli', 'sku'],
           where: 'id = ?', whereArgs: [entry.key], limit: 1);
         if (stockRows.isEmpty) throw StateError('Menu item not found.');
         if (stockRows.single['inventory_enabled'] == 1) {
@@ -218,13 +219,14 @@ class OrderRepository {
             'created_at_utc_ms': now,
           });
           await txn.insert('sync_queue', {
-            'id': _id(), 'entity_type': 'stock_movement', 'entity_id': orderId,
+            'id': _id(), 'entity_type': 'stock_movement', 'entity_id': 'sale:$orderId:${entry.key}',
             'operation': 'upsert',
-            'payload_json': jsonEncode({'menu_item_id': entry.key, 'movement_type': 'sale',
+            'payload_json': jsonEncode({'sku': stockRows.single['sku'], 'movement_type': 'sale',
               'quantity_delta_milli': -entry.value, 'stock_after_milli': after,
-              'reference_id': orderId, 'idempotency_key': 'sale:$orderId:${entry.key}'}),
+              'reference_id': orderId, 'idempotency_key': 'sale:$orderId:${entry.key}',
+              'reason': 'Order $orderNumber', 'created_at_utc_ms': now}),
             'idempotency_key': 'stock:sale:$orderId:${entry.key}', 'status': 'pending',
-            'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+            'attempt_count': 0, 'created_at_utc_ms': now + 1, 'updated_at_utc_ms': now,
           });
         }
       }
@@ -609,7 +611,7 @@ class OrderRepository {
           columns: ['id'], where: 'idempotency_key = ?', whereArgs: [restoreKey], limit: 1);
         if (alreadyRestored.isNotEmpty) continue;
         final itemRows = await txn.query('menu_items',
-          columns: ['stock_quantity_milli'], where: 'id = ?', whereArgs: [itemId], limit: 1);
+          columns: ['stock_quantity_milli', 'sku'], where: 'id = ?', whereArgs: [itemId], limit: 1);
         if (itemRows.isEmpty) throw StateError('Tracked menu item missing during stock restoration.');
         final after = (itemRows.single['stock_quantity_milli'] as int) + sold;
         await txn.update('menu_items', {'stock_quantity_milli': after, 'updated_at_utc_ms': now},
@@ -622,13 +624,14 @@ class OrderRepository {
           'created_at_utc_ms': now,
         });
         await txn.insert('sync_queue', {
-          'id': _id(), 'entity_type': 'stock_movement', 'entity_id': orderId,
+          'id': _id(), 'entity_type': 'stock_movement', 'entity_id': restoreKey,
           'operation': 'upsert',
-          'payload_json': jsonEncode({'menu_item_id': itemId, 'movement_type': 'sale_void',
+          'payload_json': jsonEncode({'sku': itemRows.single['sku'], 'movement_type': 'sale_void',
             'quantity_delta_milli': sold, 'stock_after_milli': after,
-            'reference_id': orderId, 'idempotency_key': restoreKey}),
+            'reference_id': orderId, 'idempotency_key': restoreKey,
+            'reason': 'Cancelled order $orderId', 'created_at_utc_ms': now}),
           'idempotency_key': 'stock:$restoreKey', 'status': 'pending',
-          'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+          'attempt_count': 0, 'created_at_utc_ms': now + 1, 'updated_at_utc_ms': now,
         });
       }
       await txn.update('orders', {'status': 'cancelled', 'updated_at_utc_ms': now},
