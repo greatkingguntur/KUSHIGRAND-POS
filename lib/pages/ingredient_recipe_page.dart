@@ -61,7 +61,7 @@ class _IngredientRecipePageState extends State<IngredientRecipePage> {
     final opening = TextEditingController(text: '0');
     final threshold = TextEditingController(text: '0');
     var unit = 'g';
-    final savedQuantity = await showDialog<double>(context: context, builder: (ctx) => StatefulBuilder(
+    final saved = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, refresh) => AlertDialog(
         title: const Text('Add ingredient'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -115,7 +115,7 @@ class _IngredientRecipePageState extends State<IngredientRecipePage> {
     }
     String? ingredientId = available.first['id'] as String;
     final quantity = TextEditingController();
-    final saved = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+    final savedQuantity = await showDialog<double>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, refresh) => AlertDialog(
         title: const Text('Add recipe ingredient'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
