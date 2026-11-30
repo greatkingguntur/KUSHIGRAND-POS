@@ -122,6 +122,12 @@ class TerminalBackgroundSyncScheduler {
 
   Future<void> cancel() async {
     await initialize();
+    // Cancel periodic and initial catch-up work by tag as well as unique name.
+    // This also requests cancellation of a worker that is currently running.
+    await Workmanager().cancelByTag(terminalBackgroundSyncUniqueName);
+    await Workmanager().cancelByUniqueName(
+      '$terminalBackgroundSyncUniqueName-initial',
+    );
     await Workmanager().cancelByUniqueName(terminalBackgroundSyncUniqueName);
   }
 }
