@@ -367,6 +367,47 @@ class _OrdersPageState extends State<OrdersPage> {
     }
   }
 
+  Future<void> _printSplitBillThermal(
+    Map<String, Object?> order,
+    Map<String, Object?> bill,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final billId = bill['id'] as String;
+    try {
+      final items = await advancedBilling.getSplitBillItems(billId);
+      final payments = await advancedBilling.getBillPayments(billId);
+      final settings = await thermalPrintService.readSettings();
+      final paperWidth = int.tryParse(settings['paperWidth'] ?? '') ?? 80;
+      final bytes = await thermalPrintService.buildSplitBillReceipt(
+        order: order,
+        bill: bill,
+        items: items,
+        payments: payments,
+        paperWidthMm: paperWidth,
+      );
+      await thermalPrintService.printConfigured(bytes);
+      await advancedBilling.recordReceiptPrint(
+        actor: widget.actor,
+        orderId: order['id'] as String,
+        billId: billId,
+        format: 'thermal',
+        idempotencyKey: 'split-thermal-' +
+            DateTime.now().microsecondsSinceEpoch.toString(),
+      );
+      if (mounted) {
+        messenger.showSnackBar(const SnackBar(
+          content: Text('Split-bill receipt sent to the configured printer.'),
+        ));
+      }
+    } catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Split-bill thermal print failed: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> _showDetails(Map<String, Object?> order) async {
     final id = order['id'] as String;
     final messenger = ScaffoldMessenger.of(context);
@@ -416,6 +457,10 @@ class _OrdersPageState extends State<OrdersPage> {
                           Navigator.pop(dialogContext);
                           _printSplitBill(order, bill);
                         }, child: const Text('Print')),
+                        TextButton(onPressed: () {
+                          Navigator.pop(dialogContext);
+                          _printSplitBillThermal(order, bill);
+                        }, child: const Text('Thermal')),
                         if (bill['status'] == 'open')
                           TextButton(onPressed: () {
                             Navigator.pop(dialogContext);
