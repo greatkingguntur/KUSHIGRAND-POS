@@ -6,8 +6,8 @@ import 'package:kushigrand_pos/services/lan_sync_transport.dart';
 import 'package:kushigrand_pos/services/terminal_background_sync.dart';
 import 'package:kushigrand_pos/services/terminal_connection_settings.dart';
 
-const config = TerminalConnectionConfig(
-  masterUri: Uri(scheme: 'https', host: '192.168.1.10', port: 8765),
+final config = TerminalConnectionConfig(
+  masterUri: Uri.parse('https://192.168.1.10:8765'),
   deviceId: '0123456789abcdef0123456789abcdef',
   pairingToken: 'abcdefghijklmnopqrstuvwxyz0123456789',
   certificateFingerprint:
