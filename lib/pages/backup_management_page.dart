@@ -18,8 +18,6 @@ class BackupManagementPage extends StatefulWidget {
 }
 
 class _BackupManagementPageState extends State<BackupManagementPage> {
-  late final Directory backupDirectory;
-  late final DatabaseBackupService backupService;
   List<File> backups = [];
   bool loading = true;
   bool creating = false;
@@ -28,19 +26,8 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
   @override
   void initState() {
     super.initState();
-    backupDirectory = Directory(p.join(
-      // sqflite's database directory is private to this app on Android.
-      _databaseDirectoryPlaceholder,
-      'backups',
-    ));
-    backupService = DatabaseBackupService(
-      appDatabase: AppDatabase.instance,
-      backupDirectory: backupDirectory,
-    );
     _loadBackups();
   }
-
-  static const String _databaseDirectoryPlaceholder = '';
 
   Future<void> _loadBackups() async {
     setState(() {
@@ -101,7 +88,12 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
 
   Future<void> _validateBackup(File file) async {
     try {
-      final result = await backupService.validateBackup(file);
+      final databaseDirectory = await getDatabasesPath();
+      final service = DatabaseBackupService(
+        appDatabase: AppDatabase.instance,
+        backupDirectory: Directory(p.join(databaseDirectory, 'backups')),
+      );
+      final result = await service.validateBackup(file);
       if (!mounted) return;
       await showDialog<void>(
         context: context,
