@@ -110,6 +110,47 @@ class LanSyncServer {
       await request.response.close();
       return;
     }
+    if (request.method == 'GET' && request.uri.path == '/v1/changes') {
+      final deviceId = request.headers.value('x-device-id') ?? '';
+      final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
+      final afterRaw = request.uri.queryParameters['after'] ?? '0';
+      final limitRaw = request.uri.queryParameters['limit'] ?? '100';
+      final after = int.tryParse(afterRaw);
+      final limit = int.tryParse(limitRaw);
+      if (!authorization.startsWith('Bearer ') || authorization.length <= 7 ||
+          after == null || after < 0 || limit == null || limit < 1 || limit > 100) {
+        request.response.statusCode = HttpStatus.badRequest;
+        await _writeJson(request.response, {'error': 'A valid cursor, limit and pairing credential are required.'});
+        return;
+      }
+      try {
+        final changes = await _inbox.getMasterChanges(
+          deviceId: deviceId,
+          pairingToken: authorization.substring(7),
+          afterSequence: after,
+          limit: limit,
+        );
+        final items = changes.map((row) => {
+          'sequence': row['sequence'],
+          'entity_type': row['entity_type'],
+          'entity_id': row['entity_id'],
+          'source_device_id': row['source_device_id'],
+          'idempotency_key': row['idempotency_key'],
+          'payload': jsonDecode(row['payload_json'] as String),
+          'created_at_utc_ms': row['created_at_utc_ms'],
+        }).toList(growable: false);
+        final nextCursor = items.isEmpty ? after : items.last['sequence'] as int;
+        request.response.statusCode = HttpStatus.ok;
+        await _writeJson(request.response, {
+          'changes': items,
+          'next_cursor': nextCursor,
+        });
+      } on StateError catch (error) {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await _writeJson(request.response, {'error': error.message});
+      }
+      return;
+    }
     if (request.method == 'POST' && request.uri.path == '/v1/pairing/validate') {
       final deviceId = request.headers.value('x-device-id') ?? '';
       final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
