@@ -312,8 +312,13 @@ class _BillingPageState extends State<BillingPage> {
         pendingCheckout = null;
       });
       await loadTables();
+      final paidNow = (attempt['payments'] as List<dynamic>?)
+        ?.fold<int>(0, (sum, raw) => sum + ((raw as Map)['amount_paise'] as int)) ?? order.totalPaise;
+      final outstanding = order.totalPaise - paidNow;
       messenger.showSnackBar(
-        SnackBar(content: Text('Order ${order.orderNumber} placed and payment recorded.')),
+        SnackBar(content: Text(outstanding > 0
+          ? 'Order ' + order.orderNumber + ' placed. Outstanding balance: ' + money(outstanding)
+          : 'Order ' + order.orderNumber + ' placed and fully paid.')),
       );
     } catch (e) {
       if (!mounted) return;
