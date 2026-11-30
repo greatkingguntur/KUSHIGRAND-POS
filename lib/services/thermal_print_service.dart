@@ -253,6 +253,7 @@ class ThermalPrintService {
     bytes.addAll(generator.text('Subtotal: Rs ${_money(order['subtotal_paise'])}'));
     bytes.addAll(generator.text('Discount: Rs ${_money(order['discount_paise'])}'));
     bytes.addAll(generator.text('GST: Rs ${_money(order['tax_paise'])}'));
+    bytes.addAll(generator.text('Service charge: Rs ${_money(order['service_charge_paise'])}'));
     bytes.addAll(generator.text('TOTAL: Rs ${_money(total)}',
         styles: const PosStyles(bold: true, height: PosTextSize.size2)));
     bytes.addAll(generator.hr());
