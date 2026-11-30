@@ -5,6 +5,7 @@ import 'package:printing/printing.dart';
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../data/order_repository.dart';
+import '../data/advanced_billing_repository.dart';
 import '../services/receipt_service.dart';
 import '../services/thermal_print_service.dart';
 
@@ -18,6 +19,7 @@ class OrdersPage extends StatefulWidget {
 
 class _OrdersPageState extends State<OrdersPage> {
   final repository = OrderRepository(AppDatabase.instance);
+  final advancedBilling = AdvancedBillingRepository(AppDatabase.instance);
   final receiptService = ReceiptService();
   final thermalPrintService = ThermalPrintService();
   List<Map<String, Object?>> orders = [];
@@ -172,12 +174,101 @@ class _OrdersPageState extends State<OrdersPage> {
     }
   }
 
+  int? _parseSplitQuantity(String value) {
+    final parts = value.trim().split('.');
+    if (parts.length > 2 || parts.any((p) => p.isEmpty)) return null;
+    final whole = int.tryParse(parts[0]);
+    if (whole == null || whole < 0) return null;
+    if (parts.length == 1) return whole * 1000;
+    if (parts[1].length > 3 || int.tryParse(parts[1]) == null) return null;
+    return whole * 1000 + int.parse(parts[1].padRight(3, '0'));
+  }
+
+  Future<void> _splitOrder(Map<String, Object?> order, List<Map<String, Object?>> items) async {
+    final controllers = <String, TextEditingController>{};
+    for (final item in items) {
+      final qty = item['quantity_milli'] as int;
+      controllers[item['id'] as String] = TextEditingController(
+        text: (qty > 1 ? qty ~/ 2 : 0).toString().padLeft(1, '0') == '0'
+          ? '0' : (qty > 1 ? qty ~/ 2 / 1000 : 0).toStringAsFixed(3));
+    }
+    String? validation;
+    final allocations = await showDialog<List<List<SplitBillLineInput>>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, refreshDialog) =>
+        AlertDialog(
+          title: const Text('Split order into two bills'),
+          content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Choose the quantity for Bill 1. Remaining quantities go to Bill 2.'),
+              const SizedBox(height: 12),
+              for (final item in items)
+                Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [
+                  Expanded(child: Text((item['item_name_snapshot'] as String) +
+                    ' (total ' + ((item['quantity_milli'] as int) / 1000).toStringAsFixed(3) + ')')),
+                  SizedBox(width: 110, child: TextField(
+                    controller: controllers[item['id'] as String],
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Bill 1 qty'),
+                  )),
+                ])),
+              if (validation != null) Padding(padding: const EdgeInsets.only(top: 8),
+                child: Text(validation!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+            ],
+          ))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            FilledButton(onPressed: () {
+              final first = <SplitBillLineInput>[];
+              final second = <SplitBillLineInput>[];
+              for (final item in items) {
+                final id = item['id'] as String;
+                final total = item['quantity_milli'] as int;
+                final qtyA = _parseSplitQuantity(controllers[id]!.text);
+                if (qtyA == null || qtyA > total) {
+                  refreshDialog(() => validation = 'Enter a valid quantity not greater than the order quantity.');
+                  return;
+                }
+                final qtyB = total - qtyA;
+                if (qtyA > 0) first.add(SplitBillLineInput(orderItemId: id, quantityMilli: qtyA));
+                if (qtyB > 0) second.add(SplitBillLineInput(orderItemId: id, quantityMilli: qtyB));
+              }
+              if (first.isEmpty || second.isEmpty) {
+                refreshDialog(() => validation = 'Both bills must contain at least one item or quantity.');
+                return;
+              }
+              Navigator.pop(dialogContext, [first, second]);
+            }, child: const Text('Create bills')),
+          ],
+        )),
+    );
+    for (final controller in controllers.values) { controller.dispose(); }
+    if (allocations == null || !mounted) return;
+    try {
+      final bills = await advancedBilling.createSplitBills(actor: widget.actor,
+        orderId: order['id'] as String,
+        idempotencyKey: 'ui-split-' + DateTime.now().microsecondsSinceEpoch.toString(),
+        bills: allocations);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Created ' + bills.length.toString() + ' split bills.')));
+        await _showDetails(order);
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
   Future<void> _showDetails(Map<String, Object?> order) async {
     final id = order['id'] as String;
     final messenger = ScaffoldMessenger.of(context);
     try {
       final items = await repository.getOrderItems(id);
       final payments = await repository.getOrderPayments(id);
+      final splitBills = await advancedBilling.getSplitBills(id);
+      final receiptHistory = await advancedBilling.getReceiptPrintHistory(id);
       if (!mounted) return;
       await showDialog<void>(context: context, builder: (dialogContext) {
         return AlertDialog(
@@ -207,6 +298,14 @@ class _OrdersPageState extends State<OrdersPage> {
                       Text(money(item['line_total_paise'])),
                     ],
                   )),
+                if (splitBills.isNotEmpty) ...[
+                  const Divider(),
+                  const Text('SPLIT BILLS', style: TextStyle(fontWeight: FontWeight.bold)),
+                  for (final bill in splitBills)
+                    Padding(padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Text((bill['bill_number'] as String) + ' • ' +
+                        money(bill['total_paise']) + ' • ' + label(bill['status'] as String))),
+                ],
                 const Divider(),
                 const Text('PAYMENTS', style: TextStyle(fontWeight: FontWeight.bold)),
                 if (payments.isEmpty) const Text('No payments recorded.'),
@@ -220,10 +319,25 @@ class _OrdersPageState extends State<OrdersPage> {
                 _totalRow('Paid', money(order['paid_paise'])),
                 _totalRow('Refunded', money(payments.where((p) => p['status'] == 'refunded').fold<int>(0, (sum, p) => sum + (p['amount_paise'] as int)))),
                 _totalRow('Balance', money((order['total_paise'] as int) - (order['paid_paise'] as int))),
+                if (receiptHistory.isNotEmpty) ...[
+                  const Divider(),
+                  const Text('RECEIPT HISTORY', style: TextStyle(fontWeight: FontWeight.bold)),
+                  for (final receipt in receiptHistory)
+                    Text(label(receipt['format'] as String) + ' • ' + date(receipt['created_at_utc_ms'])),
+                ],
               ],
             )),
           ),
           actions: [
+            if (splitBills.isEmpty && payments.isEmpty && order['status'] != 'cancelled')
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  _splitOrder(order, items);
+                },
+                icon: const Icon(Icons.call_split),
+                label: const Text('Split into two bills'),
+              ),
             TextButton.icon(
               onPressed: () => _printThermalReceipt(order, items, payments),
               icon: const Icon(Icons.print),
