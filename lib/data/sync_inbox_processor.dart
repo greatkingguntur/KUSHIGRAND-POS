@@ -229,6 +229,7 @@ class SyncInboxProcessor {
     final billNumber = payload['bill_number'];
     final total = payload['total_paise'];
     final discount = payload['discount_paise'] ?? 0;
+    final taxAdjustment = payload['tax_adjustment_paise'] ?? 0;
     final serviceCharge = payload['service_charge_paise'] ?? 0;
     final idempotencyKey = payload['idempotency_key'];
     final createdAt = payload['created_at_utc_ms'];
@@ -238,6 +239,7 @@ class SyncInboxProcessor {
         billNumber is! String || billNumber.isEmpty ||
         total is! int || total < 0 ||
         discount is! int || discount < 0 ||
+        taxAdjustment is! int || taxAdjustment < 0 ||
         serviceCharge is! int || serviceCharge < 0 ||
         idempotencyKey is! String || idempotencyKey.isEmpty ||
         createdAt is! int || createdAt <= 0 || items is! List || items.isEmpty) {
@@ -250,7 +252,9 @@ class SyncInboxProcessor {
       final row = existing.single;
       if (row['id'] != id || row['order_id'] != orderId ||
           row['bill_number'] != billNumber || row['total_paise'] != total ||
-          (row['discount_paise'] ?? 0) != discount || (row['service_charge_paise'] ?? 0) != serviceCharge) {
+          (row['discount_paise'] ?? 0) != discount ||
+          (row['tax_adjustment_paise'] ?? 0) != taxAdjustment ||
+          (row['service_charge_paise'] ?? 0) != serviceCharge) {
         throw StateError('Incoming split bill conflicts with an existing bill.');
       }
       return;
@@ -295,13 +299,15 @@ class SyncInboxProcessor {
         'line_total_paise': amount});
       calculatedTotal += amount;
     }
-    if (calculatedTotal - discount + serviceCharge != total || discount > calculatedTotal) {
+    if (calculatedTotal - discount - taxAdjustment + serviceCharge != total ||
+        discount + taxAdjustment > calculatedTotal) {
       throw StateError('Split bill total does not match its allocated items and adjustments.');
     }
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     await txn.insert('split_bills', {'id': id, 'order_id': orderId,
       'bill_number': billNumber, 'total_paise': total,
-      'discount_paise': discount, 'service_charge_paise': serviceCharge, 'status': 'open',
+      'discount_paise': discount, 'tax_adjustment_paise': taxAdjustment,
+      'service_charge_paise': serviceCharge, 'status': 'open',
       'idempotency_key': 'sync:$sourceDeviceId:$id', 'created_at_utc_ms': createdAt});
     for (final item in parsedItems) {
       await txn.insert('split_bill_items', item);
