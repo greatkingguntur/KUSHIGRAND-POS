@@ -155,4 +155,83 @@ void main() {
       where: 'idempotency_key = ?',
       whereArgs: ['sync:$deviceId:oil-restock-1']), hasLength(1));
   });
+
+  test('master inventory change feed is authenticated, ordered and idempotent', () async {
+    await receive(
+      type: 'ingredient',
+      id: 'ingredient-rice',
+      key: 'ingredient:ingredient-rice:1000',
+      payload: {
+        'id': 'ingredient-rice',
+        'name': 'Rice',
+        'unit_code': 'g',
+        'low_stock_threshold_milli': 500,
+        'is_active': true,
+        'created_at_utc_ms': 1000,
+        'updated_at_utc_ms': 1000,
+      },
+    );
+    expect((await processor.processReceived()).processed, 1);
+
+    final movement = {
+      'ingredient_id': 'ingredient-rice',
+      'movement_type': 'restock',
+      'quantity_delta_milli': 2500,
+      'idempotency_key': 'rice-delivery-001',
+      'reason': 'Supplier delivery',
+      'created_at_utc_ms': 1100,
+    };
+    await receive(
+      type: 'ingredient_movement',
+      id: 'rice-delivery-001',
+      key: 'rice-delivery-event-1',
+      payload: movement,
+    );
+    expect((await processor.processReceived()).processed, 1);
+
+    await receive(
+      type: 'ingredient_movement',
+      id: 'rice-delivery-001',
+      key: 'rice-delivery-event-retry',
+      payload: movement,
+    );
+    expect((await processor.processReceived()).processed, 1);
+
+    final firstPage = await inbox.getMasterChanges(
+      deviceId: deviceId,
+      pairingToken: pairingToken,
+      afterSequence: 0,
+      limit: 1,
+    );
+    expect(firstPage, hasLength(1));
+    expect(firstPage.single['entity_type'], 'ingredient');
+    final cursor = firstPage.single['sequence'] as int;
+
+    final secondPage = await inbox.getMasterChanges(
+      deviceId: deviceId,
+      pairingToken: pairingToken,
+      afterSequence: cursor,
+      limit: 10,
+    );
+    expect(secondPage, hasLength(1));
+    expect(secondPage.single['entity_type'], 'ingredient_movement');
+    expect(secondPage.single['idempotency_key'], 'rice-delivery-001');
+
+    final emptyPage = await inbox.getMasterChanges(
+      deviceId: deviceId,
+      pairingToken: pairingToken,
+      afterSequence: secondPage.single['sequence'] as int,
+    );
+    expect(emptyPage, isEmpty);
+
+    await expectLater(
+      inbox.getMasterChanges(
+        deviceId: deviceId,
+        pairingToken: 'invalid-pairing-token',
+        afterSequence: 0,
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
+
 }
