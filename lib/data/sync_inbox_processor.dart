@@ -34,11 +34,11 @@ class SyncInboxProcessor {
     var rejected = 0;
     for (final row in rows) {
       try {
-        await db.transaction((txn) async {
+        final applied = await db.transaction((txn) async {
           final current = await txn.query('sync_inbox',
             where: "id = ? AND status = 'received'",
             whereArgs: [row['id']], limit: 1);
-          if (current.isEmpty) return;
+          if (current.isEmpty) return false;
           final event = current.single;
           if (event['operation'] != 'upsert') {
             throw const FormatException('Unsupported sync operation. Only upserts are supported.');
@@ -63,6 +63,12 @@ class SyncInboxProcessor {
             case 'stock_movement':
               await _applyStockMovement(txn, event, decoded);
               break;
+            case 'supplier':
+              await _applySupplier(txn, event, decoded);
+              break;
+            case 'purchase':
+              if (!await _applyPurchase(txn, event, decoded)) return false;
+              break;
             default:
               throw const FormatException('Unsupported sync event type.');
           }
@@ -71,8 +77,9 @@ class SyncInboxProcessor {
             'processed_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
             'last_error': null,
           }, where: 'id = ?', whereArgs: [event['id']]);
+          return true;
         });
-        processed++;
+        if (applied) processed++;
       } on FormatException catch (error) {
         await _reject(db, row['id'] as String, error.message);
         rejected++;
@@ -449,6 +456,222 @@ class SyncInboxProcessor {
       }),
       'created_at_utc_ms': now,
     });
+  }
+
+
+  Future<void> _applySupplier(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final supplierId = payload['id'];
+    final name = payload['name'];
+    final active = payload['is_active'];
+    final createdAt = payload['created_at_utc_ms'];
+    final updatedAt = payload['updated_at_utc_ms'];
+    final phone = payload['phone'];
+    final email = payload['email'];
+    final gstin = payload['gstin'];
+    final address = payload['address'];
+    if (supplierId is! String || supplierId.isEmpty ||
+        supplierId != event['entity_id'] ||
+        name is! String || name.trim().isEmpty || name.length > 120 ||
+        active is! bool || createdAt is! int || createdAt <= 0 ||
+        updatedAt is! int || updatedAt < createdAt ||
+        (phone != null && (phone is! String || phone.length > 40)) ||
+        (email != null && (email is! String || email.length > 254 ||
+          !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email))) ||
+        (gstin != null && (gstin is! String ||
+          !RegExp(r'^[0-9A-Z]{15}$').hasMatch(gstin))) ||
+        (address != null && (address is! String || address.length > 500))) {
+      throw const FormatException('Supplier sync payload is invalid.');
+    }
+    final existing = await txn.query('suppliers',
+      where: 'id = ?', whereArgs: [supplierId], limit: 1);
+    if (existing.isNotEmpty) {
+      final current = existing.single;
+      final currentUpdated = current['updated_at_utc_ms'] as int;
+      if (currentUpdated > updatedAt) return;
+      if (currentUpdated == updatedAt) {
+        final identical = current['name'] == name.trim() &&
+            current['phone'] == phone && current['email'] == email &&
+            current['gstin'] == gstin && current['address'] == address &&
+            current['is_active'] == (active ? 1 : 0);
+        if (identical) return;
+        throw StateError('Supplier update conflicts with an existing record at the same version.');
+      }
+      final nameOwner = await txn.query('suppliers', columns: ['id'],
+        where: 'name = ? COLLATE NOCASE AND id != ?',
+        whereArgs: [name.trim(), supplierId], limit: 1);
+      if (nameOwner.isNotEmpty) {
+        throw StateError('Another master supplier already uses this name.');
+      }
+      await txn.update('suppliers', {
+        'name': name.trim(), 'phone': phone, 'email': email,
+        'gstin': gstin, 'address': address,
+        'is_active': active ? 1 : 0,
+        'updated_at_utc_ms': updatedAt,
+      }, where: 'id = ?', whereArgs: [supplierId]);
+    } else {
+      final duplicateName = await txn.query('suppliers', columns: ['id'],
+        where: 'name = ? COLLATE NOCASE',
+        whereArgs: [name.trim()], limit: 1);
+      if (duplicateName.isNotEmpty) {
+        throw StateError('A different master supplier already uses this name.');
+      }
+      await txn.insert('suppliers', {
+        'id': supplierId, 'name': name.trim(), 'phone': phone,
+        'email': email, 'gstin': gstin, 'address': address,
+        'is_active': active ? 1 : 0,
+        'created_at_utc_ms': createdAt,
+        'updated_at_utc_ms': updatedAt,
+      });
+    }
+    await txn.insert('audit_logs', {
+      'id': _id(), 'actor_user_id': null,
+      'action': 'terminal_supplier_synced',
+      'entity_type': 'supplier', 'entity_id': supplierId,
+      'details_json': jsonEncode({
+        'source_device_id': event['source_device_id'],
+        'updated_at_utc_ms': updatedAt,
+      }),
+      'created_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+    });
+  }
+
+  Future<bool> _applyPurchase(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final sourceEventKey = event['idempotency_key'] as String;
+    final purchaseId = payload['id'];
+    final supplierId = payload['supplier_id'];
+    final invoice = payload['invoice_number'];
+    final total = payload['total_cost_paise'];
+    final receivedAt = payload['received_at_utc_ms'];
+    final rawItems = payload['items'];
+    if (purchaseId is! String || purchaseId.isEmpty ||
+        purchaseId != event['entity_id'] ||
+        supplierId is! String || supplierId.isEmpty ||
+        invoice is! String || invoice.trim().isEmpty || invoice.length > 80 ||
+        total is! int || total < 0 ||
+        receivedAt is! int || receivedAt <= 0 ||
+        rawItems is! List || rawItems.isEmpty || rawItems.length > 100) {
+      throw const FormatException('Purchase sync payload is missing valid required fields.');
+    }
+    // Supplier events may arrive after their purchase when timestamps tie.
+    // Keep the receipt pending rather than permanently rejecting valid data.
+    final suppliers = await txn.query('suppliers',
+      where: 'id = ?', whereArgs: [supplierId], limit: 1);
+    if (suppliers.isEmpty) return false;
+
+    final seenSkus = <String>{};
+    final seenIds = <String>{};
+    var computedTotal = 0;
+    final resolvedItems = <Map<String, Object?>>[];
+    for (final raw in rawItems) {
+      if (raw is! Map<String, dynamic>) {
+        throw const FormatException('Purchase line must be an object.');
+      }
+      final lineId = raw['id'];
+      final sku = raw['sku'];
+      final itemName = raw['name'];
+      final quantity = raw['quantity_milli'];
+      final unitCost = raw['unit_cost_paise'];
+      final lineTotal = raw['line_total_paise'];
+      if (lineId is! String || lineId.isEmpty ||
+          sku is! String || sku.isEmpty || sku != sku.trim().toUpperCase() ||
+          itemName is! String || itemName.trim().isEmpty || itemName.length > 200 ||
+          quantity is! int || quantity <= 0 || quantity > 1000000000 ||
+          unitCost is! int || unitCost < 0 || unitCost > 1000000000 ||
+          lineTotal is! int || lineTotal < 0 ||
+          !seenSkus.add(sku) || !seenIds.add(lineId)) {
+        throw const FormatException('Purchase line contains invalid or duplicate values.');
+      }
+      if (lineTotal != (quantity * unitCost + 500) ~/ 1000) {
+        throw const FormatException('Purchase line total does not match quantity and unit cost.');
+      }
+      computedTotal += lineTotal;
+      final matches = await txn.query('menu_items',
+        where: 'UPPER(sku) = ?', whereArgs: [sku], limit: 2);
+      if (matches.length != 1 || matches.single['inventory_enabled'] != 1) {
+        throw StateError(matches.isEmpty
+          ? 'No master inventory item has the shared SKU.'
+          : 'The shared SKU is ambiguous or inventory is disabled on the master.');
+      }
+      resolvedItems.add({
+        'id': lineId, 'menu_item_id': matches.single['id'],
+        'sku': sku, 'name': itemName.trim(),
+        'quantity': quantity, 'unit_cost': unitCost,
+        'line_total': lineTotal,
+      });
+    }
+    if (computedTotal != total) {
+      throw const FormatException('Purchase total does not equal the sum of its lines.');
+    }
+    final prior = await txn.query('purchases',
+      where: 'id = ?', whereArgs: [purchaseId], limit: 1);
+    if (prior.isNotEmpty) {
+      final existing = prior.single;
+      if (existing['supplier_id'] != supplierId ||
+          existing['invoice_number'] != invoice.trim() ||
+          existing['total_cost_paise'] != total ||
+          existing['received_at_utc_ms'] != receivedAt) {
+        throw StateError('Incoming purchase conflicts with an existing master purchase.');
+      }
+      final existingLines = await txn.query('purchase_items',
+        where: 'purchase_id = ?', whereArgs: [purchaseId]);
+      final sameLines = existingLines.length == resolvedItems.length &&
+          resolvedItems.every((line) => existingLines.any((existingLine) =>
+            existingLine['sku_snapshot'] == line['sku'] &&
+            existingLine['quantity_milli'] == line['quantity'] &&
+            existingLine['unit_cost_paise'] == line['unit_cost'] &&
+            existingLine['line_total_paise'] == line['line_total']));
+      if (!sameLines) {
+        throw StateError('Incoming purchase lines conflict with the existing master purchase.');
+      }
+      return true;
+    }
+    final duplicateInvoice = await txn.query('purchases', columns: ['id'],
+      where: 'supplier_id = ? AND invoice_number = ? COLLATE NOCASE',
+      whereArgs: [supplierId, invoice.trim()], limit: 1);
+    if (duplicateInvoice.isNotEmpty) {
+      throw StateError('This supplier invoice already exists on the master device.');
+    }
+    await txn.insert('purchases', {
+      'id': purchaseId, 'supplier_id': supplierId,
+      'invoice_number': invoice.trim(), 'total_cost_paise': total,
+      'idempotency_key': 'sync:$sourceDeviceId:$sourceEventKey',
+      'received_by_user_id': null, 'received_at_utc_ms': receivedAt,
+    });
+    for (final line in resolvedItems) {
+      await txn.insert('purchase_items', {
+        'id': '$sourceDeviceId:${line['id']}',
+        'purchase_id': purchaseId,
+        'menu_item_id': line['menu_item_id'],
+        'sku_snapshot': line['sku'],
+        'item_name_snapshot': line['name'],
+        'quantity_milli': line['quantity'],
+        'unit_cost_paise': line['unit_cost'],
+        'line_total_paise': line['line_total'],
+      });
+    }
+    await txn.insert('audit_logs', {
+      'id': _id(), 'actor_user_id': null,
+      'action': 'terminal_purchase_synced',
+      'entity_type': 'purchase', 'entity_id': purchaseId,
+      'details_json': jsonEncode({
+        'source_device_id': event['source_device_id'],
+        'invoice_number': invoice.trim(),
+        'supplier_id': supplierId,
+        'line_count': resolvedItems.length,
+        'total_cost_paise': total,
+      }),
+      'created_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+    });
+    return true;
   }
 
   Future<void> _applyStockMovement(
