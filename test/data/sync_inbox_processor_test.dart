@@ -91,6 +91,122 @@ void main() {
 
 
 
+  test('applies terminal order cancellation lifecycle updates idempotently', () async {
+    await syncOrder();
+
+    Map<String, Object?> cancellation() => {
+      'id': 'order-1',
+      'status': 'cancelled',
+      'updated_at_utc_ms': 2000,
+    };
+
+    await receive(
+      type: 'order',
+      id: 'order-1',
+      key: 'order:order-1:cancelled',
+      payload: cancellation(),
+      receivedAt: 2000,
+    );
+    final first = await processor.processReceived();
+    expect(first.processed, 1);
+    expect(first.rejected, 0);
+
+    await receive(
+      type: 'order',
+      id: 'order-1',
+      key: 'order:order-1:cancelled-retry',
+      payload: cancellation(),
+      receivedAt: 3000,
+    );
+    final retry = await processor.processReceived();
+    expect(retry.processed, 1);
+    expect(retry.rejected, 0);
+
+    final db = await database.database;
+    expect((await db.query('orders')).single['status'], 'cancelled');
+    expect(await db.query('audit_logs',
+      where: "action = 'terminal_order_status_synced'"), hasLength(1));
+  });
+
+  test('completes a terminal order only after served and fully paid', () async {
+    await syncOrder();
+
+    await receive(
+      type: 'order',
+      id: 'order-1',
+      key: 'order:order-1:premature-completion',
+      payload: {
+        'id': 'order-1',
+        'status': 'completed',
+        'updated_at_utc_ms': 2000,
+      },
+      receivedAt: 2000,
+    );
+    final premature = await processor.processReceived();
+    expect(premature.processed, 0);
+    expect(premature.rejected, 1);
+    expect((await (await database.database).query('orders')).single['status'], 'placed');
+
+    for (final status in ['preparing', 'ready', 'served']) {
+      const ticketId = 'terminal-ticket-completion';
+      await receive(
+        type: 'kot_ticket',
+        id: ticketId,
+        key: 'kot:$ticketId:$status',
+        payload: {
+          'id': ticketId,
+          'order_id': 'order-1',
+          'status': status,
+          'updated_at_utc_ms': 3000 + ['preparing', 'ready', 'served'].indexOf(status),
+        },
+        receivedAt: 3000 + ['preparing', 'ready', 'served'].indexOf(status),
+      );
+      final result = await processor.processReceived();
+      expect(result.processed, 1);
+      expect(result.rejected, 0);
+    }
+
+    await receive(
+      type: 'payment',
+      id: 'terminal-payment-completion',
+      key: 'payment:terminal-payment-completion',
+      payload: {
+        'id': 'terminal-payment-completion',
+        'order_id': 'order-1',
+        'method': 'cash',
+        'amount_paise': 1000,
+        'reference_number': null,
+        'created_at_utc_ms': 4000,
+      },
+      receivedAt: 4000,
+    );
+    final payment = await processor.processReceived();
+    expect(payment.processed, 1);
+    expect(payment.rejected, 0);
+
+    await receive(
+      type: 'order',
+      id: 'order-1',
+      key: 'order:order-1:completed',
+      payload: {
+        'id': 'order-1',
+        'status': 'completed',
+        'updated_at_utc_ms': 5000,
+      },
+      receivedAt: 5000,
+    );
+    final completed = await processor.processReceived();
+    expect(completed.processed, 1);
+    expect(completed.rejected, 0);
+
+    final db = await database.database;
+    final order = (await db.query('orders')).single;
+    expect(order['status'], 'completed');
+    expect(order['payment_status'], 'paid');
+    expect(await db.query('audit_logs',
+      where: "action = 'terminal_order_status_synced'"), hasLength(1));
+  });
+
   test('rejects order sync retries that change the persisted item snapshot', () async {
     await syncOrder();
 
