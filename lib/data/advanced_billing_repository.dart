@@ -57,6 +57,7 @@ class AdvancedBillingRepository {
         if (prior.length != bills.length) throw StateError('Split idempotency key was reused with a different number of bills.');
         for (var i = 0; i < bills.length; i++) {
           final saved = prior[i];
+          if (saved['order_id'] != orderId) throw StateError('Split idempotency key belongs to another order.');
           if (saved['idempotency_key'] != key + ':' + i.toString()) {
             throw StateError('Split idempotency key does not match the original bill allocation.');
           }
