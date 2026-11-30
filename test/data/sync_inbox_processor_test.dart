@@ -91,6 +91,88 @@ void main() {
 
 
 
+  test('rejects order sync retries that change the persisted item snapshot', () async {
+    await syncOrder();
+
+    await receive(
+      type: 'order',
+      id: 'order-1',
+      key: 'order:terminal:1-conflicting-item',
+      payload: {
+        'id': 'order-1',
+        'order_number': 'T-1',
+        'order_type': 'takeaway',
+        'subtotal_paise': 1000,
+        'tax_paise': 0,
+        'total_paise': 1000,
+        'created_at_utc_ms': 1000,
+        'items': [
+          {
+            'id': 'item-1',
+            'item_name_snapshot': 'Coffee',
+            'quantity_milli': 1000,
+            'unit_price_paise': 1000,
+            'tax_rate_basis_points': 0,
+            'discount_paise': 0,
+            'line_total_paise': 1000,
+            'created_at_utc_ms': 1000,
+          },
+        ],
+      },
+      receivedAt: 2000,
+    );
+
+    final conflict = await processor.processReceived();
+    expect(conflict.processed, 0);
+    expect(conflict.rejected, 1);
+
+    // A byte-for-byte equivalent business snapshot remains a safe retry.
+    await receive(
+      type: 'order',
+      id: 'order-1',
+      key: 'order:terminal:1-identical-retry',
+      payload: {
+        'id': 'order-1',
+        'order_number': 'T-1',
+        'order_type': 'takeaway',
+        'subtotal_paise': 1000,
+        'tax_paise': 0,
+        'total_paise': 1000,
+        'created_at_utc_ms': 1000,
+        'items': [
+          {
+            'id': 'item-1',
+            'item_name_snapshot': 'Tea',
+            'quantity_milli': 1000,
+            'unit_price_paise': 1000,
+            'tax_rate_basis_points': 0,
+            'discount_paise': 0,
+            'line_total_paise': 1000,
+            'created_at_utc_ms': 1000,
+          },
+        ],
+      },
+      receivedAt: 3000,
+    );
+    final retry = await processor.processReceived();
+    expect(retry.processed, 1);
+    expect(retry.rejected, 0);
+
+    final db = await database.database;
+    expect(await db.query('orders'), hasLength(1));
+    final items = await db.query('order_items');
+    expect(items, hasLength(1));
+    expect(items.single['item_name_snapshot'], 'Tea');
+    expect((await inbox.getEventStatus(
+      sourceDeviceId: deviceId,
+      idempotencyKey: 'order:terminal:1-conflicting-item',
+    ))?['status'], 'rejected');
+    expect((await inbox.getEventStatus(
+      sourceDeviceId: deviceId,
+      idempotencyKey: 'order:terminal:1-identical-retry',
+    ))?['status'], 'processed');
+  });
+
   test('rejects conflicting synced payment reference retries but accepts normalized matches', () async {
     await syncOrder();
 
