@@ -81,6 +81,33 @@ void main() {
       where: "movement_type = 'recipe_sale'"), isEmpty);
   });
 
+  test('ingredient restock and waste adjustments are idempotent and audited', () async {
+    final flour = await ingredients.saveIngredient(actor: owner, name: 'Flour',
+      unitCode: 'g', openingStockMilli: 100000, lowStockThresholdMilli: 10000);
+    final first = await ingredients.adjustIngredientStock(actor: owner,
+      ingredientId: flour, quantityDeltaMilli: 50000,
+      reason: 'Supplier delivery', idempotencyKey: 'flour-restock-1');
+    expect(first, 150000);
+    final retry = await ingredients.adjustIngredientStock(actor: owner,
+      ingredientId: flour, quantityDeltaMilli: 50000,
+      reason: 'Supplier delivery', idempotencyKey: 'flour-restock-1');
+    expect(retry, 150000);
+    final afterWaste = await ingredients.adjustIngredientStock(actor: owner,
+      ingredientId: flour, quantityDeltaMilli: -10000,
+      reason: 'Spillage', idempotencyKey: 'flour-waste-1');
+    expect(afterWaste, 140000);
+    await expectLater(ingredients.adjustIngredientStock(actor: owner,
+      ingredientId: flour, quantityDeltaMilli: -200000,
+      reason: 'Invalid waste', idempotencyKey: 'flour-waste-2'),
+      throwsA(isA<StateError>()));
+    final db = await database.database;
+    expect(await db.query('ingredient_movements',
+      where: 'ingredient_id = ?', whereArgs: [flour]), hasLength(3));
+    expect(await db.query('audit_logs',
+      where: "entity_type = 'ingredient' AND entity_id = ? AND action = 'ingredient_restocked'",
+      whereArgs: [flour]), hasLength(1));
+  });
+
   test('recipe requires active unique ingredients and positive quantities', () async {
     final salt = await ingredients.saveIngredient(actor: owner, name: 'Salt',
       unitCode: 'g', openingStockMilli: 50000, lowStockThresholdMilli: 1000);
