@@ -54,6 +54,9 @@ class SyncInboxProcessor {
             case 'payment':
               await _applyPayment(txn, event, decoded);
               break;
+            case 'refund':
+              await _applyRefund(txn, event, decoded);
+              break;
             case 'kot_ticket':
               await _applyKotStatus(txn, event, decoded);
               break;
@@ -261,6 +264,190 @@ class SyncInboxProcessor {
     });
   }
 
+  Future<void> _applyRefund(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final refundId = payload['id'];
+    final paymentId = payload['payment_id'];
+    final orderId = payload['order_id'];
+    final amount = payload['amount_paise'];
+    final reason = payload['reason'];
+    final createdAt = payload['created_at_utc_ms'];
+
+    if (refundId is! String || refundId.isEmpty ||
+        refundId != event['entity_id'] ||
+        paymentId is! String || paymentId.isEmpty ||
+        orderId is! String || orderId.isEmpty ||
+        amount is! int || amount <= 0 ||
+        reason is! String || reason.trim().isEmpty || reason.length > 500 ||
+        createdAt is! int || createdAt <= 0 ||
+        payload.keys.any((key) => ![
+          'id', 'payment_id', 'order_id', 'amount_paise', 'reason',
+          'created_at_utc_ms',
+        ].contains(key))) {
+      throw const FormatException('Refund payload is missing valid required fields.');
+    }
+
+    final masterKey = 'sync:$sourceDeviceId:$refundId';
+    final existing = await txn.query(
+      'refunds',
+      where: 'id = ? OR idempotency_key = ?',
+      whereArgs: [refundId, masterKey],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) {
+      final row = existing.single;
+      if (row['id'] != refundId || row['payment_id'] != paymentId ||
+          row['order_id'] != orderId || row['amount_paise'] != amount ||
+          row['reason'] != reason.trim()) {
+        throw StateError('Incoming refund conflicts with an existing master refund.');
+      }
+      return;
+    }
+
+    final payments = await txn.query(
+      'payments',
+      where: 'id = ? AND order_id = ? AND device_id = ?',
+      whereArgs: [paymentId, orderId, sourceDeviceId],
+      limit: 1,
+    );
+    if (payments.isEmpty) {
+      throw StateError('Refund references a payment that has not been synchronized by this terminal.');
+    }
+    final payment = payments.single;
+    if (payment['status'] != 'captured' || payment['amount_paise'] != amount) {
+      throw StateError('Refund must match one captured payment in full.');
+    }
+
+    final orders = await txn.query(
+      'orders',
+      where: 'id = ? AND device_id = ?',
+      whereArgs: [orderId, sourceDeviceId],
+      limit: 1,
+    );
+    if (orders.isEmpty) {
+      throw StateError('Refund references an order that has not been synchronized by this terminal.');
+    }
+
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.insert('refunds', {
+      'id': refundId,
+      'payment_id': paymentId,
+      'order_id': orderId,
+      'amount_paise': amount,
+      'reason': reason.trim(),
+      'idempotency_key': masterKey,
+      'created_by_user_id': null,
+      'created_at_utc_ms': createdAt,
+    });
+    await txn.update('payments', {'status': 'refunded'},
+      where: 'id = ?', whereArgs: [paymentId]);
+
+    final remaining = await txn.query(
+      'payments',
+      columns: ['id'],
+      where: "order_id = ? AND status != 'refunded'",
+      whereArgs: [orderId],
+      limit: 1,
+    );
+    if (remaining.isEmpty) {
+      final totals = await txn.rawQuery(
+        'SELECT COALESCE(SUM(amount_paise), 0) AS paid FROM payments WHERE order_id = ?',
+        [orderId],
+      );
+      final refunds = await txn.rawQuery(
+        'SELECT COALESCE(SUM(amount_paise), 0) AS refunded FROM refunds WHERE order_id = ?',
+        [orderId],
+      );
+      if (totals.single['paid'] == orders.single['total_paise'] &&
+          refunds.single['refunded'] == totals.single['paid']) {
+        await txn.update('orders', {
+          'payment_status': 'refunded',
+          'updated_at_utc_ms': now,
+          'synced_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [orderId]);
+      }
+    }
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'terminal_refund_synced',
+      'entity_type': 'refund',
+      'entity_id': refundId,
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId,
+        'payment_id': paymentId,
+        'order_id': orderId,
+        'amount_paise': amount,
+        'reason': reason.trim(),
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
+
+  Future<void> _applyOrderPaymentStatus(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final orderId = payload['id'];
+    final paymentStatus = payload['payment_status'];
+    final updatedAt = payload['updated_at_utc_ms'];
+    if (orderId is! String || orderId.isEmpty ||
+        orderId != event['entity_id'] || paymentStatus != 'refunded' ||
+        updatedAt is! int || updatedAt <= 0 ||
+        payload.keys.any((key) =>
+            !['id', 'payment_status', 'updated_at_utc_ms'].contains(key))) {
+      throw const FormatException('Order payment-status payload is invalid.');
+    }
+
+    final orders = await txn.query('orders',
+      where: 'id = ? AND device_id = ?',
+      whereArgs: [orderId, sourceDeviceId], limit: 1);
+    if (orders.isEmpty) {
+      throw StateError('Refund status references an order not synchronized by this terminal.');
+    }
+    if (orders.single['payment_status'] == 'refunded') return;
+
+    final payments = await txn.query('payments',
+      where: 'order_id = ?', whereArgs: [orderId]);
+    final refunds = await txn.rawQuery(
+      'SELECT COALESCE(SUM(amount_paise), 0) AS total FROM refunds WHERE order_id = ?',
+      [orderId]);
+    final paidTotal = payments.fold<int>(
+      0, (sum, row) => sum + (row['amount_paise'] as int));
+    final allRefunded = payments.isNotEmpty &&
+        payments.every((row) => row['status'] == 'refunded') &&
+        refunds.single['total'] == paidTotal &&
+        paidTotal == orders.single['total_paise'];
+    if (!allRefunded) {
+      throw StateError('Order cannot be marked refunded until every captured payment is fully refunded.');
+    }
+
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.update('orders', {
+      'payment_status': 'refunded',
+      'updated_at_utc_ms': now,
+      'synced_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [orderId]);
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'terminal_order_refund_status_synced',
+      'entity_type': 'order',
+      'entity_id': orderId,
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId,
+        'source_updated_at_utc_ms': updatedAt,
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
+
   Future<void> _applyStockMovement(
     Transaction txn,
     Map<String, Object?> event,
@@ -451,7 +638,11 @@ class SyncInboxProcessor {
     Map<String, dynamic> payload,
   ) async {
     if (!payload.containsKey('items')) {
-      await _applyOrderLifecycle(txn, event, payload);
+      if (payload.containsKey('payment_status')) {
+        await _applyOrderPaymentStatus(txn, event, payload);
+      } else {
+        await _applyOrderLifecycle(txn, event, payload);
+      }
       return;
     }
 
