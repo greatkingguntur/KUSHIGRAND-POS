@@ -331,6 +331,9 @@ class SyncInboxProcessor {
     if (orders.isEmpty) {
       throw StateError('Refund references an order that has not been synchronized by this terminal.');
     }
+    if (orders.single['payment_status'] != 'paid') {
+      throw StateError('Only a fully paid order can accept terminal refund events.');
+    }
 
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     await txn.insert('refunds', {
