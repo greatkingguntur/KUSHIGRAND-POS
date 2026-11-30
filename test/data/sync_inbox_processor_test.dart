@@ -972,4 +972,47 @@ void main() {
     expect(result.rejected, 1);
     expect((await db.query('kot_tickets')).single['status'], 'queued');
   });
+  test('defers split bill payments until source order and split allocation arrive', () async {
+    await receive(type: 'payment', id: 'split-payment-1', key: 'payment:split-payment-1',
+      payload: {
+        'id': 'split-payment-1', 'order_id': 'split-order-1', 'bill_id': 'split-bill-1',
+        'method': 'cash', 'amount_paise': 500, 'reference_number': null,
+        'created_at_utc_ms': 3000,
+      }, receivedAt: 1000);
+    await receive(type: 'split_bill', id: 'split-bill-1', key: 'split-bill:split-bill-1',
+      payload: {
+        'id': 'split-bill-1', 'order_id': 'split-order-1',
+        'bill_number': 'T-SPLIT-B01', 'total_paise': 1000,
+        'discount_paise': 0, 'service_charge_paise': 0,
+        'idempotency_key': 'split-request:0', 'created_at_utc_ms': 2000,
+        'items': [
+          {'id': 'split-line-1', 'order_item_id': 'split-item-1',
+            'quantity_milli': 1000, 'line_total_paise': 1000},
+        ],
+      }, receivedAt: 2000);
+    await receive(type: 'order', id: 'split-order-1', key: 'order:split-order-1',
+      payload: {
+        'id': 'split-order-1', 'order_number': 'T-SPLIT',
+        'order_type': 'takeaway', 'subtotal_paise': 1000,
+        'discount_paise': 0, 'service_charge_paise': 0,
+        'tax_paise': 0, 'total_paise': 1000, 'created_at_utc_ms': 1000,
+        'items': [
+          {'id': 'split-item-1', 'item_name_snapshot': 'Tea',
+            'quantity_milli': 1000, 'unit_price_paise': 1000,
+            'tax_rate_basis_points': 0, 'discount_paise': 0,
+            'line_total_paise': 1000, 'created_at_utc_ms': 1000},
+        ],
+      }, receivedAt: 3000);
+
+    final result = await processor.processReceived();
+    expect(result.processed, 3);
+    expect(result.rejected, 0);
+    final db = await database.database;
+    final payment = (await db.query('payments',
+      where: 'id = ?', whereArgs: ['split-payment-1'])).single;
+    expect(payment['bill_id'], 'split-bill-1');
+    expect((await db.query('split_bills',
+      where: 'id = ?', whereArgs: ['split-bill-1'])).single['status'], 'open');
+  });
+
 }
