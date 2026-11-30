@@ -76,6 +76,15 @@ class IngredientRepository {
           'low_stock_threshold_milli': lowStockThresholdMilli,
           'is_active': 1, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
         });
+        await txn.insert('sync_queue', {
+          'id': _id(), 'entity_type': 'ingredient', 'entity_id': ingredientId,
+          'operation': 'upsert', 'payload_json': jsonEncode({'id': ingredientId,
+            'name': cleanName, 'unit_code': unitCode, 'stock_quantity_milli': openingStockMilli,
+            'low_stock_threshold_milli': lowStockThresholdMilli, 'is_active': true,
+            'created_at_utc_ms': now, 'updated_at_utc_ms': now}),
+          'idempotency_key': 'ingredient:$ingredientId:$now', 'status': 'pending',
+          'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+        });
         if (openingStockMilli > 0) {
           await txn.insert('ingredient_movements', {
             'id': _id(), 'ingredient_id': ingredientId, 'movement_type': 'opening',
@@ -83,6 +92,17 @@ class IngredientRepository {
             'idempotency_key': 'ingredient-opening:$ingredientId',
             'reason': 'Opening balance', 'actor_user_id': actor.user.id,
             'created_at_utc_ms': now,
+          });
+          await txn.insert('sync_queue', {
+            'id': _id(), 'entity_type': 'ingredient_movement',
+            'entity_id': 'ingredient-opening:$ingredientId', 'operation': 'upsert',
+            'payload_json': jsonEncode({'ingredient_id': ingredientId, 'movement_type': 'opening',
+              'quantity_delta_milli': openingStockMilli,
+              'idempotency_key': 'ingredient-opening:$ingredientId',
+              'reason': 'Opening balance', 'created_at_utc_ms': now}),
+            'idempotency_key': 'ingredient-movement:ingredient-opening:$ingredientId',
+            'status': 'pending', 'attempt_count': 0, 'created_at_utc_ms': now + 1,
+            'updated_at_utc_ms': now,
           });
         }
       } else {
@@ -94,6 +114,15 @@ class IngredientRepository {
           'low_stock_threshold_milli': lowStockThresholdMilli,
           'updated_at_utc_ms': now,
         }, where: 'id = ?', whereArgs: [id]);
+        await txn.insert('sync_queue', {
+          'id': _id(), 'entity_type': 'ingredient', 'entity_id': ingredientId,
+          'operation': 'upsert', 'payload_json': jsonEncode({'id': ingredientId,
+            'name': cleanName, 'unit_code': unitCode,
+            'low_stock_threshold_milli': lowStockThresholdMilli, 'is_active': true,
+            'updated_at_utc_ms': now}),
+          'idempotency_key': 'ingredient:$ingredientId:$now', 'status': 'pending',
+          'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+        });
       }
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
