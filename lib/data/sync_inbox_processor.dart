@@ -382,11 +382,79 @@ class SyncInboxProcessor {
     });
   }
 
+  Future<void> _applyOrderLifecycle(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final orderId = payload['id'];
+    final status = payload['status'];
+    final updatedAt = payload['updated_at_utc_ms'];
+
+    if (orderId is! String || orderId.isEmpty ||
+        orderId != event['entity_id'] ||
+        !['completed', 'cancelled'].contains(status) ||
+        updatedAt is! int || updatedAt <= 0 ||
+        payload.keys.any((key) =>
+            !['id', 'status', 'updated_at_utc_ms'].contains(key))) {
+      throw const FormatException('Order lifecycle payload is missing valid required fields.');
+    }
+
+    final rows = await txn.query(
+      'orders',
+      where: 'id = ? AND device_id = ?',
+      whereArgs: [orderId, sourceDeviceId],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      throw StateError('Order lifecycle update references an order that has not been synchronized by this terminal.');
+    }
+    final order = rows.single;
+    final current = order['status'] as String;
+    if (current == status) return;
+
+    if (status == 'completed') {
+      if (current != 'served' || order['payment_status'] != 'paid') {
+        throw StateError('An order can be completed only after it is served and fully paid.');
+      }
+    } else if (current == 'served' || current == 'completed' ||
+        current == 'cancelled' || order['payment_status'] != 'unpaid') {
+      throw StateError('An order cannot be cancelled in its current state.');
+    }
+
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.update('orders', {
+      'status': status,
+      'updated_at_utc_ms': updatedAt,
+      'synced_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [orderId]);
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'terminal_order_status_synced',
+      'entity_type': 'order',
+      'entity_id': orderId,
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId,
+        'from': current,
+        'to': status,
+        'source_updated_at_utc_ms': updatedAt,
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
+
   Future<void> _applyOrder(
     Transaction txn,
     Map<String, Object?> event,
     Map<String, dynamic> payload,
   ) async {
+    if (!payload.containsKey('items')) {
+      await _applyOrderLifecycle(txn, event, payload);
+      return;
+    }
+
     final sourceDeviceId = event['source_device_id'] as String;
     final orderId = payload['id'];
     final orderNumber = payload['order_number'];
