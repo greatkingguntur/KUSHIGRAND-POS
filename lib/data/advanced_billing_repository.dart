@@ -75,6 +75,40 @@ class AdvancedBillingRepository {
 
       final remainingQty = {for (final x in sourceItems) x['id'] as String: x['quantity_milli'] as int};
       final remainingAmount = {for (final x in sourceItems) x['id'] as String: x['line_total_paise'] as int};
+      final grossByBill = <int>[];
+      final previewQty = Map<String, int>.from(remainingQty);
+      final previewAmount = Map<String, int>.from(remainingAmount);
+      for (final group in bills) {
+        var gross = 0;
+        for (final line in group) {
+          final qLeft = previewQty[line.orderItemId]!;
+          final aLeft = previewAmount[line.orderItemId]!;
+          final amount = line.quantityMilli == qLeft ? aLeft : _roundDiv(aLeft * line.quantityMilli, qLeft);
+          previewQty[line.orderItemId] = qLeft - line.quantityMilli;
+          previewAmount[line.orderItemId] = aLeft - amount;
+          gross += amount;
+        }
+        grossByBill.add(gross);
+      }
+      final grossTotal = grossByBill.fold<int>(0, (sum, value) => sum + value);
+      final discountTotal = orders.single['discount_paise'] as int? ?? 0;
+      final serviceTotal = orders.single['service_charge_paise'] as int? ?? 0;
+      if (discountTotal > grossTotal) throw StateError('Order discount exceeds the allocated item value.');
+      final discounts = <int>[];
+      final services = <int>[];
+      var discountRemaining = discountTotal;
+      var serviceRemaining = serviceTotal;
+      for (var i = 0; i < bills.length; i++) {
+        final isLast = i == bills.length - 1;
+        final discount = isLast ? discountRemaining :
+          (grossTotal == 0 ? 0 : _roundDiv(discountTotal * grossByBill[i], grossTotal));
+        final service = isLast ? serviceRemaining :
+          (grossTotal == 0 ? 0 : _roundDiv(serviceTotal * grossByBill[i], grossTotal));
+        discounts.add(discount);
+        services.add(service);
+        discountRemaining -= discount;
+        serviceRemaining -= service;
+      }
       final now = _now();
       final result = <Map<String, Object?>>[];
       for (var i = 0; i < bills.length; i++) {
@@ -92,9 +126,13 @@ class AdvancedBillingRepository {
             'quantity_milli': line.quantityMilli, 'line_total_paise': amount});
         }
         final billKey = key + ':' + i.toString();
+        final billDiscount = discounts[i];
+        final billService = services[i];
+        final adjustedTotal = total - billDiscount + billService;
         final bill = <String, Object?>{'id': billId, 'order_id': orderId,
           'bill_number': (orders.single['order_number'] as String) + '-B' + (i + 1).toString().padLeft(2, '0'),
-          'total_paise': total, 'status': 'open', 'idempotency_key': billKey,
+          'total_paise': adjustedTotal, 'discount_paise': billDiscount,
+          'service_charge_paise': billService, 'status': 'open', 'idempotency_key': billKey,
           'created_at_utc_ms': now};
         await txn.insert('split_bills', bill);
         for (final row in itemRows) { await txn.insert('split_bill_items', row); }
