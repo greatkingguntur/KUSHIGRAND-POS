@@ -19,6 +19,7 @@ void main() {
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('kushigrand-backup-test-');
+    await Directory('${root.path}/backups').create();
     appDatabase = AppDatabase(databasePath: '${root.path}/live.db');
     db = await appDatabase.database;
     backups = DatabaseBackupService(
