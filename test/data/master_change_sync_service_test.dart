@@ -118,4 +118,43 @@ void main() {
     expect(await db.query('ingredient_movements'), isEmpty);
     expect(await cursors.read('master-cert'), 0);
   });
+  test('rejects a page with a missing sequence without applying or advancing', () async {
+    final client = _FakeMasterFeed(MasterChangePage(
+      changes: [
+        movement(sequence: 2, source: 'terminal-B', key: 'gap-2', delta: 5000),
+      ],
+      nextCursor: 2,
+    ));
+    final service = MasterChangeSyncService(
+      database: database, client: client,
+      masterIdentity: 'master-cert', localDeviceId: 'terminal-A',
+    );
+
+    await expectLater(service.syncOnce(), throwsA(isA<FormatException>()));
+    final db = await database.database;
+    expect((await db.query('ingredients')).single['stock_quantity_milli'], 10000);
+    expect(await db.query('ingredient_movements'), isEmpty);
+    expect(await cursors.read('master-cert'), 0);
+  });
+
+  test('rejects out-of-order events before applying any part of the page', () async {
+    final client = _FakeMasterFeed(MasterChangePage(
+      changes: [
+        movement(sequence: 1, source: 'terminal-B', key: 'ordered-1', delta: 1000),
+        movement(sequence: 3, source: 'terminal-B', key: 'ordered-3', delta: 1000),
+      ],
+      nextCursor: 3,
+    ));
+    final service = MasterChangeSyncService(
+      database: database, client: client,
+      masterIdentity: 'master-cert', localDeviceId: 'terminal-A',
+    );
+
+    await expectLater(service.syncOnce(), throwsA(isA<FormatException>()));
+    final db = await database.database;
+    expect((await db.query('ingredients')).single['stock_quantity_milli'], 10000);
+    expect(await db.query('ingredient_movements'), isEmpty);
+    expect(await cursors.read('master-cert'), 0);
+  });
+
 }
