@@ -100,6 +100,23 @@ class PurchaseRepository {
         'details_json': jsonEncode({'name': cleanName, 'active': active}),
         'created_at_utc_ms': now,
       });
+      final supplier = (await txn.query('suppliers',
+        where: 'id = ?', whereArgs: [supplierId], limit: 1)).single;
+      final supplierPayload = <String, Object?>{
+        'id': supplierId, 'name': supplier['name'],
+        'phone': supplier['phone'], 'email': supplier['email'],
+        'gstin': supplier['gstin'], 'address': supplier['address'],
+        'is_active': supplier['is_active'] == 1,
+        'created_at_utc_ms': supplier['created_at_utc_ms'],
+        'updated_at_utc_ms': supplier['updated_at_utc_ms'],
+      };
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'supplier', 'entity_id': supplierId,
+        'operation': 'upsert', 'payload_json': jsonEncode(supplierPayload),
+        'idempotency_key': 'supplier:$supplierId:$now:' + _id(),
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
     });
     return supplierId;
   }
@@ -203,6 +220,24 @@ class PurchaseRepository {
         'invoice_number': invoice, 'total_cost_paise': total,
         'idempotency_key': key, 'received_by_user_id': actor.user.id,
         'received_at_utc_ms': now,
+      });
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'purchase', 'entity_id': purchaseId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'id': purchaseId, 'supplier_id': supplierId,
+          'invoice_number': invoice, 'total_cost_paise': total,
+          'received_at_utc_ms': now,
+          'items': prepared.map((item) => <String, Object?>{
+            'id': item['line_id'], 'sku': item['sku'],
+            'name': item['name'], 'quantity_milli': item['quantity'],
+            'unit_cost_paise': item['unit_cost'],
+            'line_total_paise': item['line_total'],
+          }).toList(),
+        }),
+        'idempotency_key': 'purchase:$purchaseId',
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
       });
       for (final item in prepared) {
         final menuItemId = item['menu_item_id'] as String;
