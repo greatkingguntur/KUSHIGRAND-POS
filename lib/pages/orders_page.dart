@@ -190,79 +190,168 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   Future<void> _splitOrder(Map<String, Object?> order, List<Map<String, Object?>> items) async {
-    final controllers = <String, TextEditingController>{};
-    for (final item in items) {
-      final qty = item['quantity_milli'] as int;
-      final firstQty = qty > 1 ? qty ~/ 2 : 0;
-      controllers[item['id'] as String] = TextEditingController(
-        text: (firstQty / 1000).toStringAsFixed(3));
+    // The cashier can add as many bills as required. Quantities are entered
+    // per item and bill; validation requires every source quantity exactly once.
+    final controllers = <List<TextEditingController>>[];
+    void addBill() {
+      final column = <TextEditingController>[];
+      for (var i = 0; i < items.length; i++) {
+        column.add(TextEditingController(text: '0'));
+      }
+      controllers.add(column);
     }
+    addBill();
+    addBill();
+    for (var i = 0; i < items.length; i++) {
+      final quantity = items[i]['quantity_milli'] as int;
+      final first = quantity ~/ 2;
+      controllers[0][i].text = (first / 1000).toStringAsFixed(3);
+      controllers[1][i].text = ((quantity - first) / 1000).toStringAsFixed(3);
+    }
+
     String? validation;
     final allocations = await showDialog<List<List<SplitBillLineInput>>>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(builder: (context, refreshDialog) =>
-        AlertDialog(
-          title: const Text('Split order into two bills'),
-          content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Choose the quantity for Bill 1. Remaining quantities go to Bill 2.'),
-              const SizedBox(height: 12),
-              for (final item in items)
-                Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [
-                  Expanded(child: Text((item['item_name_snapshot'] as String) +
-                    ' (total ' + ((item['quantity_milli'] as int) / 1000).toStringAsFixed(3) + ')')),
-                  SizedBox(width: 110, child: TextField(
-                    controller: controllers[item['id'] as String],
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Bill 1 qty'),
-                  )),
-                ])),
-              if (validation != null) Padding(padding: const EdgeInsets.only(top: 8),
-                child: Text(validation!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
-            ],
-          ))),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refreshDialog) => AlertDialog(
+          title: const Text('Split order into bills'),
+          content: SizedBox(
+            width: 620,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Allocate each item quantity across two or more bills. Every quantity must be assigned exactly once.'),
+                  const SizedBox(height: 12),
+                  for (var billIndex = 0; billIndex < controllers.length; billIndex++)
+                    Row(
+                      children: [
+                        Expanded(child: Text('Bill ${billIndex + 1}', style: const TextStyle(fontWeight: FontWeight.bold))),
+                        if (controllers.length > 2)
+                          IconButton(
+                            tooltip: 'Remove bill ${billIndex + 1}',
+                            onPressed: () => refreshDialog(() {
+                              final removed = controllers.removeAt(billIndex);
+                              for (final controller in removed) { controller.dispose(); }
+                            }),
+                            icon: const Icon(Icons.remove_circle_outline),
+                          ),
+                      ],
+                    ),
+                  for (var itemIndex = 0; itemIndex < items.length; itemIndex++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${items[itemIndex]['item_name_snapshot']} • total ${((items[itemIndex]['quantity_milli'] as int) / 1000).toStringAsFixed(3)}'),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              for (var billIndex = 0; billIndex < controllers.length; billIndex++)
+                                SizedBox(
+                                  width: 112,
+                                  child: TextField(
+                                    controller: controllers[billIndex][itemIndex],
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    decoration: InputDecoration(
+                                      labelText: 'Bill ${billIndex + 1} qty',
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: controllers.length >= 10
+                      ? null
+                      : () => refreshDialog(() {
+                          addBill();
+                          validation = null;
+                        }),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add another bill'),
+                  ),
+                  if (validation != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(validation!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    ),
+                ],
+              ),
+            ),
+          ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-            FilledButton(onPressed: () {
-              final first = <SplitBillLineInput>[];
-              final second = <SplitBillLineInput>[];
-              for (final item in items) {
-                final id = item['id'] as String;
-                final total = item['quantity_milli'] as int;
-                final qtyA = _parseSplitQuantity(controllers[id]!.text);
-                if (qtyA == null || qtyA > total) {
-                  refreshDialog(() => validation = 'Enter a valid quantity not greater than the order quantity.');
-                  return;
+            FilledButton(
+              onPressed: () {
+                final result = <List<SplitBillLineInput>>[];
+                for (var billIndex = 0; billIndex < controllers.length; billIndex++) {
+                  final lines = <SplitBillLineInput>[];
+                  for (var itemIndex = 0; itemIndex < items.length; itemIndex++) {
+                    final quantity = _parseSplitQuantity(controllers[billIndex][itemIndex].text);
+                    if (quantity == null) {
+                      refreshDialog(() => validation = 'Enter valid quantities with up to three decimal places.');
+                      return;
+                    }
+                    if (quantity > 0) {
+                      lines.add(SplitBillLineInput(
+                        orderItemId: items[itemIndex]['id'] as String,
+                        quantityMilli: quantity,
+                      ));
+                    }
+                  }
+                  if (lines.isEmpty) {
+                    refreshDialog(() => validation = 'Every bill must contain at least one item or quantity.');
+                    return;
+                  }
+                  result.add(lines);
                 }
-                final qtyB = total - qtyA;
-                if (qtyA > 0) first.add(SplitBillLineInput(orderItemId: id, quantityMilli: qtyA));
-                if (qtyB > 0) second.add(SplitBillLineInput(orderItemId: id, quantityMilli: qtyB));
-              }
-              if (first.isEmpty || second.isEmpty) {
-                refreshDialog(() => validation = 'Both bills must contain at least one item or quantity.');
-                return;
-              }
-              Navigator.pop(dialogContext, [first, second]);
-            }, child: const Text('Create bills')),
+                for (var itemIndex = 0; itemIndex < items.length; itemIndex++) {
+                  final expected = items[itemIndex]['quantity_milli'] as int;
+                  final allocated = controllers.fold<int>(
+                    0,
+                    (sum, column) => sum + (_parseSplitQuantity(column[itemIndex].text) ?? -expected - 1),
+                  );
+                  if (allocated != expected) {
+                    refreshDialog(() => validation = 'Bill quantities must add up exactly to the original quantity for every item.');
+                    return;
+                  }
+                }
+                Navigator.pop(dialogContext, result);
+              },
+              child: const Text('Create bills'),
+            ),
           ],
-        )),
+        ),
+      ),
     );
-    for (final controller in controllers.values) { controller.dispose(); }
+    for (final column in controllers) {
+      for (final controller in column) { controller.dispose(); }
+    }
     if (allocations == null || !mounted) return;
     try {
-      final bills = await advancedBilling.createSplitBills(actor: widget.actor,
+      final bills = await advancedBilling.createSplitBills(
+        actor: widget.actor,
         orderId: order['id'] as String,
         idempotencyKey: 'ui-split-' + DateTime.now().microsecondsSinceEpoch.toString(),
-        bills: allocations);
+        bills: allocations,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Created ' + bills.length.toString() + ' split bills.')));
+          SnackBar(content: Text('Created ${bills.length} split bills.')),
+        );
         await _showDetails(order);
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
@@ -500,7 +589,7 @@ class _OrdersPageState extends State<OrdersPage> {
                   _splitOrder(order, items);
                 },
                 icon: const Icon(Icons.call_split),
-                label: const Text('Split into two bills'),
+                label: const Text('Split into bills'),
               ),
             TextButton.icon(
               onPressed: () => _printThermalReceipt(order, items, payments),
