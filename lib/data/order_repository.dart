@@ -531,7 +531,7 @@ class OrderRepository {
         'payload_json': jsonEncode({'id': orderId, 'payment_status': 'refunded',
           'updated_at_utc_ms': now}),
         'idempotency_key': 'order:$orderId:refunded', 'status': 'pending',
-        'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+        'attempt_count': 0, 'created_at_utc_ms': now + 1, 'updated_at_utc_ms': now,
       });
       return total;
     });
