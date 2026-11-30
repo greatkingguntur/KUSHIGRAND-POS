@@ -41,7 +41,7 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
       final directory = Directory(p.join(databaseDirectory, 'backups'));
       await directory.create(recursive: true);
       final files = await directory
-          .list()
+          .list(followLinks: false)
           .where((entity) => entity is File &&
               p.basename(entity.path).startsWith('kushigrand-') &&
               p.extension(entity.path) == '.db')
@@ -79,10 +79,18 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
       await _loadBackups();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Backup created and verified: ${p.basename(file.path)}')),
+        SnackBar(
+          content: Text(
+            'Backup created and verified. Keeping the latest '
+            '${DatabaseBackupService.defaultBackupRetentionCount} backups.',
+          ),
+        ),
       );
     } catch (e) {
-      if (mounted) setState(() => error = 'Backup failed: $e');
+      if (mounted) {
+        await _loadBackups();
+        if (mounted) setState(() => error = 'Backup/retention operation failed: $e');
+      }
     } finally {
       if (mounted) setState(() => creating = false);
     }
@@ -203,7 +211,8 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
                   const SizedBox(height: 8),
                   const Text(
                     'Each backup is checked for SQLite integrity and the '
-                    'current schema version before it is listed as created. '
+                    'current schema version before it is retained. The app '
+                    'automatically keeps the 10 most recent verified backups. '
                     'Backup files contain sensitive restaurant, staff, '
                     'customer, order and payment data. Do not share them '
                     'through public storage or unencrypted channels.',
