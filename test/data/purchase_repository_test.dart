@@ -211,9 +211,11 @@ void main() {
       }
       final firstPass = await processor.processReceived();
       expect(firstPass.rejected, 0);
-      expect(firstPass.processed, 1); // Supplier is applied; purchase is deferred.
+      // The processor retries deferred events after applying their parent,
+      // so the supplier and purchase both complete in this processing cycle.
+      expect(firstPass.processed, 2);
       final secondPass = await processor.processReceived();
-      expect(secondPass.processed, 1);
+      expect(secondPass.processed, 0);
       expect(secondPass.rejected, 0);
 
       final masterPurchases = PurchaseRepository(masterDatabase);

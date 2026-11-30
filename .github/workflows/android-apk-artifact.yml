@@ -41,6 +41,33 @@ jobs:
       - name: Generate Android platform runner
         run: bash tool/ensure_android_platform.sh
 
+      - name: Use direct Gradle distribution download host
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
+          if not wrapper.is_file():
+              raise SystemExit(f"Expected generated Gradle wrapper not found: {wrapper}")
+
+          source = wrapper.read_text()
+          updated, replacements = re.subn(
+              r"(?m)^distributionUrl=.*$",
+              "distributionUrl=https\\://downloads.gradle.org/distributions/gradle-9.5.0-all.zip",
+              source,
+          )
+          if replacements != 1:
+              raise SystemExit(
+                  f"Expected exactly one Gradle distributionUrl, found {replacements}"
+              )
+          wrapper.write_text(updated)
+          if "https\\://downloads.gradle.org/distributions/gradle-9.5.0-all.zip" not in updated:
+              raise SystemExit("Direct Gradle distribution URL was not applied")
+          print("Configured Gradle wrapper to use downloads.gradle.org")
+          PY
+
       - name: Set Android compile SDK for printer permissions
         shell: bash
         run: |

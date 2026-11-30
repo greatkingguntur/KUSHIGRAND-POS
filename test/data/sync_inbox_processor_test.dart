@@ -187,6 +187,85 @@ void main() {
       where: "movement_type IN ('sale', 'sale_void')"), hasLength(2));
   });
 
+  test('defers refund and payment events received before their source order', () async {
+    await receive(
+      type: 'refund',
+      id: 'refund-out-of-order',
+      key: 'refund:out-of-order',
+      payload: {
+        'id': 'refund-out-of-order',
+        'payment_id': 'payment-out-of-order',
+        'order_id': 'order-out-of-order',
+        'amount_paise': 1000,
+        'reason': 'Customer request',
+        'created_at_utc_ms': 3000,
+      },
+      receivedAt: 1000,
+    );
+    await receive(
+      type: 'payment',
+      id: 'payment-out-of-order',
+      key: 'payment:out-of-order',
+      payload: {
+        'id': 'payment-out-of-order',
+        'order_id': 'order-out-of-order',
+        'method': 'cash',
+        'amount_paise': 1000,
+        'reference_number': null,
+        'created_at_utc_ms': 2000,
+      },
+      receivedAt: 2000,
+    );
+    await receive(
+      type: 'order',
+      id: 'order-out-of-order',
+      key: 'order:out-of-order',
+      payload: {
+        'id': 'order-out-of-order',
+        'order_number': 'T-OUT-OF-ORDER',
+        'order_type': 'takeaway',
+        'subtotal_paise': 1000,
+        'tax_paise': 0,
+        'total_paise': 1000,
+        'created_at_utc_ms': 1000,
+        'items': [
+          {
+            'id': 'item-out-of-order',
+            'item_name_snapshot': 'Tea',
+            'quantity_milli': 1000,
+            'unit_price_paise': 1000,
+            'tax_rate_basis_points': 0,
+            'discount_paise': 0,
+            'line_total_paise': 1000,
+            'created_at_utc_ms': 1000,
+          },
+        ],
+      },
+      receivedAt: 3000,
+    );
+
+    final result = await processor.processReceived();
+    expect(result.processed, 3);
+    expect(result.rejected, 0);
+
+    final db = await database.database;
+    expect((await db.query('orders',
+      where: 'id = ?', whereArgs: ['order-out-of-order']))
+        .single['payment_status'], 'refunded');
+    expect(await db.query('payments',
+      where: 'id = ?', whereArgs: ['payment-out-of-order']), hasLength(1));
+    expect(await db.query('refunds',
+      where: 'id = ?', whereArgs: ['refund-out-of-order']), hasLength(1));
+    for (final key in [
+      'refund:out-of-order',
+      'payment:out-of-order',
+      'order:out-of-order',
+    ]) {
+      expect((await inbox.getEventStatus(
+        sourceDeviceId: deviceId, idempotencyKey: key))?['status'], 'processed');
+    }
+  });
+
   test('syncs full refunds idempotently and marks order refunded only after all payments', () async {
     await syncOrder();
 
