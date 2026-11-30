@@ -138,7 +138,7 @@ class _PurchaseManagementPageState extends State<PurchaseManagementPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<String>(
-              value: supplierId, isExpanded: true,
+              initialValue: supplierId, isExpanded: true,
               decoration: const InputDecoration(labelText: 'Supplier'),
               items: suppliers.map((s) => DropdownMenuItem<String>(
                 value: s['id'] as String, child: Text(s['name'] as String))).toList(),
@@ -146,7 +146,7 @@ class _PurchaseManagementPageState extends State<PurchaseManagementPage> {
             ),
             TextField(controller: invoice, decoration: const InputDecoration(labelText: 'Invoice number *')),
             DropdownButtonFormField<String>(
-              value: itemId, isExpanded: true,
+              initialValue: itemId, isExpanded: true,
               decoration: const InputDecoration(labelText: 'Stock item'),
               items: menuItems.map((item) => DropdownMenuItem<String>(
                 value: item.id, child: Text('${item.name} • ${item.sku}'))).toList(),
@@ -239,7 +239,7 @@ class _PurchaseManagementPageState extends State<PurchaseManagementPage> {
               style: const TextStyle(fontWeight: FontWeight.w700)),
             onTap: () async {
               final lines = await purchases.getPurchaseItems(purchase['id'] as String);
-              if (!mounted) return;
+              if (!context.mounted) return;
               await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
                 title: Text('Invoice ${purchase['invoice_number']}'),
                 content: SizedBox(width: 420, child: ListView(shrinkWrap: true,
