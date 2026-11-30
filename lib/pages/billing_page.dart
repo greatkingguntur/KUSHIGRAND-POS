@@ -240,38 +240,16 @@ class _BillingPageState extends State<BillingPage> {
     if (pendingCheckout != null) {
       attempt = pendingCheckout!;
     } else {
-      final method = await showDialog<String>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: const Text('Collect payment'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-              child: Text('Amount due: ${money(totalPaise)}',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-            ),
-            for (final option in const [
-              ('cash', 'Cash', Icons.payments_outlined),
-              ('upi', 'UPI', Icons.qr_code_2),
-              ('card', 'Card', Icons.credit_card),
-              ('other', 'Other', Icons.more_horiz),
-            ])
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, option.$1),
-                child: Row(children: [
-                  Icon(option.$3), const SizedBox(width: 12), Text(option.$2),
-                ]),
-              ),
-          ],
-        ),
-      );
-      if (method == null || !mounted) return;
+      final options = await _collectCheckoutOptions();
+      if (options == null || !mounted) return;
       attempt = {
         'order_key': _key(),
         'payment_key': _key(),
+        'discount_paise': options['discount_paise'],
+        'service_charge_paise': options['service_charge_paise'],
+        'payments': options['payments'],
         'order_type': orderType,
         'table_id': orderType == 'dine_in' ? selectedTableId : null,
-        'method': method,
         'lines': menuItems.where((item) => (quantities[item.id] ?? 0) > 0)
           .map((item) => {
             'menu_item_id': item.id,
