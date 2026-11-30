@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -39,6 +40,8 @@ class LanSyncServer {
   final SyncInboxProcessor? _processor;
   final MasterTlsIdentity _tlsIdentity;
   HttpServer? _server;
+  int _activeRequests = 0;
+  Completer<void>? _requestsDrained;
 
   String? get certificateFingerprint => _tlsIdentity.fingerprint;
 
@@ -56,7 +59,17 @@ class LanSyncServer {
       shared: false,
     );
     _server = server;
-    server.listen(_handleRequest, onError: (_) {});
+    server.listen((request) {
+      _activeRequests++;
+      _handleRequest(request).catchError((Object _) {}).whenComplete(() {
+        _activeRequests--;
+        if (_activeRequests == 0) {
+          final drained = _requestsDrained;
+          _requestsDrained = null;
+          if (drained != null && !drained.isCompleted) drained.complete();
+        }
+      });
+    }, onError: (_) {});
     return Uri(scheme: 'https', host: server.address.address, port: server.port);
   }
 
@@ -64,6 +77,19 @@ class LanSyncServer {
     final server = _server;
     _server = null;
     await server?.close(force: true);
+    if (_activeRequests > 0) {
+      final drained = Completer<void>();
+      _requestsDrained = drained;
+      if (_activeRequests == 0 && !drained.isCompleted) drained.complete();
+      await drained.future.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () {
+          throw TimeoutException(
+            'Master sync requests did not finish before database restore.',
+          );
+        },
+      );
+    }
   }
 
   Future<void> _handleRequest(HttpRequest request) async {
