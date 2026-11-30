@@ -277,6 +277,19 @@ class SyncInboxProcessor {
       if (sourceItems.isEmpty) {
         throw const SyncDependencyPending('Waiting for split bill source order items.');
       }
+      final priorAllocations = await txn.rawQuery('''
+        SELECT COALESCE(SUM(sbi.quantity_milli), 0) AS allocated
+        FROM split_bill_items sbi
+        JOIN split_bills sb ON sb.id = sbi.split_bill_id
+        WHERE sb.order_id = ? AND sbi.order_item_id = ?
+      ''', [orderId, orderItemId]);
+      final sourceQuantity = sourceItems.single['quantity_milli'] as int;
+      final alreadyAllocated = priorAllocations.single['allocated'] as int;
+      final currentBillAllocated = parsedItems.where((x) => x['order_item_id'] == orderItemId)
+        .fold<int>(0, (sum, x) => sum + (x['quantity_milli'] as int));
+      if (alreadyAllocated + currentBillAllocated + quantity > sourceQuantity) {
+        throw StateError('Split bill events over-allocate an order item quantity.');
+      }
       parsedItems.add({'id': itemId, 'split_bill_id': id,
         'order_item_id': orderItemId, 'quantity_milli': quantity,
         'line_total_paise': amount});
@@ -337,7 +350,7 @@ class SyncInboxProcessor {
 
       if (row['id'] != paymentId || row['order_id'] != orderId ||
           row['payment_method'] != method || row['amount_paise'] != amount ||
-          row['device_id'] != sourceDeviceId ||
+          row['device_id'] != sourceDeviceId || row['bill_id'] != billId ||
           normalizedReference(row['reference_number']) !=
               normalizedReference(reference)) {
         throw StateError('Incoming payment conflicts with an existing master payment.');
