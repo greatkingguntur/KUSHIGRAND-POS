@@ -118,7 +118,7 @@ void main() {
       idempotencyKey: 'rollback-key', lines: [
         PurchaseLineInput(menuItemId: teaId,
           quantityMilli: 5000, unitCostPaise: 100),
-        PurchaseLineInput(menuItemId: 'missing-item',
+        const PurchaseLineInput(menuItemId: 'missing-item',
           quantityMilli: 1000, unitCostPaise: 100),
       ]), throwsA(isA<StateError>()));
     final inventory = await stock.getInventory();
