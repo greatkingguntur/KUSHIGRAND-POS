@@ -82,6 +82,7 @@ class ReceiptService {
           _total('Subtotal', order['subtotal_paise']),
           _total('Discount', order['discount_paise']),
           _total('GST', order['tax_paise']),
+          _total('Service charge', order['service_charge_paise']),
           pw.Divider(),
           _total('TOTAL', total, bold: true),
           pw.SizedBox(height: 5),
