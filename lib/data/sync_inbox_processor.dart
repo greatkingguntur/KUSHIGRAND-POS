@@ -257,6 +257,21 @@ class SyncInboxProcessor {
           (row['service_charge_paise'] ?? 0) != serviceCharge) {
         throw StateError('Incoming split bill conflicts with an existing bill.');
       }
+      final priorItems = await txn.query('split_bill_items',
+        where: 'split_bill_id = ?', whereArgs: [id]);
+      final incomingById = {
+        for (final item in items) if (item is Map<String, dynamic>) item['id'] as String: item,
+      };
+      if (priorItems.length != incomingById.length ||
+          priorItems.any((priorItem) {
+            final incoming = incomingById[priorItem['id']];
+            return incoming == null ||
+                incoming['order_item_id'] != priorItem['order_item_id'] ||
+                incoming['quantity_milli'] != priorItem['quantity_milli'] ||
+                incoming['line_total_paise'] != priorItem['line_total_paise'];
+          })) {
+        throw StateError('Incoming split bill item allocations conflict with the existing bill.');
+      }
       return;
     }
     await _orderForSource(txn, orderId, sourceDeviceId);
