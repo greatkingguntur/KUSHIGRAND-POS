@@ -91,6 +91,64 @@ void main() {
 
 
 
+  test('rejects conflicting synced payment reference retries but accepts normalized matches', () async {
+    await syncOrder();
+
+    Map<String, Object?> paymentPayload(String reference) => {
+      'id': 'terminal-payment-1',
+      'order_id': 'order-1',
+      'method': 'upi',
+      'amount_paise': 500,
+      'reference_number': reference,
+      'created_at_utc_ms': 2000,
+    };
+
+    await receive(
+      type: 'payment',
+      id: 'terminal-payment-1',
+      key: 'payment:terminal:1',
+      payload: paymentPayload('UPI-ORIGINAL'),
+      receivedAt: 2000,
+    );
+    final first = await processor.processReceived();
+    expect(first.processed, 1);
+    expect(first.rejected, 0);
+
+    await receive(
+      type: 'payment',
+      id: 'terminal-payment-1',
+      key: 'payment:terminal:1-conflict',
+      payload: paymentPayload('UPI-CHANGED'),
+      receivedAt: 3000,
+    );
+    final conflict = await processor.processReceived();
+    expect(conflict.processed, 0);
+    expect(conflict.rejected, 1);
+
+    await receive(
+      type: 'payment',
+      id: 'terminal-payment-1',
+      key: 'payment:terminal:1-normalized-retry',
+      payload: paymentPayload('  UPI-ORIGINAL  '),
+      receivedAt: 4000,
+    );
+    final retry = await processor.processReceived();
+    expect(retry.processed, 1);
+    expect(retry.rejected, 0);
+
+    final db = await database.database;
+    expect(await db.query('payments'), hasLength(1));
+    expect((await db.query('payments')).single['reference_number'], 'UPI-ORIGINAL');
+    expect((await inbox.getEventStatus(
+      sourceDeviceId: deviceId,
+      idempotencyKey: 'payment:terminal:1-conflict',
+    ))?['status'], 'rejected');
+    expect((await inbox.getEventStatus(
+      sourceDeviceId: deviceId,
+      idempotencyKey: 'payment:terminal:1-normalized-retry',
+    ))?['status'], 'processed');
+  });
+
   test('isolates identical local keys across terminals and rejects cross-terminal order replay', () async {
     await syncOrder();
     final second = await DeviceRepository(database).registerTerminal(
