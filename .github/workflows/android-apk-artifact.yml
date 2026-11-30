@@ -52,8 +52,8 @@ jobs:
 
           source = gradle_file.read_text()
           updated, replacements = re.subn(
-              r"(?m)^(\\s*compileSdk\\s*=\\s*)(?:flutter\\.compileSdkVersion|\\d+)(\\s*)$",
-              r"\\g<1>37\\g<2>",
+              r"(?m)^(\s*compileSdk\s*=\s*)(?:flutter\.compileSdkVersion|\\d+)(\s*)$",
+              r"\g<1>37\g<2>",
               source,
           )
           if replacements != 1:
@@ -62,7 +62,7 @@ jobs:
                   "refusing to continue with an unverified Gradle edit."
               )
           gradle_file.write_text(updated)
-          if not re.search(r"(?m)^\\s*compileSdk\\s*=\\s*37\\s*$", updated):
+          if not re.search(r"(?m)^\s*compileSdk\s*=\s*37\s*$", updated):
               raise SystemExit("compileSdk was not set to 37 as expected")
           print("Verified Android compileSdk = 37")
           PY
