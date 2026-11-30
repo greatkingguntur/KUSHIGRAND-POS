@@ -81,6 +81,9 @@ class SyncInboxProcessor {
               case 'order':
                 await _applyOrder(txn, event, decoded);
                 break;
+              case 'split_bill':
+                await _applySplitBill(txn, event, decoded);
+                break;
               case 'payment':
                 await _applyPayment(txn, event, decoded);
                 break;
@@ -215,6 +218,81 @@ class SyncInboxProcessor {
     });
   }
 
+  Future<void> _applySplitBill(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final id = payload['id'];
+    final orderId = payload['order_id'];
+    final billNumber = payload['bill_number'];
+    final total = payload['total_paise'];
+    final idempotencyKey = payload['idempotency_key'];
+    final createdAt = payload['created_at_utc_ms'];
+    final items = payload['items'];
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        orderId is! String || orderId.isEmpty ||
+        billNumber is! String || billNumber.isEmpty ||
+        total is! int || total < 0 ||
+        idempotencyKey is! String || idempotencyKey.isEmpty ||
+        createdAt is! int || createdAt <= 0 || items is! List || items.isEmpty) {
+      throw const FormatException('Split bill payload is missing valid required fields.');
+    }
+    final existing = await txn.query('split_bills',
+      where: 'id = ? OR idempotency_key = ?',
+      whereArgs: [id, 'sync:$sourceDeviceId:$id'], limit: 1);
+    if (existing.isNotEmpty) {
+      final row = existing.single;
+      if (row['id'] != id || row['order_id'] != orderId ||
+          row['bill_number'] != billNumber || row['total_paise'] != total) {
+        throw StateError('Incoming split bill conflicts with an existing bill.');
+      }
+      return;
+    }
+    await _orderForSource(txn, orderId, sourceDeviceId);
+    var calculatedTotal = 0;
+    final parsedItems = <Map<String, Object?>>[];
+    for (final raw in items) {
+      if (raw is! Map<String, dynamic>) {
+        throw const FormatException('Split bill item must be an object.');
+      }
+      final itemId = raw['id'];
+      final orderItemId = raw['order_item_id'];
+      final quantity = raw['quantity_milli'];
+      final amount = raw['line_total_paise'];
+      if (itemId is! String || itemId.isEmpty ||
+          orderItemId is! String || orderItemId.isEmpty ||
+          quantity is! int || quantity <= 0 ||
+          amount is! int || amount < 0) {
+        throw const FormatException('Split bill item fields are invalid.');
+      }
+      final sourceItems = await txn.query('order_items',
+        where: 'id = ? AND order_id = ?', whereArgs: [orderItemId, orderId], limit: 1);
+      if (sourceItems.isEmpty) {
+        throw const SyncDependencyPending('Waiting for split bill source order items.');
+      }
+      parsedItems.add({'id': itemId, 'split_bill_id': id,
+        'order_item_id': orderItemId, 'quantity_milli': quantity,
+        'line_total_paise': amount});
+      calculatedTotal += amount;
+    }
+    if (calculatedTotal != total) {
+      throw StateError('Split bill total does not match its allocated item totals.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.insert('split_bills', {'id': id, 'order_id': orderId,
+      'bill_number': billNumber, 'total_paise': total, 'status': 'open',
+      'idempotency_key': 'sync:$sourceDeviceId:$id', 'created_at_utc_ms': createdAt});
+    for (final item in parsedItems) {
+      await txn.insert('split_bill_items', item);
+    }
+    await txn.insert('audit_logs', {'id': _id(), 'actor_user_id': null,
+      'action': 'terminal_split_bill_synced', 'entity_type': 'split_bill',
+      'entity_id': id, 'details_json': jsonEncode({'source_device_id': sourceDeviceId,
+        'order_id': orderId, 'bill_number': billNumber}), 'created_at_utc_ms': now});
+  }
+
   Future<void> _applyPayment(
     Transaction txn,
     Map<String, Object?> event,
@@ -227,6 +305,7 @@ class SyncInboxProcessor {
     final amount = payload['amount_paise'];
     final createdAt = payload['created_at_utc_ms'];
     final reference = payload['reference_number'];
+    final billId = payload['bill_id'];
 
     if (paymentId is! String || paymentId.isEmpty ||
         paymentId != event['entity_id'] ||
@@ -234,7 +313,8 @@ class SyncInboxProcessor {
         !['cash', 'upi', 'card', 'other'].contains(method) ||
         amount is! int || amount <= 0 ||
         createdAt is! int || createdAt <= 0 ||
-        (reference != null && reference is! String)) {
+        (reference != null && reference is! String) ||
+        (billId != null && (billId is! String || billId.isEmpty))) {
       throw const FormatException('Payment payload is missing valid required fields.');
     }
 
@@ -273,10 +353,31 @@ class SyncInboxProcessor {
       throw StateError('Incoming payment exceeds the order outstanding balance.');
     }
 
+    Map<String, Object?>? splitBill;
+    if (billId != null) {
+      final billRows = await txn.query('split_bills',
+        where: 'id = ?', whereArgs: [billId], limit: 1);
+      if (billRows.isEmpty) {
+        throw const SyncDependencyPending('Waiting for source split bill before applying its payment.');
+      }
+      splitBill = billRows.single;
+      if (splitBill['order_id'] != orderId) {
+        throw StateError('Payment references a split bill from a different order.');
+      }
+      final billPaidRows = await txn.rawQuery(
+        "SELECT COALESCE(SUM(amount_paise), 0) AS paid FROM payments WHERE bill_id = ? AND status = 'captured'",
+        [billId]);
+      final billPaid = billPaidRows.single['paid'] as int;
+      if (amount > (splitBill['total_paise'] as int) - billPaid) {
+        throw StateError('Incoming payment exceeds split bill outstanding balance.');
+      }
+    }
+
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     await txn.insert('payments', {
       'id': paymentId,
       'order_id': orderId,
+      'bill_id': billId,
       'payment_method': method,
       'amount_paise': amount,
       'reference_number': reference,
@@ -285,6 +386,14 @@ class SyncInboxProcessor {
       'device_id': sourceDeviceId,
       'created_at_utc_ms': createdAt,
     });
+    if (splitBill != null) {
+      final nextBillPaidRows = await txn.rawQuery(
+        "SELECT COALESCE(SUM(amount_paise), 0) AS paid FROM payments WHERE bill_id = ? AND status = 'captured'",
+        [billId]);
+      if (nextBillPaidRows.single['paid'] == splitBill['total_paise']) {
+        await txn.update('split_bills', {'status': 'paid'}, where: 'id = ?', whereArgs: [billId]);
+      }
+    }
     await txn.update('orders', {
       'payment_status': paid + amount == total ? 'paid' : 'partial',
       'updated_at_utc_ms': now,
