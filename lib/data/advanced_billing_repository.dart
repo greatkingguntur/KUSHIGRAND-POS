@@ -231,4 +231,38 @@ class AdvancedBillingRepository {
       return paymentId;
     });
   }
+  Future<void> recordReceiptPrint({
+    required AuthSession actor,
+    required String orderId,
+    required String format,
+    String? billId,
+    required String idempotencyKey,
+  }) async {
+    if (!['pdf', 'thermal'].contains(format)) throw ArgumentError('Unsupported receipt format.');
+    if (idempotencyKey.trim().isEmpty) throw ArgumentError('Receipt print key is required.');
+    final db = await database.database;
+    await db.transaction((txn) async {
+      await _actor(txn, actor);
+      final orders = await txn.query('orders', columns: ['id'],
+        where: 'id = ?', whereArgs: [orderId], limit: 1);
+      if (orders.isEmpty) throw StateError('Receipt order not found.');
+      if (billId != null) {
+        final bills = await txn.query('split_bills', columns: ['id'],
+          where: 'id = ? AND order_id = ?', whereArgs: [billId, orderId], limit: 1);
+        if (bills.isEmpty) throw StateError('Receipt bill does not belong to this order.');
+      }
+      await txn.insert('receipt_prints', {
+        'id': _id(), 'order_id': orderId, 'bill_id': billId, 'format': format,
+        'idempotency_key': idempotencyKey.trim(), 'printed_by_user_id': actor.user.id,
+        'created_at_utc_ms': _now(),
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getReceiptPrintHistory(String orderId) async {
+    final db = await database.database;
+    return db.query('receipt_prints', where: 'order_id = ?',
+      whereArgs: [orderId], orderBy: 'created_at_utc_ms DESC');
+  }
+
 }
