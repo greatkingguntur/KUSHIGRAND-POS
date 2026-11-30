@@ -259,9 +259,13 @@ class SyncInboxProcessor {
       }
       final priorItems = await txn.query('split_bill_items',
         where: 'split_bill_id = ?', whereArgs: [id]);
-      final incomingById = {
-        for (final item in items) if (item is Map<String, dynamic>) item['id'] as String: item,
-      };
+      final incomingById = <String, Map<String, dynamic>>{};
+      for (final raw in items) {
+        if (raw is! Map<String, dynamic> || raw['id'] is! String || (raw['id'] as String).isEmpty) {
+          throw const FormatException('Split bill item identity is invalid.');
+        }
+        incomingById[raw['id'] as String] = raw;
+      }
       if (priorItems.length != incomingById.length ||
           priorItems.any((priorItem) {
             final incoming = incomingById[priorItem['id']];
