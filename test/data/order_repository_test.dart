@@ -117,6 +117,40 @@ void main() {
     expect(await (await database.database).query('orders'), hasLength(1));
   });
 
+  test('rejects reuse of order idempotency key with a different request', () async {
+    final first = await orders.createOrder(
+      actor: owner,
+      idempotencyKey: 'same-order-key',
+      orderType: 'dine_in',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+
+    await expectLater(
+      orders.createOrder(
+        actor: owner,
+        idempotencyKey: 'same-order-key',
+        orderType: 'takeaway',
+        lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      orders.createOrder(
+        actor: owner,
+        idempotencyKey: 'same-order-key',
+        orderType: 'dine_in',
+        lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)],
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    final db = await database.database;
+    expect((await db.query('orders')), hasLength(1));
+    expect((await db.query('order_items', where: 'order_id = ?', whereArgs: [first.id])), hasLength(1));
+    expect((await db.query('kot_tickets', where: 'order_id = ?', whereArgs: [first.id])), hasLength(1));
+    expect((await db.query('sync_queue', where: 'entity_type = ?', whereArgs: ['order'])), hasLength(1));
+  });
+
   test('rejects unreviewed or unavailable menu items and invalid quantities', () async {
     final unreviewed = await (await database.database).insert('menu_items', {
       'id': 'needs-review', 'name': 'Unknown item', 'price_paise': 1000,

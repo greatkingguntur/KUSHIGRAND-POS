@@ -108,8 +108,54 @@ class OrderRepository {
       final prior = await txn.query('orders', where: 'idempotency_key = ?', whereArgs: [key], limit: 1);
       if (prior.isNotEmpty) {
         final row = prior.single;
-        return CreatedOrder(id: row['id'] as String, orderNumber: row['order_number'] as String,
-          totalPaise: row['total_paise'] as int, reused: true);
+        Object? normalized(Object? value) {
+          if (value is! String) return value;
+          final trimmed = value.trim();
+          return trimmed.isEmpty ? null : trimmed;
+        }
+
+        final existingItems = await txn.query(
+          'order_items',
+          where: 'order_id = ?',
+          whereArgs: [row['id']],
+        );
+        String itemSignature(String? menuItemId, int quantityMilli, Object? notes) =>
+            jsonEncode([menuItemId, quantityMilli, normalized(notes)]);
+        final requestedSignatures = lines
+            .map((line) => itemSignature(
+                  line.menuItemId,
+                  line.quantityMilli,
+                  line.notes,
+                ))
+            .toList()
+          ..sort();
+        final existingSignatures = existingItems
+            .map((item) => itemSignature(
+                  item['menu_item_id'] as String?,
+                  item['quantity_milli'] as int,
+                  item['notes'],
+                ))
+            .toList()
+          ..sort();
+
+        final sameHeader = row['order_type'] == orderType &&
+            row['table_id'] == tableId &&
+            normalized(row['customer_name']) == normalized(customerName) &&
+            normalized(row['customer_phone']) == normalized(customerPhone) &&
+            normalized(row['notes']) == normalized(notes);
+        if (!sameHeader ||
+            jsonEncode(requestedSignatures) != jsonEncode(existingSignatures)) {
+          throw StateError(
+            'This order idempotency key was already used for a different order request.',
+          );
+        }
+
+        return CreatedOrder(
+          id: row['id'] as String,
+          orderNumber: row['order_number'] as String,
+          totalPaise: row['total_paise'] as int,
+          reused: true,
+        );
       }
 
       final deviceId = await _localDeviceId(txn);
