@@ -175,6 +175,14 @@ void main() {
         actor: masterOwner, menuItemId: masterTeaId,
         openingQuantityMilli: 0, lowStockThresholdMilli: 1000,
         idempotencyKey: 'master-tea-opening');
+      final masterCoffeeRowsForStock = await (await masterDatabase.database).query(
+        'menu_items', columns: ['id'],
+        where: 'sku = ?', whereArgs: ['COFFEE-001']);
+      await StockRepository(masterDatabase).enableTracking(
+        actor: masterOwner,
+        menuItemId: masterCoffeeRowsForStock.single['id'] as String,
+        openingQuantityMilli: 0, lowStockThresholdMilli: 1000,
+        idempotencyKey: 'master-coffee-opening');
       final terminal = await DeviceRepository(masterDatabase).registerTerminal(
         actor: masterOwner, deviceName: 'Purchase terminal');
       final inbox = SyncInboxRepository(masterDatabase);
