@@ -278,14 +278,31 @@ class _BillingPageState extends State<BillingPage> {
         orderType: attempt['order_type'] as String,
         tableId: attempt['table_id'] as String?,
         lines: lines,
+        discountPaise: (attempt['discount_paise'] as int?) ?? 0,
+        serviceChargePaise: (attempt['service_charge_paise'] as int?) ?? 0,
       );
-      await orderRepository.recordPayment(
-        actor: widget.actor,
-        orderId: order.id,
-        idempotencyKey: attempt['payment_key'] as String,
-        method: attempt['method'] as String,
-        amountPaise: order.totalPaise,
-      );
+      final rawPayments = attempt['payments'];
+      if (rawPayments is List) {
+        for (final raw in rawPayments) {
+          final payment = Map<String, dynamic>.from(raw as Map);
+          final reference = (payment['reference_number'] as String?)?.trim();
+          await orderRepository.recordPayment(
+            actor: widget.actor, orderId: order.id,
+            idempotencyKey: payment['key'] as String,
+            method: payment['method'] as String,
+            amountPaise: payment['amount_paise'] as int,
+            referenceNumber: reference == null || reference.isEmpty ? null : reference,
+          );
+        }
+      } else {
+        // Resume checkout attempts saved by an older app version.
+        await orderRepository.recordPayment(
+          actor: widget.actor, orderId: order.id,
+          idempotencyKey: attempt['payment_key'] as String,
+          method: attempt['method'] as String,
+          amountPaise: order.totalPaise,
+        );
+      }
       await orderRepository.completeCheckoutAttempt();
       if (!mounted) return;
       setState(() {
