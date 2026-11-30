@@ -14,7 +14,7 @@ import 'master_change_cursor_repository.dart';
 class MasterChangeSyncService {
   MasterChangeSyncService({
     required AppDatabase database,
-    required LanSyncClient client,
+    required MasterChangeFeedClient client,
     required String masterIdentity,
     required String localDeviceId,
   })  : _database = database,
@@ -23,7 +23,7 @@ class MasterChangeSyncService {
         _localDeviceId = localDeviceId;
 
   final AppDatabase _database;
-  final LanSyncClient _client;
+  final MasterChangeFeedClient _client;
   final String _masterIdentity;
   final String _localDeviceId;
 
