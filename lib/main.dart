@@ -17,8 +17,6 @@ import 'pages/orders_page.dart';
 import 'pages/sales_reports_page.dart';
 import 'pages/inventory_page.dart';
 import 'pages/backup_management_page.dart';
-import 'pages/printer_settings_page.dart';
-import 'pages/staff_management_page.dart';
 import 'pages/settings_hub_page.dart';
 import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
