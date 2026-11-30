@@ -48,6 +48,38 @@ void main() {
     expect(validation.schemaVersion, AppDatabase.schemaVersion);
   });
 
+  test('automatically retains only the requested newest backups', () async {
+    final first = await backups.createBackup(keepMostRecent: 3);
+    final second = await backups.createBackup(keepMostRecent: 3);
+    final third = await backups.createBackup(keepMostRecent: 2);
+
+    final retained = await Directory('${root.path}/backups')
+        .list()
+        .where((entity) => entity is File)
+        .cast<File>()
+        .toList();
+
+    expect(retained, hasLength(2));
+    expect(await third.exists(), isTrue);
+    expect(await first.exists(), isFalse);
+    expect(await second.exists(), isTrue);
+  });
+
+  test('rejects unsafe backup retention limits', () async {
+    await expectLater(
+      backups.createBackup(keepMostRecent: 0),
+      throwsArgumentError,
+    );
+    await expectLater(
+      backups.createBackup(keepMostRecent: 101),
+      throwsArgumentError,
+    );
+    expect(
+      await Directory('${root.path}/backups').list().length,
+      0,
+    );
+  });
+
   test('deletes a backup only from the configured backup directory', () async {
     final backup = await backups.createBackup();
     await backups.deleteBackup(backup);

@@ -28,16 +28,31 @@ class DatabaseBackupService {
   })  : _appDatabase = appDatabase,
         _backupDirectory = backupDirectory;
 
+  static const int defaultBackupRetentionCount = 10;
+
   final AppDatabase _appDatabase;
   final Directory _backupDirectory;
 
-  Future<File> createBackup() async {
+  Future<File> createBackup({
+    int keepMostRecent = defaultBackupRetentionCount,
+  }) async {
+    if (keepMostRecent < 1 || keepMostRecent > 100) {
+      throw ArgumentError.value(
+        keepMostRecent,
+        'keepMostRecent',
+        'Retention count must be between 1 and 100.',
+      );
+    }
     await _backupDirectory.create(recursive: true);
     final db = await _appDatabase.database;
-    final timestamp = DateTime.now().toUtc().toIso8601String()
-        .replaceAll(':', '-');
+    final now = DateTime.now().toUtc();
+    final timestamp = now.toIso8601String().replaceAll(':', '-');
+    final uniqueSuffix = now.microsecondsSinceEpoch;
     final destination = File(
-      p.join(_backupDirectory.path, 'kushigrand-$timestamp.db'),
+      p.join(
+        _backupDirectory.path,
+        'kushigrand-$timestamp-$uniqueSuffix.db',
+      ),
     );
     await db.execute('VACUUM INTO ?', [destination.path]);
     final validation = await validateBackup(destination);
@@ -45,7 +60,44 @@ class DatabaseBackupService {
       if (await destination.exists()) await destination.delete();
       throw StateError(validation.error ?? 'Backup validation failed.');
     }
+
+    // Retention runs only after the new snapshot passes integrity and schema
+    // validation, so a failed backup never causes older backups to be pruned.
+    await _pruneBackups(
+      keepMostRecent: keepMostRecent,
+      newestBackup: destination,
+    );
     return destination;
+  }
+
+  Future<void> _pruneBackups({
+    required int keepMostRecent,
+    required File newestBackup,
+  }) async {
+    final candidates = <File>[];
+    await for (final entity in _backupDirectory.list(followLinks: false)) {
+      if (entity is File) {
+        final name = p.basename(entity.path);
+        if (name.startsWith('kushigrand-') && p.extension(name) == '.db') {
+          candidates.add(entity);
+        }
+      }
+    }
+
+    final modified = <String, DateTime>{};
+    for (final file in candidates) {
+      modified[file.path] = await file.lastModified();
+    }
+    candidates.sort((a, b) {
+      if (a.path == newestBackup.path) return -1;
+      if (b.path == newestBackup.path) return 1;
+      final byModified = modified[b.path]!.compareTo(modified[a.path]!);
+      return byModified != 0 ? byModified : b.path.compareTo(a.path);
+    });
+
+    for (final obsolete in candidates.skip(keepMostRecent)) {
+      await deleteBackup(obsolete);
+    }
   }
 
   /// Deletes only a backup file owned by this service's backup directory.
