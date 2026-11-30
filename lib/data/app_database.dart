@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 13;
+  static const int schemaVersion = 14;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -65,6 +65,9 @@ class AppDatabase {
     }
     if (oldVersion < 13) {
       await _createMasterChangeLogSchema(db);
+    }
+    if (oldVersion < 14) {
+      await _createMasterChangeCursorSchema(db);
     }
     if (oldVersion < 7) {
       await db.execute('''CREATE TABLE sync_inbox (
@@ -193,6 +196,14 @@ class AppDatabase {
       UNIQUE(source_device_id, idempotency_key)
     )''');
     await db.execute('CREATE INDEX idx_master_change_log_sequence ON master_change_log(sequence)');
+  }
+
+  Future<void> _createMasterChangeCursorSchema(DatabaseExecutor db) async {
+    await db.execute('''CREATE TABLE master_change_cursors (
+      master_device_id TEXT PRIMARY KEY,
+      last_sequence INTEGER NOT NULL DEFAULT 0 CHECK (last_sequence >= 0),
+      updated_at_utc_ms INTEGER NOT NULL
+    )''');
   }
 
   Future<void> _createPurchaseSchema(Database db) async {
@@ -583,6 +594,11 @@ class AppDatabase {
       UNIQUE(source_device_id, idempotency_key)
     )''',
     'CREATE INDEX idx_master_change_log_sequence ON master_change_log(sequence)',
+    '''CREATE TABLE master_change_cursors (
+      master_device_id TEXT PRIMARY KEY,
+      last_sequence INTEGER NOT NULL DEFAULT 0 CHECK (last_sequence >= 0),
+      updated_at_utc_ms INTEGER NOT NULL
+    )''',
     '''
     CREATE TABLE recipe_sync_versions (
       menu_item_id TEXT PRIMARY KEY,
