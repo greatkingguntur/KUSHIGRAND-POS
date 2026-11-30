@@ -198,7 +198,7 @@ class AdvancedBillingRepository {
 
   Future<List<Map<String, Object?>>> getSplitBillItems(String billId) async =>
       (await database.database).rawQuery('''
-        SELECT sbi.*, oi.item_name_snapshot
+        SELECT sbi.*, oi.item_name_snapshot, oi.unit_price_paise, oi.tax_rate_basis_points
         FROM split_bill_items sbi JOIN order_items oi ON oi.id = sbi.order_item_id
         WHERE sbi.split_bill_id = ? ORDER BY oi.created_at_utc_ms
       ''', [billId]);
