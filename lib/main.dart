@@ -13,11 +13,11 @@ import 'pages/billing_page.dart';
 import 'pages/menu_page.dart';
 import 'pages/kitchen_page.dart';
 import 'pages/dining_tables_page.dart';
-import 'pages/staff_management_page.dart';
 import 'pages/orders_page.dart';
 import 'pages/sales_reports_page.dart';
 import 'pages/inventory_page.dart';
 import 'pages/backup_management_page.dart';
+import 'pages/printer_settings_page.dart';
 import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
 
@@ -170,7 +170,7 @@ class _PosShellState extends State<PosShell> {
     NavigationDestination(icon: Icon(Icons.table_restaurant_outlined), selectedIcon: Icon(Icons.table_restaurant), label: 'Tables'),
     NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Reports'),
     NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Inventory'),
-    NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
+    NavigationDestination(icon: Icon(Icons.print_outlined), selectedIcon: Icon(Icons.print), label: 'Printers'),
     NavigationDestination(icon: Icon(Icons.backup_outlined), selectedIcon: Icon(Icons.backup), label: 'Backups'),
   ];
 
@@ -259,7 +259,7 @@ class _PosShellState extends State<PosShell> {
           5 => DiningTablesPage(actor: widget.session),
           6 => const SalesReportsPage(),
           7 => InventoryPage(actor: widget.session),
-          8 => StaffManagementPage(actor: widget.session),
+          8 => PrinterSettingsPage(actor: widget.session),
           9 => BackupManagementPage(actor: widget.session),
           _ => FeaturePlaceholder(title: destinations[selectedIndex].label),
         }),
