@@ -106,6 +106,7 @@ class _FakeClient implements TerminalSyncClient {
   @override
   Future<Map<String, int>> syncPending({
     required SyncQueueRepository queue,
+    int batchSize = 50,
   }) async {
     syncCalls++;
     return {'sent': 1, 'duplicates': 0, 'failed': 0};
