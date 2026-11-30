@@ -5,6 +5,7 @@ import 'package:workmanager/workmanager.dart';
 
 import '../data/app_database.dart';
 import '../data/sync_queue_repository.dart';
+import 'database_maintenance_lock.dart';
 import 'lan_sync_transport.dart';
 import 'terminal_connection_settings.dart';
 
@@ -18,14 +19,18 @@ void terminalBackgroundCallbackDispatcher() {
     if (task != terminalBackgroundSyncTask) return true;
     WidgetsFlutterBinding.ensureInitialized();
     DartPluginRegistrant.ensureInitialized();
-    return TerminalBackgroundSyncRunner.runOnce(
-      loadConfig: () => TerminalConnectionSettings().read(),
-      createQueue: () => SyncQueueRepository(AppDatabase.instance),
-      createClient: (config) => LanSyncClient(
-        masterUri: config.masterUri,
-        deviceId: config.deviceId,
-        pairingToken: config.pairingToken,
-        certificateFingerprint: config.certificateFingerprint,
+    final maintenanceLock =
+        await DatabaseMaintenanceLock.forApplicationDatabase();
+    return maintenanceLock.synchronized(
+      () => TerminalBackgroundSyncRunner.runOnce(
+        loadConfig: () => TerminalConnectionSettings().read(),
+        createQueue: () => SyncQueueRepository(AppDatabase.instance),
+        createClient: (config) => LanSyncClient(
+          masterUri: config.masterUri,
+          deviceId: config.deviceId,
+          pairingToken: config.pairingToken,
+          certificateFingerprint: config.certificateFingerprint,
+        ),
       ),
     );
   });
@@ -122,6 +127,12 @@ class TerminalBackgroundSyncScheduler {
 
   Future<void> cancel() async {
     await initialize();
+    // Cancel periodic and initial catch-up work by tag as well as unique name.
+    // This also requests cancellation of a worker that is currently running.
+    await Workmanager().cancelByTag(terminalBackgroundSyncUniqueName);
+    await Workmanager().cancelByUniqueName(
+      '$terminalBackgroundSyncUniqueName-initial',
+    );
     await Workmanager().cancelByUniqueName(terminalBackgroundSyncUniqueName);
   }
 }

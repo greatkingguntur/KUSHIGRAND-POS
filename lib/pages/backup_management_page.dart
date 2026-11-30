@@ -9,6 +9,10 @@ import 'package:sqflite/sqflite.dart';
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../services/database_backup_service.dart';
+import '../services/database_maintenance_lock.dart';
+import '../services/master_sync_runtime.dart';
+import '../services/terminal_background_sync.dart';
+import '../services/terminal_sync_runtime.dart';
 
 class BackupManagementPage extends StatefulWidget {
   const BackupManagementPage({super.key, required this.actor});
@@ -23,6 +27,7 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
   List<File> backups = [];
   bool loading = true;
   bool creating = false;
+  bool restoring = false;
   String? error;
 
   @override
@@ -128,6 +133,100 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
     }
   }
 
+  Future<void> _restoreBackup(File file) async {
+    if (restoring || creating) return;
+    final databaseDirectory = await getDatabasesPath();
+    final service = DatabaseBackupService(
+      appDatabase: AppDatabase.instance,
+      backupDirectory: Directory(p.join(databaseDirectory, 'backups')),
+    );
+
+    final validation = await service.validateBackup(file);
+    if (!mounted) return;
+    if (!validation.isValid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'This backup cannot be restored: '
+            '${validation.error ?? 'validation failed.'}',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Replace this device’s POS database?'),
+        content: Text(
+          'Restore ${p.basename(file.path)}? This replaces all local data '
+          'with the selected snapshot, including orders, payments, inventory, '
+          'staff changes and queued sync events created after the backup. '
+          'Changes on other devices are not changed. Make sure all terminals '
+          'have synchronized before continuing.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Restore database'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      restoring = true;
+      error = null;
+    });
+    final master = MasterSyncRuntime.instance;
+    final wasMasterRunning = master.isRunning;
+    final masterPort = master.port ?? 8765;
+    try {
+      // Stop all app-owned database activity before replacing the live file.
+      await master.stop();
+      await TerminalSyncRuntime.instance.stopAndWait();
+      await TerminalBackgroundSyncScheduler.instance.cancel();
+      final maintenanceLock =
+          await DatabaseMaintenanceLock.forApplicationDatabase();
+      await maintenanceLock.synchronized(() => service.restoreBackup(file));
+
+      if (!mounted) return;
+      await _loadBackups();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Database restored and integrity-checked successfully.'),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => error = 'Database restore failed: $e');
+      }
+    } finally {
+      // Restore the synchronization state that was active before the operation.
+      try {
+        TerminalSyncRuntime.instance.start();
+        await TerminalBackgroundSyncScheduler.instance.ensureScheduledIfPaired();
+        if (wasMasterRunning) await master.start(port: masterPort);
+      } catch (restartError) {
+        if (mounted) {
+          setState(() {
+            error = '${error == null ? '' : '$error\n'}'
+                'Database was restored, but synchronization could not restart: '
+                '$restartError';
+          });
+        }
+      }
+      if (mounted) setState(() => restoring = false);
+    }
+  }
+
   Future<void> _deleteBackup(File file) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -221,7 +320,7 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
                   Align(
                     alignment: Alignment.centerRight,
                     child: FilledButton.icon(
-                      onPressed: creating ? null : _createBackup,
+                      onPressed: creating || restoring ? null : _createBackup,
                       icon: creating
                           ? const SizedBox(
                               width: 16,
@@ -229,7 +328,7 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.backup_outlined),
-                      label: Text(creating ? 'Creating backup…' : 'Create backup now'),
+                      label: Text(restoring ? 'Restoring…' : creating ? 'Creating backup…' : 'Create backup now'),
                     ),
                   ),
                 ],
@@ -280,17 +379,45 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
                       subtitle: Text(snapshot.hasData
                           ? _fileSize(snapshot.data!)
                           : 'Reading file size…'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TextButton(
-                            onPressed: () => _validateBackup(file),
-                            child: const Text('Validate'),
+                      trailing: PopupMenuButton<String>(
+                        enabled: !restoring && !creating,
+                        onSelected: (action) {
+                          switch (action) {
+                            case 'validate':
+                              _validateBackup(file);
+                              break;
+                            case 'restore':
+                              _restoreBackup(file);
+                              break;
+                            case 'delete':
+                              _deleteBackup(file);
+                              break;
+                          }
+                        },
+                        itemBuilder: (context) => const [
+                          PopupMenuItem(
+                            value: 'validate',
+                            child: ListTile(
+                              leading: Icon(Icons.verified_outlined),
+                              title: Text('Validate'),
+                              contentPadding: EdgeInsets.zero,
+                            ),
                           ),
-                          IconButton(
-                            tooltip: 'Delete backup',
-                            onPressed: () => _deleteBackup(file),
-                            icon: const Icon(Icons.delete_outline),
+                          PopupMenuItem(
+                            value: 'restore',
+                            child: ListTile(
+                              leading: Icon(Icons.settings_backup_restore),
+                              title: Text('Restore'),
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'delete',
+                            child: ListTile(
+                              leading: Icon(Icons.delete_outline),
+                              title: Text('Delete'),
+                              contentPadding: EdgeInsets.zero,
+                            ),
                           ),
                         ],
                       ),
@@ -302,10 +429,11 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
             child: Padding(
               padding: EdgeInsets.all(12),
               child: Text(
-                'Restore is not exposed in this screen yet. It will be enabled '
-                'only after the app can safely stop active billing, master '
-                'LAN sync and background database work before replacing the '
-                'live database.',
+                'Restore replaces this device’s entire local database. '
+                'The app pauses master and terminal synchronization while '
+                'restoring. Always synchronize connected terminals first; '
+                'unsynchronized events created after the selected backup '
+                'will not be present in the restored database.',
               ),
             ),
           ),

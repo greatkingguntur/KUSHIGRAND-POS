@@ -19,6 +19,7 @@ class TerminalSyncRuntime extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _timer;
   bool _started = false;
   bool _busy = false;
+  Completer<void>? _idleCompleter;
   bool _paired = false;
   bool _masterReachable = false;
   bool _foreground = true;
@@ -56,6 +57,14 @@ class TerminalSyncRuntime extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
   }
 
+  /// Stops new foreground sync attempts and waits for an in-flight attempt
+  /// to finish before a controlled database replacement.
+  Future<void> stopAndWait() async {
+    stop();
+    final inFlight = _idleCompleter;
+    if (inFlight != null) await inFlight.future;
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
@@ -65,6 +74,7 @@ class TerminalSyncRuntime extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> syncNow() async {
     if (_busy) return;
     _busy = true;
+    _idleCompleter = Completer<void>();
     _lastAttemptAt = DateTime.now();
     _lastError = null;
     notifyListeners();
@@ -110,6 +120,9 @@ class TerminalSyncRuntime extends ChangeNotifier with WidgetsBindingObserver {
       client?.close(force: true);
       _busy = false;
       notifyListeners();
+      final idle = _idleCompleter;
+      _idleCompleter = null;
+      if (idle != null && !idle.isCompleted) idle.complete();
     }
   }
 }
