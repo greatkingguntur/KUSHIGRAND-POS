@@ -20,6 +20,7 @@ dependencies:
   workmanager: ^0.10.10
   esc_pos_utils_plus: ^2.0.4
   print_bluetooth_thermal_plus: ^1.0.0
+  permission_handler: ^13.0.2
 
 dev_dependencies:
   flutter_test:
