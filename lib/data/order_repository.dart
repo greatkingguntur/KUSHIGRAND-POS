@@ -293,7 +293,16 @@ class OrderRepository {
       final prior = await txn.query('payments', where: 'idempotency_key = ?', whereArgs: [key], limit: 1);
       if (prior.isNotEmpty) {
         final row = prior.single;
-        if (row['order_id'] != orderId || row['payment_method'] != method || row['amount_paise'] != amountPaise) {
+        String? normalizedReference(String? value) {
+          final trimmed = value?.trim();
+          return trimmed == null || trimmed.isEmpty ? null : trimmed;
+        }
+
+        if (row['order_id'] != orderId ||
+            row['payment_method'] != method ||
+            row['amount_paise'] != amountPaise ||
+            normalizedReference(row['reference_number'] as String?) !=
+                normalizedReference(referenceNumber)) {
           throw StateError('This payment idempotency key was already used for a different payment.');
         }
         return row['id'] as String;
