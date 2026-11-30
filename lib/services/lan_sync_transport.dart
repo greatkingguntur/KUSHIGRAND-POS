@@ -213,7 +213,17 @@ class LanSyncServer {
 }
 
 /// Sends claimed outbox events over certificate-pinned HTTPS.
-class LanSyncClient {
+abstract interface class TerminalSyncClient {
+  Future<bool> checkMaster();
+  Future<bool> validateCredentials();
+  Future<Map<String, int>> syncPending({
+    required SyncQueueRepository queue,
+    int batchSize = 50,
+  });
+  void close({bool force = false});
+}
+
+class LanSyncClient implements TerminalSyncClient {
   LanSyncClient({
     required this.masterUri,
     required this.deviceId,
@@ -224,6 +234,7 @@ class LanSyncClient {
           // badCertificateCallback, including certificates a public CA trusts.
           context: SecurityContext(withTrustedRoots: false),
         ) {
+    _httpClient.connectionTimeout = const Duration(seconds: 10);
     if (masterUri.scheme != 'https') {
       throw ArgumentError('LAN sync requires HTTPS; HTTP downgrade is not permitted.');
     }
@@ -241,6 +252,7 @@ class LanSyncClient {
   final String certificateFingerprint;
   final HttpClient _httpClient;
 
+  @override
   Future<bool> checkMaster() async {
     final request = await _httpClient.getUrl(masterUri.resolve('/v1/health'));
     request.followRedirects = false;
@@ -252,6 +264,7 @@ class LanSyncClient {
         decoded['status'] == 'ok' && decoded['protocol'] == 1;
   }
 
+  @override
   Future<bool> validateCredentials() async {
     final request = await _httpClient.postUrl(
       masterUri.resolve('/v1/pairing/validate'),
@@ -268,6 +281,7 @@ class LanSyncClient {
         decoded['protocol'] == 1;
   }
 
+  @override
   Future<Map<String, int>> syncPending({
     required SyncQueueRepository queue,
     int batchSize = 50,
@@ -320,5 +334,6 @@ class LanSyncClient {
     return {'sent': sent, 'duplicates': duplicates, 'failed': failed};
   }
 
+  @override
   void close({bool force = false}) => _httpClient.close(force: force);
 }

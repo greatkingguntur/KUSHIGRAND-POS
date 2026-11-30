@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // Flutter 3.50 deprecates the umbrella import; keep it until the stable
 // Material UI package migration is complete for this app.
 // ignore: deprecated_member_use
@@ -16,10 +18,12 @@ import 'pages/orders_page.dart';
 import 'pages/sales_reports_page.dart';
 import 'pages/inventory_page.dart';
 import 'services/terminal_sync_runtime.dart';
+import 'services/terminal_background_sync.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppDatabase.instance.database;
+  await TerminalBackgroundSyncScheduler.instance.initialize();
   runApp(const KushiGrandPosApp());
 }
 
@@ -146,6 +150,8 @@ class _PosShellState extends State<PosShell> {
   void initState() {
     super.initState();
     TerminalSyncRuntime.instance.start();
+    // WorkManager persists the schedule beyond this widget/app process.
+    unawaited(TerminalBackgroundSyncScheduler.instance.ensureScheduledIfPaired());
   }
 
   @override

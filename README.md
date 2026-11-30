@@ -52,9 +52,23 @@ ranges. This address policy is defense in depth, not a replacement for TLS.
 Keep the master tablet physically secure and on a trusted restaurant network.
 A changed certificate requires an intentional re-pair of every terminal.
 
-Terminal delivery currently runs while the terminal app is foregrounded and
-on app resume; it is not a background service. Orders/payments and supported
-KOT/stock event types have their documented event-specific support limits.
+Terminal delivery uses two paths on Android:
+- Foreground delivery while the POS app is open (approximately every 30 seconds)
+  and when the app resumes.
+- Android WorkManager periodic delivery, scheduled only for paired terminals,
+  with a 15-minute minimum interval and a connected-network constraint. The OS
+  controls the actual run time; battery optimization, Doze and device policy can
+  defer work, so this is not an exact 15-minute guarantee.
+
+The background worker is for paired terminal devices; it queues an initial
+catch-up and a periodic task, reopens encrypted terminal credentials, validates
+the pinned HTTPS master and sends from the same durable SQLite outbox. The
+master tablet's HTTPS listener must remain started and its app process must
+remain alive; terminal background work does not host or restart the master. Existing
+leases, acknowledgements and idempotency keys protect against overlap and
+retries. Unpairing cancels the periodic task. Android force-stop prevents
+scheduled work until the user launches the app again. Orders/payments and
+supported KOT/stock event types retain their documented event-specific limits.
 
 ## Database foundation
 The first SQLite schema is in `lib/data/app_database.dart`. It creates:

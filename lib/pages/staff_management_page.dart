@@ -7,6 +7,7 @@ import '../data/auth_repository.dart';
 import '../data/device_repository.dart';
 import '../services/master_sync_runtime.dart';
 import '../services/terminal_connection_settings.dart';
+import '../services/terminal_background_sync.dart';
 
 class StaffManagementPage extends StatefulWidget {
   const StaffManagementPage({super.key, required this.actor});
@@ -77,6 +78,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
         pairingToken: pairingTokenController.text,
         certificateFingerprint: certificateFingerprintController.text,
       );
+      await TerminalBackgroundSyncScheduler.instance.schedule();
       final config = await terminalSettings.read();
       if (!mounted) return;
       setState(() => terminalConfig = config);
@@ -94,6 +96,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     setState(() => terminalSetupBusy = true);
     try {
       await terminalSettings.disconnect();
+      await TerminalBackgroundSyncScheduler.instance.cancel();
       if (!mounted) return;
       setState(() => terminalConfig = null);
       masterAddressController.clear();
@@ -491,7 +494,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
               ),
             ]),
             if (terminalConfig != null)
-              const Text('Connection details are saved securely. While this terminal app is open, supported queued orders and payments are sent automatically about every 30 seconds; use Sync now in the top bar to trigger delivery immediately.',
+              const Text('Connection details are saved securely. While the app is open, supported queued events are sent about every 30 seconds. Android also schedules background delivery at a minimum 15-minute interval when a network is available; the OS may defer it for battery or device policy. Force-stopping the app pauses scheduled work until it is opened again.',
                 style: TextStyle(fontSize: 12, color: Colors.green)),
           ]),
         )),
