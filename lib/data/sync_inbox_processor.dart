@@ -266,7 +266,7 @@ class SyncInboxProcessor {
         }
         incomingById[raw['id'] as String] = raw;
       }
-      if (priorItems.length != incomingById.length ||
+      if (incomingById.length != items.length || priorItems.length != incomingById.length ||
           priorItems.any((priorItem) {
             final incoming = incomingById[priorItem['id']];
             return incoming == null ||
