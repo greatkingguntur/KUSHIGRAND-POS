@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:print_bluetooth_thermal_plus/print_bluetooth_thermal.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 enum ThermalPrinterConnection { bluetooth, network }
 
@@ -90,8 +91,15 @@ class ThermalPrintService {
     }
   }
 
+  Future<bool> _requestBluetoothPermission() async {
+    final status = await Permission.bluetoothConnect.request();
+    return status.isGranted;
+  }
+
   Future<List<BluetoothInfo>> getPairedBluetoothPrinters() async {
-    final permitted = await PrintBluetoothThermal.isPermissionBluetoothGranted;
+    final runtimePermission = await _requestBluetoothPermission();
+    final permitted = runtimePermission &&
+        await PrintBluetoothThermal.isPermissionBluetoothGranted;
     if (!permitted) {
       throw StateError(
         'Bluetooth permission is not granted. Allow Nearby devices for '
@@ -106,7 +114,9 @@ class ThermalPrintService {
   }
 
   Future<void> connectBluetooth(String macAddress) async {
-    final permitted = await PrintBluetoothThermal.isPermissionBluetoothGranted;
+    final runtimePermission = await _requestBluetoothPermission();
+    final permitted = runtimePermission &&
+        await PrintBluetoothThermal.isPermissionBluetoothGranted;
     if (!permitted) {
       throw StateError('Grant Nearby devices permission to KUSHIGRAND POS in Android Settings.');
     }
@@ -139,6 +149,7 @@ class ThermalPrintService {
         );
         socket.add(bytes);
         await socket.flush().timeout(const Duration(seconds: 10));
+        await socket.close().timeout(const Duration(seconds: 3));
       } on SocketException catch (error) {
         throw StateError('Cannot reach printer at $host:$port: ${error.message}');
       } on TimeoutException {
