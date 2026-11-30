@@ -9,6 +9,7 @@ import 'package:sqflite/sqflite.dart';
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../services/database_backup_service.dart';
+import '../services/database_maintenance_lock.dart';
 import '../services/master_sync_runtime.dart';
 import '../services/terminal_background_sync.dart';
 import '../services/terminal_sync_runtime.dart';
@@ -191,7 +192,9 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
       await master.stop();
       await TerminalSyncRuntime.instance.stopAndWait();
       await TerminalBackgroundSyncScheduler.instance.cancel();
-      await service.restoreBackup(file);
+      final maintenanceLock =
+          await DatabaseMaintenanceLock.forApplicationDatabase();
+      await maintenanceLock.synchronized(() => service.restoreBackup(file));
 
       if (!mounted) return;
       await _loadBackups();
