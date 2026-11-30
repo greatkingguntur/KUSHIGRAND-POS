@@ -95,12 +95,15 @@ class OrderRepository {
     String? customerName,
     String? customerPhone,
     String? notes,
+    int discountPaise = 0,
+    int serviceChargePaise = 0,
   }) async {
     final key = idempotencyKey.trim();
     if (key.isEmpty) throw ArgumentError('An idempotency key is required.');
     if (!['dine_in', 'takeaway', 'delivery'].contains(orderType)) throw ArgumentError('Invalid order type.');
     if (lines.isEmpty) throw ArgumentError('Add at least one item.');
     if (lines.any((line) => line.quantityMilli <= 0)) throw ArgumentError('Item quantities must be greater than zero.');
+    if (discountPaise < 0 || serviceChargePaise < 0) throw ArgumentError('Discount and service charge cannot be negative.');
 
     final db = await _database.database;
     return db.transaction((txn) async {
@@ -276,12 +279,16 @@ class OrderRepository {
         });
       }
 
-      final total = subtotal + taxTotal;
+      if (discountPaise > subtotal) throw ArgumentError('Discount cannot exceed the item subtotal.');
+      final taxableAfterDiscount = subtotal - discountPaise;
+      final adjustedTax = subtotal == 0 ? 0 : _roundDiv(taxTotal * taxableAfterDiscount, subtotal);
+      final total = taxableAfterDiscount + adjustedTax + serviceChargePaise;
       await txn.insert('orders', {
         'id': orderId, 'order_number': orderNumber, 'order_type': orderType,
         'table_id': tableId, 'customer_name': customerName?.trim(), 'customer_phone': customerPhone?.trim(),
         'status': 'placed', 'payment_status': 'unpaid', 'subtotal_paise': subtotal,
-        'discount_paise': 0, 'tax_paise': taxTotal, 'total_paise': total,
+        'discount_paise': discountPaise, 'service_charge_paise': serviceChargePaise,
+        'tax_paise': adjustedTax, 'total_paise': total,
         'notes': notes?.trim(), 'idempotency_key': key, 'device_id': deviceId,
         'created_by_user_id': actor.user.id, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
       });
@@ -304,7 +311,8 @@ class OrderRepository {
       }
       final payload = jsonEncode({
         'id': orderId, 'order_number': orderNumber, 'order_type': orderType,
-        'table_id': tableId, 'subtotal_paise': subtotal, 'tax_paise': taxTotal,
+        'table_id': tableId, 'subtotal_paise': subtotal, 'discount_paise': discountPaise,
+        'service_charge_paise': serviceChargePaise, 'tax_paise': adjustedTax,
         'total_paise': total, 'created_at_utc_ms': now, 'items': snapshots,
       });
       await txn.insert('sync_queue', {
