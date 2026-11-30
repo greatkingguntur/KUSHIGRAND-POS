@@ -84,7 +84,37 @@ void main() {
     await billing.recordReceiptPrint(actor: owner, orderId: order.id,
       format: 'pdf', idempotencyKey: 'receipt-print-1');
     expect(await billing.getReceiptPrintHistory(order.id), hasLength(1));
+    final queued = await (await database.database).query(
+      'sync_queue',
+      where: 'entity_type = ? AND entity_id = ?',
+      whereArgs: ['receipt_print', (await billing.getReceiptPrintHistory(order.id)).single['id']],
+    );
+    expect(queued, hasLength(1));
+    expect(queued.single['status'], 'pending');
   });
+  test('supports three independently allocated bills', () async {
+    final order = await orders.createOrder(
+      actor: owner,
+      idempotencyKey: 'three-way-split-order',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 3000)],
+    );
+    final item = (await orders.getOrderItems(order.id)).single;
+    final bills = await billing.createSplitBills(
+      actor: owner,
+      orderId: order.id,
+      idempotencyKey: 'three-way-split-request',
+      bills: [
+        [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
+        [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
+        [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
+      ],
+    );
+    expect(bills, hasLength(3));
+    expect(bills.fold<int>(0, (sum, bill) => sum + (bill['total_paise'] as int)),
+      order.totalPaise);
+  });
+
   test('distributes order discount, GST adjustment and service charge exactly across bills', () async {
     final order = await orders.createOrder(actor: owner, idempotencyKey: 'adjusted-split-order',
       orderType: 'takeaway',
