@@ -66,6 +66,9 @@ class SyncInboxProcessor {
             case 'ingredient':
               await _applyIngredient(txn, event, decoded);
               break;
+            case 'recipe':
+              await _applyRecipe(txn, event, decoded);
+              break;
             case 'ingredient_movement':
               await _applyIngredientMovement(txn, event, decoded);
               break;
@@ -159,6 +162,63 @@ class SyncInboxProcessor {
         'name': name.trim(), 'unit_code': unit,
         'low_stock_threshold_milli': threshold, 'is_active': active,
       }),
+      'created_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+    });
+  }
+
+  Future<void> _applyRecipe(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload) async {
+    final skuValue = payload['sku'];
+    final componentsValue = payload['components'];
+    final updatedAt = payload['updated_at_utc_ms'];
+    if (skuValue is! String || skuValue.trim().isEmpty ||
+        skuValue != event['entity_id'] || skuValue != skuValue.toUpperCase() ||
+        componentsValue is! List || componentsValue.isEmpty ||
+        updatedAt is! int || updatedAt <= 0) {
+      throw const FormatException('Recipe definition payload is invalid.');
+    }
+    final menuRows = await txn.query('menu_items',
+      columns: ['id'], where: 'UPPER(sku) = ?', whereArgs: [skuValue], limit: 2);
+    if (menuRows.length != 1) {
+      throw StateError('Recipe SKU must resolve to exactly one master menu item.');
+    }
+    final menuItemId = menuRows.single['id'] as String;
+    final components = <Map<String, Object?>>[];
+    final seen = <String>{};
+    for (final value in componentsValue) {
+      if (value is! Map) throw const FormatException('Recipe component must be an object.');
+      final ingredientId = value['ingredient_id'];
+      final quantity = value['quantity_per_menu_unit_milli'];
+      if (ingredientId is! String || ingredientId.isEmpty ||
+          quantity is! int || quantity <= 0 || quantity > 1000000000 ||
+          !seen.add(ingredientId)) {
+        throw const FormatException('Recipe component is invalid or duplicated.');
+      }
+      final ingredient = await txn.query('ingredients', columns: ['id'],
+        where: 'id = ? AND is_active = 1', whereArgs: [ingredientId], limit: 1);
+      if (ingredient.isEmpty) {
+        throw StateError('Recipe ingredient must synchronize and be active before the recipe.');
+      }
+      components.add({
+        'ingredient_id': ingredientId,
+        'quantity_per_menu_unit_milli': quantity,
+      });
+    }
+    await txn.delete('recipe_components',
+      where: 'menu_item_id = ?', whereArgs: [menuItemId]);
+    for (final component in components) {
+      await txn.insert('recipe_components', {
+        'id': _id(), 'menu_item_id': menuItemId,
+        'ingredient_id': component['ingredient_id'],
+        'quantity_per_menu_unit_milli': component['quantity_per_menu_unit_milli'],
+      });
+    }
+    await txn.insert('audit_logs', {
+      'id': _id(), 'actor_user_id': null,
+      'action': 'terminal_recipe_definition_synced',
+      'entity_type': 'menu_item', 'entity_id': menuItemId,
+      'details_json': jsonEncode({'sku': skuValue, 'source_device_id': event['source_device_id'],
+        'components': components}),
       'created_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
     });
   }

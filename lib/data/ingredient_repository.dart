@@ -227,9 +227,13 @@ class IngredientRepository {
     final now = _now();
     await db.transaction((txn) async {
       await _authorize(txn, actor);
-      final menu = await txn.query('menu_items', columns: ['id'],
+      final menu = await txn.query('menu_items', columns: ['id', 'sku'],
         where: 'id = ?', whereArgs: [menuItemId], limit: 1);
       if (menu.isEmpty) throw StateError('Menu item not found.');
+      final sku = (menu.single['sku'] as String?)?.trim().toUpperCase();
+      if (sku == null || sku.isEmpty) {
+        throw StateError('A shared menu SKU is required before synchronizing this recipe.');
+      }
       for (final component in components) {
         final ingredient = await txn.query('ingredients', columns: ['id'],
           where: 'id = ? AND is_active = 1', whereArgs: [component.ingredientId], limit: 1);
@@ -243,6 +247,20 @@ class IngredientRepository {
           'quantity_per_menu_unit_milli': component.quantityPerMenuUnitMilli,
         });
       }
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'recipe', 'entity_id': sku,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'sku': sku,
+          'components': components.map((component) => {
+            'ingredient_id': component.ingredientId,
+            'quantity_per_menu_unit_milli': component.quantityPerMenuUnitMilli,
+          }).toList(),
+          'updated_at_utc_ms': now,
+        }),
+        'idempotency_key': 'recipe:$sku:$now', 'status': 'pending',
+        'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
         'action': 'recipe_saved', 'entity_type': 'menu_item', 'entity_id': menuItemId,
