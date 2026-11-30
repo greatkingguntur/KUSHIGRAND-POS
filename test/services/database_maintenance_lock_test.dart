@@ -2,11 +2,17 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:kushigrand_pos/services/database_maintenance_lock.dart';
 
 void main() {
   late Directory directory;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
 
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('kushigrand-lock-test-');
@@ -18,8 +24,8 @@ void main() {
     }
   });
 
-  test('serializes independent handles to the same maintenance lock', () async {
-    final lockFile = File('${directory.path}/maintenance.lock');
+  test('serializes independent SQLite connections to the same lock', () async {
+    final lockFile = File('${directory.path}/maintenance.db');
     final firstLock = DatabaseMaintenanceLock(lockFile: lockFile);
     final secondLock = DatabaseMaintenanceLock(lockFile: lockFile);
     final firstAcquired = Completer<void>();
@@ -44,8 +50,9 @@ void main() {
     expect(secondAcquired, isTrue);
   });
 
-  test('releases the lock when the protected operation throws', () async {
-    final lockFile = File('${directory.path}/maintenance.lock');
+  test('releases the transaction lock when the protected operation throws',
+      () async {
+    final lockFile = File('${directory.path}/maintenance.db');
     final firstLock = DatabaseMaintenanceLock(lockFile: lockFile);
     final secondLock = DatabaseMaintenanceLock(lockFile: lockFile);
 
