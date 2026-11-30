@@ -113,6 +113,47 @@ void main() {
     expect(bills, hasLength(3));
     expect(bills.fold<int>(0, (sum, bill) => sum + (bill['total_paise'] as int)),
       order.totalPaise);
+
+    final firstBill = bills.first;
+    final firstTotal = firstBill['total_paise'] as int;
+    await billing.recordBillPayment(
+      actor: owner,
+      billId: firstBill['id'] as String,
+      idempotencyKey: 'e2e-first-cash',
+      method: 'cash',
+      amountPaise: 100,
+    );
+    expect(await billing.getBillPaidPaise(firstBill['id'] as String), 100);
+    expect(firstTotal - await billing.getBillPaidPaise(firstBill['id'] as String),
+      firstTotal - 100);
+    await billing.recordBillPayment(
+      actor: owner,
+      billId: firstBill['id'] as String,
+      idempotencyKey: 'e2e-first-upi',
+      method: 'upi',
+      amountPaise: firstTotal - 100,
+      referenceNumber: 'UPI-E2E-1',
+    );
+    for (var i = 1; i < bills.length; i++) {
+      await billing.recordBillPayment(
+        actor: owner,
+        billId: bills[i]['id'] as String,
+        idempotencyKey: 'e2e-card-$i',
+        method: 'card',
+        amountPaise: bills[i]['total_paise'] as int,
+        referenceNumber: 'CARD-E2E-$i',
+      );
+    }
+    expect((await orders.getOrders()).single['payment_status'], 'paid');
+    expect((await billing.getSplitBills(order.id)).every((bill) => bill['status'] == 'paid'), isTrue);
+    await billing.recordReceiptPrint(
+      actor: owner,
+      orderId: order.id,
+      billId: firstBill['id'] as String,
+      format: 'thermal',
+      idempotencyKey: 'e2e-thermal-receipt',
+    );
+    expect(await billing.getReceiptPrintHistory(order.id), hasLength(1));
   });
 
   test('distributes order discount, GST adjustment and service charge exactly across bills', () async {
