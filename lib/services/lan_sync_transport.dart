@@ -213,7 +213,16 @@ class LanSyncServer {
 }
 
 /// Sends claimed outbox events over certificate-pinned HTTPS.
-class LanSyncClient {
+abstract interface class TerminalSyncClient {
+  Future<bool> checkMaster();
+  Future<bool> validateCredentials();
+  Future<Map<String, int>> syncPending({
+    required SyncQueueRepository queue,
+  });
+  void close({bool force = false});
+}
+
+class LanSyncClient implements TerminalSyncClient {
   LanSyncClient({
     required this.masterUri,
     required this.deviceId,
