@@ -138,6 +138,8 @@ class AppDatabase {
       order_id TEXT NOT NULL,
       bill_number TEXT NOT NULL,
       total_paise INTEGER NOT NULL CHECK (total_paise >= 0),
+      discount_paise INTEGER NOT NULL DEFAULT 0 CHECK (discount_paise >= 0),
+      service_charge_paise INTEGER NOT NULL DEFAULT 0 CHECK (service_charge_paise >= 0),
       status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid', 'void')),
       idempotency_key TEXT NOT NULL UNIQUE,
       created_at_utc_ms INTEGER NOT NULL,
@@ -155,6 +157,20 @@ class AppDatabase {
       FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE RESTRICT
     )''');
     await db.execute('CREATE INDEX idx_split_bill_items_bill ON split_bill_items(split_bill_id)');
+    await db.execute('''CREATE TABLE receipt_prints (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      bill_id TEXT,
+      format TEXT NOT NULL CHECK (format IN ('pdf', 'thermal')),
+      idempotency_key TEXT NOT NULL UNIQUE,
+      printed_by_user_id TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT,
+      FOREIGN KEY (bill_id) REFERENCES split_bills(id) ON DELETE RESTRICT,
+      FOREIGN KEY (printed_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )''');
+    await db.execute('CREATE INDEX idx_receipt_prints_order ON receipt_prints(order_id, created_at_utc_ms)');
+
   }
 
   Future<void> _createRecipeSchema(Database db) async {
@@ -419,6 +435,8 @@ class AppDatabase {
       order_id TEXT NOT NULL,
       bill_number TEXT NOT NULL,
       total_paise INTEGER NOT NULL CHECK (total_paise >= 0),
+      discount_paise INTEGER NOT NULL DEFAULT 0 CHECK (discount_paise >= 0),
+      service_charge_paise INTEGER NOT NULL DEFAULT 0 CHECK (service_charge_paise >= 0),
       status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid', 'void')),
       idempotency_key TEXT NOT NULL UNIQUE,
       created_at_utc_ms INTEGER NOT NULL,
@@ -439,6 +457,22 @@ class AppDatabase {
     )
     ''',
     'CREATE INDEX idx_split_bill_items_bill ON split_bill_items(split_bill_id)',
+    '''
+    CREATE TABLE receipt_prints (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      bill_id TEXT,
+      format TEXT NOT NULL CHECK (format IN ('pdf', 'thermal')),
+      idempotency_key TEXT NOT NULL UNIQUE,
+      printed_by_user_id TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT,
+      FOREIGN KEY (bill_id) REFERENCES split_bills(id) ON DELETE RESTRICT,
+      FOREIGN KEY (printed_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )
+    ''',
+    'CREATE INDEX idx_receipt_prints_order ON receipt_prints(order_id, created_at_utc_ms)',
+
     '''
     CREATE TABLE refunds (
       id TEXT PRIMARY KEY, payment_id TEXT NOT NULL UNIQUE, order_id TEXT NOT NULL,
