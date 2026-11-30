@@ -204,6 +204,16 @@ class SyncInboxProcessor {
         'quantity_per_menu_unit_milli': quantity,
       });
     }
+    // Recipe events can be delivered late or retried after a newer edit.
+    // Keep the newest accepted definition by source timestamp so an older
+    // terminal snapshot can never roll the master recipe backwards.
+    final priorVersion = await txn.query('recipe_sync_versions',
+      where: 'menu_item_id = ?', whereArgs: [menuItemId], limit: 1);
+    if (priorVersion.isNotEmpty &&
+        updatedAt <= (priorVersion.single['updated_at_utc_ms'] as int)) {
+      return;
+    }
+
     await txn.delete('recipe_components',
       where: 'menu_item_id = ?', whereArgs: [menuItemId]);
     for (final component in components) {
@@ -213,6 +223,11 @@ class SyncInboxProcessor {
         'quantity_per_menu_unit_milli': component['quantity_per_menu_unit_milli'],
       });
     }
+    await txn.insert('recipe_sync_versions', {
+      'menu_item_id': menuItemId,
+      'updated_at_utc_ms': updatedAt,
+      'source_device_id': event['source_device_id'] as String,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
     await txn.insert('audit_logs', {
       'id': _id(), 'actor_user_id': null,
       'action': 'terminal_recipe_definition_synced',
