@@ -145,6 +145,33 @@ void main() {
     expect((await ingredients.getIngredients()).any((row) => row['id'] == sugar), isFalse);
   });
 
+  test('master-local ingredient and recipe edits are published to the master feed', () async {
+    final flour = await ingredients.saveIngredient(actor: owner, name: 'Flour',
+      unitCode: 'g', openingStockMilli: 100000, lowStockThresholdMilli: 10000);
+    await ingredients.adjustIngredientStock(actor: owner,
+      ingredientId: flour, quantityDeltaMilli: 5000,
+      reason: 'Master restock', idempotencyKey: 'master-flour-restock');
+    await ingredients.saveRecipe(actor: owner, menuItemId: menuItemId, components: [
+      RecipeComponentInput(ingredientId: flour, quantityPerMenuUnitMilli: 1000),
+    ]);
+    await ingredients.setIngredientActive(
+      actor: owner, ingredientId: flour, active: false);
+
+    final db = await database.database;
+    final changes = await db.query('master_change_log',
+      orderBy: 'sequence ASC');
+    expect(changes.map((row) => row['entity_type']).toList(),
+      ['ingredient', 'ingredient_movement', 'ingredient_movement', 'recipe', 'ingredient']);
+    expect(changes.every((row) => row['source_device_id'] == 'master-local'), isTrue);
+    expect(changes.map((row) => row['sequence']).toList(), [1, 2, 3, 4, 5]);
+    final recipe = jsonDecode(changes[3]['payload_json'] as String) as Map<String, dynamic>;
+    expect(recipe['sku'], 'HOT-TEA-001');
+    final movement = jsonDecode(changes[2]['payload_json'] as String) as Map<String, dynamic>;
+    expect(movement['idempotency_key'], 'master-flour-restock');
+    final inactive = jsonDecode(changes[4]['payload_json'] as String) as Map<String, dynamic>;
+    expect(inactive['is_active'], isFalse);
+  });
+
   test('recipe requires active unique ingredients and positive quantities', () async {
     final salt = await ingredients.saveIngredient(actor: owner, name: 'Salt',
       unitCode: 'g', openingStockMilli: 50000, lowStockThresholdMilli: 1000);
