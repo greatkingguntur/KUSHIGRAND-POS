@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:kushigrand_pos/data/app_database.dart';
@@ -114,6 +115,24 @@ void main() {
     await masterDb.close();
     await terminalDb.close();
     await databaseDirectory.delete(recursive: true);
+  });
+
+  test('rejects oversized chunked event bodies without a Content-Length header', () async {
+    final client = HttpClient(
+      context: SecurityContext(withTrustedRoots: false),
+    )..badCertificateCallback = (certificate, host, port) =>
+        sha256.convert(certificate.der).toString() == certificateFingerprint;
+    final request = await client.postUrl(masterUri.resolve('/v1/events'));
+    request.headers.set('x-device-id', deviceId);
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    request.headers.contentType = ContentType.json;
+    request.chunkedTransferEncoding = true;
+    request.write(' ' * (1024 * 1024 + 1));
+    final response = await request.close();
+    final responseBody = await response.transform(const Utf8Decoder()).join();
+    expect(response.statusCode, HttpStatus.badRequest);
+    expect(responseBody, contains('Request exceeds 1 MiB.'));
+    client.close(force: true);
   });
 
   test('health endpoint confirms protocol compatibility', () async {
