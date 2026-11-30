@@ -426,7 +426,7 @@ class SyncInboxProcessor {
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     await txn.update('orders', {
       'status': status,
-      'updated_at_utc_ms': updatedAt,
+      'updated_at_utc_ms': now,
       'synced_at_utc_ms': now,
     }, where: 'id = ?', whereArgs: [orderId]);
     await txn.insert('audit_logs', {
