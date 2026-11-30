@@ -28,6 +28,27 @@ class IngredientRepository {
 
   static int _now() => DateTime.now().toUtc().millisecondsSinceEpoch;
 
+  Future<void> _recordLocalMasterChange(
+    Transaction txn, {
+    required String entityType,
+    required String entityId,
+    required String idempotencyKey,
+    required Map<String, dynamic> payload,
+    required int createdAtUtcMs,
+  }) async {
+    // Changes made in the master UI must be visible to paired terminals too.
+    // The master feed is scoped to the authenticated master server, so this
+    // stable source label distinguishes master-local edits from terminal edits.
+    await txn.insert('master_change_log', {
+      'entity_type': entityType,
+      'entity_id': entityId,
+      'source_device_id': 'master-local',
+      'idempotency_key': idempotencyKey,
+      'payload_json': jsonEncode(payload),
+      'created_at_utc_ms': createdAtUtcMs,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
   Future<void> _authorize(Transaction txn, AuthSession actor) async {
     final users = await txn.query('users', columns: ['is_active'],
       where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
@@ -85,6 +106,13 @@ class IngredientRepository {
           'idempotency_key': 'ingredient:$ingredientId:$now', 'status': 'pending',
           'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
         });
+        await _recordLocalMasterChange(txn,
+          entityType: 'ingredient', entityId: ingredientId,
+          idempotencyKey: 'ingredient:$ingredientId:$now',
+          createdAtUtcMs: now,
+          payload: {'id': ingredientId, 'name': cleanName, 'unit_code': unitCode,
+            'low_stock_threshold_milli': lowStockThresholdMilli, 'is_active': true,
+            'created_at_utc_ms': now, 'updated_at_utc_ms': now});
         if (openingStockMilli > 0) {
           await txn.insert('ingredient_movements', {
             'id': _id(), 'ingredient_id': ingredientId, 'movement_type': 'opening',
@@ -93,6 +121,15 @@ class IngredientRepository {
             'reason': 'Opening balance', 'actor_user_id': actor.user.id,
             'created_at_utc_ms': now,
           });
+          await _recordLocalMasterChange(txn,
+            entityType: 'ingredient_movement',
+            entityId: 'ingredient-opening:$ingredientId',
+            idempotencyKey: 'ingredient-opening:$ingredientId',
+            createdAtUtcMs: now,
+            payload: {'ingredient_id': ingredientId, 'movement_type': 'opening',
+              'quantity_delta_milli': openingStockMilli,
+              'idempotency_key': 'ingredient-opening:$ingredientId',
+              'reason': 'Opening balance', 'created_at_utc_ms': now});
           await txn.insert('sync_queue', {
             'id': _id(), 'entity_type': 'ingredient_movement',
             'entity_id': 'ingredient-opening:$ingredientId', 'operation': 'upsert',
@@ -126,6 +163,14 @@ class IngredientRepository {
           'idempotency_key': 'ingredient:$ingredientId:$now', 'status': 'pending',
           'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
         });
+      }
+        await _recordLocalMasterChange(txn,
+          entityType: 'ingredient', entityId: ingredientId,
+          idempotencyKey: 'ingredient:$ingredientId:$now',
+          createdAtUtcMs: now,
+          payload: {'id': ingredientId, 'name': cleanName, 'unit_code': unitCode,
+            'low_stock_threshold_milli': lowStockThresholdMilli, 'is_active': true,
+            'updated_at_utc_ms': now});
       }
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
@@ -197,6 +242,13 @@ class IngredientRepository {
         'idempotency_key': 'ingredient-movement:$key', 'status': 'pending',
         'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
       });
+      await _recordLocalMasterChange(txn,
+        entityType: 'ingredient_movement', entityId: key,
+        idempotencyKey: key, createdAtUtcMs: now,
+        payload: {'ingredient_id': ingredientId,
+          'movement_type': quantityDeltaMilli > 0 ? 'restock' : 'adjustment',
+          'quantity_delta_milli': quantityDeltaMilli, 'idempotency_key': key,
+          'reason': cleanReason, 'created_at_utc_ms': now});
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
         'action': quantityDeltaMilli > 0 ? 'ingredient_restocked' : 'ingredient_stock_adjusted',
@@ -264,6 +316,15 @@ class IngredientRepository {
         'idempotency_key': 'recipe:$sku:$now', 'status': 'pending',
         'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
       });
+      await _recordLocalMasterChange(txn,
+        entityType: 'recipe', entityId: sku,
+        idempotencyKey: 'recipe:$sku:$now', createdAtUtcMs: now,
+        payload: {'sku': sku,
+          'components': components.map((component) => {
+            'ingredient_id': component.ingredientId,
+            'quantity_per_menu_unit_milli': component.quantityPerMenuUnitMilli,
+          }).toList(),
+          'updated_at_utc_ms': now});
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
         'action': 'recipe_saved', 'entity_type': 'menu_item', 'entity_id': menuItemId,
@@ -328,6 +389,14 @@ class IngredientRepository {
         'status': 'pending', 'attempt_count': 0,
         'created_at_utc_ms': now, 'updated_at_utc_ms': now,
       });
+      await _recordLocalMasterChange(txn,
+        entityType: 'ingredient', entityId: ingredientId,
+        idempotencyKey: 'ingredient:$ingredientId:$now', createdAtUtcMs: now,
+        payload: {'id': ingredientId, 'name': ingredient['name'],
+          'unit_code': ingredient['unit_code'],
+          'low_stock_threshold_milli': ingredient['low_stock_threshold_milli'],
+          'is_active': active, 'created_at_utc_ms': ingredient['created_at_utc_ms'],
+          'updated_at_utc_ms': now});
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
         'action': active ? 'ingredient_activated' : 'ingredient_deactivated',
