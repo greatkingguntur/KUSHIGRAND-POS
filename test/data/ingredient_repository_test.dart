@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -106,6 +107,42 @@ void main() {
     expect(await db.query('audit_logs',
       where: "entity_type = 'ingredient' AND entity_id = ? AND action = 'ingredient_restocked'",
       whereArgs: [flour]), hasLength(1));
+  });
+
+  test('ingredient units are immutable after creation', () async {
+    final flour = await ingredients.saveIngredient(actor: owner, name: 'Flour',
+      unitCode: 'g', openingStockMilli: 100000, lowStockThresholdMilli: 10000);
+
+    await expectLater(ingredients.saveIngredient(actor: owner, id: flour,
+      name: 'Flour', unitCode: 'kg', openingStockMilli: 0,
+      lowStockThresholdMilli: 10000), throwsA(isA<StateError>()));
+
+    final row = (await ingredients.getIngredients()).single;
+    expect(row['unit_code'], 'g');
+    expect(row['stock_quantity_milli'], 100000);
+  });
+
+  test('ingredient activation changes are queued for master synchronization', () async {
+    final sugar = await ingredients.saveIngredient(actor: owner, name: 'Sugar',
+      unitCode: 'g', openingStockMilli: 50000, lowStockThresholdMilli: 5000);
+    final db = await database.database;
+    final before = await db.query('sync_queue',
+      where: "entity_type = 'ingredient' AND entity_id = ?",
+      whereArgs: [sugar]);
+
+    await ingredients.setIngredientActive(
+      actor: owner, ingredientId: sugar, active: false);
+
+    final after = await db.query('sync_queue',
+      where: "entity_type = 'ingredient' AND entity_id = ?",
+      whereArgs: [sugar], orderBy: 'created_at_utc_ms DESC');
+    expect(after.length, before.length + 1);
+    final payload = jsonDecode(after.first['payload_json'] as String) as Map<String, dynamic>;
+    expect(payload['id'], sugar);
+    expect(payload['unit_code'], 'g');
+    expect(payload['is_active'], isFalse);
+    expect(payload['low_stock_threshold_milli'], 5000);
+    expect((await ingredients.getIngredients()).any((row) => row['id'] == sugar), isFalse);
   });
 
   test('recipe requires active unique ingredients and positive quantities', () async {
