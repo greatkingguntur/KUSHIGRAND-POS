@@ -40,13 +40,39 @@ class DatabaseMaintenanceLock {
       },
     );
     try {
-      return await lockDatabase.transaction<T>((txn) async {
-        // Force a write reservation; it is held until this transaction ends.
-        await txn.rawUpdate(
-          'UPDATE maintenance_lock SET lock_value = lock_value WHERE id = 1',
-        );
-        return action();
-      });
+      var retryDelay = const Duration(milliseconds: 25);
+      final waitStarted = DateTime.now();
+      while (true) {
+        var actionStarted = false;
+        try {
+          return await lockDatabase.transaction<T>((txn) async {
+            // Force a write reservation; it is held until this transaction ends.
+            await txn.rawUpdate(
+              'UPDATE maintenance_lock '
+              'SET lock_value = lock_value + 1 WHERE id = 1',
+            );
+            actionStarted = true;
+            return await action();
+          });
+        } on DatabaseException catch (error) {
+          final message = error.toString().toLowerCase();
+          final isBusy = message.contains('database is locked') ||
+              message.contains('sqlite_busy');
+          if (actionStarted ||
+              !isBusy ||
+              DateTime.now().difference(waitStarted) >
+                  const Duration(minutes: 2)) {
+            rethrow;
+          }
+          await Future<void>.delayed(retryDelay);
+          if (retryDelay.inMilliseconds < 500) {
+            final nextDelay = retryDelay.inMilliseconds * 2;
+            retryDelay = Duration(
+              milliseconds: nextDelay > 500 ? 500 : nextDelay,
+            );
+          }
+        }
+      }
     } finally {
       await lockDatabase.close();
     }
