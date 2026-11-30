@@ -299,6 +299,10 @@ class LanSyncServer {
 }
 
 /// Sends claimed outbox events over certificate-pinned HTTPS.
+abstract interface class MasterChangeFeedClient {
+  Future<MasterChangePage> fetchMasterChanges({int afterSequence = 0, int limit = 100});
+}
+
 abstract interface class TerminalSyncClient {
   Future<bool> checkMaster();
   Future<bool> validateCredentials();
@@ -309,7 +313,7 @@ abstract interface class TerminalSyncClient {
   void close({bool force = false});
 }
 
-class LanSyncClient implements TerminalSyncClient {
+class LanSyncClient implements TerminalSyncClient, MasterChangeFeedClient {
   LanSyncClient({
     required this.masterUri,
     required this.deviceId,
