@@ -1015,4 +1015,58 @@ void main() {
       where: 'id = ?', whereArgs: ['split-bill-1'])).single['status'], 'open');
   });
 
+
+  test('syncs receipt print history to master once with terminal audit identity', () async {
+    await syncOrder();
+    final receiptPayload = <String, Object?>{
+      'id': 'terminal-receipt-1',
+      'order_id': 'order-1',
+      'bill_id': null,
+      'format': 'pdf',
+      'idempotency_key': 'receipt-print-key-1',
+      'printed_by_user_id': owner.user.id,
+      'created_at_utc_ms': 2500,
+    };
+    await receive(
+      type: 'receipt_print',
+      id: 'terminal-receipt-1',
+      key: 'receipt-event-1',
+      payload: receiptPayload,
+      receivedAt: 2500,
+    );
+    final first = await processor.processReceived();
+    expect(first.processed, 1);
+    expect(first.rejected, 0);
+
+    await receive(
+      type: 'receipt_print',
+      id: 'terminal-receipt-1',
+      key: 'receipt-event-retry-1',
+      payload: receiptPayload,
+      receivedAt: 2501,
+    );
+    final retry = await processor.processReceived();
+    expect(retry.processed, 1);
+    expect(retry.rejected, 0);
+
+    final saved = await (await database.database).query(
+      'receipt_prints',
+      where: 'idempotency_key = ?',
+      whereArgs: ['sync:$deviceId:receipt-print-key-1'],
+    );
+    expect(saved, hasLength(1));
+    expect(saved.single['order_id'], 'order-1');
+    expect(saved.single['format'], 'pdf');
+    expect(saved.single['printed_by_user_id'], isNull);
+
+    final audit = await (await database.database).query(
+      'audit_logs',
+      where: 'action = ? AND entity_type = ?',
+      whereArgs: ['terminal_receipt_print_synced', 'receipt_print'],
+    );
+    expect(audit, hasLength(1));
+    expect(audit.single['details_json'], contains(deviceId));
+    expect(audit.single['details_json'], contains(owner.user.id));
+  });
+
 }
