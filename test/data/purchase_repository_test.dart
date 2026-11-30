@@ -1,11 +1,16 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:kushigrand_pos/data/app_database.dart';
 import 'package:kushigrand_pos/data/auth_repository.dart';
+import 'package:kushigrand_pos/data/device_repository.dart';
 import 'package:kushigrand_pos/data/menu_repository.dart';
 import 'package:kushigrand_pos/data/purchase_repository.dart';
 import 'package:kushigrand_pos/data/stock_repository.dart';
+import 'package:kushigrand_pos/data/sync_inbox_processor.dart';
+import 'package:kushigrand_pos/data/sync_inbox_repository.dart';
 
 void main() {
   late AppDatabase database;
@@ -140,4 +145,103 @@ void main() {
           quantityMilli: 1000, unitCostPaise: 100),
       ]), throwsA(isA<AuthException>()));
   });
+  test('syncs supplier and complete purchase history to master idempotently', () async {
+    final purchaseId = await purchases.receivePurchase(
+      actor: owner,
+      supplierId: supplierId,
+      invoiceNumber: 'INV-LAN-100',
+      idempotencyKey: 'lan-receipt-100',
+      lines: [
+        PurchaseLineInput(menuItemId: teaId,
+          quantityMilli: 7000, unitCostPaise: 1200),
+        PurchaseLineInput(menuItemId: coffeeId,
+          quantityMilli: 2000, unitCostPaise: 2500),
+      ],
+    );
+
+    final masterDatabase = AppDatabase(databasePath: inMemoryDatabasePath);
+    try {
+      await masterDatabase.database;
+      final masterAuth = AuthRepository(masterDatabase);
+      await masterAuth.bootstrapOwner(displayName: 'Master Owner', pin: '4321');
+      final masterOwner = await masterAuth.signIn(
+        displayName: 'Master Owner', pin: '4321');
+      final masterMenu = MenuRepository(masterDatabase);
+      final masterTeaId = await masterMenu.saveMenuItem(
+        actor: masterOwner, name: 'Tea', sku: 'TEA-001', pricePaise: 10000);
+      await masterMenu.saveMenuItem(
+        actor: masterOwner, name: 'Coffee', sku: 'COFFEE-001', pricePaise: 15000);
+      await StockRepository(masterDatabase).enableTracking(
+        actor: masterOwner, menuItemId: masterTeaId,
+        openingQuantityMilli: 0, lowStockThresholdMilli: 1000,
+        idempotencyKey: 'master-tea-opening');
+      final terminal = await DeviceRepository(masterDatabase).registerTerminal(
+        actor: masterOwner, deviceName: 'Purchase terminal');
+      final inbox = SyncInboxRepository(masterDatabase);
+      final processor = SyncInboxProcessor(masterDatabase);
+      final localDb = await database.database;
+      final events = await localDb.query('sync_queue',
+        where: "entity_type IN ('supplier', 'purchase')",
+        orderBy: "CASE entity_type WHEN 'purchase' THEN 0 ELSE 1 END, created_at_utc_ms ASC");
+      expect(events.map((event) => event['entity_type']).toList(),
+        ['purchase', 'supplier']);
+
+      // Deliberately deliver the dependent purchase before its supplier.
+      for (final event in events) {
+        await inbox.receive(
+          sourceDeviceId: terminal.deviceId,
+          pairingToken: terminal.pairingToken,
+          entityType: event['entity_type'] as String,
+          entityId: event['entity_id'] as String,
+          operation: event['operation'] as String,
+          idempotencyKey: event['idempotency_key'] as String,
+          payload: Map<String, Object?>.from(
+            jsonDecode(event['payload_json'] as String) as Map<String, dynamic>),
+        );
+      }
+      final firstPass = await processor.processReceived();
+      expect(firstPass.rejected, 0);
+      expect(firstPass.processed, 1); // Supplier is applied; purchase is deferred.
+      final secondPass = await processor.processReceived();
+      expect(secondPass.processed, 1);
+      expect(secondPass.rejected, 0);
+
+      final masterPurchases = PurchaseRepository(masterDatabase);
+      final history = await masterPurchases.getPurchases();
+      expect(history, hasLength(1));
+      expect(history.single['id'], purchaseId);
+      expect(history.single['supplier_name'], 'ABC Distributors');
+      expect(history.single['invoice_number'], 'INV-LAN-100');
+      expect(history.single['total_cost_paise'], 13400);
+      final lines = await masterPurchases.getPurchaseItems(purchaseId);
+      expect(lines, hasLength(2));
+      expect(lines.map((line) => line['menu_item_id']).toSet(),
+        {masterTeaId, (await masterDatabase.database).query('menu_items',
+          columns: ['id'], where: 'sku = ?', whereArgs: ['COFFEE-001'])
+          .then((rows) => rows.single['id'])});
+      expect(await (await masterDatabase.database).query('audit_logs',
+        where: "action = 'terminal_purchase_synced' AND entity_id = ?",
+        whereArgs: [purchaseId]), hasLength(1));
+
+      // Replaying both authenticated events cannot duplicate the purchase.
+      for (final event in events) {
+        final receipt = await inbox.receive(
+          sourceDeviceId: terminal.deviceId,
+          pairingToken: terminal.pairingToken,
+          entityType: event['entity_type'] as String,
+          entityId: event['entity_id'] as String,
+          operation: event['operation'] as String,
+          idempotencyKey: event['idempotency_key'] as String,
+          payload: Map<String, Object?>.from(
+            jsonDecode(event['payload_json'] as String) as Map<String, dynamic>),
+        );
+        expect(receipt.duplicate, isTrue);
+      }
+      expect(await masterPurchases.getPurchases(), hasLength(1));
+      expect(await masterPurchases.getPurchaseItems(purchaseId), hasLength(2));
+    } finally {
+      await masterDatabase.close();
+    }
+  });
+
 }
