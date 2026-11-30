@@ -48,6 +48,26 @@ class DatabaseBackupService {
     return destination;
   }
 
+  /// Deletes only a backup file owned by this service's backup directory.
+  ///
+  /// Resolving symbolic links before checking the parent prevents a crafted
+  /// path or symlink from being used to delete files outside the backup area.
+  Future<void> deleteBackup(File backup) async {
+    final backupDirectoryPath = await _backupDirectory.resolveSymbolicLinks();
+    final backupPath = await backup.resolveSymbolicLinks();
+    final basename = p.basename(backupPath);
+    if (p.dirname(backupPath) != backupDirectoryPath ||
+        !basename.startsWith('kushigrand-') ||
+        p.extension(basename) != '.db') {
+      throw ArgumentError.value(
+        backup.path,
+        'backup',
+        'Only Kushi Grand backup files inside the backup directory can be deleted.',
+      );
+    }
+    await File(backupPath).delete();
+  }
+
   Future<DatabaseBackupValidation> validateBackup(File backup) async {
     if (!await backup.exists() || await backup.length() == 0) {
       return const DatabaseBackupValidation(

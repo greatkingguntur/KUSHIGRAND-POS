@@ -19,6 +19,7 @@ void main() {
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('kushigrand-backup-test-');
+    await Directory('${root.path}/backups').create();
     appDatabase = AppDatabase(databasePath: '${root.path}/live.db');
     db = await appDatabase.database;
     backups = DatabaseBackupService(
@@ -45,6 +46,22 @@ void main() {
     expect(await backup.exists(), isTrue);
     expect(validation.isValid, isTrue);
     expect(validation.schemaVersion, AppDatabase.schemaVersion);
+  });
+
+  test('deletes a backup only from the configured backup directory', () async {
+    final backup = await backups.createBackup();
+    await backups.deleteBackup(backup);
+    expect(await backup.exists(), isFalse);
+  });
+
+  test('refuses to delete a database outside the backup directory', () async {
+    final outside = File('${root.path}/important.db');
+    await outside.writeAsString('keep this file');
+    await expectLater(
+      backups.deleteBackup(outside),
+      throwsArgumentError,
+    );
+    expect(await outside.readAsString(), 'keep this file');
   });
 
   test('restores a verified backup without losing its saved rows', () async {
