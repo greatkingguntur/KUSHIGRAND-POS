@@ -214,7 +214,7 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
       } catch (restartError) {
         if (mounted) {
           setState(() {
-            error = '${error == null ? '' : '$error\\n'}'
+            error = '${error == null ? '' : '$error\n'}'
                 'Database was restored, but synchronization could not restart: '
                 '$restartError';
           });
@@ -382,10 +382,13 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
                           switch (action) {
                             case 'validate':
                               _validateBackup(file);
+                              break;
                             case 'restore':
                               _restoreBackup(file);
+                              break;
                             case 'delete':
                               _deleteBackup(file);
+                              break;
                           }
                         },
                         itemBuilder: (context) => const [
