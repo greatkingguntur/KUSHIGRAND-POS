@@ -149,6 +149,7 @@ class ReceiptService {
           _total('Items', items.fold<int>(0,
             (sum, item) => sum + (item['line_total_paise'] as int? ?? 0))),
           _total('Discount', bill['discount_paise']),
+          _total('GST discount', bill['tax_adjustment_paise']),
           _total('Service charge', bill['service_charge_paise']),
           _total('TOTAL', total, bold: true),
           pw.SizedBox(height: 6),
