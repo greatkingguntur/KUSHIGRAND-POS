@@ -75,11 +75,11 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
         appDatabase: AppDatabase.instance,
         backupDirectory: directory,
       );
-      final file = await service.createBackup();
+      await service.createBackup();
       await _loadBackups();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Text(
             'Backup created and verified. Keeping the latest '
             '${DatabaseBackupService.defaultBackupRetentionCount} backups.',
