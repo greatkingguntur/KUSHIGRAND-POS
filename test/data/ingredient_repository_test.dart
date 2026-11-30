@@ -114,7 +114,7 @@ void main() {
       unitCode: 'g', openingStockMilli: 100000, lowStockThresholdMilli: 10000);
 
     await expectLater(ingredients.saveIngredient(actor: owner, id: flour,
-      name: 'Flour', unitCode: 'kg', openingStockMilli: 0,
+      name: 'Flour', unitCode: 'ml', openingStockMilli: 0,
       lowStockThresholdMilli: 10000), throwsA(isA<StateError>()));
 
     final row = (await ingredients.getIngredients()).single;
