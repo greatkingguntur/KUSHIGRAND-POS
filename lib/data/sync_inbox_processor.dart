@@ -9,6 +9,11 @@ import 'app_database.dart';
 ///
 /// Order, payment, kitchen-ticket, and supported stock updates are applied
 /// transactionally. Unsupported or unsafe event types are rejected explicitly.
+class SyncDependencyPending implements Exception {
+  const SyncDependencyPending(this.message);
+  final String message;
+}
+
 class SyncInboxProcessor {
   SyncInboxProcessor(this._database);
 
@@ -19,77 +24,117 @@ class SyncInboxProcessor {
     return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
   }
 
-  Future<InboxProcessResult> processReceived({int limit = 50}) async {
+  Future<Map<String, Object?>> _orderForSource(
+    Transaction txn,
+    String orderId,
+    String sourceDeviceId,
+  ) async {
+    final rows = await txn.query('orders',
+      where: 'id = ?', whereArgs: [orderId], limit: 1);
+    if (rows.isEmpty) {
+      throw SyncDependencyPending('Waiting for source order $orderId to synchronize.');
+    }
+    if (rows.single['device_id'] != sourceDeviceId) {
+      throw StateError('Order $orderId belongs to a different terminal.');
+    }
+    return rows.single;
+  }
+
+  Future<InboxProcessResult> processReceived({int limit = 500}) async {
     if (limit < 1 || limit > 500) {
       throw ArgumentError.value(limit, 'limit', 'Must be between 1 and 500.');
     }
     final db = await _database.database;
-    final rows = await db.query(
-      'sync_inbox',
-      where: "status = 'received'",
-      orderBy: 'received_at_utc_ms ASC, id ASC',
-      limit: limit,
-    );
     var processed = 0;
     var rejected = 0;
-    for (final row in rows) {
-      try {
-        final applied = await db.transaction((txn) async {
-          final current = await txn.query('sync_inbox',
-            where: "id = ? AND status = 'received'",
-            whereArgs: [row['id']], limit: 1);
-          if (current.isEmpty) return false;
-          final event = current.single;
-          if (event['operation'] != 'upsert') {
-            throw const FormatException('Unsupported sync operation. Only upserts are supported.');
+
+    // Revisit deferred events while each pass makes progress. This allows
+    // dependent events received before their order/payment to apply in the
+    // same processing cycle, without permanently rejecting valid events.
+    while (true) {
+      final rows = await db.query(
+        'sync_inbox',
+        where: "status = 'received'",
+        orderBy: 'received_at_utc_ms ASC, id ASC',
+        limit: limit,
+      );
+      if (rows.isEmpty) break;
+      var madeProgress = false;
+
+      for (final row in rows) {
+        var applied = false;
+        try {
+          await db.transaction((txn) async {
+            final current = await txn.query('sync_inbox',
+              where: "id = ? AND status = 'received'",
+              whereArgs: [row['id']], limit: 1);
+            if (current.isEmpty) return;
+            final event = current.single;
+            if (event['operation'] != 'upsert') {
+              throw const FormatException('Unsupported sync operation. Only upserts are supported.');
+            }
+            final decoded = jsonDecode(event['payload_json'] as String);
+            if (decoded is! Map<String, dynamic>) {
+              throw const FormatException('Sync payload must be a JSON object.');
+            }
+            switch (event['entity_type']) {
+              case 'order':
+                await _applyOrder(txn, event, decoded);
+                break;
+              case 'payment':
+                await _applyPayment(txn, event, decoded);
+                break;
+              case 'refund':
+                await _applyRefund(txn, event, decoded);
+                break;
+              case 'kot_ticket':
+                await _applyKotStatus(txn, event, decoded);
+                break;
+              case 'stock_movement':
+                await _applyStockMovement(txn, event, decoded);
+                break;
+              case 'supplier':
+                await _applySupplier(txn, event, decoded);
+                break;
+              case 'purchase':
+                if (!await _applyPurchase(txn, event, decoded)) {
+                  throw const SyncDependencyPending('Waiting for the source supplier before applying its purchase.');
+                }
+                break;
+              default:
+                throw const FormatException('Unsupported sync event type.');
+            }
+            await txn.update('sync_inbox', {
+              'status': 'processed',
+              'processed_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+              'last_error': null,
+            }, where: 'id = ?', whereArgs: [event['id']]);
+            applied = true;
+          });
+          if (applied) {
+            processed++;
+            madeProgress = true;
           }
-          final decoded = jsonDecode(event['payload_json'] as String);
-          if (decoded is! Map<String, dynamic>) {
-            throw const FormatException('Sync payload must be a JSON object.');
-          }
-          switch (event['entity_type']) {
-            case 'order':
-              await _applyOrder(txn, event, decoded);
-              break;
-            case 'payment':
-              await _applyPayment(txn, event, decoded);
-              break;
-            case 'refund':
-              await _applyRefund(txn, event, decoded);
-              break;
-            case 'kot_ticket':
-              await _applyKotStatus(txn, event, decoded);
-              break;
-            case 'stock_movement':
-              await _applyStockMovement(txn, event, decoded);
-              break;
-            case 'supplier':
-              await _applySupplier(txn, event, decoded);
-              break;
-            case 'purchase':
-              if (!await _applyPurchase(txn, event, decoded)) return false;
-              break;
-            default:
-              throw const FormatException('Unsupported sync event type.');
-          }
-          await txn.update('sync_inbox', {
-            'status': 'processed',
-            'processed_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
-            'last_error': null,
-          }, where: 'id = ?', whereArgs: [event['id']]);
-          return true;
-        });
-        if (applied) processed++;
-      } on FormatException catch (error) {
-        await _reject(db, row['id'] as String, error.message);
-        rejected++;
-      } on ArgumentError catch (error) {
-        await _reject(db, row['id'] as String, error.message);
-        rejected++;
-      } on StateError catch (error) {
-        await _reject(db, row['id'] as String, error.message);
-        rejected++;
+        } on SyncDependencyPending {
+          // Keep the receipt in 'received'. A later pass retries it after its
+          // parent order/payment/lifecycle event has been applied.
+        } on FormatException catch (error) {
+          await _reject(db, row['id'] as String, error.message);
+          rejected++;
+          madeProgress = true;
+        } on ArgumentError catch (error) {
+          await _reject(db, row['id'] as String, error.message);
+          rejected++;
+          madeProgress = true;
+        } on StateError catch (error) {
+          await _reject(db, row['id'] as String, error.message);
+          rejected++;
+          madeProgress = true;
+        }
       }
+
+      // All remaining receipts are waiting for dependencies not in the inbox.
+      if (!madeProgress) break;
     }
     return InboxProcessResult(processed: processed, rejected: rejected);
   }
@@ -113,12 +158,7 @@ class SyncInboxProcessor {
       throw const FormatException('Kitchen status payload is missing valid required fields.');
     }
 
-    final orders = await txn.query('orders',
-      where: 'id = ? AND device_id = ?', whereArgs: [orderId, sourceDeviceId], limit: 1);
-    if (orders.isEmpty) {
-      throw StateError('Kitchen status references an order that has not been synchronized.');
-    }
-    final order = orders.single;
+    final order = await _orderForSource(txn, orderId, sourceDeviceId);
     final tickets = await txn.query('kot_tickets',
       where: 'order_id = ?', whereArgs: [orderId], limit: 2);
     if (tickets.length != 1) {
@@ -219,12 +259,7 @@ class SyncInboxProcessor {
       return;
     }
 
-    final orders = await txn.query('orders',
-      where: 'id = ? AND device_id = ?', whereArgs: [orderId, sourceDeviceId], limit: 1);
-    if (orders.isEmpty) {
-      throw StateError('Payment references an order that has not been synchronized.');
-    }
-    final order = orders.single;
+    final order = await _orderForSource(txn, orderId, sourceDeviceId);
     if (order['status'] == 'cancelled' || order['payment_status'] == 'refunded') {
       throw StateError('Payment cannot be applied to a cancelled or refunded order.');
     }
@@ -315,30 +350,25 @@ class SyncInboxProcessor {
       return;
     }
 
-    final payments = await txn.query(
-      'payments',
-      where: 'id = ? AND order_id = ? AND device_id = ?',
-      whereArgs: [paymentId, orderId, sourceDeviceId],
-      limit: 1,
-    );
+    final payments = await txn.query('payments',
+      where: 'id = ?', whereArgs: [paymentId], limit: 1);
     if (payments.isEmpty) {
-      throw StateError('Refund references a payment that has not been synchronized by this terminal.');
+      throw const SyncDependencyPending('Waiting for the source payment before applying its refund.');
     }
     final payment = payments.single;
+    if (payment['order_id'] != orderId || payment['device_id'] != sourceDeviceId) {
+      throw StateError('Refund references a payment belonging to a different order or terminal.');
+    }
     if (payment['status'] != 'captured' || payment['amount_paise'] != amount) {
       throw StateError('Refund must match one captured payment in full.');
     }
 
-    final orders = await txn.query(
-      'orders',
-      where: 'id = ? AND device_id = ?',
-      whereArgs: [orderId, sourceDeviceId],
-      limit: 1,
-    );
-    if (orders.isEmpty) {
-      throw StateError('Refund references an order that has not been synchronized by this terminal.');
-    }
-    if (orders.single['payment_status'] != 'paid') {
+    final order = await _orderForSource(txn, orderId, sourceDeviceId);
+    if (order['payment_status'] != 'paid') {
+      if (order['payment_status'] == 'unpaid' ||
+          order['payment_status'] == 'partial') {
+        throw const SyncDependencyPending('Waiting for all source payments before applying the refund.');
+      }
       throw StateError('Only a fully paid order can accept terminal refund events.');
     }
 
@@ -372,7 +402,7 @@ class SyncInboxProcessor {
         'SELECT COALESCE(SUM(amount_paise), 0) AS refunded FROM refunds WHERE order_id = ?',
         [orderId],
       );
-      if (totals.single['paid'] == orders.single['total_paise'] &&
+      if (totals.single['paid'] == order['total_paise'] &&
           refunds.single['refunded'] == totals.single['paid']) {
         await txn.update('orders', {
           'payment_status': 'refunded',
@@ -415,13 +445,8 @@ class SyncInboxProcessor {
       throw const FormatException('Order payment-status payload is invalid.');
     }
 
-    final orders = await txn.query('orders',
-      where: 'id = ? AND device_id = ?',
-      whereArgs: [orderId, sourceDeviceId], limit: 1);
-    if (orders.isEmpty) {
-      throw StateError('Refund status references an order not synchronized by this terminal.');
-    }
-    if (orders.single['payment_status'] == 'refunded') return;
+    final order = await _orderForSource(txn, orderId, sourceDeviceId);
+    if (order['payment_status'] == 'refunded') return;
 
     final payments = await txn.query('payments',
       where: 'order_id = ?', whereArgs: [orderId]);
@@ -433,9 +458,9 @@ class SyncInboxProcessor {
     final allRefunded = payments.isNotEmpty &&
         payments.every((row) => row['status'] == 'refunded') &&
         refunds.single['total'] == paidTotal &&
-        paidTotal == orders.single['total_paise'];
+        paidTotal == order['total_paise'];
     if (!allRefunded) {
-      throw StateError('Order cannot be marked refunded until every captured payment is fully refunded.');
+      throw const SyncDependencyPending('Waiting for all refund events before marking the order refunded.');
     }
 
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
@@ -766,13 +791,7 @@ class SyncInboxProcessor {
     }
 
     if (movementType == 'sale' || movementType == 'sale_void') {
-      final orders = await txn.query('orders',
-        where: 'id = ? AND device_id = ?',
-        whereArgs: [referenceId, sourceDeviceId], limit: 1);
-      if (orders.isEmpty) {
-        throw StateError('Sale stock movement references an order not synchronized by this terminal.');
-      }
-      final order = orders.single;
+      final order = await _orderForSource(txn, referenceId as String, sourceDeviceId);
       if (movementType == 'sale') {
         if (order['status'] == 'cancelled' || order['status'] == 'completed' ||
             order['payment_status'] == 'refunded') {
@@ -807,7 +826,7 @@ class SyncInboxProcessor {
         }
       } else {
         if (order['status'] != 'cancelled') {
-          throw StateError('Sale stock can be restored only after its order is cancelled.');
+          throw const SyncDependencyPending('Waiting for the source order cancellation before restoring sale stock.');
         }
         final localItemId = incomingKey.substring('sale-void:$referenceId:'.length);
         if (localItemId.isEmpty) {
@@ -817,8 +836,11 @@ class SyncInboxProcessor {
           where: 'idempotency_key = ?',
           whereArgs: ['sync:$sourceDeviceId:sale:$referenceId:$localItemId'],
           limit: 1);
-        if (originalSale.isEmpty ||
-            originalSale.single['movement_type'] != 'sale' ||
+        // If the original sale never reached the master, the cancelled
+        // order must not add stock here. A late sale event will be rejected
+        // against the cancelled order, leaving the master's quantity correct.
+        if (originalSale.isEmpty) return;
+        if (originalSale.single['movement_type'] != 'sale' ||
             originalSale.single['menu_item_id'] != item['id'] ||
             originalSale.single['quantity_delta_milli'] != -delta) {
           throw StateError('Sale void must exactly reverse a previously synchronized sale movement.');
@@ -888,16 +910,7 @@ class SyncInboxProcessor {
       throw const FormatException('Order lifecycle payload is missing valid required fields.');
     }
 
-    final rows = await txn.query(
-      'orders',
-      where: 'id = ? AND device_id = ?',
-      whereArgs: [orderId, sourceDeviceId],
-      limit: 1,
-    );
-    if (rows.isEmpty) {
-      throw StateError('Order lifecycle update references an order that has not been synchronized by this terminal.');
-    }
-    final order = rows.single;
+    final order = await _orderForSource(txn, orderId, sourceDeviceId);
     final current = order['status'] as String;
     if (current == status) return;
 
