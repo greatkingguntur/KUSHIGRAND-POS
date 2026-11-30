@@ -87,6 +87,9 @@ class SyncInboxProcessor {
               case 'payment':
                 await _applyPayment(txn, event, decoded);
                 break;
+              case 'receipt_print':
+                await _applyReceiptPrint(txn, event, decoded);
+                break;
               case 'refund':
                 await _applyRefund(txn, event, decoded);
                 break;
@@ -1039,6 +1042,77 @@ class SyncInboxProcessor {
         'source_idempotency_key': incomingKey,
         'order_id': (movementType == 'sale' || movementType == 'sale_void') ? referenceId : null,
         'source_created_at_utc_ms': sourceCreatedAt,
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
+
+  Future<void> _applyReceiptPrint(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final id = payload['id'];
+    final orderId = payload['order_id'];
+    final billId = payload['bill_id'];
+    final format = payload['format'];
+    final sourceKey = payload['idempotency_key'];
+    final createdAt = payload['created_at_utc_ms'];
+    final printedBy = payload['printed_by_user_id'];
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        orderId is! String || orderId.isEmpty ||
+        (billId != null && (billId is! String || billId.isEmpty)) ||
+        !['pdf', 'thermal'].contains(format) ||
+        sourceKey is! String || sourceKey.isEmpty ||
+        createdAt is! int || createdAt <= 0 ||
+        (printedBy != null && (printedBy is! String || printedBy.isEmpty))) {
+      throw const FormatException('Receipt print payload is missing valid required fields.');
+    }
+    await _orderForSource(txn, orderId, sourceDeviceId);
+    if (billId != null) {
+      final bills = await txn.query('split_bills', columns: ['id'],
+        where: 'id = ? AND order_id = ?', whereArgs: [billId, orderId], limit: 1);
+      if (bills.isEmpty) {
+        throw const SyncDependencyPending('Waiting for the split bill before applying receipt print history.');
+      }
+    }
+    final masterKey = 'sync:$sourceDeviceId:$sourceKey';
+    final existing = await txn.query('receipt_prints',
+      where: 'idempotency_key = ?', whereArgs: [masterKey], limit: 1);
+    if (existing.isNotEmpty) {
+      final row = existing.single;
+      if (row['order_id'] != orderId || row['bill_id'] != billId ||
+          row['format'] != format || row['created_at_utc_ms'] != createdAt) {
+        throw StateError('Incoming receipt print conflicts with an existing receipt history entry.');
+      }
+      return;
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.insert('receipt_prints', {
+      'id': _id(),
+      'order_id': orderId,
+      'bill_id': billId,
+      'format': format,
+      'idempotency_key': masterKey,
+      'printed_by_user_id': null,
+      'created_at_utc_ms': createdAt,
+    });
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'terminal_receipt_print_synced',
+      'entity_type': 'receipt_print',
+      'entity_id': id,
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId,
+        'source_receipt_id': id,
+        'source_idempotency_key': sourceKey,
+        'order_id': orderId,
+        'bill_id': billId,
+        'format': format,
+        'printed_by_user_id': printedBy,
+        'source_created_at_utc_ms': createdAt,
       }),
       'created_at_utc_ms': now,
     });
