@@ -302,8 +302,27 @@ class SyncInboxProcessor {
       where: 'idempotency_key = ?', whereArgs: [masterKey], limit: 1);
     if (prior.isNotEmpty) {
       final row = prior.single;
+      final priorAuditRows = await txn.query(
+        'audit_logs',
+        columns: ['details_json'],
+        where: "action = ? AND entity_id = ?",
+        whereArgs: ['terminal_stock_movement_synced', row['menu_item_id']],
+      );
+      Map<String, dynamic>? priorDetails;
+      for (final audit in priorAuditRows) {
+        final decoded = jsonDecode(audit['details_json'] as String);
+        if (decoded is Map<String, dynamic> &&
+            decoded['source_device_id'] == sourceDeviceId &&
+            decoded['source_idempotency_key'] == incomingKey) {
+          priorDetails = decoded;
+          break;
+        }
+      }
       if (row['movement_type'] != movementType ||
-          row['quantity_delta_milli'] != delta) {
+          row['quantity_delta_milli'] != delta ||
+          row['reason'] != reason.trim() ||
+          priorDetails == null ||
+          priorDetails['sku'] != sku) {
         throw StateError('Incoming stock movement conflicts with an existing master movement.');
       }
       return;
@@ -355,6 +374,7 @@ class SyncInboxProcessor {
         'movement_type': movementType,
         'quantity_delta_milli': delta,
         'stock_after_milli': updated,
+        'reason': reason.trim(),
         'source_idempotency_key': incomingKey,
         'source_created_at_utc_ms': sourceCreatedAt,
       }),
