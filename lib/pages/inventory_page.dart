@@ -6,6 +6,7 @@ import '../data/auth_repository.dart';
 import '../data/menu_repository.dart';
 import '../data/stock_repository.dart';
 import 'purchase_management_page.dart';
+import 'ingredient_recipe_page.dart';
 
 class InventoryPage extends StatefulWidget {
   const InventoryPage({super.key, required this.actor});
@@ -127,6 +128,16 @@ class _InventoryPageState extends State<InventoryPage> {
             Text('Inventory', style: Theme.of(context).textTheme.headlineMedium),
             const Text('Stock is measured in units; 1.000 represents one menu item'),
           ])),
+          IconButton(
+            tooltip: 'Ingredients and recipes',
+            onPressed: () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => IngredientRecipePage(actor: widget.actor),
+              ));
+              if (mounted) await load();
+            },
+            icon: const Icon(Icons.restaurant_menu),
+          ),
           IconButton(
             tooltip: 'Suppliers and purchases',
             onPressed: () async {
