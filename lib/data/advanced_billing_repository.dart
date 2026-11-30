@@ -186,6 +186,18 @@ class AdvancedBillingRepository {
         WHERE sbi.split_bill_id = ? ORDER BY oi.created_at_utc_ms
       ''', [billId]);
 
+  Future<int> getBillPaidPaise(String billId) async {
+    final db = await database.database;
+    final rows = await db.rawQuery(
+      "SELECT COALESCE(SUM(amount_paise), 0) AS paid FROM payments WHERE bill_id = ? AND status = 'captured'",
+      [billId]);
+    return rows.single['paid'] as int;
+  }
+
+  Future<List<Map<String, Object?>>> getBillPayments(String billId) async =>
+      (await database.database).query('payments', where: 'bill_id = ?',
+        whereArgs: [billId], orderBy: 'created_at_utc_ms ASC');
+
   Future<String> recordBillPayment({
     required AuthSession actor, required String billId, required String idempotencyKey,
     required String method, required int amountPaise, String? referenceNumber,
