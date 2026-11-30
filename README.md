@@ -60,8 +60,11 @@ Terminal delivery uses two paths on Android:
   controls the actual run time; battery optimization, Doze and device policy can
   defer work, so this is not an exact 15-minute guarantee.
 
-The background worker reopens encrypted terminal credentials, validates the
-pinned HTTPS master and sends from the same durable SQLite outbox. Existing
+The background worker is for paired terminal devices; it queues an initial
+catch-up and a periodic task, reopens encrypted terminal credentials, validates
+the pinned HTTPS master and sends from the same durable SQLite outbox. The
+master tablet's HTTPS listener must remain started and its app process must
+remain alive; terminal background work does not host or restart the master. Existing
 leases, acknowledgements and idempotency keys protect against overlap and
 retries. Unpairing cancels the periodic task. Android force-stop prevents
 scheduled work until the user launches the app again. Orders/payments and
