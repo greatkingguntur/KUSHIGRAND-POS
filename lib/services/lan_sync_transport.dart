@@ -218,6 +218,7 @@ abstract interface class TerminalSyncClient {
   Future<bool> validateCredentials();
   Future<Map<String, int>> syncPending({
     required SyncQueueRepository queue,
+    int batchSize = 50,
   });
   void close({bool force = false});
 }
