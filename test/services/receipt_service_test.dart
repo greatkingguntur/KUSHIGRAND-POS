@@ -97,4 +97,20 @@ void main() {
     );
   });
 
+  test('builds a split bill receipt with payments and remaining balance', () async {
+    final bytes = await ReceiptService().buildSplitBillReceiptPdf(
+      order: {'order_number': 'KG-SPLIT-1'},
+      bill: {'bill_number': 'KG-SPLIT-1-B01', 'total_paise': 10500,
+        'discount_paise': 500, 'service_charge_paise': 500},
+      items: [
+        {'item_name_snapshot': 'Masala Dosa', 'quantity_milli': 1000,
+          'line_total_paise': 10500},
+      ],
+      payments: [
+        {'payment_method': 'cash', 'amount_paise': 5000, 'status': 'captured'},
+      ],
+    );
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+  });
+
 }

@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_interpolation_to_compose_strings, curly_braces_in_flow_control_structures
 import 'dart:math';
 
 // ignore: deprecated_member_use
@@ -129,6 +130,106 @@ class _BillingPageState extends State<BillingPage> {
     });
   }
 
+  int? _parseRupees(String value) {
+    final text = value.trim();
+    if (text.isEmpty) return 0;
+    final parts = text.split('.');
+    if (parts.length > 2 || parts.any((part) => part.isEmpty)) return null;
+    final rupees = int.tryParse(parts[0]);
+    if (rupees == null || rupees < 0 || rupees > 90000000000000) return null;
+    if (parts.length == 1) return rupees * 100;
+    if (parts[1].length > 2 || int.tryParse(parts[1]) == null) return null;
+    return rupees * 100 + int.parse(parts[1].padRight(2, '0'));
+  }
+
+  Future<Map<String, Object?>?> _collectCheckoutOptions() async {
+    final discount = TextEditingController(text: '0');
+    final service = TextEditingController(text: '0');
+    final cash = TextEditingController();
+    final upi = TextEditingController();
+    final card = TextEditingController();
+    final upiRef = TextEditingController();
+    final cardRef = TextEditingController();
+    String? validation;
+    final result = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, refreshDialog) {
+        final d = _parseRupees(discount.text);
+        final s = _parseRupees(service.text);
+        final due = d == null || s == null || d > subtotalPaise ? null :
+          subtotalPaise - d + (subtotalPaise == 0 ? 0 :
+            (taxPaise * (subtotalPaise - d) + subtotalPaise ~/ 2) ~/ subtotalPaise) + s;
+        return AlertDialog(
+          title: const Text('Billing adjustments & payment'),
+          content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: discount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Discount (₹)')),
+              TextField(controller: service, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Service charge (₹)')),
+              const Divider(height: 24),
+              if (due != null) Text('Amount due: ' + money(due),
+                style: Theme.of(context).textTheme.titleMedium),
+              TextField(controller: cash, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Cash received (₹)')),
+              TextField(controller: upi, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'UPI received (₹)')),
+              TextField(controller: upiRef, decoration: const InputDecoration(labelText: 'UPI reference (optional)')),
+              TextField(controller: card, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Card received (₹)')),
+              TextField(controller: cardRef, decoration: const InputDecoration(labelText: 'Card reference (optional)')),
+              if (validation != null) Padding(padding: const EdgeInsets.only(top: 8),
+                child: Text(validation!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+            ],
+          ))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            FilledButton(onPressed: () {
+              final discountValue = _parseRupees(discount.text);
+              final serviceValue = _parseRupees(service.text);
+              final cashValue = _parseRupees(cash.text);
+              final upiValue = _parseRupees(upi.text);
+              final cardValue = _parseRupees(card.text);
+              if (discountValue == null || serviceValue == null || cashValue == null ||
+                  upiValue == null || cardValue == null) {
+                refreshDialog(() => validation = 'Enter valid rupee amounts with up to two decimals.');
+                return;
+              }
+              if (discountValue > subtotalPaise) {
+                refreshDialog(() => validation = 'Discount cannot exceed subtotal.');
+                return;
+              }
+              final adjustedTax = subtotalPaise == 0 ? 0 :
+                (taxPaise * (subtotalPaise - discountValue) + subtotalPaise ~/ 2) ~/ subtotalPaise;
+              final dueAmount = subtotalPaise - discountValue + adjustedTax + serviceValue;
+              final received = cashValue + upiValue + cardValue;
+              if (received <= 0) {
+                refreshDialog(() => validation = 'Enter at least one payment amount; the remaining balance can stay outstanding.');
+                return;
+              }
+              if (received > dueAmount) {
+                refreshDialog(() => validation = 'Payments exceed the adjusted bill total.');
+                return;
+              }
+              final legs = <Map<String, Object?>>[];
+              if (cashValue > 0) legs.add({'key': _key(), 'method': 'cash', 'amount_paise': cashValue});
+              if (upiValue > 0) legs.add({'key': _key(), 'method': 'upi', 'amount_paise': upiValue,
+                'reference_number': upiRef.text.trim()});
+              if (cardValue > 0) legs.add({'key': _key(), 'method': 'card', 'amount_paise': cardValue,
+                'reference_number': cardRef.text.trim()});
+              Navigator.pop(dialogContext, {'discount_paise': discountValue,
+                'service_charge_paise': serviceValue, 'payments': legs});
+            }, child: const Text('Continue')),
+          ],
+        );
+      }),
+    );
+    discount.dispose(); service.dispose(); cash.dispose(); upi.dispose(); card.dispose();
+    upiRef.dispose(); cardRef.dispose();
+    return result;
+  }
+
   Future<void> checkout() async {
     if (itemCount == 0 || submitting) return;
     if (pendingCheckout == null && orderType == 'dine_in' && selectedTableId == null) {
@@ -140,38 +241,16 @@ class _BillingPageState extends State<BillingPage> {
     if (pendingCheckout != null) {
       attempt = pendingCheckout!;
     } else {
-      final method = await showDialog<String>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: const Text('Collect payment'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-              child: Text('Amount due: ${money(totalPaise)}',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-            ),
-            for (final option in const [
-              ('cash', 'Cash', Icons.payments_outlined),
-              ('upi', 'UPI', Icons.qr_code_2),
-              ('card', 'Card', Icons.credit_card),
-              ('other', 'Other', Icons.more_horiz),
-            ])
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, option.$1),
-                child: Row(children: [
-                  Icon(option.$3), const SizedBox(width: 12), Text(option.$2),
-                ]),
-              ),
-          ],
-        ),
-      );
-      if (method == null || !mounted) return;
+      final options = await _collectCheckoutOptions();
+      if (options == null || !mounted) return;
       attempt = {
         'order_key': _key(),
         'payment_key': _key(),
+        'discount_paise': options['discount_paise'],
+        'service_charge_paise': options['service_charge_paise'],
+        'payments': options['payments'],
         'order_type': orderType,
         'table_id': orderType == 'dine_in' ? selectedTableId : null,
-        'method': method,
         'lines': menuItems.where((item) => (quantities[item.id] ?? 0) > 0)
           .map((item) => {
             'menu_item_id': item.id,
@@ -200,14 +279,31 @@ class _BillingPageState extends State<BillingPage> {
         orderType: attempt['order_type'] as String,
         tableId: attempt['table_id'] as String?,
         lines: lines,
+        discountPaise: (attempt['discount_paise'] as int?) ?? 0,
+        serviceChargePaise: (attempt['service_charge_paise'] as int?) ?? 0,
       );
-      await orderRepository.recordPayment(
-        actor: widget.actor,
-        orderId: order.id,
-        idempotencyKey: attempt['payment_key'] as String,
-        method: attempt['method'] as String,
-        amountPaise: order.totalPaise,
-      );
+      final rawPayments = attempt['payments'];
+      if (rawPayments is List) {
+        for (final raw in rawPayments) {
+          final payment = Map<String, dynamic>.from(raw as Map);
+          final reference = (payment['reference_number'] as String?)?.trim();
+          await orderRepository.recordPayment(
+            actor: widget.actor, orderId: order.id,
+            idempotencyKey: payment['key'] as String,
+            method: payment['method'] as String,
+            amountPaise: payment['amount_paise'] as int,
+            referenceNumber: reference == null || reference.isEmpty ? null : reference,
+          );
+        }
+      } else {
+        // Resume checkout attempts saved by an older app version.
+        await orderRepository.recordPayment(
+          actor: widget.actor, orderId: order.id,
+          idempotencyKey: attempt['payment_key'] as String,
+          method: attempt['method'] as String,
+          amountPaise: order.totalPaise,
+        );
+      }
       await orderRepository.completeCheckoutAttempt();
       if (!mounted) return;
       setState(() {
@@ -217,8 +313,13 @@ class _BillingPageState extends State<BillingPage> {
         pendingCheckout = null;
       });
       await loadTables();
+      final paidNow = (attempt['payments'] as List<dynamic>?)
+        ?.fold<int>(0, (sum, raw) => sum + ((raw as Map)['amount_paise'] as int)) ?? order.totalPaise;
+      final outstanding = order.totalPaise - paidNow;
       messenger.showSnackBar(
-        SnackBar(content: Text('Order ${order.orderNumber} placed and payment recorded.')),
+        SnackBar(content: Text(outstanding > 0
+          ? 'Order ' + order.orderNumber + ' placed. Outstanding balance: ' + money(outstanding)
+          : 'Order ' + order.orderNumber + ' placed and fully paid.')),
       );
     } catch (e) {
       if (!mounted) return;

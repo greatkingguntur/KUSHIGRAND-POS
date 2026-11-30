@@ -323,4 +323,39 @@ void main() {
     expect(sameReferenceRetry, isNotEmpty);
     expect(await orders.getOrderPayments(order.id), hasLength(1));
   });
+  test('applies fixed discount before GST and adds service charge to order total', () async {
+    final order = await orders.createOrder(
+      actor: owner,
+      idempotencyKey: 'adjusted-checkout',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+      discountPaise: 1000,
+      serviceChargePaise: 500,
+    );
+    expect(order.totalPaise, 9950);
+    final row = (await orders.getOrders()).single;
+    expect(row['subtotal_paise'], 10000);
+    expect(row['discount_paise'], 1000);
+    expect(row['tax_paise'], 450);
+    expect(row['service_charge_paise'], 500);
+    expect(row['total_paise'], 9950);
+  });
+
+  test('rejects discounts greater than subtotal and negative service charges', () async {
+    await expectLater(
+      orders.createOrder(actor: owner, idempotencyKey: 'bad-discount',
+        orderType: 'takeaway',
+        lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+        discountPaise: 10001),
+      throwsA(isA<ArgumentError>()),
+    );
+    await expectLater(
+      orders.createOrder(actor: owner, idempotencyKey: 'bad-service',
+        orderType: 'takeaway',
+        lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+        serviceChargePaise: -1),
+      throwsA(isA<ArgumentError>()),
+    );
+  });
+
 }

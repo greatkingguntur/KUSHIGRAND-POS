@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -37,6 +39,9 @@ void main() {
       'orders',
       'order_items',
       'payments',
+      'split_bills',
+      'split_bill_items',
+      'receipt_prints',
       'kot_tickets',
       'kot_items',
       'sync_queue',
@@ -44,6 +49,12 @@ void main() {
     ]));
 
     expect(await db.getVersion(), AppDatabase.schemaVersion);
+    final orderColumns = await db.rawQuery('PRAGMA table_info(orders)');
+    expect(orderColumns.map((row) => row['name']), contains('service_charge_paise'));
+    final paymentColumns = await db.rawQuery('PRAGMA table_info(payments)');
+    expect(paymentColumns.map((row) => row['name']), contains('bill_id'));
+    final splitBillColumns = await db.rawQuery('PRAGMA table_info(split_bills)');
+    expect(splitBillColumns.map((row) => row['name']), contains('tax_adjustment_paise'));
   });
 
   test('stores prices as integer paise and enforces unique payment keys', () async {
@@ -110,5 +121,74 @@ void main() {
       await db.query('devices', where: 'id = ?', whereArgs: ['device-tx']),
       isEmpty,
     );
+  });
+
+  test('upgrades an existing v11 database to v12 without losing restaurant data', () async {
+    final directory = await Directory.systemTemp.createTemp('kushigrand-v11-');
+    final path = '${directory.path}/pos-v11.db';
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final legacyDb = await databaseFactory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 11,
+        onCreate: (db, version) async {
+          await db.execute('''CREATE TABLE restaurants (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            currency_code TEXT NOT NULL,
+            created_at_utc_ms INTEGER NOT NULL,
+            updated_at_utc_ms INTEGER NOT NULL
+          )''');
+          await db.execute('CREATE TABLE orders (id TEXT PRIMARY KEY)');
+          await db.execute('CREATE TABLE payments (id TEXT PRIMARY KEY)');
+          await db.insert('orders', {'id': 'legacy-order-v11'});
+          await db.insert('payments', {'id': 'legacy-payment-v11'});
+          await db.insert('restaurants', {
+            'id': 'restaurant-v11',
+            'name': 'Existing Restaurant',
+            'currency_code': 'INR',
+            'created_at_utc_ms': now,
+            'updated_at_utc_ms': now,
+          });
+        },
+      ),
+    );
+    await legacyDb.close();
+
+    final upgraded = AppDatabase(databasePath: path);
+    final upgradedDb = await upgraded.database;
+    expect(await upgradedDb.getVersion(), 12);
+    final preserved = await upgradedDb.query(
+      'restaurants',
+      where: 'id = ?',
+      whereArgs: ['restaurant-v11'],
+    );
+    expect(preserved.single['name'], 'Existing Restaurant');
+    expect(preserved.single['currency_code'], 'INR');
+    expect(
+      await upgradedDb.query('orders', where: 'id = ?', whereArgs: ['legacy-order-v11']),
+      hasLength(1),
+    );
+    expect(
+      await upgradedDb.query('payments', where: 'id = ?', whereArgs: ['legacy-payment-v11']),
+      hasLength(1),
+    );
+
+    final orderColumns = await upgradedDb.rawQuery('PRAGMA table_info(orders)');
+    expect(orderColumns.map((row) => row['name']),
+        contains('service_charge_paise'));
+    final paymentColumns = await upgradedDb.rawQuery('PRAGMA table_info(payments)');
+    expect(paymentColumns.map((row) => row['name']), contains('bill_id'));
+    final tables = await upgradedDb.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    );
+    expect(tables.map((row) => row['name']), containsAll([
+      'split_bills',
+      'split_bill_items',
+      'receipt_prints',
+    ]));
+
+    await upgraded.close();
+    await directory.delete(recursive: true);
   });
 }
