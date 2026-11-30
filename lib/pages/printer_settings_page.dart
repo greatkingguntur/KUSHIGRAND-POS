@@ -192,18 +192,29 @@ class _PrinterSettingsPageState extends State<PrinterSettingsPage> {
                   ),
                   if (pairedPrinters.isEmpty && !scanning)
                     const Text('No paired devices found. Pair the printer in Android Bluetooth settings first.'),
-                  for (final printer in pairedPrinters)
-                    RadioListTile<String>(
-                      contentPadding: EdgeInsets.zero,
-                      value: printer.macAdress,
-                      groupValue: selectedMac,
-                      onChanged: (value) => setState(() {
+                  RadioGroup<String>(
+                    groupValue: selectedMac,
+                    onChanged: (value) {
+                      final selected = pairedPrinters.where(
+                        (printer) => printer.macAdress == value,
+                      );
+                      setState(() {
                         selectedMac = value;
-                        selectedName = printer.name;
-                      }),
-                      title: Text(printer.name),
-                      subtitle: Text(printer.macAdress),
+                        selectedName = selected.isEmpty ? '' : selected.first.name;
+                      });
+                    },
+                    child: Column(
+                      children: [
+                        for (final printer in pairedPrinters)
+                          RadioListTile<String>(
+                            contentPadding: EdgeInsets.zero,
+                            value: printer.macAdress,
+                            title: Text(printer.name),
+                            subtitle: Text(printer.macAdress),
+                          ),
+                      ],
                     ),
+                  ),
                 ] else ...[
                   TextField(
                     controller: hostController,
