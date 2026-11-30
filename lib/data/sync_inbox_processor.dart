@@ -63,6 +63,9 @@ class SyncInboxProcessor {
             case 'stock_movement':
               await _applyStockMovement(txn, event, decoded);
               break;
+            case 'ingredient':
+              await _applyIngredient(txn, event, decoded);
+              break;
             case 'ingredient_movement':
               await _applyIngredientMovement(txn, event, decoded);
               break;
@@ -95,6 +98,69 @@ class SyncInboxProcessor {
       }
     }
     return InboxProcessResult(processed: processed, rejected: rejected);
+  }
+
+  Future<void> _applyIngredient(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload) async {
+    final id = payload['id'];
+    final name = payload['name'];
+    final unit = payload['unit_code'];
+    final threshold = payload['low_stock_threshold_milli'];
+    final active = payload['is_active'];
+    final createdAt = payload['created_at_utc_ms'];
+    final updatedAt = payload['updated_at_utc_ms'];
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        name is! String || name.trim().isEmpty || name.length > 120 ||
+        !const {'g', 'ml', 'each'}.contains(unit) ||
+        threshold is! int || threshold < 0 ||
+        active is! bool || updatedAt is! int || updatedAt <= 0 ||
+        (createdAt != null && (createdAt is! int || createdAt <= 0)) ||
+        payload.keys.any((key) => !const {
+          'id', 'name', 'unit_code', 'stock_quantity_milli',
+          'low_stock_threshold_milli', 'is_active',
+          'created_at_utc_ms', 'updated_at_utc_ms',
+        }.contains(key))) {
+      throw const FormatException('Ingredient definition payload is invalid.');
+    }
+    final existing = await txn.query('ingredients',
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    if (existing.isEmpty) {
+      // Stock is intentionally initialized to zero. Opening stock is a
+      // separate idempotent movement event, preventing the balance being
+      // applied twice when both definition and opening event are delivered.
+      await txn.insert('ingredients', {
+        'id': id, 'name': name.trim(), 'unit_code': unit,
+        'stock_quantity_milli': 0,
+        'low_stock_threshold_milli': threshold,
+        'is_active': active ? 1 : 0,
+        'created_at_utc_ms': createdAt ?? updatedAt,
+        'updated_at_utc_ms': updatedAt,
+      });
+    } else {
+      final current = existing.single;
+      if (current['unit_code'] != unit) {
+        throw StateError('Ingredient unit cannot change after it has been synchronized.');
+      }
+      if (updatedAt > (current['updated_at_utc_ms'] as int)) {
+        await txn.update('ingredients', {
+          'name': name.trim(),
+          'low_stock_threshold_milli': threshold,
+          'is_active': active ? 1 : 0,
+          'updated_at_utc_ms': updatedAt,
+        }, where: 'id = ?', whereArgs: [id]);
+      }
+    }
+    await txn.insert('audit_logs', {
+      'id': _id(), 'actor_user_id': null,
+      'action': 'terminal_ingredient_definition_synced',
+      'entity_type': 'ingredient', 'entity_id': id,
+      'details_json': jsonEncode({
+        'source_device_id': event['source_device_id'],
+        'name': name.trim(), 'unit_code': unit,
+        'low_stock_threshold_milli': threshold, 'is_active': active,
+      }),
+      'created_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+    });
   }
 
   Future<void> _applyIngredientMovement(
