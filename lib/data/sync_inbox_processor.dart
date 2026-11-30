@@ -996,12 +996,29 @@ class SyncInboxProcessor {
           itemCreatedAt is! int || itemCreatedAt <= 0) {
         throw const FormatException('Order contains an invalid item snapshot.');
       }
+      // Local menu-item IDs differ between terminals. Resolve the shared SKU
+      // against the master's catalogue instead of copying a foreign local ID.
+      // Unknown SKUs remain unlinked; the immutable order snapshot is retained.
+      String? masterMenuItemId;
+      if (skuSnapshot is String) {
+        final matches = await txn.query(
+          'menu_items',
+          columns: ['id'],
+          where: 'sku = ? COLLATE NOCASE',
+          whereArgs: [skuSnapshot],
+          limit: 2,
+        );
+        if (matches.length > 1) {
+          throw StateError('Master menu contains an ambiguous SKU: $skuSnapshot.');
+        }
+        if (matches.length == 1) {
+          masterMenuItemId = matches.single['id'] as String;
+        }
+      }
       itemRows.add({
         'id': id,
         'order_id': orderId,
-        // Menu catalogue IDs are device-local. Preserve the immutable name,
-        // quantity and price snapshot; link to a master menu row only if it exists.
-        'menu_item_id': null,
+        'menu_item_id': masterMenuItemId,
         'sku_snapshot': skuSnapshot,
         'item_name_snapshot': name,
         'quantity_milli': quantity,

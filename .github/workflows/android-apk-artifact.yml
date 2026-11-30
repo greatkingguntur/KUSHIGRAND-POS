@@ -2,7 +2,7 @@ name: Android APK Artifact
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/recipe-ingredient-inventory]
   push:
     branches: [main]
   workflow_dispatch:
