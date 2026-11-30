@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math';
 
 import 'package:sqflite/sqflite.dart';
@@ -182,7 +181,7 @@ class MasterChangeSyncService {
     }
     await txn.update('ingredients', {
       'stock_quantity_milli': next,
-      'updated_at_utc_ms': created,
+      'updated_at_utc_ms': created > (ingredients.single['updated_at_utc_ms'] as int)\n          ? created : ingredients.single['updated_at_utc_ms'],
     }, where: 'id = ?', whereArgs: [ingredientId]);
     await txn.insert('ingredient_movements', {
       'id': _id(), 'ingredient_id': ingredientId,
