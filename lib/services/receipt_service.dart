@@ -112,6 +112,67 @@ class ReceiptService {
   }
 
 
+  Future<Uint8List> buildSplitBillReceiptPdf({
+    required Map<String, Object?> order,
+    required Map<String, Object?> bill,
+    required List<Map<String, Object?>> items,
+    required List<Map<String, Object?>> payments,
+  }) async {
+    final pdf = pw.Document();
+    final total = bill['total_paise'] as int? ?? 0;
+    final paid = payments.where((p) => p['status'] == 'captured')
+      .fold<int>(0, (sum, p) => sum + (p['amount_paise'] as int? ?? 0));
+    pdf.addPage(pw.Page(
+      pageFormat: PdfPageFormat.roll80,
+      margin: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      build: (context) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Center(child: pw.Text('KUSHIGRAND',
+            style: const pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold))),
+          pw.Center(child: pw.Text('SPLIT BILL',
+            style: const pw.TextStyle(fontSize: 10))),
+          pw.Divider(),
+          pw.Text('Order: ${order['order_number'] ?? '-'}'),
+          pw.Text('Bill: ${bill['bill_number'] ?? '-'}'),
+          pw.Text('Date: ${DateTime.now().toLocal()}'),
+          pw.Divider(),
+          for (final item in items)
+            pw.Row(children: [
+              pw.Expanded(child: pw.Text(
+                '${item['item_name_snapshot']} × ${_quantity(item['quantity_milli'])}',
+                style: const pw.TextStyle(fontSize: 8))),
+              pw.Text(money(item['line_total_paise']),
+                style: const pw.TextStyle(fontSize: 8)),
+            ]),
+          pw.Divider(),
+          _total('Items', items.fold<int>(0,
+            (sum, item) => sum + (item['line_total_paise'] as int? ?? 0))),
+          _total('Discount', bill['discount_paise']),
+          _total('Service charge', bill['service_charge_paise']),
+          _total('TOTAL', total, bold: true),
+          pw.SizedBox(height: 6),
+          pw.Text('PAYMENTS', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
+          for (final payment in payments)
+            if (payment['status'] == 'captured')
+              pw.Row(children: [
+                pw.Expanded(child: pw.Text(
+                  (payment['payment_method'] as String? ?? '').toUpperCase(),
+                  style: const pw.TextStyle(fontSize: 8))),
+                pw.Text(money(payment['amount_paise']), style: const pw.TextStyle(fontSize: 8)),
+              ]),
+          pw.Divider(),
+          _total('Paid', paid),
+          _total('Balance', total - paid, bold: true),
+          pw.SizedBox(height: 10),
+          pw.Center(child: pw.Text('Thank you! Visit again.',
+            style: const pw.TextStyle(fontSize: 9))),
+        ],
+      ),
+    ));
+    return pdf.save();
+  }
+
   /// Builds a kitchen-only ticket. No prices or payment details are included.
   /// The page width can be selected for common 58mm and 80mm thermal rolls.
   Future<Uint8List> buildKotPdf({
