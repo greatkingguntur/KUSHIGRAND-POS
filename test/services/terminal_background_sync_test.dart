@@ -6,15 +6,15 @@ import 'package:kushigrand_pos/services/lan_sync_transport.dart';
 import 'package:kushigrand_pos/services/terminal_background_sync.dart';
 import 'package:kushigrand_pos/services/terminal_connection_settings.dart';
 
-void main() {
-  const config = TerminalConnectionConfig(
-    masterUri: Uri(scheme: 'https', host: '192.168.1.10', port: 8765),
-    deviceId: '0123456789abcdef0123456789abcdef',
-    pairingToken: 'abcdefghijklmnopqrstuvwxyz0123456789',
-    certificateFingerprint:
-        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-  );
+const config = TerminalConnectionConfig(
+  masterUri: Uri(scheme: 'https', host: '192.168.1.10', port: 8765),
+  deviceId: '0123456789abcdef0123456789abcdef',
+  pairingToken: 'abcdefghijklmnopqrstuvwxyz0123456789',
+  certificateFingerprint:
+      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+);
 
+void main() {
   group('TerminalBackgroundSyncRunner', () {
     test('does not create a client when this installation is not paired', () async {
       var clientCreated = false;
