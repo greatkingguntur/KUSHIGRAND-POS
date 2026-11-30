@@ -122,6 +122,21 @@ class ReceiptService {
     final total = bill['total_paise'] as int? ?? 0;
     final paid = payments.where((p) => p['status'] == 'captured')
       .fold<int>(0, (sum, p) => sum + (p['amount_paise'] as int? ?? 0));
+    var taxableGross = 0;
+    var grossTax = 0;
+    for (final item in items) {
+      final quantity = item['quantity_milli'] as int? ?? 0;
+      final unitPrice = item['unit_price_paise'] as int? ?? 0;
+      final base = (unitPrice * quantity + 500) ~/ 1000;
+      final lineTotal = item['line_total_paise'] as int? ?? 0;
+      taxableGross += base;
+      // Use the allocated line amount as the source of truth so rounding
+      // across split quantities reconciles exactly to the parent order.
+      grossTax += lineTotal - base;
+    }
+    final discount = bill['discount_paise'] as int? ?? 0;
+    final taxDiscount = bill['tax_adjustment_paise'] as int? ?? 0;
+    final netTax = grossTax - taxDiscount;
     pdf.addPage(pw.Page(
       pageFormat: PdfPageFormat.roll80,
       margin: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 12),
@@ -146,10 +161,10 @@ class ReceiptService {
                 style: const pw.TextStyle(fontSize: 8)),
             ]),
           pw.Divider(),
-          _total('Items', items.fold<int>(0,
-            (sum, item) => sum + (item['line_total_paise'] as int? ?? 0))),
-          _total('Discount', bill['discount_paise']),
-          _total('GST discount', bill['tax_adjustment_paise']),
+          _total('Taxable value', taxableGross - discount),
+          _total('GST', grossTax),
+          _total('GST discount', taxDiscount),
+          _total('Net GST', netTax, bold: true),
           _total('Service charge', bill['service_charge_paise']),
           _total('TOTAL', total, bold: true),
           pw.SizedBox(height: 6),
