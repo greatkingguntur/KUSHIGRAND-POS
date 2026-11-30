@@ -62,8 +62,8 @@ class AppDatabase {
     }
     if (oldVersion < 12) {
       await db.execute("ALTER TABLE orders ADD COLUMN service_charge_paise INTEGER NOT NULL DEFAULT 0 CHECK (service_charge_paise >= 0)");
-      await db.execute("ALTER TABLE payments ADD COLUMN bill_id TEXT REFERENCES split_bills(id) ON DELETE RESTRICT");
       await _createAdvancedBillingSchema(db);
+      await db.execute("ALTER TABLE payments ADD COLUMN bill_id TEXT REFERENCES split_bills(id) ON DELETE RESTRICT");
     }
     if (oldVersion < 7) {
       await db.execute('''CREATE TABLE sync_inbox (
