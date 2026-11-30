@@ -301,10 +301,39 @@ class AdvancedBillingRepository {
           where: 'id = ? AND order_id = ?', whereArgs: [billId, orderId], limit: 1);
         if (bills.isEmpty) throw StateError('Receipt bill does not belong to this order.');
       }
+      final now = _now();
+      final key = idempotencyKey.trim();
+      final receiptId = _id();
       await txn.insert('receipt_prints', {
-        'id': _id(), 'order_id': orderId, 'bill_id': billId, 'format': format,
-        'idempotency_key': idempotencyKey.trim(), 'printed_by_user_id': actor.user.id,
-        'created_at_utc_ms': _now(),
+        'id': receiptId, 'order_id': orderId, 'bill_id': billId, 'format': format,
+        'idempotency_key': key, 'printed_by_user_id': actor.user.id,
+        'created_at_utc_ms': now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      final saved = await txn.query('receipt_prints',
+        where: 'idempotency_key = ?', whereArgs: [key], limit: 1);
+      if (saved.isEmpty || saved.single['order_id'] != orderId ||
+          saved.single['bill_id'] != billId || saved.single['format'] != format) {
+        throw StateError('Receipt idempotency key was reused for a different receipt.');
+      }
+      await txn.insert('sync_queue', {
+        'id': _id(),
+        'entity_type': 'receipt_print',
+        'entity_id': saved.single['id'],
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'id': saved.single['id'],
+          'order_id': orderId,
+          'bill_id': billId,
+          'format': format,
+          'idempotency_key': key,
+          'printed_by_user_id': actor.user.id,
+          'created_at_utc_ms': saved.single['created_at_utc_ms'],
+        }),
+        'idempotency_key': 'receipt-print:' + key,
+        'status': 'pending',
+        'attempt_count': 0,
+        'created_at_utc_ms': now,
+        'updated_at_utc_ms': now,
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
     });
   }
