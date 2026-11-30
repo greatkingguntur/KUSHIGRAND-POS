@@ -145,7 +145,9 @@ class OrderRepository {
             row['table_id'] == tableId &&
             normalized(row['customer_name']) == normalized(customerName) &&
             normalized(row['customer_phone']) == normalized(customerPhone) &&
-            normalized(row['notes']) == normalized(notes);
+            normalized(row['notes']) == normalized(notes) &&
+            row['discount_paise'] == discountPaise &&
+            (row['service_charge_paise'] ?? 0) == serviceChargePaise;
         if (!sameHeader ||
             jsonEncode(requestedSignatures) != jsonEncode(existingSignatures)) {
           throw StateError(
