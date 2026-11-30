@@ -81,7 +81,6 @@ class TerminalBackgroundSyncScheduler {
     if (_initialized) return;
     await Workmanager().initialize(
       terminalBackgroundCallbackDispatcher,
-      isInDebugMode: false,
     );
     _initialized = true;
   }
