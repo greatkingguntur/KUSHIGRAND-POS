@@ -332,7 +332,7 @@ class ThermalPrintService {
 
   static String _money(Object? value) {
     final paise = value is int ? value : 0;
-    return '${(paise / 100).toStringAsFixed(2)}';
+    return (paise / 100).toStringAsFixed(2);
   }
 
   static String _formatQuantity(Object? value) {
