@@ -163,7 +163,6 @@ class IngredientRepository {
           'idempotency_key': 'ingredient:$ingredientId:$now', 'status': 'pending',
           'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
         });
-      }
         await _recordLocalMasterChange(txn,
           entityType: 'ingredient', entityId: ingredientId,
           idempotencyKey: 'ingredient:$ingredientId:$now',
