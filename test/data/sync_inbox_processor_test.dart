@@ -73,6 +73,7 @@ void main() {
         'items': [
           {
             'id': 'item-1',
+            'sku_snapshot': 'TEA-001',
             'item_name_snapshot': 'Tea',
             'quantity_milli': 1000,
             'unit_price_paise': 1000,
@@ -90,6 +91,101 @@ void main() {
   }
 
 
+
+  test('syncs terminal sale stock deduction and exact cancellation restoration', () async {
+    final itemId = await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Tea', sku: 'TEA-001', pricePaise: 1000,
+      taxRateBasisPoints: 0, isVegetarian: true);
+    await StockRepository(database).enableTracking(
+      actor: owner, menuItemId: itemId, openingQuantityMilli: 10000,
+      lowStockThresholdMilli: 1000, idempotencyKey: 'master-opening-sale-test');
+
+    await syncOrder();
+    const saleKey = 'sale:order-1:terminal-menu-item';
+    await receive(
+      type: 'stock_movement',
+      id: saleKey,
+      key: 'stock:$saleKey',
+      payload: {
+        'sku': 'TEA-001',
+        'movement_type': 'sale',
+        'quantity_delta_milli': -1000,
+        'reference_id': 'order-1',
+        'idempotency_key': saleKey,
+        'reason': 'Order T-1',
+        'created_at_utc_ms': 2001,
+      },
+      receivedAt: 2001,
+    );
+    final sale = await processor.processReceived();
+    expect(sale.processed, 1);
+    expect(sale.rejected, 0);
+
+    var db = await database.database;
+    expect((await db.query('menu_items',
+      where: 'id = ?', whereArgs: [itemId])).single['stock_quantity_milli'], 9000);
+
+    const overSaleKey = 'sale:order-1:another-local-item';
+    await receive(
+      type: 'stock_movement',
+      id: overSaleKey,
+      key: 'stock:$overSaleKey',
+      payload: {
+        'sku': 'TEA-001',
+        'movement_type': 'sale',
+        'quantity_delta_milli': -1000,
+        'reference_id': 'order-1',
+        'idempotency_key': overSaleKey,
+        'reason': 'Excess sale',
+        'created_at_utc_ms': 2002,
+      },
+      receivedAt: 2002,
+    );
+    final overSale = await processor.processReceived();
+    expect(overSale.processed, 0);
+    expect(overSale.rejected, 1);
+    expect((await db.query('menu_items',
+      where: 'id = ?', whereArgs: [itemId])).single['stock_quantity_milli'], 9000);
+
+    await receive(
+      type: 'order',
+      id: 'order-1',
+      key: 'order:order-1:cancelled-for-stock-test',
+      payload: {
+        'id': 'order-1',
+        'status': 'cancelled',
+        'updated_at_utc_ms': 3000,
+      },
+      receivedAt: 3000,
+    );
+    final cancelled = await processor.processReceived();
+    expect(cancelled.processed, 1);
+    expect(cancelled.rejected, 0);
+
+    const voidKey = 'sale-void:order-1:terminal-menu-item';
+    await receive(
+      type: 'stock_movement',
+      id: voidKey,
+      key: 'stock:$voidKey',
+      payload: {
+        'sku': 'TEA-001',
+        'movement_type': 'sale_void',
+        'quantity_delta_milli': 1000,
+        'reference_id': 'order-1',
+        'idempotency_key': voidKey,
+        'reason': 'Cancelled order order-1',
+        'created_at_utc_ms': 3001,
+      },
+      receivedAt: 3001,
+    );
+    final restored = await processor.processReceived();
+    expect(restored.processed, 1);
+    expect(restored.rejected, 0);
+    expect((await db.query('menu_items',
+      where: 'id = ?', whereArgs: [itemId])).single['stock_quantity_milli'], 10000);
+    expect(await db.query('stock_movements',
+      where: "movement_type IN ('sale', 'sale_void')"), hasLength(2));
+  });
 
   test('syncs full refunds idempotently and marks order refunded only after all payments', () async {
     await syncOrder();
@@ -362,6 +458,7 @@ void main() {
         'items': [
           {
             'id': 'item-1',
+            'sku_snapshot': 'TEA-001',
             'item_name_snapshot': 'Tea',
             'quantity_milli': 1000,
             'unit_price_paise': 1000,
