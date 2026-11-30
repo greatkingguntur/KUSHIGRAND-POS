@@ -355,7 +355,7 @@ class OrderRepository {
           return trimmed == null || trimmed.isEmpty ? null : trimmed;
         }
 
-        if (row['order_id'] != orderId ||
+        if (row['order_id'] != orderId || row['bill_id'] != null ||
             row['payment_method'] != method ||
             row['amount_paise'] != amountPaise ||
             normalizedReference(row['reference_number'] as String?) !=
