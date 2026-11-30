@@ -98,6 +98,17 @@ class TerminalBackgroundSyncScheduler {
       backoffPolicyDelay: const Duration(minutes: 1),
       tag: terminalBackgroundSyncUniqueName,
     );
+    // A one-off catch-up is queued on pairing/app startup; the periodic task
+    // remains the durable fallback after the app process exits.
+    await Workmanager().registerOneOffTask(
+      '$terminalBackgroundSyncUniqueName-initial',
+      terminalBackgroundSyncTask,
+      constraints: Constraints(networkType: NetworkType.connected),
+      existingWorkPolicy: ExistingWorkPolicy.keep,
+      backoffPolicy: BackoffPolicy.exponential,
+      backoffPolicyDelay: const Duration(minutes: 1),
+      tag: terminalBackgroundSyncUniqueName,
+    );
   }
 
   Future<void> ensureScheduledIfPaired() async {
