@@ -160,6 +160,10 @@ class _OrdersPageState extends State<OrdersPage> {
         paperWidthMm: paperWidth,
       );
       await thermalPrintService.printConfigured(bytes);
+      await advancedBilling.recordReceiptPrint(
+        actor: widget.actor, orderId: order['id'] as String, format: 'thermal',
+        idempotencyKey: 'thermal-receipt-' + DateTime.now().microsecondsSinceEpoch.toString(),
+      );
       if (mounted) {
         messenger.showSnackBar(
           const SnackBar(content: Text('Receipt data sent to the configured thermal printer.')),
@@ -430,10 +434,16 @@ class _OrdersPageState extends State<OrdersPage> {
                 try {
                   final bytes = await receiptService.buildReceiptPdf(
                     order: order, items: items, payments: payments);
-                  await Printing.layoutPdf(
+                  final printed = await Printing.layoutPdf(
                     name: 'Receipt-${order['order_number']}',
                     onLayout: (_) async => bytes,
                   );
+                  if (printed == true) {
+                    await advancedBilling.recordReceiptPrint(
+                      actor: widget.actor, orderId: order['id'] as String, format: 'pdf',
+                      idempotencyKey: 'pdf-receipt-' + DateTime.now().microsecondsSinceEpoch.toString(),
+                    );
+                  }
                 } catch (e) {
                   if (mounted) {
                     messenger.showSnackBar(
