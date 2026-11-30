@@ -274,6 +274,66 @@ class ThermalPrintService {
     return bytes;
   }
 
+  Future<List<int>> buildSplitBillReceipt({
+    required Map<String, Object?> order,
+    required Map<String, Object?> bill,
+    required List<Map<String, Object?>> items,
+    required List<Map<String, Object?>> payments,
+    int paperWidthMm = 80,
+  }) async {
+    _validatePaperWidth(paperWidthMm);
+    final profile = await CapabilityProfile.load();
+    final generator = Generator(
+      paperWidthMm == 58 ? PaperSize.mm58 : PaperSize.mm80,
+      profile,
+    );
+    final bytes = <int>[];
+    final total = bill['total_paise'] as int? ?? 0;
+    final paid = payments.where((p) => p['status'] == 'captured')
+        .fold<int>(0, (sum, p) => sum + (p['amount_paise'] as int? ?? 0));
+    bytes.addAll(generator.reset());
+    bytes.addAll(generator.text('KUSHIGRAND',
+        styles: const PosStyles(align: PosAlign.center, bold: true,
+            height: PosTextSize.size2, width: PosTextSize.size2)));
+    bytes.addAll(generator.text('SPLIT BILL',
+        styles: const PosStyles(align: PosAlign.center, bold: true)));
+    bytes.addAll(generator.hr());
+    bytes.addAll(generator.text('Order: ${order['order_number'] ?? '-'}'));
+    bytes.addAll(generator.text('Bill: ${bill['bill_number'] ?? '-'}'));
+    for (final item in items) {
+      final quantity = _formatQuantity(item['quantity_milli']);
+      final name = (item['item_name_snapshot'] as String? ?? 'Item').trim();
+      bytes.addAll(generator.text('$quantity x $name'));
+      bytes.addAll(generator.text(
+        '  Rs ${_money(item['line_total_paise'])}',
+        styles: const PosStyles(align: PosAlign.right),
+      ));
+    }
+    bytes.addAll(generator.hr());
+    bytes.addAll(generator.text('Items: Rs ${_money(items.fold<int>(0,
+        (sum, item) => sum + (item['line_total_paise'] as int? ?? 0)))}'));
+    bytes.addAll(generator.text('Discount: Rs ${_money(bill['discount_paise'])}'));
+    bytes.addAll(generator.text('GST adjustment: Rs ${_money(bill['tax_adjustment_paise'])}'));
+    bytes.addAll(generator.text('Service charge: Rs ${_money(bill['service_charge_paise'])}'));
+    bytes.addAll(generator.text('TOTAL: Rs ${_money(total)}',
+        styles: const PosStyles(bold: true, height: PosTextSize.size2)));
+    bytes.addAll(generator.hr());
+    for (final payment in payments.where((p) => p['status'] == 'captured')) {
+      bytes.addAll(generator.text(
+        '${(payment['payment_method'] as String? ?? '').toUpperCase()}: Rs ${_money(payment['amount_paise'])}',
+      ));
+    }
+    bytes.addAll(generator.text('PAID: Rs ${_money(paid)}'));
+    bytes.addAll(generator.text('BALANCE: Rs ${_money(total - paid)}',
+        styles: const PosStyles(bold: true)));
+    bytes.addAll(generator.feed(3));
+    bytes.addAll(generator.text('Thank you! Visit again.',
+        styles: const PosStyles(align: PosAlign.center)));
+    bytes.addAll(generator.feed(3));
+    bytes.addAll(generator.cut());
+    return bytes;
+  }
+
   Future<List<int>> buildKot({
     required Map<String, Object?> ticket,
     required List<Map<String, Object?>> items,
