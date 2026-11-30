@@ -251,6 +251,96 @@ void main() {
       where: "action = 'terminal_stock_movement_synced'"), hasLength(1));
   });
 
+  test('rejects stock movement retries that change SKU or reason', () async {
+    final teaId = await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Tea', sku: 'TEA-001', pricePaise: 1000,
+      taxRateBasisPoints: 0, isVegetarian: true);
+    final coffeeId = await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Coffee', sku: 'COF-001', pricePaise: 1200,
+      taxRateBasisPoints: 0, isVegetarian: true);
+    await StockRepository(database).enableTracking(
+      actor: owner, menuItemId: teaId, openingQuantityMilli: 10000,
+      lowStockThresholdMilli: 1000, idempotencyKey: 'tea-opening');
+    await StockRepository(database).enableTracking(
+      actor: owner, menuItemId: coffeeId, openingQuantityMilli: 5000,
+      lowStockThresholdMilli: 1000, idempotencyKey: 'coffee-opening');
+
+    Map<String, Object?> movement({
+      String sku = 'TEA-001',
+      String reason = 'Supplier delivery',
+    }) => {
+      'sku': sku,
+      'movement_type': 'restock',
+      'quantity_delta_milli': 3000,
+      'idempotency_key': 'terminal-restock-idempotent',
+      'reason': reason,
+      'created_at_utc_ms': 2000,
+    };
+
+    await receive(
+      type: 'stock_movement',
+      id: 'terminal-restock-idempotent',
+      key: 'stock-original',
+      payload: movement(),
+      receivedAt: 2000,
+    );
+    final first = await processor.processReceived();
+    expect(first.processed, 1);
+    expect(first.rejected, 0);
+
+    // An identical event delivered under a new inbox receipt is a safe retry.
+    await receive(
+      type: 'stock_movement',
+      id: 'terminal-restock-idempotent',
+      key: 'stock-identical-retry',
+      payload: movement(),
+      receivedAt: 3000,
+    );
+    final retry = await processor.processReceived();
+    expect(retry.processed, 1);
+    expect(retry.rejected, 0);
+
+    await receive(
+      type: 'stock_movement',
+      id: 'terminal-restock-idempotent',
+      key: 'stock-conflicting-sku',
+      payload: movement(sku: 'COF-001'),
+      receivedAt: 4000,
+    );
+    final skuConflict = await processor.processReceived();
+    expect(skuConflict.processed, 0);
+    expect(skuConflict.rejected, 1);
+
+    await receive(
+      type: 'stock_movement',
+      id: 'terminal-restock-idempotent',
+      key: 'stock-conflicting-reason',
+      payload: movement(reason: 'Different supplier delivery'),
+      receivedAt: 5000,
+    );
+    final reasonConflict = await processor.processReceived();
+    expect(reasonConflict.processed, 0);
+    expect(reasonConflict.rejected, 1);
+
+    final db = await database.database;
+    expect((await db.query('menu_items',
+      where: 'id = ?', whereArgs: [teaId])).single['stock_quantity_milli'], 13000);
+    expect((await db.query('menu_items',
+      where: 'id = ?', whereArgs: [coffeeId])).single['stock_quantity_milli'], 5000);
+    expect(await db.query('stock_movements',
+      where: 'idempotency_key = ?',
+      whereArgs: ['sync:$deviceId:terminal-restock-idempotent']), hasLength(1));
+    expect((await inbox.getEventStatus(
+      sourceDeviceId: deviceId,
+      idempotencyKey: 'stock-identical-retry'))?['status'], 'processed');
+    expect((await inbox.getEventStatus(
+      sourceDeviceId: deviceId,
+      idempotencyKey: 'stock-conflicting-sku'))?['status'], 'rejected');
+    expect((await inbox.getEventStatus(
+      sourceDeviceId: deviceId,
+      idempotencyKey: 'stock-conflicting-reason'))?['status'], 'rejected');
+  });
+
   test('rejects stock movements with missing or unknown shared SKU', () async {
     await receive(
       type: 'stock_movement',
