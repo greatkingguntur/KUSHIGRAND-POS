@@ -52,7 +52,6 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
 
   Future<void> loadTerminalConnection() async {
     try {
-      await TerminalBackgroundSyncScheduler.instance.schedule();
       final config = await terminalSettings.read();
       if (!mounted) return;
       setState(() {
@@ -79,6 +78,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
         pairingToken: pairingTokenController.text,
         certificateFingerprint: certificateFingerprintController.text,
       );
+      await TerminalBackgroundSyncScheduler.instance.schedule();
       final config = await terminalSettings.read();
       if (!mounted) return;
       setState(() => terminalConfig = config);
