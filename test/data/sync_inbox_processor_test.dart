@@ -91,6 +91,99 @@ void main() {
 
 
 
+  test('syncs full refunds idempotently and marks order refunded only after all payments', () async {
+    await syncOrder();
+
+    for (final id in ['terminal-payment-1', 'terminal-payment-2']) {
+      await receive(
+        type: 'payment',
+        id: id,
+        key: 'payment:$id',
+        payload: {
+          'id': id,
+          'order_id': 'order-1',
+          'method': 'cash',
+          'amount_paise': 500,
+          'reference_number': null,
+          'created_at_utc_ms': 2000,
+        },
+        receivedAt: 2000,
+      );
+      final payment = await processor.processReceived();
+      expect(payment.processed, 1);
+      expect(payment.rejected, 0);
+    }
+
+    Map<String, Object?> refund(String id, String paymentId, {String reason = 'Customer request'}) => {
+      'id': id,
+      'payment_id': paymentId,
+      'order_id': 'order-1',
+      'amount_paise': 500,
+      'reason': reason,
+      'created_at_utc_ms': 3000,
+    };
+
+    await receive(
+      type: 'refund',
+      id: 'refund-1',
+      key: 'refund:refund-1',
+      payload: refund('refund-1', 'terminal-payment-1'),
+      receivedAt: 3000,
+    );
+    final firstRefund = await processor.processReceived();
+    expect(firstRefund.processed, 1);
+    expect(firstRefund.rejected, 0);
+    var db = await database.database;
+    expect((await db.query('orders')).single['payment_status'], 'paid');
+
+    await receive(
+      type: 'refund',
+      id: 'refund-2',
+      key: 'refund:refund-2',
+      payload: refund('refund-2', 'terminal-payment-2'),
+      receivedAt: 4000,
+    );
+    final secondRefund = await processor.processReceived();
+    expect(secondRefund.processed, 1);
+    expect(secondRefund.rejected, 0);
+    expect((await db.query('orders')).single['payment_status'], 'refunded');
+
+    await receive(
+      type: 'order',
+      id: 'order-1',
+      key: 'order:order-1:refunded',
+      payload: {
+        'id': 'order-1',
+        'payment_status': 'refunded',
+        'updated_at_utc_ms': 5000,
+      },
+      receivedAt: 5000,
+    );
+    final orderStatus = await processor.processReceived();
+    expect(orderStatus.processed, 1);
+    expect(orderStatus.rejected, 0);
+
+    await receive(
+      type: 'refund',
+      id: 'refund-1',
+      key: 'refund:refund-1-conflict',
+      payload: refund('refund-1', 'terminal-payment-1', reason: 'Different reason'),
+      receivedAt: 6000,
+    );
+    final conflict = await processor.processReceived();
+    expect(conflict.processed, 0);
+    expect(conflict.rejected, 1);
+
+    expect(await db.query('refunds'), hasLength(2));
+    expect(await db.query('payments', where: "status = 'refunded'"), hasLength(2));
+    expect((await inbox.getEventStatus(
+      sourceDeviceId: deviceId,
+      idempotencyKey: 'refund:refund-1-conflict',
+    ))?['status'], 'rejected');
+    expect(await db.query('audit_logs',
+      where: "action = 'terminal_refund_synced'"), hasLength(2));
+  });
+
   test('applies terminal order cancellation lifecycle updates idempotently', () async {
     await syncOrder();
 
