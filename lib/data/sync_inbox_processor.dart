@@ -1343,7 +1343,9 @@ class SyncInboxProcessor {
     Map<String, dynamic> payload,
   ) async {
     final sourceDeviceId = event['source_device_id'] as String;
-    final idempotencyKey = event['idempotency_key'] as String;
+    final idempotencyKey = payload['idempotency_key'] is String
+        ? payload['idempotency_key'] as String
+        : event['idempotency_key'] as String;
     await txn.insert('master_change_log', {
       'entity_type': event['entity_type'],
       'entity_id': event['entity_id'],
