@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -126,10 +127,11 @@ void main() {
     request.headers.set('x-device-id', deviceId);
     request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     request.headers.contentType = ContentType.json;
-    request.chunkedTransferEncoding = true;
+    // HttpClientRequest uses chunked transfer encoding when contentLength is -1.
+    request.contentLength = -1;
     request.write(' ' * (1024 * 1024 + 1));
     final response = await request.close();
-    final responseBody = await response.transform(const Utf8Decoder()).join();
+    final responseBody = await utf8.decoder.bind(response).join();
     expect(response.statusCode, HttpStatus.badRequest);
     expect(responseBody, contains('Request exceeds 1 MiB.'));
     client.close(force: true);
