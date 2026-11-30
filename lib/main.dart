@@ -13,7 +13,6 @@ import 'pages/billing_page.dart';
 import 'pages/menu_page.dart';
 import 'pages/kitchen_page.dart';
 import 'pages/dining_tables_page.dart';
-import 'pages/staff_management_page.dart';
 import 'pages/orders_page.dart';
 import 'pages/sales_reports_page.dart';
 import 'pages/inventory_page.dart';
