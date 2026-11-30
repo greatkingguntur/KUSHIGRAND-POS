@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 12;
+  static const int schemaVersion = 13;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -62,6 +62,9 @@ class AppDatabase {
     }
     if (oldVersion < 12) {
       await _createRecipeSyncVersionSchema(db);
+    }
+    if (oldVersion < 13) {
+      await _createMasterChangeLogSchema(db);
     }
     if (oldVersion < 7) {
       await db.execute('''CREATE TABLE sync_inbox (
@@ -176,6 +179,20 @@ class AppDatabase {
       source_device_id TEXT NOT NULL,
       FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE CASCADE
     )''');
+  }
+
+  Future<void> _createMasterChangeLogSchema(DatabaseExecutor db) async {
+    await db.execute('''CREATE TABLE master_change_log (
+      sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      source_device_id TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      created_at_utc_ms INTEGER NOT NULL,
+      UNIQUE(source_device_id, idempotency_key)
+    )''');
+    await db.execute('CREATE INDEX idx_master_change_log_sequence ON master_change_log(sequence)');
   }
 
   Future<void> _createPurchaseSchema(Database db) async {
@@ -555,6 +572,17 @@ class AppDatabase {
     )
     ''',
     'CREATE INDEX idx_ingredient_movements_ingredient ON ingredient_movements(ingredient_id, created_at_utc_ms)',
+    '''CREATE TABLE master_change_log (
+      sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      source_device_id TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      created_at_utc_ms INTEGER NOT NULL,
+      UNIQUE(source_device_id, idempotency_key)
+    )''',
+    'CREATE INDEX idx_master_change_log_sequence ON master_change_log(sequence)',
     '''
     CREATE TABLE recipe_sync_versions (
       menu_item_id TEXT PRIMARY KEY,

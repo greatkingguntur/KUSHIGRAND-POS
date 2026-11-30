@@ -81,6 +81,12 @@ class SyncInboxProcessor {
             default:
               throw const FormatException('Unsupported sync event type.');
           }
+          final changeType = event['entity_type'];
+          if (changeType == 'ingredient' ||
+              changeType == 'ingredient_movement' ||
+              changeType == 'recipe') {
+            await _recordMasterChange(txn, event, decoded);
+          }
           await txn.update('sync_inbox', {
             'status': 'processed',
             'processed_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
@@ -1329,6 +1335,23 @@ class SyncInboxProcessor {
       }),
       'created_at_utc_ms': now,
     });
+  }
+
+  Future<void> _recordMasterChange(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final idempotencyKey = event['idempotency_key'] as String;
+    await txn.insert('master_change_log', {
+      'entity_type': event['entity_type'],
+      'entity_id': event['entity_id'],
+      'source_device_id': sourceDeviceId,
+      'idempotency_key': idempotencyKey,
+      'payload_json': jsonEncode(payload),
+      'created_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
   }
 
   Future<void> _reject(Database db, String id, String reason) async {
