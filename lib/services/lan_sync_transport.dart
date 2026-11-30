@@ -300,6 +300,7 @@ class LanSyncServer {
 
 /// Sends claimed outbox events over certificate-pinned HTTPS.
 abstract interface class MasterChangeFeedClient {
+  @override
   Future<MasterChangePage> fetchMasterChanges({int afterSequence = 0, int limit = 100});
 }
 
