@@ -252,6 +252,7 @@ class LanSyncClient implements TerminalSyncClient {
   final String certificateFingerprint;
   final HttpClient _httpClient;
 
+  @override
   Future<bool> checkMaster() async {
     final request = await _httpClient.getUrl(masterUri.resolve('/v1/health'));
     request.followRedirects = false;
@@ -263,6 +264,7 @@ class LanSyncClient implements TerminalSyncClient {
         decoded['status'] == 'ok' && decoded['protocol'] == 1;
   }
 
+  @override
   Future<bool> validateCredentials() async {
     final request = await _httpClient.postUrl(
       masterUri.resolve('/v1/pairing/validate'),
@@ -279,6 +281,7 @@ class LanSyncClient implements TerminalSyncClient {
         decoded['protocol'] == 1;
   }
 
+  @override
   Future<Map<String, int>> syncPending({
     required SyncQueueRepository queue,
     int batchSize = 50,
@@ -331,5 +334,6 @@ class LanSyncClient implements TerminalSyncClient {
     return {'sent': sent, 'duplicates': duplicates, 'failed': failed};
   }
 
+  @override
   void close({bool force = false}) => _httpClient.close(force: force);
 }
