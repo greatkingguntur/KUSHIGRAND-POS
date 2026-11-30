@@ -52,6 +52,7 @@ class DatabaseBackupService {
     if (!await backup.exists() || await backup.length() == 0) {
       return const DatabaseBackupValidation(
         isValid: false,
+        schemaVersion: null,
         error: 'Backup file is missing or empty.',
       );
     }
@@ -83,6 +84,7 @@ class DatabaseBackupService {
     } catch (error) {
       return DatabaseBackupValidation(
         isValid: false,
+        schemaVersion: null,
         error: 'Could not open backup: $error',
       );
     } finally {
