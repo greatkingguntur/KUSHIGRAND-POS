@@ -85,4 +85,21 @@ void main() {
       format: 'pdf', idempotencyKey: 'receipt-print-1');
     expect(await billing.getReceiptPrintHistory(order.id), hasLength(1));
   });
+  test('distributes order discount, GST adjustment and service charge exactly across bills', () async {
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'adjusted-split-order',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)],
+      discountPaise: 1000, serviceChargePaise: 500);
+    final item = (await orders.getOrderItems(order.id)).single;
+    final bills = await billing.createSplitBills(actor: owner, orderId: order.id,
+      idempotencyKey: 'adjusted-split-request', bills: [
+        [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
+        [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
+      ]);
+    expect(bills.fold<int>(0, (sum, b) => sum + (b['total_paise'] as int)), order.totalPaise);
+    expect(bills.fold<int>(0, (sum, b) => sum + (b['discount_paise'] as int)), 1000);
+    expect(bills.fold<int>(0, (sum, b) => sum + (b['tax_adjustment_paise'] as int)), 50);
+    expect(bills.fold<int>(0, (sum, b) => sum + (b['service_charge_paise'] as int)), 500);
+  });
+
 }
