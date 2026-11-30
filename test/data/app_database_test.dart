@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -141,8 +143,8 @@ void main() {
     final legacyDb = await databaseFactory.openDatabase(path);
     await legacyDb.execute('DROP TABLE receipt_prints');
     await legacyDb.execute('DROP TABLE split_bill_items');
-    await legacyDb.execute('DROP TABLE split_bills');
     await legacyDb.execute('ALTER TABLE payments DROP COLUMN bill_id');
+    await legacyDb.execute('DROP TABLE split_bills');
     await legacyDb.execute('ALTER TABLE orders DROP COLUMN service_charge_paise');
     await legacyDb.setVersion(11);
     await legacyDb.close();
