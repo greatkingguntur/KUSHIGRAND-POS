@@ -367,6 +367,11 @@ class OrderRepository {
       final orders = await txn.query('orders', where: 'id = ?', whereArgs: [orderId], limit: 1);
       if (orders.isEmpty) throw StateError('Order not found.');
       final order = orders.single;
+      final splitBills = await txn.query('split_bills', columns: ['id'],
+        where: 'order_id = ?', whereArgs: [orderId], limit: 1);
+      if (splitBills.isNotEmpty) {
+        throw StateError('This order has split bills. Record payments against the individual bills.');
+      }
       if (order['status'] == 'cancelled') throw StateError('Cannot pay a cancelled order.');
       if (order['payment_status'] == 'refunded') throw StateError('Cannot pay a refunded order.');
       final paidRows = await txn.rawQuery(
