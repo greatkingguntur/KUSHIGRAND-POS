@@ -261,6 +261,81 @@ class _OrdersPageState extends State<OrdersPage> {
     }
   }
 
+  int? _parseRupeesAmount(String value) {
+    final parts = value.trim().split('.');
+    if (parts.length > 2 || parts.any((p) => p.isEmpty)) return null;
+    final whole = int.tryParse(parts[0]);
+    if (whole == null || whole < 0) return null;
+    if (parts.length == 1) return whole * 100;
+    if (parts[1].length > 2 || int.tryParse(parts[1]) == null) return null;
+    return whole * 100 + int.parse(parts[1].padRight(2, '0'));
+  }
+
+  Future<void> _collectSplitBillPayment(
+    Map<String, Object?> order, Map<String, Object?> bill,
+  ) async {
+    final billId = bill['id'] as String;
+    final paid = await advancedBilling.getBillPaidPaise(billId);
+    final balance = (bill['total_paise'] as int) - paid;
+    if (balance <= 0 || !mounted) return;
+    final amount = TextEditingController(text: (balance / 100).toStringAsFixed(2));
+    final reference = TextEditingController();
+    String method = 'cash';
+    String? validation;
+    final selected = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, refreshDialog) =>
+        AlertDialog(
+          title: Text('Collect payment • ' + (bill['bill_number'] as String)),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Outstanding: ' + money(balance)),
+            DropdownButtonFormField<String>(
+              initialValue: method,
+              decoration: const InputDecoration(labelText: 'Payment method'),
+              items: const [
+                DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                DropdownMenuItem(value: 'upi', child: Text('UPI')),
+                DropdownMenuItem(value: 'card', child: Text('Card')),
+              ],
+              onChanged: (value) { if (value != null) refreshDialog(() => method = value); },
+            ),
+            TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Amount received (₹)')),
+            TextField(controller: reference, decoration: const InputDecoration(labelText: 'Reference (optional)')),
+            if (validation != null) Text(validation!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            FilledButton(onPressed: () {
+              final value = _parseRupeesAmount(amount.text);
+              if (value == null || value <= 0 || value > balance) {
+                refreshDialog(() => validation = 'Enter an amount between ₹0.01 and the outstanding balance.');
+                return;
+              }
+              Navigator.pop(dialogContext, {'amount_paise': value, 'method': method,
+                'reference': reference.text.trim()});
+            }, child: const Text('Record payment')),
+          ],
+        )),
+    );
+    amount.dispose(); reference.dispose();
+    if (selected == null || !mounted) return;
+    try {
+      await advancedBilling.recordBillPayment(actor: widget.actor, billId: billId,
+        idempotencyKey: 'bill-pay-' + DateTime.now().microsecondsSinceEpoch.toString(),
+        method: selected['method'] as String,
+        amountPaise: selected['amount_paise'] as int,
+        referenceNumber: (selected['reference'] as String).isEmpty ? null : selected['reference'] as String);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bill payment recorded.')));
+        await _showDetails(order);
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
   Future<void> _showDetails(Map<String, Object?> order) async {
     final id = order['id'] as String;
     final messenger = ScaffoldMessenger.of(context);
@@ -303,8 +378,15 @@ class _OrdersPageState extends State<OrdersPage> {
                   const Text('SPLIT BILLS', style: TextStyle(fontWeight: FontWeight.bold)),
                   for (final bill in splitBills)
                     Padding(padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Text((bill['bill_number'] as String) + ' • ' +
-                        money(bill['total_paise']) + ' • ' + label(bill['status'] as String))),
+                      child: Row(children: [
+                        Expanded(child: Text((bill['bill_number'] as String) + ' • ' +
+                          money(bill['total_paise']) + ' • ' + label(bill['status'] as String))),
+                        if (bill['status'] == 'open')
+                          TextButton(onPressed: () {
+                            Navigator.pop(dialogContext);
+                            _collectSplitBillPayment(order, bill);
+                          }, child: const Text('Collect')),
+                      ])),
                 ],
                 const Divider(),
                 const Text('PAYMENTS', style: TextStyle(fontWeight: FontWeight.bold)),
