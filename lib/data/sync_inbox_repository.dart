@@ -134,6 +134,33 @@ class SyncInboxRepository {
     return rows.isEmpty ? null : rows.single;
   }
 
+  Future<List<Map<String, Object?>>> getMasterChanges({
+    required String deviceId,
+    required String pairingToken,
+    required int afterSequence,
+    int limit = 100,
+  }) async {
+    if (afterSequence < 0) {
+      throw ArgumentError.value(afterSequence, 'afterSequence');
+    }
+    if (limit < 1 || limit > 500) {
+      throw ArgumentError.value(limit, 'limit', 'Must be between 1 and 500.');
+    }
+    if (!await validatePairing(
+      sourceDeviceId: deviceId,
+      pairingToken: pairingToken,
+    )) {
+      throw StateError('Invalid terminal pairing credential.');
+    }
+    return (await _database.database).query(
+      'master_change_log',
+      where: 'sequence > ?',
+      whereArgs: [afterSequence],
+      orderBy: 'sequence ASC',
+      limit: limit,
+    );
+  }
+
   Future<Map<String, int>> getStats() async {
     final rows = await (await _database.database).rawQuery(
       'SELECT status, COUNT(*) AS count FROM sync_inbox GROUP BY status');

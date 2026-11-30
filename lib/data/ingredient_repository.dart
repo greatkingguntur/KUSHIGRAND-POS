@@ -28,6 +28,27 @@ class IngredientRepository {
 
   static int _now() => DateTime.now().toUtc().millisecondsSinceEpoch;
 
+  Future<void> _recordLocalMasterChange(
+    Transaction txn, {
+    required String entityType,
+    required String entityId,
+    required String idempotencyKey,
+    required Map<String, dynamic> payload,
+    required int createdAtUtcMs,
+  }) async {
+    // Changes made in the master UI must be visible to paired terminals too.
+    // The master feed is scoped to the authenticated master server, so this
+    // stable source label distinguishes master-local edits from terminal edits.
+    await txn.insert('master_change_log', {
+      'entity_type': entityType,
+      'entity_id': entityId,
+      'source_device_id': 'master-local',
+      'idempotency_key': idempotencyKey,
+      'payload_json': jsonEncode(payload),
+      'created_at_utc_ms': createdAtUtcMs,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
   Future<void> _authorize(Transaction txn, AuthSession actor) async {
     final users = await txn.query('users', columns: ['is_active'],
       where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
@@ -76,6 +97,22 @@ class IngredientRepository {
           'low_stock_threshold_milli': lowStockThresholdMilli,
           'is_active': 1, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
         });
+        await txn.insert('sync_queue', {
+          'id': _id(), 'entity_type': 'ingredient', 'entity_id': ingredientId,
+          'operation': 'upsert', 'payload_json': jsonEncode({'id': ingredientId,
+            'name': cleanName, 'unit_code': unitCode, 'stock_quantity_milli': openingStockMilli,
+            'low_stock_threshold_milli': lowStockThresholdMilli, 'is_active': true,
+            'created_at_utc_ms': now, 'updated_at_utc_ms': now}),
+          'idempotency_key': 'ingredient:$ingredientId:$now', 'status': 'pending',
+          'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+        });
+        await _recordLocalMasterChange(txn,
+          entityType: 'ingredient', entityId: ingredientId,
+          idempotencyKey: 'ingredient:$ingredientId:$now',
+          createdAtUtcMs: now,
+          payload: {'id': ingredientId, 'name': cleanName, 'unit_code': unitCode,
+            'low_stock_threshold_milli': lowStockThresholdMilli, 'is_active': true,
+            'created_at_utc_ms': now, 'updated_at_utc_ms': now});
         if (openingStockMilli > 0) {
           await txn.insert('ingredient_movements', {
             'id': _id(), 'ingredient_id': ingredientId, 'movement_type': 'opening',
@@ -84,16 +121,55 @@ class IngredientRepository {
             'reason': 'Opening balance', 'actor_user_id': actor.user.id,
             'created_at_utc_ms': now,
           });
+          await _recordLocalMasterChange(txn,
+            entityType: 'ingredient_movement',
+            entityId: 'ingredient-opening:$ingredientId',
+            idempotencyKey: 'ingredient-opening:$ingredientId',
+            createdAtUtcMs: now,
+            payload: {'ingredient_id': ingredientId, 'movement_type': 'opening',
+              'quantity_delta_milli': openingStockMilli,
+              'idempotency_key': 'ingredient-opening:$ingredientId',
+              'reason': 'Opening balance', 'created_at_utc_ms': now});
+          await txn.insert('sync_queue', {
+            'id': _id(), 'entity_type': 'ingredient_movement',
+            'entity_id': 'ingredient-opening:$ingredientId', 'operation': 'upsert',
+            'payload_json': jsonEncode({'ingredient_id': ingredientId, 'movement_type': 'opening',
+              'quantity_delta_milli': openingStockMilli,
+              'idempotency_key': 'ingredient-opening:$ingredientId',
+              'reason': 'Opening balance', 'created_at_utc_ms': now}),
+            'idempotency_key': 'ingredient-movement:ingredient-opening:$ingredientId',
+            'status': 'pending', 'attempt_count': 0, 'created_at_utc_ms': now + 1,
+            'updated_at_utc_ms': now,
+          });
         }
       } else {
-        final existing = await txn.query('ingredients', columns: ['id'],
+        final existing = await txn.query('ingredients', columns: ['id', 'unit_code'],
           where: 'id = ?', whereArgs: [id], limit: 1);
         if (existing.isEmpty) throw StateError('Ingredient no longer exists.');
+        if (existing.single['unit_code'] != unitCode) {
+          throw StateError('An ingredient unit cannot be changed after creation.');
+        }
         await txn.update('ingredients', {
           'name': cleanName, 'unit_code': unitCode,
           'low_stock_threshold_milli': lowStockThresholdMilli,
           'updated_at_utc_ms': now,
         }, where: 'id = ?', whereArgs: [id]);
+        await txn.insert('sync_queue', {
+          'id': _id(), 'entity_type': 'ingredient', 'entity_id': ingredientId,
+          'operation': 'upsert', 'payload_json': jsonEncode({'id': ingredientId,
+            'name': cleanName, 'unit_code': unitCode,
+            'low_stock_threshold_milli': lowStockThresholdMilli, 'is_active': true,
+            'updated_at_utc_ms': now}),
+          'idempotency_key': 'ingredient:$ingredientId:$now', 'status': 'pending',
+          'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+        });
+        await _recordLocalMasterChange(txn,
+          entityType: 'ingredient', entityId: ingredientId,
+          idempotencyKey: 'ingredient:$ingredientId:$now',
+          createdAtUtcMs: now,
+          payload: {'id': ingredientId, 'name': cleanName, 'unit_code': unitCode,
+            'low_stock_threshold_milli': lowStockThresholdMilli, 'is_active': true,
+            'updated_at_utc_ms': now});
       }
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
@@ -156,6 +232,22 @@ class IngredientRepository {
         'reason': cleanReason, 'actor_user_id': actor.user.id,
         'created_at_utc_ms': now,
       });
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'ingredient_movement', 'entity_id': key,
+        'operation': 'upsert', 'payload_json': jsonEncode({'ingredient_id': ingredientId,
+          'movement_type': quantityDeltaMilli > 0 ? 'restock' : 'adjustment',
+          'quantity_delta_milli': quantityDeltaMilli, 'idempotency_key': key,
+          'reason': cleanReason, 'created_at_utc_ms': now}),
+        'idempotency_key': 'ingredient-movement:$key', 'status': 'pending',
+        'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
+      await _recordLocalMasterChange(txn,
+        entityType: 'ingredient_movement', entityId: key,
+        idempotencyKey: key, createdAtUtcMs: now,
+        payload: {'ingredient_id': ingredientId,
+          'movement_type': quantityDeltaMilli > 0 ? 'restock' : 'adjustment',
+          'quantity_delta_milli': quantityDeltaMilli, 'idempotency_key': key,
+          'reason': cleanReason, 'created_at_utc_ms': now});
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
         'action': quantityDeltaMilli > 0 ? 'ingredient_restocked' : 'ingredient_stock_adjusted',
@@ -189,9 +281,13 @@ class IngredientRepository {
     final now = _now();
     await db.transaction((txn) async {
       await _authorize(txn, actor);
-      final menu = await txn.query('menu_items', columns: ['id'],
+      final menu = await txn.query('menu_items', columns: ['id', 'sku'],
         where: 'id = ?', whereArgs: [menuItemId], limit: 1);
       if (menu.isEmpty) throw StateError('Menu item not found.');
+      final sku = (menu.single['sku'] as String?)?.trim().toUpperCase();
+      if (sku == null || sku.isEmpty) {
+        throw StateError('A shared menu SKU is required before synchronizing this recipe.');
+      }
       for (final component in components) {
         final ingredient = await txn.query('ingredients', columns: ['id'],
           where: 'id = ? AND is_active = 1', whereArgs: [component.ingredientId], limit: 1);
@@ -205,6 +301,29 @@ class IngredientRepository {
           'quantity_per_menu_unit_milli': component.quantityPerMenuUnitMilli,
         });
       }
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'recipe', 'entity_id': sku,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'sku': sku,
+          'components': components.map((component) => {
+            'ingredient_id': component.ingredientId,
+            'quantity_per_menu_unit_milli': component.quantityPerMenuUnitMilli,
+          }).toList(),
+          'updated_at_utc_ms': now,
+        }),
+        'idempotency_key': 'recipe:$sku:$now', 'status': 'pending',
+        'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
+      await _recordLocalMasterChange(txn,
+        entityType: 'recipe', entityId: sku,
+        idempotencyKey: 'recipe:$sku:$now', createdAtUtcMs: now,
+        payload: {'sku': sku,
+          'components': components.map((component) => {
+            'ingredient_id': component.ingredientId,
+            'quantity_per_menu_unit_milli': component.quantityPerMenuUnitMilli,
+          }).toList(),
+          'updated_at_utc_ms': now});
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
         'action': 'recipe_saved', 'entity_type': 'menu_item', 'entity_id': menuItemId,
@@ -245,10 +364,38 @@ class IngredientRepository {
           throw StateError('Remove this ingredient from recipes before deactivating it.');
         }
       }
-      final changed = await txn.update('ingredients', {
+      final rows = await txn.query('ingredients',
+        where: 'id = ?', whereArgs: [ingredientId], limit: 1);
+      if (rows.isEmpty) throw StateError('Ingredient not found.');
+      final ingredient = rows.single;
+      if ((ingredient['is_active'] as int) == (active ? 1 : 0)) return;
+      await txn.update('ingredients', {
         'is_active': active ? 1 : 0, 'updated_at_utc_ms': now,
       }, where: 'id = ?', whereArgs: [ingredientId]);
-      if (changed == 0) throw StateError('Ingredient not found.');
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'ingredient', 'entity_id': ingredientId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'id': ingredientId,
+          'name': ingredient['name'],
+          'unit_code': ingredient['unit_code'],
+          'low_stock_threshold_milli': ingredient['low_stock_threshold_milli'],
+          'is_active': active,
+          'created_at_utc_ms': ingredient['created_at_utc_ms'],
+          'updated_at_utc_ms': now,
+        }),
+        'idempotency_key': 'ingredient:$ingredientId:$now',
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
+      await _recordLocalMasterChange(txn,
+        entityType: 'ingredient', entityId: ingredientId,
+        idempotencyKey: 'ingredient:$ingredientId:$now', createdAtUtcMs: now,
+        payload: {'id': ingredientId, 'name': ingredient['name'],
+          'unit_code': ingredient['unit_code'],
+          'low_stock_threshold_milli': ingredient['low_stock_threshold_milli'],
+          'is_active': active, 'created_at_utc_ms': ingredient['created_at_utc_ms'],
+          'updated_at_utc_ms': now});
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
         'action': active ? 'ingredient_activated' : 'ingredient_deactivated',

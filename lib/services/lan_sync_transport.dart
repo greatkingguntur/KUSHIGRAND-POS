@@ -110,6 +110,47 @@ class LanSyncServer {
       await request.response.close();
       return;
     }
+    if (request.method == 'GET' && request.uri.path == '/v1/changes') {
+      final deviceId = request.headers.value('x-device-id') ?? '';
+      final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
+      final afterRaw = request.uri.queryParameters['after'] ?? '0';
+      final limitRaw = request.uri.queryParameters['limit'] ?? '100';
+      final after = int.tryParse(afterRaw);
+      final limit = int.tryParse(limitRaw);
+      if (!authorization.startsWith('Bearer ') || authorization.length <= 7 ||
+          after == null || after < 0 || limit == null || limit < 1 || limit > 100) {
+        request.response.statusCode = HttpStatus.badRequest;
+        await _writeJson(request.response, {'error': 'A valid cursor, limit and pairing credential are required.'});
+        return;
+      }
+      try {
+        final changes = await _inbox.getMasterChanges(
+          deviceId: deviceId,
+          pairingToken: authorization.substring(7),
+          afterSequence: after,
+          limit: limit,
+        );
+        final items = changes.map((row) => {
+          'sequence': row['sequence'],
+          'entity_type': row['entity_type'],
+          'entity_id': row['entity_id'],
+          'source_device_id': row['source_device_id'],
+          'idempotency_key': row['idempotency_key'],
+          'payload': jsonDecode(row['payload_json'] as String),
+          'created_at_utc_ms': row['created_at_utc_ms'],
+        }).toList(growable: false);
+        final nextCursor = items.isEmpty ? after : items.last['sequence'] as int;
+        request.response.statusCode = HttpStatus.ok;
+        await _writeJson(request.response, {
+          'changes': items,
+          'next_cursor': nextCursor,
+        });
+      } on StateError catch (error) {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await _writeJson(request.response, {'error': error.message});
+      }
+      return;
+    }
     if (request.method == 'POST' && request.uri.path == '/v1/pairing/validate') {
       final deviceId = request.headers.value('x-device-id') ?? '';
       final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
@@ -258,6 +299,10 @@ class LanSyncServer {
 }
 
 /// Sends claimed outbox events over certificate-pinned HTTPS.
+abstract interface class MasterChangeFeedClient {
+  Future<MasterChangePage> fetchMasterChanges({int afterSequence = 0, int limit = 100});
+}
+
 abstract interface class TerminalSyncClient {
   Future<bool> checkMaster();
   Future<bool> validateCredentials();
@@ -268,7 +313,7 @@ abstract interface class TerminalSyncClient {
   void close({bool force = false});
 }
 
-class LanSyncClient implements TerminalSyncClient {
+class LanSyncClient implements TerminalSyncClient, MasterChangeFeedClient {
   LanSyncClient({
     required this.masterUri,
     required this.deviceId,
@@ -379,5 +424,56 @@ class LanSyncClient implements TerminalSyncClient {
   }
 
   @override
+  Future<MasterChangePage> fetchMasterChanges({
+    int afterSequence = 0,
+    int limit = 100,
+  }) async {
+    if (afterSequence < 0 || limit < 1 || limit > 100) {
+      throw ArgumentError('Invalid master change cursor or page size.');
+    }
+    final uri = masterUri.resolve('/v1/changes').replace(queryParameters: {
+      'after': '$afterSequence',
+      'limit': '$limit',
+    });
+    final request = await _httpClient.getUrl(uri);
+    request.followRedirects = false;
+    request.headers.set('x-device-id', deviceId);
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $pairingToken');
+    final response = await request.close();
+    final body = await utf8.decoder.bind(response).join();
+    if (response.statusCode != HttpStatus.ok) {
+      throw HttpException('Master change feed failed (HTTP ${response.statusCode}).');
+    }
+    final decoded = jsonDecode(body);
+    if (decoded is! Map<String, dynamic> ||
+        decoded['changes'] is! List ||
+        decoded['next_cursor'] is! int) {
+      throw const FormatException('Master returned an invalid change-feed response.');
+    }
+    final changes = (decoded['changes'] as List).map((item) {
+      if (item is! Map<String, dynamic> ||
+          item['sequence'] is! int ||
+          item['entity_type'] is! String ||
+          item['entity_id'] is! String ||
+          item['payload'] is! Map<String, dynamic>) {
+        throw const FormatException('Master returned a malformed change event.');
+      }
+      return Map<String, Object?>.from(item);
+    }).toList(growable: false);
+    final next = decoded['next_cursor'] as int;
+    if (next < afterSequence ||
+        (changes.isNotEmpty && next != changes.last['sequence'])) {
+      throw const FormatException('Master returned a non-monotonic change cursor.');
+    }
+    return MasterChangePage(changes: changes, nextCursor: next);
+  }
+
+  @override
   void close({bool force = false}) => _httpClient.close(force: force);
+}
+
+class MasterChangePage {
+  const MasterChangePage({required this.changes, required this.nextCursor});
+  final List<Map<String, Object?>> changes;
+  final int nextCursor;
 }

@@ -1,10 +1,17 @@
 name: Android APK Artifact
 
 on:
+  # Build an installable APK for the main branch and each stacked feature PR.
+  # pull_request targets are the base branches used by PRs #37, #38 and #39.
   pull_request:
-    branches: [main, feature/recipe-ingredient-inventory]
+    branches:
+      - main
+      - feature/recipe-ingredient-inventory
+      - feature/shared-menu-sku-linking
+      - feature/ingredient-sync-events
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -85,4 +92,4 @@ jobs:
           name: kushigrand-pos-android-debug-${{ github.sha }}
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30

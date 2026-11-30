@@ -63,6 +63,15 @@ class SyncInboxProcessor {
             case 'stock_movement':
               await _applyStockMovement(txn, event, decoded);
               break;
+            case 'ingredient':
+              await _applyIngredient(txn, event, decoded);
+              break;
+            case 'recipe':
+              await _applyRecipe(txn, event, decoded);
+              break;
+            case 'ingredient_movement':
+              await _applyIngredientMovement(txn, event, decoded);
+              break;
             case 'supplier':
               await _applySupplier(txn, event, decoded);
               break;
@@ -71,6 +80,12 @@ class SyncInboxProcessor {
               break;
             default:
               throw const FormatException('Unsupported sync event type.');
+          }
+          final changeType = event['entity_type'];
+          if (changeType == 'ingredient' ||
+              changeType == 'ingredient_movement' ||
+              changeType == 'recipe') {
+            await _recordMasterChange(txn, event, decoded);
           }
           await txn.update('sync_inbox', {
             'status': 'processed',
@@ -92,6 +107,187 @@ class SyncInboxProcessor {
       }
     }
     return InboxProcessResult(processed: processed, rejected: rejected);
+  }
+
+  Future<void> _applyIngredient(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload) async {
+    final id = payload['id'];
+    final name = payload['name'];
+    final unit = payload['unit_code'];
+    final threshold = payload['low_stock_threshold_milli'];
+    final active = payload['is_active'];
+    final createdAt = payload['created_at_utc_ms'];
+    final updatedAt = payload['updated_at_utc_ms'];
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        name is! String || name.trim().isEmpty || name.length > 120 ||
+        !const {'g', 'ml', 'each'}.contains(unit) ||
+        threshold is! int || threshold < 0 ||
+        active is! bool || updatedAt is! int || updatedAt <= 0 ||
+        (createdAt != null && (createdAt is! int || createdAt <= 0)) ||
+        payload.keys.any((key) => !const {
+          'id', 'name', 'unit_code', 'stock_quantity_milli',
+          'low_stock_threshold_milli', 'is_active',
+          'created_at_utc_ms', 'updated_at_utc_ms',
+        }.contains(key))) {
+      throw const FormatException('Ingredient definition payload is invalid.');
+    }
+    final existing = await txn.query('ingredients',
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    if (existing.isEmpty) {
+      // Stock is intentionally initialized to zero. Opening stock is a
+      // separate idempotent movement event, preventing the balance being
+      // applied twice when both definition and opening event are delivered.
+      await txn.insert('ingredients', {
+        'id': id, 'name': name.trim(), 'unit_code': unit,
+        'stock_quantity_milli': 0,
+        'low_stock_threshold_milli': threshold,
+        'is_active': active ? 1 : 0,
+        'created_at_utc_ms': createdAt ?? updatedAt,
+        'updated_at_utc_ms': updatedAt,
+      });
+    } else {
+      final current = existing.single;
+      if (current['unit_code'] != unit) {
+        throw StateError('Ingredient unit cannot change after it has been synchronized.');
+      }
+      if (updatedAt > (current['updated_at_utc_ms'] as int)) {
+        await txn.update('ingredients', {
+          'name': name.trim(),
+          'low_stock_threshold_milli': threshold,
+          'is_active': active ? 1 : 0,
+          'updated_at_utc_ms': updatedAt,
+        }, where: 'id = ?', whereArgs: [id]);
+      }
+    }
+    await txn.insert('audit_logs', {
+      'id': _id(), 'actor_user_id': null,
+      'action': 'terminal_ingredient_definition_synced',
+      'entity_type': 'ingredient', 'entity_id': id,
+      'details_json': jsonEncode({
+        'source_device_id': event['source_device_id'],
+        'name': name.trim(), 'unit_code': unit,
+        'low_stock_threshold_milli': threshold, 'is_active': active,
+      }),
+      'created_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+    });
+  }
+
+  Future<void> _applyRecipe(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload) async {
+    final skuValue = payload['sku'];
+    final componentsValue = payload['components'];
+    final updatedAt = payload['updated_at_utc_ms'];
+    if (skuValue is! String || skuValue.trim().isEmpty ||
+        skuValue != event['entity_id'] || skuValue != skuValue.toUpperCase() ||
+        componentsValue is! List || componentsValue.isEmpty ||
+        updatedAt is! int || updatedAt <= 0) {
+      throw const FormatException('Recipe definition payload is invalid.');
+    }
+    final menuRows = await txn.query('menu_items',
+      columns: ['id'], where: 'UPPER(sku) = ?', whereArgs: [skuValue], limit: 2);
+    if (menuRows.length != 1) {
+      throw StateError('Recipe SKU must resolve to exactly one master menu item.');
+    }
+    final menuItemId = menuRows.single['id'] as String;
+    final components = <Map<String, Object?>>[];
+    final seen = <String>{};
+    for (final value in componentsValue) {
+      if (value is! Map) throw const FormatException('Recipe component must be an object.');
+      final ingredientId = value['ingredient_id'];
+      final quantity = value['quantity_per_menu_unit_milli'];
+      if (ingredientId is! String || ingredientId.isEmpty ||
+          quantity is! int || quantity <= 0 || quantity > 1000000000 ||
+          !seen.add(ingredientId)) {
+        throw const FormatException('Recipe component is invalid or duplicated.');
+      }
+      final ingredient = await txn.query('ingredients', columns: ['id'],
+        where: 'id = ? AND is_active = 1', whereArgs: [ingredientId], limit: 1);
+      if (ingredient.isEmpty) {
+        throw StateError('Recipe ingredient must synchronize and be active before the recipe.');
+      }
+      components.add({
+        'ingredient_id': ingredientId,
+        'quantity_per_menu_unit_milli': quantity,
+      });
+    }
+    // Recipe events can be delivered late or retried after a newer edit.
+    // Keep the newest accepted definition by source timestamp so an older
+    // terminal snapshot can never roll the master recipe backwards.
+    final priorVersion = await txn.query('recipe_sync_versions',
+      where: 'menu_item_id = ?', whereArgs: [menuItemId], limit: 1);
+    if (priorVersion.isNotEmpty &&
+        updatedAt <= (priorVersion.single['updated_at_utc_ms'] as int)) {
+      return;
+    }
+
+    await txn.delete('recipe_components',
+      where: 'menu_item_id = ?', whereArgs: [menuItemId]);
+    for (final component in components) {
+      await txn.insert('recipe_components', {
+        'id': _id(), 'menu_item_id': menuItemId,
+        'ingredient_id': component['ingredient_id'],
+        'quantity_per_menu_unit_milli': component['quantity_per_menu_unit_milli'],
+      });
+    }
+    await txn.insert('recipe_sync_versions', {
+      'menu_item_id': menuItemId,
+      'updated_at_utc_ms': updatedAt,
+      'source_device_id': event['source_device_id'] as String,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await txn.insert('audit_logs', {
+      'id': _id(), 'actor_user_id': null,
+      'action': 'terminal_recipe_definition_synced',
+      'entity_type': 'menu_item', 'entity_id': menuItemId,
+      'details_json': jsonEncode({'sku': skuValue, 'source_device_id': event['source_device_id'],
+        'components': components}),
+      'created_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+    });
+  }
+
+  Future<void> _applyIngredientMovement(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload) async {
+    final ingredientId = payload['ingredient_id'];
+    final type = payload['movement_type'];
+    final delta = payload['quantity_delta_milli'];
+    final key = payload['idempotency_key'];
+    final reason = payload['reason'];
+    final createdAt = payload['created_at_utc_ms'];
+    if (ingredientId is! String || ingredientId.isEmpty ||
+        !['opening', 'restock', 'adjustment', 'recipe_sale', 'recipe_sale_void'].contains(type) ||
+        delta is! int || delta == 0 || key is! String || key.isEmpty ||
+        key != event['entity_id'] || reason is! String || reason.trim().isEmpty || reason.length > 500 ||
+        createdAt is! int || createdAt <= 0) {
+      throw const FormatException('Ingredient movement payload is invalid.');
+    }
+    final source = event['source_device_id'] as String;
+    final masterKey = 'sync:$source:$key';
+    final prior = await txn.query('ingredient_movements',
+      where: 'idempotency_key = ?', whereArgs: [masterKey], limit: 1);
+    if (prior.isNotEmpty) {
+      final row = prior.single;
+      if (row['ingredient_id'] != ingredientId || row['movement_type'] != type ||
+          row['quantity_delta_milli'] != delta) {
+        throw StateError('Incoming ingredient movement conflicts with an existing movement.');
+      }
+      return;
+    }
+    final rows = await txn.query('ingredients', where: 'id = ?', whereArgs: [ingredientId], limit: 1);
+    if (rows.isEmpty) throw StateError('Ingredient must synchronize before its stock movements.');
+    final updated = (rows.single['stock_quantity_milli'] as int) + delta;
+    if (updated < 0) throw StateError('Ingredient movement would make master stock negative.');
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.update('ingredients', {'stock_quantity_milli': updated, 'updated_at_utc_ms': now},
+      where: 'id = ?', whereArgs: [ingredientId]);
+    await txn.insert('ingredient_movements', {'id': _id(), 'ingredient_id': ingredientId,
+      'movement_type': type, 'quantity_delta_milli': delta, 'stock_after_milli': updated,
+      'reference_id': payload['reference_id'] == null ? null : '$source:${payload['reference_id']}',
+      'idempotency_key': masterKey, 'reason': reason.trim(), 'actor_user_id': null,
+      'created_at_utc_ms': createdAt});
+    await txn.insert('audit_logs', {'id': _id(), 'actor_user_id': null,
+      'action': 'terminal_ingredient_movement_synced', 'entity_type': 'ingredient',
+      'entity_id': ingredientId, 'details_json': jsonEncode({'source_device_id': source,
+        'movement_type': type, 'quantity_delta_milli': delta, 'source_idempotency_key': key}),
+      'created_at_utc_ms': now});
   }
 
   Future<void> _applyKotStatus(
@@ -1139,6 +1335,25 @@ class SyncInboxProcessor {
       }),
       'created_at_utc_ms': now,
     });
+  }
+
+  Future<void> _recordMasterChange(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final idempotencyKey = payload['idempotency_key'] is String
+        ? payload['idempotency_key'] as String
+        : event['idempotency_key'] as String;
+    await txn.insert('master_change_log', {
+      'entity_type': event['entity_type'],
+      'entity_id': event['entity_id'],
+      'source_device_id': sourceDeviceId,
+      'idempotency_key': idempotencyKey,
+      'payload_json': jsonEncode(payload),
+      'created_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
   }
 
   Future<void> _reject(Database db, String id, String reason) async {

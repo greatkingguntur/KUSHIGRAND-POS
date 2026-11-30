@@ -911,4 +911,76 @@ void main() {
     expect(result.rejected, 1);
     expect((await db.query('kot_tickets')).single['status'], 'queued');
   });
+
+  test('ignores stale recipe definitions after a newer recipe has synchronized', () async {
+    final menuItemId = await MenuRepository(database).saveMenuItem(
+      actor: owner,
+      name: 'Tea',
+      sku: 'TEA-001',
+      pricePaise: 1000,
+      taxRateBasisPoints: 0,
+      isVegetarian: true,
+    );
+    final db = await database.database;
+    await db.insert('ingredients', {
+      'id': 'ingredient-tea-leaves',
+      'name': 'Tea leaves',
+      'unit_code': 'g',
+      'stock_quantity_milli': 10000,
+      'low_stock_threshold_milli': 1000,
+      'is_active': 1,
+      'created_at_utc_ms': 1000,
+      'updated_at_utc_ms': 1000,
+    });
+
+    Future<void> sendRecipe({
+      required String key,
+      required int updatedAt,
+      required int quantity,
+    }) async {
+      await receive(
+        type: 'recipe',
+        id: 'TEA-001',
+        key: key,
+        payload: {
+          'sku': 'TEA-001',
+          'updated_at_utc_ms': updatedAt,
+          'components': [
+            {
+              'ingredient_id': 'ingredient-tea-leaves',
+              'quantity_per_menu_unit_milli': quantity,
+            },
+          ],
+        },
+        receivedAt: updatedAt,
+      );
+      final result = await processor.processReceived();
+      expect(result.processed, 1);
+      expect(result.rejected, 0);
+    }
+
+    await sendRecipe(key: 'recipe-newer', updatedAt: 3000, quantity: 250);
+    await sendRecipe(key: 'recipe-older-delayed', updatedAt: 2000, quantity: 100);
+
+    final components = await db.query(
+      'recipe_components',
+      where: 'menu_item_id = ?',
+      whereArgs: [menuItemId],
+    );
+    expect(components, hasLength(1));
+    expect(components.single['quantity_per_menu_unit_milli'], 250);
+
+    final version = (await db.query(
+      'recipe_sync_versions',
+      where: 'menu_item_id = ?',
+      whereArgs: [menuItemId],
+    )).single;
+    expect(version['updated_at_utc_ms'], 3000);
+    expect(version['source_device_id'], deviceId);
+    expect(await db.query(
+      'audit_logs',
+      where: "action = 'terminal_recipe_definition_synced'",
+    ), hasLength(1));
+  });
+
 }

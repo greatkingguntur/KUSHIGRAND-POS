@@ -1,13 +1,12 @@
 name: Flutter CI
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
     branches:
       - main
       - feature/recipe-ingredient-inventory
+      - feature/shared-menu-sku-linking
+      - feature/ingredient-sync-events
   workflow_dispatch:
 
 permissions:
@@ -44,22 +43,3 @@ jobs:
 
       - name: Run automated tests
         run: flutter test --reporter expanded
-
-      - name: Generate Android platform runner
-        run: bash tool/ensure_android_platform.sh
-
-      - name: Set Android compile SDK for printer permissions
-        run: |
-          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 37/' android/app/build.gradle.kts
-          grep -n 'compileSdk' android/app/build.gradle.kts
-
-      - name: Build Android debug APK
-        run: flutter build apk --debug
-
-      - name: Upload Android debug APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: kushigrand-pos-android-debug-${{ github.sha }}
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30

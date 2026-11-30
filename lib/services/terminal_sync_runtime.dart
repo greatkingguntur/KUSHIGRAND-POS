@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../data/app_database.dart';
+import '../data/master_change_sync_service.dart';
 import '../data/sync_queue_repository.dart';
 import 'lan_sync_transport.dart';
 import 'terminal_connection_settings.dart';
@@ -104,6 +105,14 @@ class TerminalSyncRuntime extends ChangeNotifier with WidgetsBindingObserver {
       }
 
       final result = await client.syncPending(queue: queue);
+      // Pull accepted master ingredient/recipe changes after delivering this
+      // terminal's outbox. The service commits changes before advancing cursor.
+      await MasterChangeSyncService(
+        database: AppDatabase.instance,
+        client: client,
+        masterIdentity: config.certificateFingerprint.toLowerCase(),
+        localDeviceId: config.deviceId,
+      ).syncOnce();
       _queueStats = await queue.getStats();
       if (result['failed']! > 0) {
         _lastError = '${result['failed']} event(s) could not be delivered. Check failed events before relying on consolidated data.';
