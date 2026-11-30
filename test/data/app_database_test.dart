@@ -37,6 +37,9 @@ void main() {
       'orders',
       'order_items',
       'payments',
+      'split_bills',
+      'split_bill_items',
+      'receipt_prints',
       'kot_tickets',
       'kot_items',
       'sync_queue',
@@ -44,6 +47,12 @@ void main() {
     ]));
 
     expect(await db.getVersion(), AppDatabase.schemaVersion);
+    final orderColumns = await db.rawQuery('PRAGMA table_info(orders)');
+    expect(orderColumns.map((row) => row['name']), contains('service_charge_paise'));
+    final paymentColumns = await db.rawQuery('PRAGMA table_info(payments)');
+    expect(paymentColumns.map((row) => row['name']), contains('bill_id'));
+    final splitBillColumns = await db.rawQuery('PRAGMA table_info(split_bills)');
+    expect(splitBillColumns.map((row) => row['name']), contains('tax_adjustment_paise'));
   });
 
   test('stores prices as integer paise and enforces unique payment keys', () async {
