@@ -193,9 +193,17 @@ class SyncInboxProcessor {
       whereArgs: [paymentId, 'sync:$sourceDeviceId:$paymentId'], limit: 1);
     if (existing.isNotEmpty) {
       final row = existing.single;
+      String? normalizedReference(Object? value) {
+        if (value is! String) return null;
+        final trimmed = value.trim();
+        return trimmed.isEmpty ? null : trimmed;
+      }
+
       if (row['id'] != paymentId || row['order_id'] != orderId ||
           row['payment_method'] != method || row['amount_paise'] != amount ||
-          row['device_id'] != sourceDeviceId) {
+          row['device_id'] != sourceDeviceId ||
+          normalizedReference(row['reference_number']) !=
+              normalizedReference(reference)) {
         throw StateError('Incoming payment conflicts with an existing master payment.');
       }
       return;
