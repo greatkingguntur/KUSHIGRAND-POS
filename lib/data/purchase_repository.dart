@@ -113,7 +113,7 @@ class PurchaseRepository {
       await txn.insert('sync_queue', {
         'id': _id(), 'entity_type': 'supplier', 'entity_id': supplierId,
         'operation': 'upsert', 'payload_json': jsonEncode(supplierPayload),
-        'idempotency_key': 'supplier:$supplierId:$now:' + _id(),
+        'idempotency_key': 'supplier:$supplierId:$now:${_id()}',
         'status': 'pending', 'attempt_count': 0,
         'created_at_utc_ms': now, 'updated_at_utc_ms': now,
       });
