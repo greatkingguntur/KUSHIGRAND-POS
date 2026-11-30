@@ -141,6 +141,8 @@ void main() {
           )''');
           await db.execute('CREATE TABLE orders (id TEXT PRIMARY KEY)');
           await db.execute('CREATE TABLE payments (id TEXT PRIMARY KEY)');
+          await db.insert('orders', {'id': 'legacy-order-v11'});
+          await db.insert('payments', {'id': 'legacy-payment-v11'});
           await db.insert('restaurants', {
             'id': 'restaurant-v11',
             'name': 'Existing Restaurant',
@@ -163,6 +165,14 @@ void main() {
     );
     expect(preserved.single['name'], 'Existing Restaurant');
     expect(preserved.single['currency_code'], 'INR');
+    expect(
+      await upgradedDb.query('orders', where: 'id = ?', whereArgs: ['legacy-order-v11']),
+      hasLength(1),
+    );
+    expect(
+      await upgradedDb.query('payments', where: 'id = ?', whereArgs: ['legacy-payment-v11']),
+      hasLength(1),
+    );
 
     final orderColumns = await upgradedDb.rawQuery('PRAGMA table_info(orders)');
     expect(orderColumns.map((row) => row['name']),
