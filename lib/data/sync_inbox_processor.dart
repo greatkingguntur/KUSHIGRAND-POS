@@ -684,6 +684,12 @@ class SyncInboxProcessor {
       final discount = raw['discount_paise'];
       final lineTotal = raw['line_total_paise'];
       final itemCreatedAt = raw['created_at_utc_ms'];
+      final skuSnapshot = raw['sku_snapshot'];
+      if (skuSnapshot != null &&
+          (skuSnapshot is! String || skuSnapshot.isEmpty ||
+              skuSnapshot != skuSnapshot.trim().toUpperCase())) {
+        throw const FormatException('Order contains an invalid SKU snapshot.');
+      }
       if (id is! String || id.isEmpty || name is! String || name.isEmpty ||
           quantity is! int || quantity <= 0 ||
           unitPrice is! int || unitPrice < 0 ||
@@ -699,6 +705,7 @@ class SyncInboxProcessor {
         // Menu catalogue IDs are device-local. Preserve the immutable name,
         // quantity and price snapshot; link to a master menu row only if it exists.
         'menu_item_id': null,
+        'sku_snapshot': skuSnapshot,
         'item_name_snapshot': name,
         'quantity_milli': quantity,
         'unit_price_paise': unitPrice,
@@ -731,6 +738,7 @@ class SyncInboxProcessor {
       );
       const snapshotFields = [
         'id',
+        'sku_snapshot',
         'item_name_snapshot',
         'quantity_milli',
         'unit_price_paise',
