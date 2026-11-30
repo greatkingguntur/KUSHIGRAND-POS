@@ -151,8 +151,12 @@ void main() {
     await ingredients.adjustIngredientStock(actor: owner,
       ingredientId: flour, quantityDeltaMilli: 5000,
       reason: 'Master restock', idempotencyKey: 'master-flour-restock');
+    // Keep the flour in the historical change feed, but remove it from the
+    // current recipe before deactivation (ingredients used by recipes are protected).
+    final rice = await ingredients.saveIngredient(actor: owner, name: 'Rice',
+      unitCode: 'g', openingStockMilli: 0, lowStockThresholdMilli: 10000);
     await ingredients.saveRecipe(actor: owner, menuItemId: menuItemId, components: [
-      RecipeComponentInput(ingredientId: flour, quantityPerMenuUnitMilli: 1000),
+      RecipeComponentInput(ingredientId: rice, quantityPerMenuUnitMilli: 1000),
     ]);
     await ingredients.setIngredientActive(
       actor: owner, ingredientId: flour, active: false);
@@ -161,14 +165,15 @@ void main() {
     final changes = await db.query('master_change_log',
       orderBy: 'sequence ASC');
     expect(changes.map((row) => row['entity_type']).toList(),
-      ['ingredient', 'ingredient_movement', 'ingredient_movement', 'recipe', 'ingredient']);
+      ['ingredient', 'ingredient_movement', 'ingredient_movement',
+        'ingredient', 'recipe', 'ingredient']);
     expect(changes.every((row) => row['source_device_id'] == 'master-local'), isTrue);
-    expect(changes.map((row) => row['sequence']).toList(), [1, 2, 3, 4, 5]);
-    final recipe = jsonDecode(changes[3]['payload_json'] as String) as Map<String, dynamic>;
+    expect(changes.map((row) => row['sequence']).toList(), [1, 2, 3, 4, 5, 6]);
+    final recipe = jsonDecode(changes[4]['payload_json'] as String) as Map<String, dynamic>;
     expect(recipe['sku'], 'HOT-TEA-001');
     final movement = jsonDecode(changes[2]['payload_json'] as String) as Map<String, dynamic>;
     expect(movement['idempotency_key'], 'master-flour-restock');
-    final inactive = jsonDecode(changes[4]['payload_json'] as String) as Map<String, dynamic>;
+    final inactive = jsonDecode(changes[5]['payload_json'] as String) as Map<String, dynamic>;
     expect(inactive['is_active'], isFalse);
   });
 
