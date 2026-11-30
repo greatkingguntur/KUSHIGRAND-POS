@@ -126,27 +126,31 @@ void main() {
   test('upgrades an existing v11 database to v12 without losing restaurant data', () async {
     final directory = await Directory.systemTemp.createTemp('kushigrand-v11-');
     final path = '${directory.path}/pos-v11.db';
-    final oldDatabase = AppDatabase(databasePath: path);
-    final oldDb = await oldDatabase.database;
     final now = DateTime.now().millisecondsSinceEpoch;
-    await oldDb.insert('restaurants', {
-      'id': 'restaurant-v11',
-      'name': 'Existing Restaurant',
-      'currency_code': 'INR',
-      'created_at_utc_ms': now,
-      'updated_at_utc_ms': now,
-    });
-    await oldDatabase.close();
-
-    // Reconstruct the v11 shape from a v12-created fixture, then lower
-    // user_version. This exercises the same onUpgrade path used on devices.
-    final legacyDb = await databaseFactory.openDatabase(path);
-    await legacyDb.execute('DROP TABLE receipt_prints');
-    await legacyDb.execute('DROP TABLE split_bill_items');
-    await legacyDb.execute('ALTER TABLE payments DROP COLUMN bill_id');
-    await legacyDb.execute('DROP TABLE split_bills');
-    await legacyDb.execute('ALTER TABLE orders DROP COLUMN service_charge_paise');
-    await legacyDb.setVersion(11);
+    final legacyDb = await databaseFactory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 11,
+        onCreate: (db, version) async {
+          await db.execute('''CREATE TABLE restaurants (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            currency_code TEXT NOT NULL,
+            created_at_utc_ms INTEGER NOT NULL,
+            updated_at_utc_ms INTEGER NOT NULL
+          )''');
+          await db.execute('CREATE TABLE orders (id TEXT PRIMARY KEY)');
+          await db.execute('CREATE TABLE payments (id TEXT PRIMARY KEY)');
+          await db.insert('restaurants', {
+            'id': 'restaurant-v11',
+            'name': 'Existing Restaurant',
+            'currency_code': 'INR',
+            'created_at_utc_ms': now,
+            'updated_at_utc_ms': now,
+          });
+        },
+      ),
+    );
     await legacyDb.close();
 
     final upgraded = AppDatabase(databasePath: path);
