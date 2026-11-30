@@ -192,9 +192,9 @@ class _OrdersPageState extends State<OrdersPage> {
     final controllers = <String, TextEditingController>{};
     for (final item in items) {
       final qty = item['quantity_milli'] as int;
+      final firstQty = qty > 1 ? qty ~/ 2 : 0;
       controllers[item['id'] as String] = TextEditingController(
-        text: (qty > 1 ? qty ~/ 2 : 0).toString().padLeft(1, '0') == '0'
-          ? '0' : (qty > 1 ? qty ~/ 2 / 1000 : 0).toStringAsFixed(3));
+        text: (firstQty / 1000).toStringAsFixed(3));
     }
     String? validation;
     final allocations = await showDialog<List<List<SplitBillLineInput>>>(
