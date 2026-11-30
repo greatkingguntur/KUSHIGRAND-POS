@@ -31,7 +31,7 @@ void main() {
     ingredients = IngredientRepository(database);
     orders = OrderRepository(database);
     menuItemId = await menu.saveMenuItem(actor: owner, name: 'Masala Tea',
-      pricePaise: 12000, taxRateBasisPoints: 500);
+      pricePaise: 12000, taxRateBasisPoints: 500, sku: 'HOT-TEA-001');
   });
 
   tearDown(() async => database.close());
