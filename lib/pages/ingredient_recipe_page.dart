@@ -106,6 +106,44 @@ class _IngredientRecipePageState extends State<IngredientRecipePage> {
     if (saved == true) await load();
   }
 
+  Future<void> adjustIngredient(Map<String, Object?> ingredient) async {
+    final quantity = TextEditingController();
+    final reason = TextEditingController();
+    final saved = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text('Adjust stock — ${ingredient['name']}'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('Current stock: ${formatQty(ingredient['stock_quantity_milli'])} ${ingredient['unit_code']}'),
+        TextField(controller: quantity,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+          decoration: const InputDecoration(labelText: 'Quantity change (+ restock / - waste)')),
+        TextField(controller: reason, decoration: const InputDecoration(labelText: 'Reason')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () async {
+          final value = double.tryParse(quantity.text.trim());
+          if (value == null || value == 0 || value.abs() > 1000000000 || reason.text.trim().isEmpty) {
+            ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Enter a valid non-zero quantity and reason.')));
+            return;
+          }
+          try {
+            await repository.adjustIngredientStock(actor: widget.actor,
+              ingredientId: ingredient['id']! as String,
+              quantityDeltaMilli: (value * 1000).round(),
+              reason: reason.text,
+              idempotencyKey: 'ingredient-adjust-${DateTime.now().microsecondsSinceEpoch}');
+            if (ctx.mounted) Navigator.pop(ctx, true);
+          } catch (e) {
+            if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
+          }
+        }, child: const Text('Save adjustment')),
+      ],
+    ));
+    quantity.dispose();
+    reason.dispose();
+    if (saved == true) await load();
+  }
+
   Future<void> addRecipeLine() async {
     if (selectedMenuItemId == null || ingredients.isEmpty) return;
     final used = recipe.map((e) => e['ingredient_id']).toSet();
@@ -196,8 +234,12 @@ class _IngredientRecipePageState extends State<IngredientRecipePage> {
             contentPadding: EdgeInsets.zero,
             title: Text(item['name']! as String),
             subtitle: Text('Stock: ${formatQty(item['stock_quantity_milli'])} ${item['unit_code']} • Low alert: ${formatQty(item['low_stock_threshold_milli'])}'),
-            trailing: (item['stock_quantity_milli'] as int) <= (item['low_stock_threshold_milli'] as int)
-              ? const Icon(Icons.warning_amber_rounded, color: Colors.orange) : null,
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              if ((item['stock_quantity_milli'] as int) <= (item['low_stock_threshold_milli'] as int))
+                const Icon(Icons.warning_amber_rounded, color: Colors.orange),
+              IconButton(tooltip: 'Restock or adjust', icon: const Icon(Icons.edit_outlined),
+                onPressed: () => adjustIngredient(item)),
+            ]),
           )),
           const Divider(height: 32),
           Text('Menu item recipe', style: Theme.of(context).textTheme.titleLarge),
