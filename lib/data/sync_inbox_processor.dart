@@ -562,7 +562,7 @@ class SyncInboxProcessor {
     // Supplier events may arrive after their purchase when timestamps tie.
     // Keep the receipt pending rather than permanently rejecting valid data.
     final suppliers = await txn.query('suppliers',
-      where: 'id = ? AND is_active = 1', whereArgs: [supplierId], limit: 1);
+      where: 'id = ?', whereArgs: [supplierId], limit: 1);
     if (suppliers.isEmpty) return false;
 
     final seenSkus = <String>{};
