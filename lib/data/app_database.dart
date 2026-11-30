@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 9;
+  static const int schemaVersion = 10;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -53,6 +53,9 @@ class AppDatabase {
     }
     if (oldVersion < 9) {
       await db.execute('ALTER TABLE order_items ADD COLUMN sku_snapshot TEXT');
+    }
+    if (oldVersion < 10) {
+      await _createPurchaseSchema(db);
     }
     if (oldVersion < 7) {
       await db.execute('''CREATE TABLE sync_inbox (
@@ -118,6 +121,48 @@ class AppDatabase {
       )''');
       await db.execute('CREATE INDEX idx_user_permissions_user ON user_permissions(user_id)');
     }
+  }
+
+
+  Future<void> _createPurchaseSchema(Database db) async {
+    await db.execute('''CREATE TABLE suppliers (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL COLLATE NOCASE,
+      phone TEXT,
+      email TEXT,
+      gstin TEXT,
+      address TEXT,
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )''');
+    await db.execute('CREATE UNIQUE INDEX idx_suppliers_name ON suppliers(name COLLATE NOCASE)');
+    await db.execute('''CREATE TABLE purchases (
+      id TEXT PRIMARY KEY,
+      supplier_id TEXT NOT NULL,
+      invoice_number TEXT NOT NULL,
+      total_cost_paise INTEGER NOT NULL CHECK (total_cost_paise >= 0),
+      idempotency_key TEXT NOT NULL UNIQUE,
+      received_by_user_id TEXT,
+      received_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE RESTRICT,
+      FOREIGN KEY (received_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )''');
+    await db.execute('CREATE UNIQUE INDEX idx_purchases_supplier_invoice ON purchases(supplier_id, invoice_number COLLATE NOCASE)');
+    await db.execute('''CREATE TABLE purchase_items (
+      id TEXT PRIMARY KEY,
+      purchase_id TEXT NOT NULL,
+      menu_item_id TEXT NOT NULL,
+      sku_snapshot TEXT,
+      item_name_snapshot TEXT NOT NULL,
+      quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0),
+      unit_cost_paise INTEGER NOT NULL CHECK (unit_cost_paise >= 0),
+      line_total_paise INTEGER NOT NULL CHECK (line_total_paise >= 0),
+      FOREIGN KEY (purchase_id) REFERENCES purchases(id) ON DELETE CASCADE,
+      FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE RESTRICT
+    )''');
+    await db.execute('CREATE INDEX idx_purchase_items_purchase ON purchase_items(purchase_id)');
+    await db.execute('CREATE INDEX idx_purchases_received ON purchases(received_at_utc_ms DESC)');
   }
 
   /// Closes this instance. Primarily useful for tests and controlled shutdown.
@@ -371,6 +416,50 @@ class AppDatabase {
       updated_at_utc_ms INTEGER NOT NULL
     )
     ''',
+
+    '''
+    CREATE TABLE suppliers (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+      phone TEXT,
+      email TEXT,
+      gstin TEXT,
+      address TEXT,
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )
+    ''',
+    '''
+    CREATE TABLE purchases (
+      id TEXT PRIMARY KEY,
+      supplier_id TEXT NOT NULL,
+      invoice_number TEXT NOT NULL,
+      total_cost_paise INTEGER NOT NULL CHECK (total_cost_paise >= 0),
+      idempotency_key TEXT NOT NULL UNIQUE,
+      received_by_user_id TEXT,
+      received_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE RESTRICT,
+      FOREIGN KEY (received_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )
+    ''',
+    'CREATE UNIQUE INDEX idx_purchases_supplier_invoice ON purchases(supplier_id, invoice_number COLLATE NOCASE)',
+    '''
+    CREATE TABLE purchase_items (
+      id TEXT PRIMARY KEY,
+      purchase_id TEXT NOT NULL,
+      menu_item_id TEXT NOT NULL,
+      sku_snapshot TEXT,
+      item_name_snapshot TEXT NOT NULL,
+      quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0),
+      unit_cost_paise INTEGER NOT NULL CHECK (unit_cost_paise >= 0),
+      line_total_paise INTEGER NOT NULL CHECK (line_total_paise >= 0),
+      FOREIGN KEY (purchase_id) REFERENCES purchases(id) ON DELETE CASCADE,
+      FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE RESTRICT
+    )
+    ''',
+    'CREATE INDEX idx_purchase_items_purchase ON purchase_items(purchase_id)',
+    'CREATE INDEX idx_purchases_received ON purchases(received_at_utc_ms DESC)',
     '''
     CREATE TABLE audit_logs (
       id TEXT PRIMARY KEY,
