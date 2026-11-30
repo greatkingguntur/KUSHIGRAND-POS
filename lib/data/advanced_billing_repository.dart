@@ -114,20 +114,33 @@ class AdvancedBillingRepository {
       final grossTotal = grossByBill.fold<int>(0, (sum, value) => sum + value);
       final discountTotal = orders.single['discount_paise'] as int? ?? 0;
       final serviceTotal = orders.single['service_charge_paise'] as int? ?? 0;
-      if (discountTotal > grossTotal) throw StateError('Order discount exceeds the allocated item value.');
+      final subtotal = orders.single['subtotal_paise'] as int;
+      final adjustedTax = orders.single['tax_paise'] as int;
+      final taxAdjustmentTotal = grossTotal - subtotal - adjustedTax;
+      final expectedOrderTotal = subtotal - discountTotal + adjustedTax + serviceTotal;
+      if (discountTotal > grossTotal || taxAdjustmentTotal < 0 ||
+          expectedOrderTotal != orders.single['total_paise']) {
+        throw StateError('Order adjustments do not reconcile with item totals.');
+      }
       final discounts = <int>[];
+      final taxAdjustments = <int>[];
       final services = <int>[];
       var discountRemaining = discountTotal;
+      var taxAdjustmentRemaining = taxAdjustmentTotal;
       var serviceRemaining = serviceTotal;
       for (var i = 0; i < bills.length; i++) {
         final isLast = i == bills.length - 1;
         final discount = isLast ? discountRemaining :
           (grossTotal == 0 ? 0 : _roundDiv(discountTotal * grossByBill[i], grossTotal));
+        final taxAdjustment = isLast ? taxAdjustmentRemaining :
+          (grossTotal == 0 ? 0 : _roundDiv(taxAdjustmentTotal * grossByBill[i], grossTotal));
         final service = isLast ? serviceRemaining :
           (grossTotal == 0 ? 0 : _roundDiv(serviceTotal * grossByBill[i], grossTotal));
         discounts.add(discount);
+        taxAdjustments.add(taxAdjustment);
         services.add(service);
         discountRemaining -= discount;
+        taxAdjustmentRemaining -= taxAdjustment;
         serviceRemaining -= service;
       }
       final now = _now();
@@ -148,11 +161,13 @@ class AdvancedBillingRepository {
         }
         final billKey = key + ':' + i.toString();
         final billDiscount = discounts[i];
+        final billTaxAdjustment = taxAdjustments[i];
         final billService = services[i];
-        final adjustedTotal = total - billDiscount + billService;
+        final adjustedTotal = total - billDiscount - billTaxAdjustment + billService;
         final bill = <String, Object?>{'id': billId, 'order_id': orderId,
           'bill_number': (orders.single['order_number'] as String) + '-B' + (i + 1).toString().padLeft(2, '0'),
           'total_paise': adjustedTotal, 'discount_paise': billDiscount,
+          'tax_adjustment_paise': billTaxAdjustment,
           'service_charge_paise': billService, 'status': 'open', 'idempotency_key': billKey,
           'created_at_utc_ms': now};
         await txn.insert('split_bills', bill);
