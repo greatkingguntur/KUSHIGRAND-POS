@@ -340,6 +340,32 @@ class _OrdersPageState extends State<OrdersPage> {
     }
   }
 
+  Future<void> _printSplitBill(
+    Map<String, Object?> order, Map<String, Object?> bill,
+  ) async {
+    final billId = bill['id'] as String;
+    try {
+      final items = await advancedBilling.getSplitBillItems(billId);
+      final payments = await advancedBilling.getBillPayments(billId);
+      final bytes = await receiptService.buildSplitBillReceiptPdf(
+        order: order, bill: bill, items: items, payments: payments);
+      final printed = await Printing.layoutPdf(
+        name: 'Receipt-' + (bill['bill_number'] as String),
+        onLayout: (_) async => bytes,
+      );
+      if (printed == true) {
+        await advancedBilling.recordReceiptPrint(
+          actor: widget.actor, orderId: order['id'] as String,
+          billId: billId, format: 'pdf',
+          idempotencyKey: 'split-pdf-' + DateTime.now().microsecondsSinceEpoch.toString(),
+        );
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not print split bill: ' + e.toString())));
+    }
+  }
+
   Future<void> _showDetails(Map<String, Object?> order) async {
     final id = order['id'] as String;
     final messenger = ScaffoldMessenger.of(context);
@@ -385,6 +411,10 @@ class _OrdersPageState extends State<OrdersPage> {
                       child: Row(children: [
                         Expanded(child: Text((bill['bill_number'] as String) + ' • ' +
                           money(bill['total_paise']) + ' • ' + label(bill['status'] as String))),
+                        TextButton(onPressed: () {
+                          Navigator.pop(dialogContext);
+                          _printSplitBill(order, bill);
+                        }, child: const Text('Print')),
                         if (bill['status'] == 'open')
                           TextButton(onPressed: () {
                             Navigator.pop(dialogContext);
