@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -39,6 +40,7 @@ class LanSyncServer {
   final SyncInboxRepository _inbox;
   final SyncInboxProcessor? _processor;
   final MasterTlsIdentity _tlsIdentity;
+  static const int _maxEventRequestBytes = 1024 * 1024;
   HttpServer? _server;
   int _activeRequests = 0;
   Completer<void>? _requestsDrained;
@@ -134,7 +136,7 @@ class LanSyncServer {
     }
 
     try {
-      if (request.contentLength > 1024 * 1024) {
+      if (request.contentLength > _maxEventRequestBytes) {
         throw const FormatException('Request exceeds 1 MiB.');
       }
       final deviceId = request.headers.value('x-device-id') ?? '';
@@ -144,8 +146,25 @@ class LanSyncServer {
         await _writeJson(request.response, {'error': 'Pairing credential is required.'});
         return;
       }
-      final body = await utf8.decoder.bind(request).join();
-      final decoded = jsonDecode(body);
+      // Enforce the limit while streaming as well as from Content-Length.
+      // Chunked requests have no declared length and must not bypass the cap.
+      final bodyBytes = BytesBuilder(copy: false);
+      var oversized = false;
+      await for (final chunk in request) {
+        // Once the cap is crossed, continue consuming the stream without
+        // retaining additional bytes. This lets the server send a clean 400
+        // response instead of resetting the connection mid-upload.
+        if (oversized) continue;
+        if (bodyBytes.length + chunk.length > _maxEventRequestBytes) {
+          oversized = true;
+          continue;
+        }
+        bodyBytes.add(chunk);
+      }
+      if (oversized) {
+        throw const FormatException('Request exceeds 1 MiB.');
+      }
+      final decoded = jsonDecode(utf8.decode(bodyBytes.takeBytes()));
       if (decoded is! Map<String, dynamic>) {
         throw const FormatException('Event body must be a JSON object.');
       }
@@ -303,8 +322,7 @@ class LanSyncClient implements TerminalSyncClient {
     if (response.statusCode != HttpStatus.ok) return false;
     final decoded = jsonDecode(body);
     return decoded is Map<String, dynamic> &&
-        decoded['paired'] == true &&
-        decoded['protocol'] == 1;
+        decoded['paired'] == true && decoded['protocol'] == 1;
   }
 
   @override
