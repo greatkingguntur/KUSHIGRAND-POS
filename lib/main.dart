@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // Flutter 3.50 deprecates the umbrella import; keep it until the stable
 // Material UI package migration is complete for this app.
 // ignore: deprecated_member_use
@@ -149,7 +151,7 @@ class _PosShellState extends State<PosShell> {
     super.initState();
     TerminalSyncRuntime.instance.start();
     // WorkManager persists the schedule beyond this widget/app process.
-    TerminalBackgroundSyncScheduler.instance.ensureScheduledIfPaired();
+    unawaited(TerminalBackgroundSyncScheduler.instance.ensureScheduledIfPaired());
   }
 
   @override
