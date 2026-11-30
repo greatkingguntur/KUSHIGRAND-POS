@@ -323,4 +323,55 @@ void main() {
     expect(sameReferenceRetry, isNotEmpty);
     expect(await orders.getOrderPayments(order.id), hasLength(1));
   });
+
+  test('recipe ingredient stock is restored exactly once when an unpaid order is cancelled and synced', () async {
+    final db = await database.database;
+    await db.insert('ingredients', {
+      'id': 'flour-test',
+      'name': 'Flour Test',
+      'unit_code': 'g',
+      'stock_quantity_milli': 10000,
+      'low_stock_threshold_milli': 1000,
+      'is_active': 1,
+      'created_at_utc_ms': 1000,
+      'updated_at_utc_ms': 1000,
+    });
+    await db.insert('recipe_components', {
+      'id': 'tea-flour-recipe',
+      'menu_item_id': teaId,
+      'ingredient_id': 'flour-test',
+      'quantity_per_menu_unit_milli': 1500,
+    });
+
+    final order = await orders.createOrder(
+      actor: owner,
+      idempotencyKey: 'recipe-cancel-order',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)],
+    );
+
+    expect((await db.query('ingredients')).single['stock_quantity_milli'], 7000);
+    final sale = await db.query('ingredient_movements',
+      where: "reference_id = ? AND movement_type = 'recipe_sale'",
+      whereArgs: [order.id]);
+    expect(sale, hasLength(1));
+    expect(sale.single['quantity_delta_milli'], -3000);
+
+    await orders.cancelOrder(actor: owner, orderId: order.id);
+    await orders.cancelOrder(actor: owner, orderId: order.id);
+
+    expect((await db.query('ingredients')).single['stock_quantity_milli'], 10000);
+    final voids = await db.query('ingredient_movements',
+      where: "reference_id = ? AND movement_type = 'recipe_sale_void'",
+      whereArgs: [order.id]);
+    expect(voids, hasLength(1));
+    expect(voids.single['quantity_delta_milli'], 3000);
+
+    final queuedVoids = await db.query('sync_queue',
+      where: "entity_type = 'ingredient_movement' AND entity_id = ?",
+      whereArgs: ['recipe-sale-void:${order.id}:flour-test']);
+    expect(queuedVoids, hasLength(1));
+    expect(queuedVoids.single['status'], 'pending');
+  });
+
 }
