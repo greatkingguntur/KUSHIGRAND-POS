@@ -402,168 +402,269 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     if (!widget.actor.isOwner) {
       return const Center(child: Text('Staff management is restricted to the restaurant owner.'));
     }
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: Text('Staff & permissions',
-            style: Theme.of(context).textTheme.headlineSmall)),
-          FilledButton.icon(onPressed: addStaff,
-            icon: const Icon(Icons.person_add_alt_1), label: const Text('Add staff')),
-        ]),
-        const SizedBox(height: 8),
-        const Text('New staff accounts start with no additional permissions. Changes are recorded in the audit log.'),
-        const SizedBox(height: 12),
-        Card(child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              const Icon(Icons.lan_outlined),
-              const SizedBox(width: 8),
-              Expanded(child: Text('Master LAN sync', style: Theme.of(context).textTheme.titleMedium)),
-              if (MasterSyncRuntime.instance.isRunning)
-                const Chip(label: Text('Listening'), avatar: Icon(Icons.circle, size: 10, color: Colors.green)),
-            ]),
-            const SizedBox(height: 6),
-            const Text('Start this listener on the dedicated master tablet. Paired terminals on the same trusted restaurant Wi-Fi/LAN can send orders and payments to it.'),
-            if (syncAddresses.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              for (final address in syncAddresses)
-                SelectableText('https://$address:${MasterSyncRuntime.instance.port ?? 8765}'),
-              if (MasterSyncRuntime.instance.certificateFingerprint != null) ...[
-                const SizedBox(height: 8),
-                const Text('Master SHA-256 certificate fingerprint', style: TextStyle(fontWeight: FontWeight.bold)),
-                SelectableText(MasterSyncRuntime.instance.certificateFingerprint!),
-                OutlinedButton.icon(
-                  onPressed: () => Clipboard.setData(ClipboardData(
-                    text: MasterSyncRuntime.instance.certificateFingerprint!)),
-                  icon: const Icon(Icons.copy), label: const Text('Copy fingerprint')),
-              ],
-            ],
-            const SizedBox(height: 8),
-            Align(alignment: Alignment.centerRight, child: OutlinedButton.icon(
-              onPressed: syncBusy ? null : toggleMasterSync,
-              icon: syncBusy
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : Icon(MasterSyncRuntime.instance.isRunning ? Icons.stop : Icons.play_arrow),
-              label: Text(MasterSyncRuntime.instance.isRunning ? 'Stop master listener' : 'Start master listener'),
-            )),
-            const Text('TLS encrypts traffic. Share the SHA-256 fingerprint with each terminal and verify it before pairing. Keep this master tablet secure and on the restaurant LAN.',
-              style: TextStyle(fontSize: 12)),
-          ]),
-        )),
-
-        const SizedBox(height: 12),
-        Card(child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              const Icon(Icons.phonelink_ring),
-              const SizedBox(width: 8),
-              Expanded(child: Text('Connect this device to a master tablet',
-                style: Theme.of(context).textTheme.titleMedium)),
-              if (terminalConfig != null)
-                const Chip(label: Text('Paired'), avatar: Icon(Icons.verified, size: 16)),
-            ]),
-            const SizedBox(height: 6),
-            const Text('On the master tablet, start Master LAN sync and register this terminal. Enter the HTTPS master address, its SHA-256 certificate fingerprint, device ID and one-time pairing token below. Credentials and the fingerprint are stored in encrypted device storage, not SQLite.'),
-            const SizedBox(height: 10),
-            TextField(controller: masterAddressController,
-              decoration: const InputDecoration(labelText: 'Master address', hintText: 'https://192.168.1.10:8765'),
-              keyboardType: TextInputType.url),
-            const SizedBox(height: 8),
-            TextField(controller: certificateFingerprintController,
-              decoration: const InputDecoration(labelText: 'Master SHA-256 certificate fingerprint')),
-            const SizedBox(height: 8),
-            TextField(controller: terminalIdController,
-              decoration: const InputDecoration(labelText: 'Terminal device ID')),
-            const SizedBox(height: 8),
-            TextField(controller: pairingTokenController, obscureText: true,
-              decoration: const InputDecoration(labelText: 'One-time pairing token')),
-            const SizedBox(height: 10),
-            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-              if (terminalConfig != null)
-                TextButton(onPressed: terminalSetupBusy ? null : disconnectThisTerminal,
-                  child: const Text('Disconnect')),
-              const SizedBox(width: 8),
-              FilledButton.icon(
-                onPressed: terminalSetupBusy ? null : pairThisTerminal,
-                icon: terminalSetupBusy
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.link),
-                label: Text(terminalConfig == null ? 'Test & pair terminal' : 'Update connection'),
-              ),
-            ]),
-            if (terminalConfig != null)
-              const Text('Connection details are saved securely. While the app is open, supported queued events are sent about every 30 seconds. Android also schedules background delivery at a minimum 15-minute interval when a network is available; the OS may defer it for battery or device policy. Force-stopping the app pauses scheduled work until it is opened again.',
-                style: TextStyle(fontSize: 12, color: Colors.green)),
-          ]),
-        )),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                const Icon(Icons.devices_other),
-                const SizedBox(width: 8),
-                Expanded(child: Text('Registered POS terminals', style: Theme.of(context).textTheme.titleMedium)),
-                FilledButton.icon(
-                  onPressed: addTerminal,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Register terminal'),
-                ),
-              ]),
-              const SizedBox(height: 6),
-              const Text('Register each additional phone or tablet here. Pairing credentials are generated securely and the token is displayed only once.'),
-              if (terminals.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: Text('No terminals registered yet.'),
-                )
-              else
-                ...terminals.map((device) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(device.isActive ? Icons.devices : Icons.phonelink_erase,
-                    color: device.isActive ? Colors.green : Colors.grey),
-                  title: Text(device.name),
-                  subtitle: Text(device.isActive ? 'Active • ID: ${device.id.substring(0, 8)}…' : 'Revoked'),
-                  trailing: device.isActive
-                    ? TextButton(onPressed: () => revokeTerminal(device), child: const Text('Revoke'))
-                    : const Chip(label: Text('Revoked')),
-                )),
-            ]),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Expanded(child: loading
-          ? const Center(child: CircularProgressIndicator())
-          : error != null ? Center(child: Text(error!))
-          : staff.isEmpty ? const Center(child: Text('No staff accounts created yet.'))
-          : ListView.builder(itemCount: staff.length, itemBuilder: (context, index) {
-              final member = staff[index];
-              final active = member['is_active'] == 1;
-              return Card(child: ListTile(
-                leading: CircleAvatar(child: Text((member['display_name'] as String).characters.first.toUpperCase())),
-                title: Text(member['display_name'] as String),
-                subtitle: Text('${member['role']} • ${active ? 'Active' : 'Deactivated'}'),
-                trailing: Wrap(
-                  spacing: 4,
+    final theme = Theme.of(context);
+    return LayoutBuilder(builder: (context, constraints) {
+      final compact = constraints.maxWidth < 600;
+      return SingleChildScrollView(
+        padding: EdgeInsets.all(compact ? 12 : 20),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 10,
                   children: [
-                    IconButton(
-                      tooltip: 'Edit permissions',
-                      onPressed: () => editPermissions(member),
-                      icon: const Icon(Icons.admin_panel_settings_outlined),
-                    ),
-                    TextButton(
-                      onPressed: () => toggleActive(member),
-                      child: Text(active ? 'Deactivate' : 'Reactivate'),
+                    Text('Staff & permissions', style: theme.textTheme.headlineSmall),
+                    FilledButton.icon(
+                      onPressed: addStaff,
+                      icon: const Icon(Icons.person_add_alt_1),
+                      label: const Text('Add staff'),
                     ),
                   ],
                 ),
-              ));
-            })),
-      ]),
-    );
+                const SizedBox(height: 6),
+                Text(
+                  'Manage staff accounts, roles and access to POS features.',
+                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    initiallyExpanded: false,
+                    leading: const Icon(Icons.lan_outlined),
+                    title: const Text('Master LAN sync'),
+                    subtitle: Text(MasterSyncRuntime.instance.isRunning
+                        ? 'Listener is running'
+                        : 'Configure this tablet as the restaurant master'),
+                    trailing: MasterSyncRuntime.instance.isRunning
+                        ? const Chip(label: Text('Listening'))
+                        : null,
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    children: [
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('Run the secure listener on the dedicated master tablet. Paired terminals on the same trusted restaurant network can send orders and payments.'),
+                      ),
+                      if (syncAddresses.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        for (final address in syncAddresses)
+                          SelectableText('https://$address:${MasterSyncRuntime.instance.port ?? 8765}'),
+                        if (MasterSyncRuntime.instance.certificateFingerprint != null) ...[
+                          const SizedBox(height: 10),
+                          const Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text('SHA-256 certificate fingerprint', style: TextStyle(fontWeight: FontWeight.w600)),
+                          ),
+                          SelectableText(MasterSyncRuntime.instance.certificateFingerprint!),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              onPressed: () => Clipboard.setData(ClipboardData(
+                                  text: MasterSyncRuntime.instance.certificateFingerprint!)),
+                              icon: const Icon(Icons.copy),
+                              label: const Text('Copy fingerprint'),
+                            ),
+                          ),
+                        ],
+                      ],
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton.tonalIcon(
+                          onPressed: syncBusy ? null : toggleMasterSync,
+                          icon: syncBusy
+                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                              : Icon(MasterSyncRuntime.instance.isRunning ? Icons.stop : Icons.play_arrow),
+                          label: Text(MasterSyncRuntime.instance.isRunning ? 'Stop listener' : 'Start master listener'),
+                        ),
+                      ),
+                      const Text('Traffic is TLS-encrypted. Verify the master fingerprint on every terminal before pairing.',
+                          style: TextStyle(fontSize: 12)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    leading: const Icon(Icons.phonelink_setup),
+                    title: const Text('Connect this device to a master'),
+                    subtitle: Text(terminalConfig == null ? 'Pair this tablet as a terminal' : 'This device is paired'),
+                    trailing: terminalConfig == null
+                        ? null
+                        : const Icon(Icons.verified, color: Colors.green),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    children: [
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('Register this device on the master tablet, then enter the connection details below. Credentials are stored in encrypted device storage.'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: masterAddressController,
+                        decoration: const InputDecoration(labelText: 'Master HTTPS address', hintText: 'https://192.168.1.10:8765'),
+                        keyboardType: TextInputType.url,
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: certificateFingerprintController,
+                        decoration: const InputDecoration(labelText: 'Master SHA-256 fingerprint'),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: terminalIdController,
+                        decoration: const InputDecoration(labelText: 'Terminal device ID'),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: pairingTokenController,
+                        obscureText: true,
+                        decoration: const InputDecoration(labelText: 'One-time pairing token'),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (terminalConfig != null)
+                            OutlinedButton(
+                              onPressed: terminalSetupBusy ? null : disconnectThisTerminal,
+                              child: const Text('Disconnect'),
+                            ),
+                          FilledButton.icon(
+                            onPressed: terminalSetupBusy ? null : pairThisTerminal,
+                            icon: terminalSetupBusy
+                                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                : const Icon(Icons.link),
+                            label: Text(terminalConfig == null ? 'Test & pair' : 'Update connection'),
+                          ),
+                        ],
+                      ),
+                      if (terminalConfig != null) ...[
+                        const SizedBox(height: 8),
+                        const Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text('Queued events sync while the app is open approximately every 30 seconds. Android background delivery may be deferred by the operating system.',
+                              style: TextStyle(fontSize: 12)),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    leading: const Icon(Icons.devices_other),
+                    title: const Text('Registered POS terminals'),
+                    subtitle: Text('${terminals.where((device) => device.isActive).length} active • ${terminals.length} total'),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    children: [
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton.tonalIcon(
+                          onPressed: addTerminal,
+                          icon: const Icon(Icons.add),
+                          label: const Text('Register terminal'),
+                        ),
+                      ),
+                      if (terminals.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Text('No terminals registered yet.'),
+                        )
+                      else
+                        ...terminals.map((device) => ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(device.isActive ? Icons.devices : Icons.phonelink_erase,
+                              color: device.isActive ? Colors.green : Colors.grey),
+                          title: Text(device.name),
+                          subtitle: Text(device.isActive ? 'Active • ID: ${device.id.substring(0, 8)}…' : 'Revoked'),
+                          trailing: device.isActive
+                              ? TextButton(onPressed: () => revokeTerminal(device), child: const Text('Revoke'))
+                              : const Chip(label: Text('Revoked')),
+                        )),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(child: Text('Staff accounts', style: theme.textTheme.titleLarge)),
+                    Text('${staff.length}', style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (loading)
+                  const Padding(
+                    padding: EdgeInsets.all(28),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (error != null)
+                  Card(child: Padding(padding: const EdgeInsets.all(16), child: Text(error!)))
+                else if (staff.isEmpty)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          const Icon(Icons.group_outlined, size: 36),
+                          const SizedBox(height: 8),
+                          const Text('No staff accounts yet'),
+                          const SizedBox(height: 4),
+                          const Text('Add staff members and assign only the access they need.'),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            onPressed: addStaff,
+                            icon: const Icon(Icons.person_add_alt_1),
+                            label: const Text('Add first staff member'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  ...staff.map((member) {
+                    final active = member['is_active'] == 1;
+                    final name = member['display_name'] as String;
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase()),
+                          ),
+                          title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text('${member['role']} • ${active ? 'Active' : 'Deactivated'}'),
+                          trailing: PopupMenuButton<String>(
+                            tooltip: 'Staff actions',
+                            onSelected: (value) {
+                              if (value == 'permissions') editPermissions(member);
+                              if (value == 'status') toggleActive(member);
+                            },
+                            itemBuilder: (_) => [
+                              const PopupMenuItem(value: 'permissions', child: Text('Edit permissions')),
+                              PopupMenuItem(value: 'status', child: Text(active ? 'Deactivate' : 'Reactivate')),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                const SizedBox(height: 24),
+              ],
+            ),
+          ),
+        ),
+      );
+    });
   }
+
 }
