@@ -256,10 +256,15 @@ class SyncInboxProcessor {
     }
 
     final order = await _orderForSource(txn, orderId, sourceDeviceId);
+    final stationId = payload['station_id'];
+    if (stationId is! String || stationId.isEmpty) {
+      throw const FormatException('Station identity is required for multi-station KOT synchronization.');
+    }
     final tickets = await txn.query('kot_tickets',
-      where: 'order_id = ?', whereArgs: [orderId], limit: 2);
+      where: 'order_id = ? AND station_id = ?',
+      whereArgs: [orderId, stationId], limit: 2);
     if (tickets.length != 1) {
-      throw StateError('Master kitchen ticket is missing or ambiguous for this order.');
+      throw StateError('Master kitchen ticket is missing or ambiguous for this order station.');
     }
     final ticket = tickets.single;
     final current = ticket['status'] as String;
@@ -287,9 +292,14 @@ class SyncInboxProcessor {
     }, where: 'id = ?', whereArgs: [ticket['id']]);
     await txn.update('kot_items', {'status': status},
       where: 'kot_ticket_id = ?', whereArgs: [ticket['id']]);
-    final orderStatus = status == 'cancelled' ? 'cancelled'
-        : status == 'preparing' ? 'preparing'
-        : status == 'ready' ? 'ready' : 'served';
+    final siblingRows = await txn.query('kot_tickets',
+      columns: ['status'], where: 'order_id = ?', whereArgs: [orderId]);
+    final siblingStates = siblingRows.map((row) => row['status'] as String).toList();
+    final orderStatus = siblingStates.every((s) => s == 'served' || s == 'cancelled')
+        ? 'served'
+        : siblingStates.every((s) => s == 'ready' || s == 'served' || s == 'cancelled')
+            ? 'ready'
+            : siblingStates.any((s) => s == 'preparing') ? 'preparing' : 'placed';
     await txn.update('orders', {
       'status': orderStatus,
       'updated_at_utc_ms': now,
