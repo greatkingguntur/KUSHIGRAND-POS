@@ -302,11 +302,13 @@ class SyncInboxProcessor {
     final siblingRows = await txn.query('kot_tickets',
       columns: ['status'], where: 'order_id = ?', whereArgs: [orderId]);
     final siblingStates = siblingRows.map((row) => row['status'] as String).toList();
-    final orderStatus = siblingStates.every((s) => s == 'served' || s == 'cancelled')
-        ? 'served'
-        : siblingStates.every((s) => s == 'ready' || s == 'served' || s == 'cancelled')
-            ? 'ready'
-            : siblingStates.any((s) => s == 'preparing') ? 'preparing' : 'placed';
+    final orderStatus = siblingStates.isNotEmpty && siblingStates.every((s) => s == 'cancelled')
+        ? 'cancelled'
+        : siblingStates.every((s) => s == 'served' || s == 'cancelled')
+            ? 'served'
+            : siblingStates.every((s) => s == 'ready' || s == 'served' || s == 'cancelled')
+                ? 'ready'
+                : siblingStates.any((s) => s == 'preparing') ? 'preparing' : 'placed';
     await txn.update('orders', {
       'status': orderStatus,
       'updated_at_utc_ms': now,
@@ -438,7 +440,8 @@ class SyncInboxProcessor {
     final tickets = await txn.query('kot_tickets',
       columns: ['status'], where: 'order_id = ?', whereArgs: [orderId]);
     final ticketStates = tickets.map((row) => row['status'] as String).toList();
-    final orderStatus = ticketStates.every((s) => s == 'served' || s == 'cancelled') ? 'served'
+    final orderStatus = ticketStates.isNotEmpty && ticketStates.every((s) => s == 'cancelled') ? 'cancelled'
+        : ticketStates.every((s) => s == 'served' || s == 'cancelled') ? 'served'
         : ticketStates.every((s) => s == 'ready' || s == 'served' || s == 'cancelled') ? 'ready'
         : ticketStates.any((s) => s == 'preparing') ? 'preparing' : 'placed';
     await txn.update('orders', {'status': orderStatus, 'updated_at_utc_ms': now,
