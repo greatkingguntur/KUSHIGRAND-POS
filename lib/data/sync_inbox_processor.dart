@@ -1853,6 +1853,18 @@ class SyncInboxProcessor {
         JOIN kitchen_stations s ON s.id = ms.station_id
         WHERE m.sku = ? AND s.is_active = 1 LIMIT 1
       ''', [sku]);
+      if (sku != null && stationRows.isEmpty) {
+        final pendingRoutes = await txn.query('sync_inbox',
+          columns: ['payload_json'],
+          where: "entity_type = 'menu_item_kitchen_station' AND status = 'received'");
+        final routePending = pendingRoutes.any((row) {
+          final route = jsonDecode(row['payload_json'] as String);
+          return route is Map<String, dynamic> && route['sku'] == sku;
+        });
+        if (routePending) {
+          throw const SyncDependencyPending('Waiting for the menu item kitchen route before creating its KOT.');
+        }
+      }
       final station = stationRows.isEmpty ? defaultRows.single : stationRows.single;
       final stationId = station['id'] as String;
       grouped.putIfAbsent(stationId, () => []).add(item);
