@@ -412,6 +412,53 @@ void main() {
     client.close(force: true);
   });
 
+  test('LAN transport delivers KOT modification and cancellation events in order', () async {
+    final client = LanSyncClient(masterUri: masterUri, deviceId: deviceId,
+      pairingToken: token, certificateFingerprint: certificateFingerprint);
+    final initialDelivery = await client.syncPending(queue: queue);
+    expect(initialDelivery['failed'], 0);
+
+    final terminalAuth = AuthRepository(terminalDb);
+    final terminalOwner = await terminalAuth.signIn(
+      displayName: 'Terminal owner', pin: '5678');
+    final terminal = await terminalDb.database;
+    final terminalItem = (await terminal.query('kot_items',
+      columns: ['id'], limit: 1)).single['id'] as String;
+
+    await OrderRepository(terminalDb).modifyKitchenItem(
+      actor: terminalOwner,
+      kotItemId: terminalItem,
+      quantityMilli: 2000,
+      kitchenNote: 'No onion',
+      reason: 'Customer requested a quantity and preparation change',
+    );
+    final modificationDelivery = await client.syncPending(queue: queue);
+    expect(modificationDelivery['failed'], 0);
+
+    await OrderRepository(terminalDb).cancelKitchenItem(
+      actor: terminalOwner,
+      kotItemId: terminalItem,
+      reason: 'Customer cancelled before preparation',
+    );
+    final cancellationDelivery = await client.syncPending(queue: queue);
+    expect(cancellationDelivery['failed'], 0);
+
+    final master = await masterDb.database;
+    final masterItem = (await master.query('kot_items',
+      columns: ['id', 'status'], limit: 1)).single;
+    expect(masterItem['status'], 'cancelled');
+    final events = await master.query('kot_ticket_events',
+      where: 'kot_item_id = ?',
+      whereArgs: [masterItem['id']],
+      orderBy: 'created_at_utc_ms ASC, id ASC');
+    expect(events.map((event) => event['event_type']),
+      containsAllInOrder(['item_modified', 'item_cancelled']));
+    expect(events.first['reason'],
+      'Customer requested a quantity and preparation change');
+    expect(events.last['reason'], 'Customer cancelled before preparation');
+    client.close(force: true);
+  });
+
   test('master applies terminal payments idempotently and updates order balance', () async {
     final client = LanSyncClient(masterUri: masterUri,
       deviceId: deviceId, pairingToken: token, certificateFingerprint: certificateFingerprint);
