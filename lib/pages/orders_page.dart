@@ -99,6 +99,106 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
 
+  int? _parseOrderPaymentAmount(String value) {
+    final parts = value.trim().split('.');
+    if (parts.length > 2 || parts.any((part) => part.isEmpty)) return null;
+    final whole = int.tryParse(parts[0]);
+    if (whole == null || whole < 0 || whole > 90000000000000) return null;
+    if (parts.length == 1) return whole * 100;
+    if (parts[1].length > 2 || int.tryParse(parts[1]) == null) return null;
+    return whole * 100 + int.parse(parts[1].padRight(2, '0'));
+  }
+
+  Future<void> _collectOrderPayment(Map<String, Object?> order) async {
+    final orderId = order['id'] as String;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final splitBills = await advancedBilling.getSplitBills(orderId);
+      if (splitBills.isNotEmpty) {
+        if (mounted) messenger.showSnackBar(const SnackBar(
+          content: Text('This order has split bills. Collect payment against each bill in Order Details.'),
+        ));
+        return;
+      }
+      final total = order['total_paise'] as int;
+      final paid = order['paid_paise'] as int? ?? 0;
+      final balance = total - paid;
+      if (balance <= 0 || !mounted) return;
+
+      final amount = TextEditingController(text: (balance / 100).toStringAsFixed(2));
+      final reference = TextEditingController();
+      String method = 'cash';
+      String? validation;
+      final selected = await showDialog<Map<String, Object?>>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, refreshDialog) => AlertDialog(
+            title: Text('Collect payment • ${order['order_number']}'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('Outstanding balance: ${money(balance)}'),
+              DropdownButtonFormField<String>(
+                initialValue: method,
+                decoration: const InputDecoration(labelText: 'Payment method'),
+                items: const [
+                  DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                  DropdownMenuItem(value: 'upi', child: Text('UPI')),
+                  DropdownMenuItem(value: 'card', child: Text('Card')),
+                ],
+                onChanged: (value) { if (value != null) refreshDialog(() => method = value); },
+              ),
+              TextField(controller: amount,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Amount received (₹)')),
+              TextField(controller: reference,
+                decoration: const InputDecoration(labelText: 'Reference (optional)')),
+              if (validation != null) Text(validation!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel')),
+              FilledButton(onPressed: () {
+                final value = _parseOrderPaymentAmount(amount.text);
+                if (value == null || value <= 0 || value > balance) {
+                  refreshDialog(() => validation =
+                    'Enter an amount between ₹0.01 and the outstanding balance.');
+                  return;
+                }
+                Navigator.pop(dialogContext, {
+                  'amount_paise': value,
+                  'method': method,
+                  'reference': reference.text.trim(),
+                });
+              }, child: const Text('Record payment')),
+            ],
+          ),
+        ),
+      );
+      amount.dispose();
+      reference.dispose();
+      if (selected == null || !mounted) return;
+
+      await repository.recordPayment(
+        actor: widget.actor,
+        orderId: orderId,
+        idempotencyKey: 'order-payment-' +
+          DateTime.now().microsecondsSinceEpoch.toString(),
+        method: selected['method'] as String,
+        amountPaise: selected['amount_paise'] as int,
+        referenceNumber: (selected['reference'] as String).toString().isEmpty
+          ? null : selected['reference'] as String,
+      );
+      await refresh();
+      if (mounted) messenger.showSnackBar(const SnackBar(
+        content: Text('Order payment recorded successfully.'),
+      ));
+    } catch (e) {
+      if (mounted) messenger.showSnackBar(SnackBar(
+        content: Text('Could not collect order payment: $e'),
+      ));
+    }
+  }
+
   Future<void> _refundOrder(Map<String, Object?> order) async {
     final reasonController = TextEditingController();
     final reason = await showDialog<String>(
@@ -724,6 +824,13 @@ class _OrdersPageState extends State<OrdersPage> {
                         Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.end, children: [
                           OutlinedButton.icon(onPressed: () => _showDetails(order),
                             icon: const Icon(Icons.receipt_long), label: const Text('Details')),
+                          if (order['payment_status'] == 'unpaid' ||
+                              order['payment_status'] == 'partial')
+                            FilledButton.tonalIcon(
+                              onPressed: busy ? null : () => _collectOrderPayment(order),
+                              icon: const Icon(Icons.payments_outlined),
+                              label: const Text('Collect balance'),
+                            ),
                           if (canCancel(order))
                             TextButton.icon(
                               onPressed: busy ? null : () async {
