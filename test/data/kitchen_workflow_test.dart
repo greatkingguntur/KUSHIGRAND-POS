@@ -62,7 +62,7 @@ void main() {
 
   test('new orders create one KOT per assigned kitchen station', () async {
     final stations = await database.database;
-    final drinksStationId = 'drinks-station';
+    const drinksStationId = 'drinks-station';
     await stations.insert('kitchen_stations', {
       'id': drinksStationId,
       'name': 'Drinks',
