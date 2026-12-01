@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 13;
+  static const int schemaVersion = 14;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -40,6 +40,7 @@ class AppDatabase {
     for (final statement in _schemaStatements) {
       await db.execute(statement);
     }
+    await _createAdvancedKitchenSchema(db, includeItemColumns: true);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -67,6 +68,9 @@ class AppDatabase {
     }
     if (oldVersion < 13) {
       await _createMenuCustomizationSchema(db);
+    }
+    if (oldVersion < 14) {
+      await _createAdvancedKitchenSchema(db);
     }
     if (oldVersion < 7) {
       await db.execute('''CREATE TABLE sync_inbox (
@@ -134,6 +138,69 @@ class AppDatabase {
     }
   }
 
+
+
+  /// Additive schema for station routing, item timing and immutable kitchen
+  /// change events. Existing KOT rows remain valid and are assigned to the
+  /// default station by repository migration logic.
+  Future<void> _createAdvancedKitchenSchema(Database db,
+      {bool includeItemColumns = false}) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS kitchen_stations (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+      printer_id TEXT,
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )''');
+    await db.execute('''CREATE TABLE IF NOT EXISTS menu_item_kitchen_stations (
+      menu_item_id TEXT PRIMARY KEY,
+      station_id TEXT NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE CASCADE,
+      FOREIGN KEY (station_id) REFERENCES kitchen_stations(id) ON DELETE RESTRICT
+    )''');
+    await db.execute('''CREATE TABLE IF NOT EXISTS kot_ticket_events (
+      id TEXT PRIMARY KEY,
+      kot_ticket_id TEXT NOT NULL,
+      kot_item_id TEXT,
+      event_type TEXT NOT NULL CHECK (event_type IN
+        ('fired', 'item_started', 'item_ready', 'item_served',
+         'item_cancelled', 'item_modified', 'ticket_cancelled')),
+      reason TEXT,
+      payload_json TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      actor_user_id TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (kot_ticket_id) REFERENCES kot_tickets(id) ON DELETE CASCADE,
+      FOREIGN KEY (kot_item_id) REFERENCES kot_items(id) ON DELETE SET NULL,
+      FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_kot_events_ticket ON kot_ticket_events(kot_ticket_id, created_at_utc_ms)');
+    if (includeItemColumns) {
+      await db.execute('ALTER TABLE kot_tickets ADD COLUMN station_id TEXT REFERENCES kitchen_stations(id) ON DELETE RESTRICT');
+      await db.execute('ALTER TABLE kot_tickets ADD COLUMN fired_at_utc_ms INTEGER');
+      await db.execute('ALTER TABLE kot_tickets ADD COLUMN completed_at_utc_ms INTEGER');
+      await db.execute('ALTER TABLE kot_tickets ADD COLUMN prep_target_minutes INTEGER');
+      await db.execute('ALTER TABLE kot_items ADD COLUMN started_at_utc_ms INTEGER');
+      await db.execute('ALTER TABLE kot_items ADD COLUMN ready_at_utc_ms INTEGER');
+      await db.execute('ALTER TABLE kot_items ADD COLUMN served_at_utc_ms INTEGER');
+      await db.execute('ALTER TABLE kot_items ADD COLUMN updated_at_utc_ms INTEGER');
+    } else {
+      // Upgrade from schema 13; additive ALTERs preserve existing kitchen work.
+      await db.execute('ALTER TABLE kot_tickets ADD COLUMN station_id TEXT REFERENCES kitchen_stations(id) ON DELETE RESTRICT');
+      await db.execute('ALTER TABLE kot_tickets ADD COLUMN fired_at_utc_ms INTEGER');
+      await db.execute('ALTER TABLE kot_tickets ADD COLUMN completed_at_utc_ms INTEGER');
+      await db.execute('ALTER TABLE kot_tickets ADD COLUMN prep_target_minutes INTEGER');
+      await db.execute('ALTER TABLE kot_items ADD COLUMN started_at_utc_ms INTEGER');
+      await db.execute('ALTER TABLE kot_items ADD COLUMN ready_at_utc_ms INTEGER');
+      await db.execute('ALTER TABLE kot_items ADD COLUMN served_at_utc_ms INTEGER');
+      await db.execute('ALTER TABLE kot_items ADD COLUMN updated_at_utc_ms INTEGER');
+    }
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_kot_station_status ON kot_tickets(station_id, status, created_at_utc_ms)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_kot_item_status ON kot_items(status, kot_ticket_id)');
+  }
 
   Future<void> _createAdvancedBillingSchema(Database db) async {
     await db.execute('''CREATE TABLE split_bills (
