@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import '../data/app_database.dart';
 import '../data/sync_inbox_repository.dart';
 import '../data/sync_inbox_processor.dart';
 import '../data/sync_queue_repository.dart';
@@ -340,6 +341,90 @@ class LanSyncClient implements TerminalSyncClient {
     final decoded = jsonDecode(body);
     return decoded is Map<String, dynamic> &&
         decoded['paired'] == true && decoded['protocol'] == 1;
+  }
+
+  /// Pulls the authoritative modifier catalogue from the master after
+  /// terminal outbox delivery. SKU links are remapped to local menu row IDs.
+  Future<void> syncMenuCustomizationSnapshot({AppDatabase? database}) async {
+    final request = await _httpClient.getUrl(
+      masterUri.resolve('/v1/menu-customizations'),
+    );
+    request.followRedirects = false;
+    request.headers.set('x-device-id', deviceId);
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $pairingToken');
+    final response = await request.close();
+    final body = await utf8.decoder.bind(response).join();
+    if (response.statusCode != HttpStatus.ok) {
+      throw HttpException('Master modifier catalogue request failed (HTTP ${response.statusCode}).');
+    }
+    final decoded = jsonDecode(body);
+    if (decoded is! Map<String, dynamic> || decoded['protocol'] != 1 ||
+        decoded['catalogue'] is! Map<String, dynamic>) {
+      throw const FormatException('Master returned an invalid modifier catalogue.');
+    }
+    final catalogue = decoded['catalogue'] as Map<String, dynamic>;
+    final groups = catalogue['groups'];
+    final options = catalogue['options'];
+    final assignments = catalogue['assignments'];
+    if (groups is! List || options is! List || assignments is! List ||
+        groups.length > 5000 || options.length > 20000 || assignments.length > 20000) {
+      throw const FormatException('Master modifier catalogue exceeds supported limits.');
+    }
+    final parsedGroups = <Map<String, Object?>>[];
+    final parsedOptions = <Map<String, Object?>>[];
+    final parsedAssignments = <Map<String, Object?>>[];
+    for (final raw in groups) {
+      if (raw is! Map<String, dynamic> || raw['id'] is! String ||
+          raw['name'] is! String || !['variant', 'addon'].contains(raw['modifier_type']) ||
+          raw['selection_min'] is! int || raw['selection_max'] is! int ||
+          raw['is_active'] is! int || raw['created_at_utc_ms'] is! int ||
+          raw['updated_at_utc_ms'] is! int) {
+        throw const FormatException('Master modifier group is invalid.');
+      }
+      parsedGroups.add(Map<String, Object?>.from(raw));
+    }
+    final groupIds = parsedGroups.map((g) => g['id'] as String).toSet();
+    for (final raw in options) {
+      if (raw is! Map<String, dynamic> || raw['id'] is! String ||
+          raw['group_id'] is! String || !groupIds.contains(raw['group_id']) ||
+          raw['name'] is! String || raw['price_delta_paise'] is! int ||
+          raw['is_available'] is! int || raw['sort_order'] is! int ||
+          raw['created_at_utc_ms'] is! int || raw['updated_at_utc_ms'] is! int) {
+        throw const FormatException('Master modifier option is invalid.');
+      }
+      parsedOptions.add(Map<String, Object?>.from(raw));
+    }
+    for (final raw in assignments) {
+      if (raw is! Map<String, dynamic> || raw['sku'] is! String ||
+          (raw['sku'] as String).trim().isEmpty || raw['group_id'] is! String ||
+          !groupIds.contains(raw['group_id']) || raw['sort_order'] is! int) {
+        throw const FormatException('Master modifier assignment is invalid.');
+      }
+      parsedAssignments.add(Map<String, Object?>.from(raw));
+    }
+
+    final db = await (database ?? AppDatabase.instance).database;
+    await db.transaction((txn) async {
+      await txn.delete('menu_item_modifier_groups');
+      await txn.delete('menu_modifier_options');
+      await txn.delete('menu_modifier_groups');
+      for (final group in parsedGroups) {
+        await txn.insert('menu_modifier_groups', group);
+      }
+      for (final option in parsedOptions) {
+        await txn.insert('menu_modifier_options', option);
+      }
+      for (final assignment in parsedAssignments) {
+        final menuRows = await txn.query('menu_items', columns: ['id'],
+          where: 'sku = ?', whereArgs: [assignment['sku']], limit: 1);
+        if (menuRows.isEmpty) continue;
+        await txn.insert('menu_item_modifier_groups', {
+          'menu_item_id': menuRows.single['id'],
+          'group_id': assignment['group_id'],
+          'sort_order': assignment['sort_order'],
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
   }
 
   @override
