@@ -173,6 +173,38 @@ class OrderRepository {
         );
       }
 
+      // Enforce table assignment inside the same SQLite transaction as
+      // order creation. UI availability alone is not sufficient: another
+      // checkout/device may have claimed the table since it was displayed.
+      if (orderType == 'dine_in') {
+        final cleanTableId = tableId?.trim();
+        if (cleanTableId == null || cleanTableId.isEmpty) {
+          throw ArgumentError('Select a dining table for dine-in orders.');
+        }
+        final tableRows = await txn.query(
+          'dining_tables',
+          columns: ['id'],
+          where: 'id = ? AND is_active = 1',
+          whereArgs: [cleanTableId],
+          limit: 1,
+        );
+        if (tableRows.isEmpty) {
+          throw StateError('The selected dining table is unavailable or inactive. Refresh tables and try again.');
+        }
+        final occupiedRows = await txn.query(
+          'orders',
+          columns: ['id'],
+          where: "table_id = ? AND status NOT IN ('completed', 'cancelled')",
+          whereArgs: [cleanTableId],
+          limit: 1,
+        );
+        if (occupiedRows.isNotEmpty) {
+          throw StateError('The selected dining table already has an active order. Choose another table.');
+        }
+      } else if (tableId != null) {
+        throw ArgumentError('Only dine-in orders can be assigned to a dining table.');
+      }
+
       final deviceId = await _localDeviceId(txn);
       final now = _now();
       final orderId = _id();
