@@ -405,12 +405,13 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     final theme = Theme.of(context);
     return LayoutBuilder(builder: (context, constraints) {
       final compact = constraints.maxWidth < 600;
-      return SingleChildScrollView(
-        padding: EdgeInsets.all(compact ? 12 : 20),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 900),
-            child: Column(
+      return ListView(
+        padding: EdgeInsets.fromLTRB(compact ? 12 : 20, compact ? 12 : 20, compact ? 12 : 20, 32),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Wrap(
@@ -660,9 +661,10 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                   }),
                 const SizedBox(height: 24),
               ],
+              ),
             ),
           ),
-        ),
+        ],
       );
     });
   }
