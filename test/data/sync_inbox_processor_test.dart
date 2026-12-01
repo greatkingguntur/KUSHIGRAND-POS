@@ -4,6 +4,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:kushigrand_pos/data/app_database.dart';
 import 'package:kushigrand_pos/data/auth_repository.dart';
 import 'package:kushigrand_pos/data/device_repository.dart';
+import 'package:kushigrand_pos/data/ingredient_repository.dart';
 import 'package:kushigrand_pos/data/menu_repository.dart';
 import 'package:kushigrand_pos/data/stock_repository.dart';
 import 'package:kushigrand_pos/data/sync_inbox_processor.dart';
@@ -1103,5 +1104,79 @@ void main() {
       where: 'menu_item_id = ? AND group_id = ?',
       whereArgs: [itemId, 'group-size']), hasLength(1));
   });
+
+
+  test('applies terminal recipe ingredient movement once and rejects conflicting replay', () async {
+    final ingredients = IngredientRepository(database);
+    final ingredientId = await ingredients.saveIngredient(
+      actor: owner, name: 'Flour', unitCode: 'g',
+      openingStockMilli: 10000, lowStockThresholdMilli: 1000,
+    );
+    await syncOrder();
+
+    Map<String, Object?> payload({
+      int delta = -1500,
+      String reason = 'Order T-1',
+    }) => {
+      'ingredient_id': ingredientId,
+      'movement_type': 'recipe_sale',
+      'quantity_delta_milli': delta,
+      // A terminal's stock_after value must never overwrite master quantity.
+      'stock_after_milli': 999999,
+      'reference_id': 'order-1',
+      'idempotency_key': 'recipe-sale:order-1:$ingredientId',
+      'reason': reason,
+      'created_at_utc_ms': 2000,
+    };
+
+    await receive(
+      type: 'ingredient_movement',
+      id: 'recipe-sale:order-1:$ingredientId',
+      key: 'ingredient-sale-original',
+      payload: payload(),
+      receivedAt: 2000,
+    );
+    final first = await processor.processReceived();
+    expect(first.processed, 1);
+    expect(first.rejected, 0);
+
+    // A retry under another inbox receipt is applied without a second deduction.
+    await receive(
+      type: 'ingredient_movement',
+      id: 'recipe-sale:order-1:$ingredientId',
+      key: 'ingredient-sale-retry',
+      payload: payload(),
+      receivedAt: 2001,
+    );
+    final retry = await processor.processReceived();
+    expect(retry.processed, 1);
+    expect(retry.rejected, 0);
+
+    // Same movement identity with changed data is a conflict, not another delta.
+    await receive(
+      type: 'ingredient_movement',
+      id: 'recipe-sale:order-1:$ingredientId',
+      key: 'ingredient-sale-conflict',
+      payload: payload(reason: 'Changed reason'),
+      receivedAt: 2002,
+    );
+    final conflict = await processor.processReceived();
+    expect(conflict.processed, 0);
+    expect(conflict.rejected, 1);
+
+    final db = await database.database;
+    expect((await db.query('ingredients',
+      where: 'id = ?', whereArgs: [ingredientId])).single['stock_quantity_milli'], 8500);
+    expect(await db.query('ingredient_movements',
+      where: 'idempotency_key = ?',
+      whereArgs: ['sync:$deviceId:recipe-sale:order-1:$ingredientId']), hasLength(1));
+    expect((await inbox.getEventStatus(
+      sourceDeviceId: deviceId,
+      idempotencyKey: 'ingredient-sale-retry'))?['status'], 'processed');
+    expect((await inbox.getEventStatus(
+      sourceDeviceId: deviceId,
+      idempotencyKey: 'ingredient-sale-conflict'))?['status'], 'rejected');
+  });
+
 
 }
