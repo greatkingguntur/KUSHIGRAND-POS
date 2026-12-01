@@ -363,6 +363,9 @@ class _KitchenPageState extends State<KitchenPage> {
                               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 color: Theme.of(context).colorScheme.secondary,
                                 fontWeight: FontWeight.w600)),
+                          if ((item['last_change_note'] as String?)?.isNotEmpty ?? false)
+                            Text('Updated instruction: ${item['last_change_note']}',
+                              style: Theme.of(context).textTheme.bodySmall),
 
                         ])),
                         if (!['served', 'cancelled'].contains(item['status']))
