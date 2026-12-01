@@ -164,13 +164,23 @@ class ReceiptService {
           pw.Text('Date: ${DateTime.now().toLocal()}'),
           pw.Divider(),
           for (final item in items)
-            pw.Row(children: [
-              pw.Expanded(child: pw.Text(
-                '${item['item_name_snapshot']} × ${_quantity(item['quantity_milli'])}',
-                style: const pw.TextStyle(fontSize: 8))),
-              pw.Text(money(item['line_total_paise']),
-                style: const pw.TextStyle(fontSize: 8)),
-            ]),
+            pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 2),
+              child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                pw.Row(children: [
+                  pw.Expanded(child: pw.Text(
+                    '${item['item_name_snapshot']} × ${_quantity(item['quantity_milli'])}',
+                    style: const pw.TextStyle(fontSize: 8))),
+                  pw.Text(money(item['line_total_paise']),
+                    style: const pw.TextStyle(fontSize: 8)),
+                ]),
+                if (item['modifiers'] is List)
+                  for (final modifier in item['modifiers'] as List)
+                    if (modifier is Map)
+                      pw.Text('  + ${modifier['group_name_snapshot'] ?? ''}: ${modifier['option_name_snapshot'] ?? ''}',
+                        style: const pw.TextStyle(fontSize: 7)),
+                if ((item['notes'] as String?)?.trim().isNotEmpty ?? false)
+                  pw.Text('  Note: ${item['notes']}', style: const pw.TextStyle(fontSize: 7)),
+              ])),
           pw.Divider(),
           _total('Taxable value', taxableGross - discount),
           _total('GST', grossTax),
