@@ -100,6 +100,27 @@ class MenuCustomizationRepository {
     }
   }
 
+  Future<void> _enqueueSync(
+    Transaction txn, {
+    required String entityId,
+    required String kind,
+    required Map<String, Object?> payload,
+    required int now,
+  }) async {
+    await txn.insert('sync_queue', {
+      'id': _id(),
+      'entity_type': 'menu_customization',
+      'entity_id': entityId,
+      'operation': 'upsert',
+      'payload_json': jsonEncode({'kind': kind, ...payload}),
+      'idempotency_key': 'menu-customization:$kind:$entityId:$now',
+      'status': 'pending',
+      'attempt_count': 0,
+      'created_at_utc_ms': now,
+      'updated_at_utc_ms': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
   Future<void> _audit(
     Transaction txn,
     AuthSession actor,
@@ -203,6 +224,14 @@ class MenuCustomizationRepository {
           'name': clean, 'type': type, 'selection_min': selectionMin,
           'selection_max': selectionMax, 'is_active': isActive,
         }, now);
+      await _enqueueSync(txn, entityId: groupId, kind: 'group', now: now, payload: {
+        'id': groupId, 'name': clean, 'modifier_type': type,
+        'selection_min': selectionMin, 'selection_max': selectionMax,
+        'is_active': isActive ? 1 : 0,
+        'created_at_utc_ms': id == null ? now : (await txn.query('menu_modifier_groups',
+          columns: ['created_at_utc_ms'], where: 'id = ?', whereArgs: [groupId])).single['created_at_utc_ms'],
+        'updated_at_utc_ms': now,
+      });
     });
     return groupId;
   }
@@ -246,6 +275,14 @@ class MenuCustomizationRepository {
           'group_id': groupId, 'name': clean,
           'price_delta_paise': priceDeltaPaise, 'is_available': isAvailable,
         }, now);
+      await _enqueueSync(txn, entityId: optionId, kind: 'option', now: now, payload: {
+        'id': optionId, 'group_id': groupId, 'name': clean,
+        'price_delta_paise': priceDeltaPaise, 'is_available': isAvailable ? 1 : 0,
+        'sort_order': sortOrder,
+        'created_at_utc_ms': id == null ? now : (await txn.query('menu_modifier_options',
+          columns: ['created_at_utc_ms'], where: 'id = ?', whereArgs: [optionId])).single['created_at_utc_ms'],
+        'updated_at_utc_ms': now,
+      });
     });
     return optionId;
   }
@@ -261,7 +298,7 @@ class MenuCustomizationRepository {
     final now = _now();
     await db.transaction((txn) async {
       await _authorize(txn, actor);
-      final menu = await txn.query('menu_items', columns: ['id'],
+      final menu = await txn.query('menu_items', columns: ['id', 'sku'],
         where: 'id = ?', whereArgs: [menuItemId], limit: 1);
       final group = await txn.query('menu_modifier_groups', columns: ['id'],
         where: 'id = ? AND is_active = 1', whereArgs: [groupId], limit: 1);
@@ -285,6 +322,13 @@ class MenuCustomizationRepository {
       }
       await _audit(txn, actor, assigned ? 'modifier_group_assigned' : 'modifier_group_unassigned',
         'menu_item', menuItemId, {'group_id': groupId, 'assigned': assigned}, now);
+      final sku = (menu.single['sku'] as String?)?.trim();
+      if (sku == null || sku.isEmpty) {
+        throw StateError('A shared SKU is required before modifier groups can synchronize to other devices.');
+      }
+      await _enqueueSync(txn, entityId: '$sku:$groupId', kind: 'assignment', now: now, payload: {
+        'sku': sku, 'group_id': groupId, 'assigned': assigned, 'sort_order': sortOrder,
+      });
     });
   }
 
@@ -315,6 +359,11 @@ class MenuCustomizationRepository {
       }, where: 'id = ?', whereArgs: [optionId]);
       await _audit(txn, actor, available ? 'modifier_option_enabled' : 'modifier_option_disabled',
         'menu_modifier_option', optionId, {'is_available': available}, now);
+      final option = (await txn.query('menu_modifier_options',
+        where: 'id = ?', whereArgs: [optionId], limit: 1)).single;
+      await _enqueueSync(txn, entityId: optionId, kind: 'option', now: now, payload: {
+        ...option, 'updated_at_utc_ms': now,
+      });
     });
   }
 }
