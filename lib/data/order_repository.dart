@@ -587,9 +587,15 @@ class OrderRepository {
       SELECT ki.id, ki.quantity_milli, ki.status, oi.item_name_snapshot,
         oi.notes,
         (SELECT e.reason FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
-          ORDER BY e.created_at_utc_ms DESC LIMIT 1) AS last_change_reason,
+          AND e.reason IS NOT NULL
+          ORDER BY e.created_at_utc_ms DESC, e.id DESC LIMIT 1) AS last_change_reason,
         (SELECT e.event_type FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
-          ORDER BY e.created_at_utc_ms DESC LIMIT 1) AS last_change_type,
+          AND e.reason IS NOT NULL
+          ORDER BY e.created_at_utc_ms DESC, e.id DESC LIMIT 1) AS last_change_type,
+        (SELECT json_extract(e.payload_json, '$.kitchen_note')
+          FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
+          AND e.event_type = 'item_modified'
+          ORDER BY e.created_at_utc_ms DESC, e.id DESC LIMIT 1) AS last_change_note,
         (SELECT GROUP_CONCAT(m.group_name_snapshot || ': ' || m.option_name_snapshot, ', ')
           FROM order_item_modifiers m WHERE m.order_item_id = oi.id) AS modifiers
       FROM kot_items ki
