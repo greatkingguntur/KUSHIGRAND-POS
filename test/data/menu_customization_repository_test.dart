@@ -76,7 +76,7 @@ void main() {
     expect(await customization.getOptionPriceTotal([large, cheese]), 7500);
     final queued = await (await database.database).query('sync_queue',
       where: "entity_type = 'menu_customization'");
-    expect(queued, hasLength(7));
+    expect(queued, hasLength(8));
   });
 
   test('applies modifier pricing, GST and immutable snapshots to orders', () async {
