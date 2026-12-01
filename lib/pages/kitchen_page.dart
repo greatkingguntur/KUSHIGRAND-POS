@@ -162,8 +162,10 @@ class _KitchenPageState extends State<KitchenPage> {
         kitchenNote: result[1], reason: result[2]);
       await refresh(showLoading: false);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
