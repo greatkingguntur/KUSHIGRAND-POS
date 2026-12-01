@@ -30,3 +30,16 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+# Android already ships SQLite. The app uses sqflite for production data;
+# sqlite3 is pulled in by sqflite_common_ffi for host-side tests only.
+# Avoid downloading a GitHub release binary during Android APK builds.
+hooks:
+  user_defines:
+    sqlite3:
+      source:
+        android: system
+        default: sqlite3
+      name:
+        android: sqlite
+        default: sqlite3
