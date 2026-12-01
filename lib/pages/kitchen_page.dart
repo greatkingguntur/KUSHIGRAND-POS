@@ -11,15 +11,16 @@ import '../services/receipt_service.dart';
 import '../services/thermal_print_service.dart';
 
 class KitchenPage extends StatefulWidget {
-  const KitchenPage({super.key, required this.actor});
+  const KitchenPage({super.key, required this.actor, this.repository});
   final AuthSession actor;
+  final OrderRepository? repository;
 
   @override
   State<KitchenPage> createState() => _KitchenPageState();
 }
 
 class _KitchenPageState extends State<KitchenPage> with WidgetsBindingObserver {
-  final repository = OrderRepository(AppDatabase.instance);
+  late final OrderRepository repository;
   final receiptService = ReceiptService();
   final thermalPrintService = ThermalPrintService();
   List<Map<String, Object?>> tickets = [];
@@ -35,6 +36,7 @@ class _KitchenPageState extends State<KitchenPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    repository = widget.repository ?? OrderRepository(AppDatabase.instance);
     WidgetsBinding.instance.addObserver(this);
     _loadStations();
     refresh();
