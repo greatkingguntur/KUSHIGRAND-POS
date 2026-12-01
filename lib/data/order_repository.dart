@@ -401,13 +401,13 @@ class OrderRepository {
       };
       for (final entry in stationItems.entries) {
         final stationId = entry.key;
-        final stationCode = (stationNames[stationId] ?? 'KITCHEN')
+        final normalizedStationCode = (stationNames[stationId] ?? 'KITCHEN')
             .toUpperCase()
-            .replaceAll(RegExp(r'[^A-Z0-9]+'), '')
-            .substring(0, (stationNames[stationId] ?? 'KITCHEN')
-                .toUpperCase()
-                .replaceAll(RegExp(r'[^A-Z0-9]+'), '')
-                .length.clamp(1, 8));
+            .replaceAll(RegExp(r'[^A-Z0-9]+'), '');
+        final stationCode = normalizedStationCode.isEmpty
+            ? 'KITCHEN'
+            : normalizedStationCode.substring(
+                0, normalizedStationCode.length > 8 ? 8 : normalizedStationCode.length);
         final ticketId = _id();
         final ticketNumber = 'KOT-$orderNumber-$stationCode';
         await txn.insert('kot_tickets', {
