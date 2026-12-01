@@ -1,4 +1,5 @@
-// ignore: deprecated_member_use
+// ignore_for_file: deprecated_member_use
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
