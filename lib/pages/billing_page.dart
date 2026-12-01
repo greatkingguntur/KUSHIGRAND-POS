@@ -656,17 +656,6 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
     super.dispose();
   }
 
-  int? _parseRupees(String value) {
-    final text = value.trim();
-    if (text.isEmpty) return 0;
-    final parts = text.split('.');
-    if (parts.length > 2 || parts.any((part) => part.isEmpty)) return null;
-    final rupees = int.tryParse(parts[0]);
-    if (rupees == null || rupees < 0 || rupees > 90000000000000) return null;
-    if (parts.length == 1) return rupees * 100;
-    if (parts[1].length > 2 || int.tryParse(parts[1]) == null) return null;
-    return rupees * 100 + int.parse(parts[1].padRight(2, '0'));
-  }
 
   static String _key() {
     final random = Random.secure();
