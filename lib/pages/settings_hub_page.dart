@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../data/auth_repository.dart';
 import 'printer_settings_page.dart';
+import 'kitchen_station_management_page.dart';
 import 'staff_management_page.dart';
 
 class SettingsHubPage extends StatelessWidget {
@@ -13,6 +14,7 @@ class SettingsHubPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canManage = ['owner', 'manager'].contains(actor.user.role);
+    final canManageStations = actor.can(PosPermission.manageKitchenStations);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -34,6 +36,22 @@ class SettingsHubPage extends StatelessWidget {
                 : null,
           ),
         ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.soup_kitchen_outlined),
+            title: const Text('Kitchen stations and routing'),
+            subtitle: const Text('Create stations and assign menu items to kitchen stations.'),
+            trailing: const Icon(Icons.chevron_right),
+            enabled: canManageStations,
+            onTap: canManageStations
+                ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => KitchenStationManagementPage(actor: actor),
+                    ))
+                : null,
+          ),
+        ),
+        Card(
+          child: ListTile(
         Card(
           child: ListTile(
             leading: const Icon(Icons.print_outlined),
