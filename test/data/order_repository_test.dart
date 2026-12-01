@@ -105,11 +105,11 @@ void main() {
 
   test('order creation is idempotent and preserves original item snapshot', () async {
     final first = await orders.createOrder(actor: owner, idempotencyKey: 'retry-order',
-      orderType: 'dine_in', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
     await menu.saveMenuItem(actor: owner, id: teaId, name: 'Tea', pricePaise: 15000,
       taxRateBasisPoints: 1200, isVegetarian: true);
     final retry = await orders.createOrder(actor: owner, idempotencyKey: 'retry-order',
-      orderType: 'dine_in', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
     expect(retry.id, first.id);
     expect(retry.reused, isTrue);
     expect(retry.totalPaise, 10500);
@@ -121,7 +121,7 @@ void main() {
     final first = await orders.createOrder(
       actor: owner,
       idempotencyKey: 'same-order-key',
-      orderType: 'dine_in',
+      orderType: 'takeaway',
       lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
     );
 
@@ -138,7 +138,7 @@ void main() {
       orders.createOrder(
         actor: owner,
         idempotencyKey: 'same-order-key',
-        orderType: 'dine_in',
+        orderType: 'takeaway',
         lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)],
       ),
       throwsA(isA<StateError>()),
@@ -211,7 +211,7 @@ void main() {
 
   test('cancelling an unpaid order cancels its KOT and records sync and audit', () async {
     final order = await orders.createOrder(actor: owner, idempotencyKey: 'cancel-order',
-      orderType: 'dine_in', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
     await orders.cancelOrder(actor: owner, orderId: order.id);
     expect((await orders.getOrders()).single['status'], 'cancelled');
     final db = await database.database;
