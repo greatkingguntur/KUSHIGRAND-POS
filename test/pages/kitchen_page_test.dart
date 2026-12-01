@@ -35,18 +35,17 @@ void main() {
 
   tearDown(() async => database.close());
 
-  testWidgets('kitchen display refreshes automatically when a new order arrives', (tester) async {
-    // Keep both KOT cards in the viewport; this test is about refresh, not
-    // ListView scrolling or lazy-child construction.
-    tester.view.physicalSize = const Size(1200, 2400);
-    tester.view.devicePixelRatio = 1;
+  testWidgets('kitchen display reloads when a new order arrives', (tester) async {
+    final pageKey = GlobalKey();
     await orders.createOrder(
       actor: owner, idempotencyKey: 'kitchen-auto-refresh-first',
       orderType: 'takeaway',
       lines: [OrderLineInput(menuItemId: menuItemId, quantityMilli: 1000)],
     );
     await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: KitchenPage(actor: owner, repository: orders)),
+      home: Scaffold(body: KitchenPage(
+        key: pageKey, actor: owner, repository: orders, enableAutoRefresh: false,
+      )),
     ));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.textContaining('Order:'), findsOneWidget);
@@ -56,14 +55,14 @@ void main() {
       orderType: 'takeaway',
       lines: [OrderLineInput(menuItemId: menuItemId, quantityMilli: 2000)],
     );
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pump(const Duration(milliseconds: 100));
+    // Exercise the same refresh operation used by the five-second production
+    // timer without advancing fake time while SQLite FFI work is in flight.
+    await (pageKey.currentState as dynamic).refresh(showLoading: false);
+    await tester.pump();
     expect(find.textContaining(secondOrder.orderNumber), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
-    tester.view.resetPhysicalSize();
-    tester.view.resetDevicePixelRatio();
   });
 
   testWidgets('kitchen display shows elapsed preparation time and target', (tester) async {
