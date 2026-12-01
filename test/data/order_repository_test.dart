@@ -125,15 +125,14 @@ void main() {
       lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
     );
 
-    await expectLater(
-      orders.createOrder(
-        actor: owner,
-        idempotencyKey: 'same-order-key',
-        orderType: 'takeaway',
-        lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
-      ),
-      throwsA(isA<StateError>()),
+    final identicalRetry = await orders.createOrder(
+      actor: owner,
+      idempotencyKey: 'same-order-key',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
     );
+    expect(identicalRetry.id, first.id);
+    expect(identicalRetry.reused, isTrue);
     await expectLater(
       orders.createOrder(
         actor: owner,
