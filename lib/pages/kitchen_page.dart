@@ -354,6 +354,12 @@ class _KitchenPageState extends State<KitchenPage> {
                               style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
                           if ((item['notes'] as String?)?.isNotEmpty ?? false)
                             Text(item['notes'] as String, style: Theme.of(context).textTheme.bodySmall),
+                          if ((item['last_change_reason'] as String?)?.isNotEmpty ?? false)
+                            Text('${item['last_change_type'] == 'item_cancelled' ? 'Cancellation' : 'Kitchen change'}: ${item['last_change_reason']}',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: Theme.of(context).colorScheme.secondary,
+                                fontWeight: FontWeight.w600)),
+
                         ])),
                         if (!['served', 'cancelled'].contains(item['status']))
                           PopupMenuButton<String>(
