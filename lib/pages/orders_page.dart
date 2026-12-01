@@ -48,6 +48,8 @@ class _OrdersPageState extends State<OrdersPage> {
     }
   }
 
+  bool get canViewBillAmounts => widget.actor.can(PosPermission.viewBillAmounts) || widget.actor.can(PosPermission.viewSalesAmounts);
+
   String money(Object? value) {
     final paise = value is int ? value : 0;
     final rupees = (paise / 100).toStringAsFixed(2);
@@ -644,7 +646,7 @@ class _OrdersPageState extends State<OrdersPage> {
                     Padding(padding: const EdgeInsets.symmetric(vertical: 3),
                       child: Row(children: [
                         Expanded(child: Text((bill['bill_number'] as String) + ' • ' +
-                          money(bill['total_paise']) + ' • ' + label(bill['status'] as String))),
+                          (canViewBillAmounts ? money(bill['total_paise']) + ' • ' : '') + label(bill['status'] as String))),
                         TextButton(onPressed: () {
                           Navigator.pop(dialogContext);
                           _printSplitBill(order, bill);
@@ -653,7 +655,7 @@ class _OrdersPageState extends State<OrdersPage> {
                           Navigator.pop(dialogContext);
                           _printSplitBillThermal(order, bill);
                         }, child: const Text('Thermal')),
-                        if (bill['status'] == 'open')
+                        if (bill['status'] == 'open' && widget.actor.can(PosPermission.viewBillAmounts))
                           TextButton(onPressed: () {
                             Navigator.pop(dialogContext);
                             _collectSplitBillPayment(order, bill);
@@ -665,9 +667,9 @@ class _OrdersPageState extends State<OrdersPage> {
                 if (payments.isEmpty) const Text('No payments recorded.'),
                 for (final payment in payments)
                   Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(
-                    '${label(payment['payment_method'] as String)} • ${money(payment['amount_paise'])} • ${label(payment['status'] as String)}')),
+                    '${label(payment['payment_method'] as String)}' + (canViewBillAmounts ? ' • ${money(payment['amount_paise'])}' : '') + ' • ${label(payment['status'] as String)}')),
                 const Divider(),
-                if (widget.actor.can(PosPermission.viewSalesAmounts)) ...[
+                if (canViewBillAmounts) ...[
                   _totalRow('Subtotal', money(order['subtotal_paise'])),
                   _totalRow('Discount', money(order['discount_paise'])),
                   _totalRow('Tax', money(order['tax_paise'])),
@@ -823,12 +825,12 @@ class _OrdersPageState extends State<OrdersPage> {
                         Text('${label(order['order_type'] as String)}${table == null ? '' : ' • $table'} • ${date(order['created_at_utc_ms'])}'),
                         const SizedBox(height: 5),
                         Row(children: [
-                          Expanded(child: Text('Total ${money(total)}')),
-                          Text('Paid ${money(paid)}'),
+                          if (canViewBillAmounts) Expanded(child: Text('Total ${money(total)}')),
+                          if (canViewBillAmounts) Text('Paid ${money(paid)}'),
                         ]),
                         Row(children: [
                           Expanded(child: Text('Payment: ${label(order['payment_status'] as String)}')),
-                          Text('Balance ${money(total - paid)}',
+                          if (canViewBillAmounts) Text('Balance ${money(total - paid)}',
                             style: TextStyle(color: total == paid ? Colors.green : Theme.of(context).colorScheme.error,
                               fontWeight: FontWeight.w600)),
                         ]),
@@ -836,8 +838,8 @@ class _OrdersPageState extends State<OrdersPage> {
                         Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.end, children: [
                           OutlinedButton.icon(onPressed: () => _showDetails(order),
                             icon: const Icon(Icons.receipt_long), label: const Text('Details')),
-                          if (order['payment_status'] == 'unpaid' ||
-                              order['payment_status'] == 'partial')
+                          if (widget.actor.can(PosPermission.viewBillAmounts) &&
+                              (order['payment_status'] == 'unpaid' || order['payment_status'] == 'partial'))
                             FilledButton.tonalIcon(
                               onPressed: busy ? null : () => _collectOrderPayment(order),
                               icon: const Icon(Icons.payments_outlined),
@@ -880,7 +882,7 @@ class _OrdersPageState extends State<OrdersPage> {
                     Padding(padding: const EdgeInsets.symmetric(vertical: 3),
                       child: Row(children: [
                         Expanded(child: Text((bill['bill_number'] as String) + ' • ' +
-                          money(bill['total_paise']) + ' • ' + label(bill['status'] as String))),
+                          (canViewBillAmounts ? money(bill['total_paise']) + ' • ' : '') + label(bill['status'] as String))),
                         TextButton(onPressed: () {
                           Navigator.pop(dialogContext);
                           _printSplitBill(order, bill);
@@ -901,7 +903,7 @@ class _OrdersPageState extends State<OrdersPage> {
                 if (payments.isEmpty) const Text('No payments recorded.'),
                 for (final payment in payments)
                   Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(
-                    '${label(payment['payment_method'] as String)} • ${money(payment['amount_paise'])} • ${label(payment['status'] as String)}')),
+                    '${label(payment['payment_method'] as String)}' + (canViewBillAmounts ? ' • ${money(payment['amount_paise'])}' : '') + ' • ${label(payment['status'] as String)}')),
                 const Divider(),
                 _totalRow('Subtotal', money(order['subtotal_paise'])),
                 _totalRow('Discount', money(order['discount_paise'])),
@@ -1100,7 +1102,7 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 }
 ), '')}')),
-                      if (widget.actor.can(PosPermission.viewSalesAmounts)) Text(money(item['line_total_paise'])),
+                      if (canViewBillAmounts) Text(money(item['line_total_paise'])),
                     ],
                   )),
                 if (splitBills.isNotEmpty) ...[
@@ -1110,7 +1112,7 @@ class _OrdersPageState extends State<OrdersPage> {
                     Padding(padding: const EdgeInsets.symmetric(vertical: 3),
                       child: Row(children: [
                         Expanded(child: Text((bill['bill_number'] as String) + ' • ' +
-                          money(bill['total_paise']) + ' • ' + label(bill['status'] as String))),
+                          (canViewBillAmounts ? money(bill['total_paise']) + ' • ' : '') + label(bill['status'] as String))),
                         TextButton(onPressed: () {
                           Navigator.pop(dialogContext);
                           _printSplitBill(order, bill);
@@ -1131,7 +1133,7 @@ class _OrdersPageState extends State<OrdersPage> {
                 if (payments.isEmpty) const Text('No payments recorded.'),
                 for (final payment in payments)
                   Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(
-                    '${label(payment['payment_method'] as String)} • ${money(payment['amount_paise'])} • ${label(payment['status'] as String)}')),
+                    '${label(payment['payment_method'] as String)}' + (canViewBillAmounts ? ' • ${money(payment['amount_paise'])}' : '') + ' • ${label(payment['status'] as String)}')),
                 const Divider(),
                 _totalRow('Subtotal', money(order['subtotal_paise'])),
                 _totalRow('Discount', money(order['discount_paise'])),
