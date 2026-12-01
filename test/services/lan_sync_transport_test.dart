@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:kushigrand_pos/data/app_database.dart';
 import 'package:kushigrand_pos/data/auth_repository.dart';
 import 'package:kushigrand_pos/data/device_repository.dart';
+import 'package:kushigrand_pos/data/ingredient_repository.dart';
 import 'package:kushigrand_pos/data/order_repository.dart';
 import 'package:kushigrand_pos/data/menu_repository.dart';
 import 'package:kushigrand_pos/data/sync_inbox_repository.dart';
@@ -178,6 +179,65 @@ void main() {
       certificateFingerprint: certificateFingerprint);
     expect(await unknownDeviceClient.validateCredentials(), isFalse);
     unknownDeviceClient.close(force: true);
+  });
+
+  test('ingredient recipe snapshot reconciles changed and removed recipes without overwriting local stock', () async {
+    final masterAuth = AuthRepository(masterDb);
+    final masterOwner = await masterAuth.signIn(displayName: 'Owner', pin: '1234');
+    final terminalAuth = AuthRepository(terminalDb);
+    final terminalOwner = await terminalAuth.signIn(
+      displayName: 'Terminal owner', pin: '5678');
+
+    final masterMenu = MenuRepository(masterDb);
+    final terminalMenu = MenuRepository(terminalDb);
+    final masterItem = await masterMenu.saveMenuItem(
+      actor: masterOwner, name: 'Paneer Tikka', sku: 'PANEER-001',
+      pricePaise: 20000, taxRateBasisPoints: 500, isVegetarian: true);
+    final terminalItem = await terminalMenu.saveMenuItem(
+      actor: terminalOwner, name: 'Paneer Tikka', sku: 'PANEER-001',
+      pricePaise: 20000, taxRateBasisPoints: 500, isVegetarian: true);
+    final masterLegacyItem = await masterMenu.saveMenuItem(
+      actor: masterOwner, name: 'Old Tea', sku: 'TEA-OLD',
+      pricePaise: 10000, taxRateBasisPoints: 500, isVegetarian: true);
+    final terminalLegacyItem = await terminalMenu.saveMenuItem(
+      actor: terminalOwner, name: 'Old Tea', sku: 'TEA-OLD',
+      pricePaise: 10000, taxRateBasisPoints: 500, isVegetarian: true);
+
+    final masterIngredients = IngredientRepository(masterDb);
+    final terminalIngredients = IngredientRepository(terminalDb);
+    final flourId = await masterIngredients.saveIngredient(
+      actor: masterOwner, name: 'Flour', unitCode: 'g',
+      openingStockMilli: 10000, lowStockThresholdMilli: 1000);
+    await terminalIngredients.saveIngredient(
+      actor: terminalOwner, id: flourId, name: 'Flour', unitCode: 'g',
+      openingStockMilli: 7777, lowStockThresholdMilli: 1000);
+    await masterIngredients.saveRecipe(
+      actor: masterOwner, menuItemId: masterItem,
+      components: [RecipeComponentInput(
+        ingredientId: flourId, quantityPerMenuUnitMilli: 2500)]);
+    await terminalIngredients.saveRecipe(
+      actor: terminalOwner, menuItemId: terminalLegacyItem,
+      components: [RecipeComponentInput(
+        ingredientId: flourId, quantityPerMenuUnitMilli: 9000)]);
+
+    final client = LanSyncClient(masterUri: masterUri,
+      deviceId: deviceId, pairingToken: token,
+      certificateFingerprint: certificateFingerprint);
+    await client.syncIngredientRecipeSnapshot(database: terminalDb);
+
+    final terminalDbHandle = await terminalDb.database;
+    final flour = (await terminalDbHandle.query('ingredients',
+      where: 'id = ?', whereArgs: [flourId])).single;
+    expect(flour['stock_quantity_milli'], 7777,
+      reason: 'A catalogue pull must not overwrite terminal-local stock.');
+    expect(await terminalIngredients.getRecipe(terminalItem), hasLength(1));
+    expect((await terminalIngredients.getRecipe(terminalItem)).single[
+      'quantity_per_menu_unit_milli'], 2500);
+    expect(await terminalIngredients.getRecipe(terminalLegacyItem), isEmpty,
+      reason: 'A recipe removed on the master must be removed on the terminal.');
+    expect(await terminalDbHandle.query('recipe_components',
+      where: 'menu_item_id = ?', whereArgs: [masterLegacyItem]), isEmpty);
+    client.close(force: true);
   });
 
   test('transfers outbox event and acknowledges only after inbox receipt', () async {
