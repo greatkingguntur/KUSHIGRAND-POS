@@ -180,6 +180,35 @@ class _MenuPageState extends State<MenuPage> {
     if (approved == true) await load();
   }
 
+  Future<void> reviewAllItems() async {
+    final result = await showDialog<List<Map<String, Object?>>>(
+      context: context,
+      builder: (_) => _BulkMenuReviewDialog(items: reviewItems),
+    );
+    if (result == null || !mounted) return;
+    try {
+      for (final entry in result) {
+        await repo.approveMenuItem(
+          actor: widget.actor,
+          id: entry['id']! as String,
+          pricePaise: entry['price_paise']! as int,
+          taxRateBasisPoints: entry['tax_rate_basis_points']! as int,
+        );
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Approved ${result.length} imported menu items.')),
+      );
+      await load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Bulk review stopped: $e. Successfully approved items remain approved.')),
+      );
+      await load();
+    }
+  }
+
   Future<void> importPrintedMenu() async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -404,12 +433,25 @@ class _MenuPageState extends State<MenuPage> {
           initiallyExpanded: true,
           leading: const Icon(Icons.fact_check_outlined, color: Colors.deepOrange),
           title: Text('Owner review required (${reviewItems.length})'),
-          subtitle: const Text('These imported items are excluded from billing until approved.'),
-          children: reviewItems.map((item) => ListTile(
+          subtitle: const Text('Imported items stay out of billing until verified. Review individually or review the full batch.'),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.icon(
+                  onPressed: reviewAllItems,
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: const Text('Review all items'),
+                ),
+              ),
+            ),
+            ...reviewItems.map((item) => ListTile(
             title: Text(item.name),
             subtitle: Text('Page ${item.sourcePage ?? '—'} • Current transcribed price ${money(item.pricePaise)} • GST ${item.taxRateBasisPoints / 100}%'),
             trailing: FilledButton.tonal(onPressed: () => reviewItem(item), child: const Text('Review')),
-          )).toList(),
+          )),
+          ],
         ),
       ),
       Expanded(child: loading ? const Center(child: CircularProgressIndicator()) : error != null ? Center(child: Text(error!)) : items.isEmpty
@@ -426,8 +468,8 @@ class _MenuPageState extends State<MenuPage> {
               if (item.needsReview) const Tooltip(message: 'Verify printed price and GST before use', child: Icon(Icons.warning_amber_rounded, color: Colors.deepOrange)),
               Text(money(item.pricePaise)),
               if (widget.actor.can(PosPermission.manageMenu)) ...[
-                IconButton(tooltip: 'Configure variants and add-ons', onPressed: () => configureModifiers(item), icon: const Icon(Icons.tune)),
-                IconButton(onPressed: () => editItem(item), icon: const Icon(Icons.edit_outlined)),
+                IconButton(tooltip: 'Customize variants, sizes and add-ons', onPressed: () => configureModifiers(item), icon: const Icon(Icons.tune)),
+                IconButton(tooltip: 'Edit menu item details and price', onPressed: () => editItem(item), icon: const Icon(Icons.edit_outlined)),
               ],
               if (widget.actor.can(PosPermission.deleteMenuItems))
                 IconButton(onPressed: () => deleteItem(item), icon: const Icon(Icons.delete_outline)),
@@ -441,5 +483,135 @@ class _MenuPageState extends State<MenuPage> {
           : const SizedBox.shrink(),
       )).toList()),
     ]));
+  }
+}
+
+
+class _BulkMenuReviewDialog extends StatefulWidget {
+  const _BulkMenuReviewDialog({required this.items});
+  final List<MenuItem> items;
+
+  @override
+  State<_BulkMenuReviewDialog> createState() => _BulkMenuReviewDialogState();
+}
+
+class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
+  late final Map<String, TextEditingController> prices;
+  late final Map<String, int> taxes;
+  String? validation;
+
+  @override
+  void initState() {
+    super.initState();
+    prices = {
+      for (final item in widget.items)
+        item.id: TextEditingController(text: (item.pricePaise / 100).toStringAsFixed(2)),
+    };
+    taxes = {for (final item in widget.items) item.id: item.taxRateBasisPoints};
+  }
+
+  @override
+  void dispose() {
+    for (final controller in prices.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  int? _parsePrice(String input) {
+    final value = input.trim();
+    if (!RegExp(r'^\\d+(\\.\\d{1,2})?$').hasMatch(value)) return null;
+    final parts = value.split('.');
+    final rupees = int.tryParse(parts[0]);
+    if (rupees == null || rupees < 0) return null;
+    return rupees * 100 +
+        (parts.length == 1 ? 0 : int.parse(parts[1].padRight(2, '0')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Review all imported items (${widget.items.length})'),
+      content: SizedBox(
+        width: 560,
+        height: 520,
+        child: Column(
+          children: [
+            const Text('Verify every printed price and GST rate below. Nothing is approved until you tap Approve all.'),
+            const SizedBox(height: 8),
+            Expanded(
+              child: ListView.separated(
+                itemCount: widget.items.length,
+                separatorBuilder: (_, __) => const Divider(height: 16),
+                itemBuilder: (context, index) {
+                  final item = widget.items[index];
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(item.name, style: Theme.of(context).textTheme.titleSmall),
+                      Text('Source page: ${item.sourcePage ?? 'Unknown'}'),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: prices[item.id],
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: const InputDecoration(labelText: 'Verified price (₹)'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: DropdownButtonFormField<int>(
+                              initialValue: taxes[item.id],
+                              decoration: const InputDecoration(labelText: 'GST'),
+                              items: [0, 500, 1200, 1800, 2800]
+                                  .map((rate) => DropdownMenuItem(
+                                        value: rate,
+                                        child: Text('${rate / 100}%'),
+                                      ))
+                                  .toList(),
+                              onChanged: (value) {
+                                if (value != null) setState(() => taxes[item.id] = value);
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            if (validation != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(validation!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: () {
+            final approvals = <Map<String, Object?>>[];
+            for (final item in widget.items) {
+              final price = _parsePrice(prices[item.id]!.text);
+              if (price == null) {
+                setState(() => validation = 'Enter a valid price for ${item.name}.');
+                return;
+              }
+              approvals.add({
+                'id': item.id,
+                'price_paise': price,
+                'tax_rate_basis_points': taxes[item.id]!,
+              });
+            }
+            Navigator.pop(context, approvals);
+          },
+          child: const Text('Approve all'),
+        ),
+      ],
+    );
   }
 }
