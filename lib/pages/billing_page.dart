@@ -213,7 +213,7 @@ class _BillingPageState extends State<BillingPage> {
                 'ids': selected.values.expand((values) => values).map((option) => option.id).toList(),
                 'names': selected.values.expand((values) => values).map((option) => option.name).toList(),
                 'instruction': instruction.text.trim(),
-                'names': selected.values.expand((values) => values).map((option) => option.name).toList(),
+                
                 'price': selected.values.expand((values) => values).fold<int>(0, (sum, option) => sum + option.priceDeltaPaise),
               });
             }, child: const Text('Add to bill')),
