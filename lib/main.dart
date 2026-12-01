@@ -432,13 +432,13 @@ class _PosShellState extends State<PosShell> {
         ),
         if (wide) const VerticalDivider(width: 1),
         Expanded(child: switch (selectedIndex) {
-          0 => const DashboardPage(),
+          0 => DashboardPage(actor: widget.session),
           1 => BillingPage(actor: widget.session),
           2 => MenuPage(actor: widget.session),
           3 => OrdersPage(actor: widget.session),
           4 => KitchenPage(actor: widget.session),
           5 => DiningTablesPage(actor: widget.session),
-          6 => const SalesReportsPage(),
+          6 => SalesReportsPage(actor: widget.session),
           7 => InventoryPage(actor: widget.session),
           8 => SettingsHubPage(actor: widget.session),
           9 => BackupManagementPage(actor: widget.session),
@@ -543,7 +543,8 @@ Future<void> _showSyncFailures(BuildContext context) async {
 }
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key});
+  const DashboardPage({super.key, required this.actor});
+  final AuthSession actor;
   @override
   State<DashboardPage> createState() => _DashboardPageState();
 }
@@ -611,8 +612,9 @@ class _DashboardPageState extends State<DashboardPage> {
                     crossAxisSpacing: 12, mainAxisSpacing: 12,
                     childAspectRatio: columns == 1 ? 3.1 : 1.65,
                     children: [
-                      MetricCard(title: "Today's collected sales", icon: Icons.currency_rupee,
-                        value: money(data['sales_paise'] as int), helper: 'Captured payments only'),
+                      if (widget.actor.can(PosPermission.viewSalesAmounts))
+                        MetricCard(title: "Today's collected sales", icon: Icons.currency_rupee,
+                          value: money(data['sales_paise'] as int), helper: 'Captured payments only'),
                       MetricCard(title: "Today's orders", icon: Icons.receipt_long,
                         value: '${data['order_count']}', helper: '${data['open_orders']} still open'),
                       MetricCard(title: 'Occupied tables', icon: Icons.table_restaurant,
@@ -641,8 +643,9 @@ class _DashboardPageState extends State<DashboardPage> {
                           ].join(' • ')),
                           trailing: Column(mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.end, children: [
-                              Text(money(recent[i]['total_paise'] as int),
-                                style: const TextStyle(fontWeight: FontWeight.bold)),
+                              if (widget.actor.can(PosPermission.viewSalesAmounts))
+                                Text(money(recent[i]['total_paise'] as int),
+                                  style: const TextStyle(fontWeight: FontWeight.bold)),
                               Text((recent[i]['payment_status'] as String).replaceAll('_', ' '),
                                 style: Theme.of(context).textTheme.bodySmall),
                             ]),
