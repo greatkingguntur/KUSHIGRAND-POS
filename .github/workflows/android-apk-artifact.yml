@@ -1,10 +1,8 @@
 name: Android APK Artifact
 
+# Temporarily paused: Android APK builds are intentionally disabled.
+# Re-enable push/pull_request triggers only when APK work is resumed.
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
