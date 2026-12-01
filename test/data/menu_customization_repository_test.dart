@@ -74,6 +74,9 @@ void main() {
     expect((await customization.getOptions(size)).map((o) => o.id),
       containsAll([regular, large]));
     expect(await customization.getOptionPriceTotal([large, cheese]), 7500);
+    final queued = await (await database.database).query('sync_queue',
+      where: "entity_type = 'menu_customization'");
+    expect(queued, hasLength(7));
   });
 
   test('applies modifier pricing, GST and immutable snapshots to orders', () async {
@@ -122,6 +125,9 @@ void main() {
     final snapshots = await db.query('order_item_modifiers',
       where: 'order_item_id = ?', whereArgs: [orderItem['id']]);
     expect(snapshots, hasLength(2));
+    final receiptItems = await orders.getOrderItems(order.id);
+    expect(receiptItems.single['modifiers'], hasLength(2));
+    expect(receiptItems.single['notes'], 'Less spicy, no onion');
 
     // Catalogue edits must not rewrite the historic order snapshot.
     await customization.saveOption(
