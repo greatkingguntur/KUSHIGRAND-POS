@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - 'feat/**'
   pull_request:
     branches:
       - main
@@ -34,6 +35,11 @@ jobs:
 
       - name: Show Flutter version
         run: flutter --version
+
+      - name: Install system SQLite for host-side tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsqlite3-0 libsqlite3-dev
 
       - name: Install dependencies
         run: flutter pub get

@@ -134,6 +134,21 @@ class SyncInboxRepository {
     return rows.isEmpty ? null : rows.single;
   }
 
+  /// Master-authoritative kitchen routing catalogue, linked by shared menu SKU.
+  Future<Map<String, Object?>> getKitchenStationSnapshot() async {
+    final db = await _database.database;
+    final stations = await db.query('kitchen_stations',
+      orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
+    final assignments = await db.rawQuery('''
+      SELECT mi.sku, route.station_id, route.updated_at_utc_ms
+      FROM menu_item_kitchen_stations route
+      JOIN menu_items mi ON mi.id = route.menu_item_id
+      WHERE mi.sku IS NOT NULL AND TRIM(mi.sku) != ''
+      ORDER BY mi.sku COLLATE NOCASE
+    ''');
+    return {'stations': stations, 'assignments': assignments};
+  }
+
   /// Returns the master-owned menu modifier catalogue for paired terminals.
   /// Menu item links are exported by SKU because local menu row IDs are device-local.
   Future<Map<String, Object?>> getMenuCustomizationSnapshot() async {

@@ -9,6 +9,7 @@ import 'package:kushigrand_pos/data/app_database.dart';
 import 'package:kushigrand_pos/data/auth_repository.dart';
 import 'package:kushigrand_pos/data/device_repository.dart';
 import 'package:kushigrand_pos/data/ingredient_repository.dart';
+import 'package:kushigrand_pos/data/kitchen_station_repository.dart';
 import 'package:kushigrand_pos/data/order_repository.dart';
 import 'package:kushigrand_pos/data/menu_repository.dart';
 import 'package:kushigrand_pos/data/sync_inbox_repository.dart';
@@ -241,6 +242,36 @@ void main() {
     client.close(force: true);
   });
 
+  test('master kitchen station routes synchronize to terminals by shared SKU', () async {
+    final masterAuth = AuthRepository(masterDb);
+    final masterOwner = await masterAuth.signIn(displayName: 'Owner', pin: '1234');
+    final terminalAuth = AuthRepository(terminalDb);
+    final terminalOwner = await terminalAuth.signIn(
+      displayName: 'Terminal owner', pin: '5678');
+    final masterItem = await MenuRepository(masterDb).saveMenuItem(
+      actor: masterOwner, name: 'Coffee', sku: 'COFFEE-001',
+      pricePaise: 15000, taxRateBasisPoints: 500, isVegetarian: true);
+    final terminalItem = await MenuRepository(terminalDb).saveMenuItem(
+      actor: terminalOwner, name: 'Coffee', sku: 'COFFEE-001',
+      pricePaise: 15000, taxRateBasisPoints: 500, isVegetarian: true);
+    final stationId = await KitchenStationRepository(masterDb).saveStation(
+      actor: masterOwner, name: 'Beverages', sortOrder: 1);
+    await KitchenStationRepository(masterDb).assignMenuItem(
+      actor: masterOwner, menuItemId: masterItem, stationId: stationId);
+
+    final client = LanSyncClient(masterUri: masterUri, deviceId: deviceId,
+      pairingToken: token, certificateFingerprint: certificateFingerprint);
+    await client.syncKitchenStationSnapshot(database: terminalDb);
+
+    final terminalDbHandle = await terminalDb.database;
+    final route = (await terminalDbHandle.query('menu_item_kitchen_stations',
+      where: 'menu_item_id = ?', whereArgs: [terminalItem])).single;
+    expect(route['station_id'], stationId);
+    expect((await terminalDbHandle.query('kitchen_stations',
+      where: 'id = ?', whereArgs: [stationId])).single['name'], 'Beverages');
+    client.close(force: true);
+  });
+
   test('transfers outbox event and acknowledges only after inbox receipt', () async {
     final client = LanSyncClient(masterUri: masterUri,
       deviceId: deviceId, pairingToken: token, certificateFingerprint: certificateFingerprint);
@@ -311,6 +342,120 @@ void main() {
     expect(replay['sent'], 0);
     expect(await db.query('orders'), hasLength(1));
     expect(await db.query('kot_tickets'), hasLength(1));
+    client.close(force: true);
+  });
+
+  test('terminal delivers station routing and master creates one KOT per kitchen station', () async {
+    final masterAuth = AuthRepository(masterDb);
+    final masterOwner = await masterAuth.signIn(displayName: 'Owner', pin: '1234');
+    final masterMenu = MenuRepository(masterDb);
+    await masterMenu.saveMenuItem(actor: masterOwner, name: 'Tea',
+      sku: 'KOT-TEA-001', pricePaise: 1000,
+      taxRateBasisPoints: 0, isVegetarian: true);
+    await masterMenu.saveMenuItem(actor: masterOwner, name: 'Dosa',
+      sku: 'KOT-DOSA-001', pricePaise: 2000,
+      taxRateBasisPoints: 0, isVegetarian: true);
+    final terminalAuth = AuthRepository(terminalDb);
+    final terminalOwner = await terminalAuth.signIn(
+      displayName: 'Terminal owner', pin: '5678');
+    final menu = MenuRepository(terminalDb);
+    final teaId = await menu.saveMenuItem(actor: terminalOwner,
+      name: 'Tea', sku: 'KOT-TEA-001', pricePaise: 1000,
+      taxRateBasisPoints: 0, isVegetarian: true);
+    final dosaId = await menu.saveMenuItem(actor: terminalOwner,
+      name: 'Dosa', sku: 'KOT-DOSA-001', pricePaise: 2000,
+      taxRateBasisPoints: 0, isVegetarian: true);
+    final stationId = await KitchenStationRepository(terminalDb).saveStation(
+      actor: terminalOwner, name: 'Drinks', sortOrder: 1);
+    await KitchenStationRepository(terminalDb).assignMenuItem(
+      actor: terminalOwner, menuItemId: teaId, stationId: stationId);
+    final order = await OrderRepository(terminalDb).createOrder(
+      actor: terminalOwner, idempotencyKey: 'lan-multi-station-kot',
+      orderType: 'takeaway', lines: [
+        OrderLineInput(menuItemId: teaId, quantityMilli: 1000),
+        OrderLineInput(menuItemId: dosaId, quantityMilli: 1000),
+      ]);
+
+    final client = LanSyncClient(masterUri: masterUri, deviceId: deviceId,
+      pairingToken: token, certificateFingerprint: certificateFingerprint);
+    final delivery = await client.syncPending(queue: queue);
+    expect(delivery['failed'], 0);
+
+    final master = await masterDb.database;
+    final tickets = await master.query('kot_tickets',
+      where: 'order_id = ?', whereArgs: [order.id]);
+    expect(tickets, hasLength(2));
+    expect(tickets.map((ticket) => ticket['station_id']).toSet(),
+      containsAll([stationId, 'default-kitchen']));
+    expect(await master.query('kot_ticket_events',
+      where: "event_type = 'fired' AND kot_ticket_id IN (SELECT id FROM kot_tickets WHERE order_id = ?)",
+      whereArgs: [order.id]), hasLength(2));
+
+    final terminal = await terminalDb.database;
+    final teaKot = (await terminal.rawQuery('''
+      SELECT ki.id FROM kot_items ki
+      JOIN kot_tickets kt ON kt.id = ki.kot_ticket_id
+      JOIN order_items oi ON oi.id = ki.order_item_id
+      WHERE kt.order_id = ? AND kt.station_id = ? AND oi.menu_item_id = ?
+    ''', [order.id, stationId, teaId])).single;
+    await OrderRepository(terminalDb).updateKitchenItemStatus(
+      actor: terminalOwner, kotItemId: teaKot['id'] as String, status: 'preparing');
+    final statusDelivery = await client.syncPending(queue: queue);
+    expect(statusDelivery['failed'], 0);
+    final masterTea = (await master.rawQuery('''
+      SELECT ki.status FROM kot_items ki
+      JOIN kot_tickets kt ON kt.id = ki.kot_ticket_id
+      JOIN order_items oi ON oi.id = ki.order_item_id
+      WHERE kt.order_id = ? AND kt.station_id = ? AND oi.sku_snapshot = ?
+    ''', [order.id, stationId, 'KOT-TEA-001'])).single;
+    expect(masterTea['status'], 'preparing');
+    client.close(force: true);
+  });
+
+  test('LAN transport delivers KOT modification and cancellation events in order', () async {
+    final client = LanSyncClient(masterUri: masterUri, deviceId: deviceId,
+      pairingToken: token, certificateFingerprint: certificateFingerprint);
+    final initialDelivery = await client.syncPending(queue: queue);
+    expect(initialDelivery['failed'], 0);
+
+    final terminalAuth = AuthRepository(terminalDb);
+    final terminalOwner = await terminalAuth.signIn(
+      displayName: 'Terminal owner', pin: '5678');
+    final terminal = await terminalDb.database;
+    final terminalItem = (await terminal.query('kot_items',
+      columns: ['id'], limit: 1)).single['id'] as String;
+
+    await OrderRepository(terminalDb).modifyKitchenItem(
+      actor: terminalOwner,
+      kotItemId: terminalItem,
+      quantityMilli: 2000,
+      kitchenNote: 'No onion',
+      reason: 'Customer requested a quantity and preparation change',
+    );
+    final modificationDelivery = await client.syncPending(queue: queue);
+    expect(modificationDelivery['failed'], 0);
+
+    await OrderRepository(terminalDb).cancelKitchenItem(
+      actor: terminalOwner,
+      kotItemId: terminalItem,
+      reason: 'Customer cancelled before preparation',
+    );
+    final cancellationDelivery = await client.syncPending(queue: queue);
+    expect(cancellationDelivery['failed'], 0);
+
+    final master = await masterDb.database;
+    final masterItem = (await master.query('kot_items',
+      columns: ['id', 'status'], limit: 1)).single;
+    expect(masterItem['status'], 'cancelled');
+    final events = await master.query('kot_ticket_events',
+      where: 'kot_item_id = ?',
+      whereArgs: [masterItem['id']],
+      orderBy: 'created_at_utc_ms ASC, id ASC');
+    expect(events.map((event) => event['event_type']),
+      containsAllInOrder(['item_modified', 'item_cancelled']));
+    expect(events.first['reason'],
+      'Customer requested a quantity and preparation change');
+    expect(events.last['reason'], 'Customer cancelled before preparation');
     client.close(force: true);
   });
 

@@ -364,17 +364,89 @@ class OrderRepository {
         }
       }
 
-      final ticketId = _id();
-      final ticketNumber = 'KOT-$orderNumber';
-      await txn.insert('kot_tickets', {
-        'id': ticketId, 'order_id': orderId, 'ticket_number': ticketNumber,
-        'status': 'queued', 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
-      });
-      for (var i = 0; i < snapshots.length; i++) {
-        await txn.insert('kot_items', {
-          'id': _id(), 'kot_ticket_id': ticketId,
-          'order_item_id': snapshots[i]['id'], 'quantity_milli': snapshots[i]['quantity_milli'],
+      // Route each order line to its configured active kitchen station.
+      // Unassigned/legacy menu items safely fall back to the seeded Main Kitchen.
+      final defaultStations = await txn.query(
+        'kitchen_stations',
+        columns: ['id'],
+        where: 'name = ? COLLATE NOCASE AND is_active = 1',
+        whereArgs: ['Main Kitchen'],
+        limit: 1,
+      );
+      if (defaultStations.isEmpty) {
+        throw StateError('No active Main Kitchen station is configured.');
+      }
+      final defaultStationId = defaultStations.single['id'] as String;
+      final stationItems = <String, List<Map<String, Object?>>>{};
+      for (final snapshot in snapshots) {
+        final assignments = await txn.rawQuery('''
+          SELECT s.id FROM menu_item_kitchen_stations m
+          JOIN kitchen_stations s ON s.id = m.station_id
+          WHERE m.menu_item_id = ? AND s.is_active = 1
+          LIMIT 1
+        ''', [snapshot['menu_item_id']]);
+        final stationId = assignments.isEmpty
+            ? defaultStationId
+            : assignments.single['id'] as String;
+        stationItems.putIfAbsent(stationId, () => []).add(snapshot);
+      }
+      final stationRows = await txn.query(
+        'kitchen_stations',
+        columns: ['id', 'name'],
+        where: 'is_active = 1',
+      );
+      final stationNames = {
+        for (final station in stationRows)
+          station['id'] as String: station['name'] as String,
+      };
+      for (final entry in stationItems.entries) {
+        final stationId = entry.key;
+        final normalizedStationCode = (stationNames[stationId] ?? 'KITCHEN')
+            .toUpperCase()
+            .replaceAll(RegExp(r'[^A-Z0-9]+'), '');
+        final stationCode = normalizedStationCode.isEmpty
+            ? 'KITCHEN'
+            : normalizedStationCode.substring(
+                0, normalizedStationCode.length > 8 ? 8 : normalizedStationCode.length);
+        final ticketId = _id();
+        final ticketNumber = 'KOT-$orderNumber-$stationCode';
+        await txn.insert('kot_tickets', {
+          'id': ticketId,
+          'order_id': orderId,
+          'ticket_number': ticketNumber,
+          'station_id': stationId,
           'status': 'queued',
+          'fired_at_utc_ms': now,
+          'prep_target_minutes': 15,
+          'created_at_utc_ms': now,
+          'updated_at_utc_ms': now,
+        });
+        final kotItemIds = <String>[];
+        for (final snapshot in entry.value) {
+          final kotItemId = _id();
+          kotItemIds.add(kotItemId);
+          await txn.insert('kot_items', {
+            'id': kotItemId,
+            'kot_ticket_id': ticketId,
+            'order_item_id': snapshot['id'],
+            'quantity_milli': snapshot['quantity_milli'],
+            'status': 'queued',
+            'updated_at_utc_ms': now,
+          });
+        }
+        await txn.insert('kot_ticket_events', {
+          'id': _id(),
+          'kot_ticket_id': ticketId,
+          'event_type': 'fired',
+          'payload_json': jsonEncode({
+            'order_id': orderId,
+            'order_number': orderNumber,
+            'station_id': stationId,
+            'item_count': kotItemIds.length,
+          }),
+          'idempotency_key': 'kot-fired:$ticketId',
+          'actor_user_id': actor.user.id,
+          'created_at_utc_ms': now,
         });
       }
       final payload = jsonEncode({
@@ -479,21 +551,34 @@ class OrderRepository {
 
 
   /// Returns kitchen tickets with their parent order and optional table name.
-  Future<List<Map<String, Object?>>> getKitchenTickets({bool activeOnly = true}) async {
+  Future<List<Map<String, Object?>>> getKitchenTickets({bool activeOnly = true, String? stationId}) async {
     final db = await _database.database;
-    final where = activeOnly ? "WHERE k.status NOT IN ('served', 'cancelled')" : '';
+    final filters = <String>[];
+    final args = <Object?>[];
+    if (activeOnly) filters.add("k.status NOT IN ('served', 'cancelled')");
+    if (stationId != null) { filters.add('k.station_id = ?'); args.add(stationId); }
+    final where = filters.isEmpty ? '' : 'WHERE ${filters.join(' AND ')}';
     return db.rawQuery('''
       SELECT k.id, k.order_id, k.ticket_number, k.status AS kot_status,
-        k.kitchen_note, k.created_at_utc_ms, o.order_number, o.order_type,
+        k.kitchen_note, k.created_at_utc_ms, k.fired_at_utc_ms,
+        k.completed_at_utc_ms, k.prep_target_minutes, k.station_id,
+        s.name AS station_name, o.order_number, o.order_type,
         o.status AS order_status, o.notes AS order_notes, o.table_id,
         t.name AS table_name
       FROM kot_tickets k
       JOIN orders o ON o.id = k.order_id
+      LEFT JOIN kitchen_stations s ON s.id = k.station_id
       LEFT JOIN dining_tables t ON t.id = o.table_id
       $where
       ORDER BY CASE k.status WHEN 'queued' THEN 0 WHEN 'preparing' THEN 1
         WHEN 'ready' THEN 2 ELSE 3 END, k.created_at_utc_ms ASC
-    ''');
+    ''', args);
+  }
+
+  Future<List<Map<String, Object?>>> getKitchenStations() async {
+    final db = await _database.database;
+    return db.query('kitchen_stations', where: 'is_active = 1',
+        orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
   }
 
   Future<List<Map<String, Object?>>> getKitchenTicketItems(String ticketId) async {
@@ -501,6 +586,16 @@ class OrderRepository {
     return db.rawQuery('''
       SELECT ki.id, ki.quantity_milli, ki.status, oi.item_name_snapshot,
         oi.notes,
+        (SELECT e.reason FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
+          AND e.reason IS NOT NULL
+          ORDER BY e.created_at_utc_ms DESC, e.id DESC LIMIT 1) AS last_change_reason,
+        (SELECT e.event_type FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
+          AND e.reason IS NOT NULL
+          ORDER BY e.created_at_utc_ms DESC, e.id DESC LIMIT 1) AS last_change_type,
+        (SELECT json_extract(e.payload_json, '\$.kitchen_note')
+          FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
+          AND e.event_type = 'item_modified'
+          ORDER BY e.created_at_utc_ms DESC, e.id DESC LIMIT 1) AS last_change_note,
         (SELECT GROUP_CONCAT(m.group_name_snapshot || ': ' || m.option_name_snapshot, ', ')
           FROM order_item_modifiers m WHERE m.order_item_id = oi.id) AS modifiers
       FROM kot_items ki
@@ -539,12 +634,55 @@ class OrderRepository {
       }
       final now = _now();
       await txn.update('kot_tickets', {
-        'status': status, 'updated_at_utc_ms': now,
+        'status': status,
+        'updated_at_utc_ms': now,
+        if (status == 'served') 'completed_at_utc_ms': now,
       }, where: 'id = ?', whereArgs: [ticketId]);
-      await txn.update('kot_items', {'status': status},
-        where: 'kot_ticket_id = ?', whereArgs: [ticketId]);
-      final orderStatus = status == 'preparing' ? 'preparing'
-          : status == 'ready' ? 'ready' : 'served';
+      final kotItems = await txn.query(
+        'kot_items',
+        columns: ['id', 'status'],
+        where: 'kot_ticket_id = ?',
+        whereArgs: [ticketId],
+      );
+      for (final item in kotItems) {
+        final itemId = item['id'] as String;
+        await txn.update('kot_items', {
+          'status': status,
+          'updated_at_utc_ms': now,
+          if (status == 'preparing') 'started_at_utc_ms': now,
+          if (status == 'ready') 'ready_at_utc_ms': now,
+          if (status == 'served') 'served_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [itemId]);
+        final eventType = status == 'preparing'
+            ? 'item_started'
+            : status == 'ready' ? 'item_ready' : 'item_served';
+        await txn.insert('kot_ticket_events', {
+          'id': _id(),
+          'kot_ticket_id': ticketId,
+          'kot_item_id': itemId,
+          'event_type': eventType,
+          'payload_json': jsonEncode({'status': status}),
+          'idempotency_key': 'kot-item:$itemId:$status',
+          'actor_user_id': actor.user.id,
+          'created_at_utc_ms': now,
+        });
+      }
+      // Aggregate all station tickets before advancing the parent order. One
+      // station becoming ready must not mark an order ready while another cooks.
+      final siblingTickets = await txn.query(
+        'kot_tickets',
+        columns: ['status'],
+        where: 'order_id = ?',
+        whereArgs: [ticket['order_id']],
+      );
+      final statuses = siblingTickets.map((row) => row['status'] as String).toList();
+      final orderStatus = statuses.every((value) => value == 'served')
+          ? 'served'
+          : statuses.every((value) => value == 'ready' || value == 'served')
+              ? 'ready'
+              : statuses.any((value) => value == 'preparing')
+                  ? 'preparing'
+                  : 'placed';
       await txn.update('orders', {
         'status': orderStatus, 'updated_at_utc_ms': now,
       }, where: 'id = ?', whereArgs: [ticket['order_id']]);
@@ -552,6 +690,7 @@ class OrderRepository {
         'id': _id(), 'entity_type': 'kot_ticket', 'entity_id': ticketId,
         'operation': 'upsert',
         'payload_json': jsonEncode({'id': ticketId, 'order_id': ticket['order_id'],
+          'station_id': ticket['station_id'],
           'status': status, 'updated_at_utc_ms': now}),
         'idempotency_key': 'kot:$ticketId:$status', 'status': 'pending',
         'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
@@ -564,6 +703,245 @@ class OrderRepository {
         'created_at_utc_ms': now,
       });
     });
+  }
+
+  /// Advances one kitchen item without changing the state of its siblings.
+  /// Every transition is recorded as an immutable event and queued for sync.
+  Future<void> updateKitchenItemStatus({
+    required AuthSession actor,
+    required String kotItemId,
+    required String status,
+  }) async {
+    const transitions = {
+      'queued': 'preparing',
+      'preparing': 'ready',
+      'ready': 'served',
+    };
+    if (!transitions.values.contains(status)) {
+      throw ArgumentError('Unsupported kitchen item status.');
+    }
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireActiveActor(txn, actor);
+      final rows = await txn.rawQuery('''
+        SELECT ki.*, kt.order_id, kt.status AS ticket_status
+        FROM kot_items ki JOIN kot_tickets kt ON kt.id = ki.kot_ticket_id
+        WHERE ki.id = ? LIMIT 1
+      ''', [kotItemId]);
+      if (rows.isEmpty) throw StateError('Kitchen item not found.');
+      final item = rows.single;
+      final current = item['status'] as String;
+      if (current == status) return;
+      if (transitions[current] != status) {
+        throw StateError('Kitchen item cannot move from $current to $status.');
+      }
+      final now = _now();
+      await txn.update('kot_items', {
+        'status': status,
+        'updated_at_utc_ms': now,
+        if (status == 'preparing') 'started_at_utc_ms': now,
+        if (status == 'ready') 'ready_at_utc_ms': now,
+        if (status == 'served') 'served_at_utc_ms': now,
+      }, where: 'id = ?', whereArgs: [kotItemId]);
+      final eventType = status == 'preparing'
+          ? 'item_started'
+          : status == 'ready' ? 'item_ready' : 'item_served';
+      await txn.insert('kot_ticket_events', {
+        'id': _id(), 'kot_ticket_id': item['kot_ticket_id'],
+        'kot_item_id': kotItemId, 'event_type': eventType,
+        'payload_json': jsonEncode({'from': current, 'to': status}),
+        'idempotency_key': 'kot-item:$kotItemId:$status',
+        'actor_user_id': actor.user.id, 'created_at_utc_ms': now,
+      });
+      await _recalculateKitchenState(txn, item['kot_ticket_id'] as String,
+          item['order_id'] as String, now);
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'kot_item_status', 'entity_id': kotItemId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'id': kotItemId, 'ticket_id': item['kot_ticket_id'],
+          'order_id': item['order_id'], 'order_item_id': item['order_item_id'], 'status': status,
+          'updated_at_utc_ms': now,
+        }),
+        'idempotency_key': 'kot-item-sync:$kotItemId:$status',
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
+      await txn.insert('audit_logs', {
+        'id': _id(), 'actor_user_id': actor.user.id,
+        'action': 'kot_item_status_changed', 'entity_type': 'kot_item',
+        'entity_id': kotItemId,
+        'details_json': jsonEncode({'from': current, 'to': status}),
+        'created_at_utc_ms': now,
+      });
+    });
+  }
+
+  /// Cancels a single unserved KOT item; the reason remains in the event log.
+  Future<void> cancelKitchenItem({
+    required AuthSession actor,
+    required String kotItemId,
+    required String reason,
+  }) async {
+    final cleanReason = reason.trim();
+    if (cleanReason.isEmpty) throw ArgumentError('A cancellation reason is required.');
+    if (cleanReason.length > 500) throw ArgumentError('Cancellation reason is too long.');
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireActiveActor(txn, actor);
+      final rows = await txn.rawQuery('''
+        SELECT ki.*, kt.order_id FROM kot_items ki
+        JOIN kot_tickets kt ON kt.id = ki.kot_ticket_id
+        WHERE ki.id = ? LIMIT 1
+      ''', [kotItemId]);
+      if (rows.isEmpty) throw StateError('Kitchen item not found.');
+      final item = rows.single;
+      final current = item['status'] as String;
+      if (current == 'cancelled') return;
+      if (current == 'served') throw StateError('A served kitchen item cannot be cancelled.');
+      final orderRows = await txn.query('orders', columns: ['payment_status', 'status'],
+        where: 'id = ?', whereArgs: [item['order_id']], limit: 1);
+      if (orderRows.isEmpty || orderRows.single['payment_status'] != 'unpaid' ||
+          orderRows.single['status'] == 'completed') {
+        throw StateError('Only unpaid, incomplete order items can be cancelled.');
+      }
+      final now = _now();
+      await txn.update('kot_items', {
+        'status': 'cancelled', 'updated_at_utc_ms': now,
+      }, where: 'id = ?', whereArgs: [kotItemId]);
+      await txn.insert('kot_ticket_events', {
+        'id': _id(), 'kot_ticket_id': item['kot_ticket_id'],
+        'kot_item_id': kotItemId, 'event_type': 'item_cancelled',
+        'reason': cleanReason,
+        'payload_json': jsonEncode({'from': current, 'to': 'cancelled', 'reason': cleanReason}),
+        'idempotency_key': 'kot-item:$kotItemId:cancelled',
+        'actor_user_id': actor.user.id, 'created_at_utc_ms': now,
+      });
+      await _recalculateKitchenState(txn, item['kot_ticket_id'] as String,
+          item['order_id'] as String, now);
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'kot_item_cancelled', 'entity_id': kotItemId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'id': kotItemId, 'ticket_id': item['kot_ticket_id'],
+          'order_id': item['order_id'], 'order_item_id': item['order_item_id'], 'reason': cleanReason,
+          'updated_at_utc_ms': now,
+        }),
+        'idempotency_key': 'kot-item-sync:$kotItemId:cancelled',
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
+      await txn.insert('audit_logs', {
+        'id': _id(), 'actor_user_id': actor.user.id,
+        'action': 'kot_item_cancelled', 'entity_type': 'kot_item',
+        'entity_id': kotItemId,
+        'details_json': jsonEncode({'reason': cleanReason}),
+        'created_at_utc_ms': now,
+      });
+    });
+  }
+
+  /// Issues a traceable quantity/instruction modification for an unserved item.
+  /// The original order/bill snapshot is preserved; only the KOT instruction changes.
+  Future<void> modifyKitchenItem({
+    required AuthSession actor,
+    required String kotItemId,
+    required int quantityMilli,
+    required String reason,
+    String? kitchenNote,
+  }) async {
+    final cleanReason = reason.trim();
+    final cleanNote = kitchenNote?.trim();
+    if (quantityMilli <= 0) throw ArgumentError('Quantity must be greater than zero.');
+    if (cleanReason.isEmpty) throw ArgumentError('A modification reason is required.');
+    if (cleanReason.length > 500 || (cleanNote?.length ?? 0) > 500) {
+      throw ArgumentError('Modification text is too long.');
+    }
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireActiveActor(txn, actor);
+      final rows = await txn.rawQuery('''
+        SELECT ki.*, kt.order_id FROM kot_items ki
+        JOIN kot_tickets kt ON kt.id = ki.kot_ticket_id
+        WHERE ki.id = ? LIMIT 1
+      ''', [kotItemId]);
+      if (rows.isEmpty) throw StateError('Kitchen item not found.');
+      final item = rows.single;
+      if (['ready', 'served', 'cancelled'].contains(item['status'])) {
+        throw StateError('Ready, served, or cancelled items cannot be modified.');
+      }
+      final oldQuantity = item['quantity_milli'] as int;
+      final now = _now();
+      await txn.update('kot_items', {
+        'quantity_milli': quantityMilli,
+        'updated_at_utc_ms': now,
+      }, where: 'id = ?', whereArgs: [kotItemId]);
+      await txn.insert('kot_ticket_events', {
+        'id': _id(), 'kot_ticket_id': item['kot_ticket_id'],
+        'kot_item_id': kotItemId, 'event_type': 'item_modified',
+        'reason': cleanReason,
+        'payload_json': jsonEncode({
+          'old_quantity_milli': oldQuantity,
+          'quantity_milli': quantityMilli,
+          'kitchen_note': cleanNote,
+          'reason': cleanReason,
+        }),
+        'idempotency_key': 'kot-item:$kotItemId:modified:$now',
+        'actor_user_id': actor.user.id, 'created_at_utc_ms': now,
+      });
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'kot_item_modified', 'entity_id': kotItemId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'id': kotItemId, 'ticket_id': item['kot_ticket_id'],
+          'order_id': item['order_id'], 'order_item_id': item['order_item_id'], 'quantity_milli': quantityMilli,
+          'kitchen_note': cleanNote, 'reason': cleanReason,
+          'updated_at_utc_ms': now,
+        }),
+        'idempotency_key': 'kot-item-sync:$kotItemId:modified:$now',
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
+      await txn.insert('audit_logs', {
+        'id': _id(), 'actor_user_id': actor.user.id,
+        'action': 'kot_item_modified', 'entity_type': 'kot_item',
+        'entity_id': kotItemId,
+        'details_json': jsonEncode({'old_quantity_milli': oldQuantity,
+          'quantity_milli': quantityMilli, 'reason': cleanReason, 'kitchen_note': cleanNote}),
+        'created_at_utc_ms': now,
+      });
+    });
+  }
+
+  Future<void> _recalculateKitchenState(
+    Transaction txn, String ticketId, String orderId, int now,
+  ) async {
+    final itemRows = await txn.query('kot_items',
+      columns: ['status'], where: 'kot_ticket_id = ?', whereArgs: [ticketId]);
+    final states = itemRows.map((row) => row['status'] as String).toList();
+    final ticketStatus = states.isNotEmpty && states.every((s) => s == 'cancelled')
+        ? 'cancelled'
+        : states.isNotEmpty && states.every((s) => s == 'served' || s == 'cancelled')
+            ? 'served'
+            : states.isNotEmpty && states.every((s) => s == 'ready' || s == 'served' || s == 'cancelled')
+                ? 'ready'
+                : states.any((s) => s == 'preparing') ? 'preparing' : 'queued';
+    await txn.update('kot_tickets', {
+      'status': ticketStatus, 'updated_at_utc_ms': now,
+      if (ticketStatus == 'served' || ticketStatus == 'cancelled') 'completed_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [ticketId]);
+    final ticketRows = await txn.query('kot_tickets',
+      columns: ['status'], where: 'order_id = ?', whereArgs: [orderId]);
+    final ticketStates = ticketRows.map((row) => row['status'] as String).toList();
+    final orderStatus = ticketStates.isNotEmpty && ticketStates.every((s) => s == 'cancelled')
+        ? 'cancelled'
+        : ticketStates.isNotEmpty && ticketStates.every((s) => s == 'served' || s == 'cancelled')
+            ? 'served'
+            : ticketStates.isNotEmpty && ticketStates.every((s) => s == 'ready' || s == 'served' || s == 'cancelled')
+                ? 'ready'
+                : ticketStates.any((s) => s == 'preparing') ? 'preparing' : 'placed';
+    await txn.update('orders', {'status': orderStatus, 'updated_at_utc_ms': now},
+      where: 'id = ?', whereArgs: [orderId]);
   }
 
   Future<List<Map<String, Object?>>> getOrders({String? status}) async {

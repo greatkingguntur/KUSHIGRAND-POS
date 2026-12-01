@@ -147,6 +147,23 @@ class LanSyncServer {
       await _writeJson(request.response, {'protocol': 1, 'catalogue': snapshot});
       return;
     }
+    if (request.method == 'GET' && request.uri.path == '/v1/kitchen-stations') {
+      final deviceId = request.headers.value('x-device-id') ?? '';
+      final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
+      if (!authorization.startsWith('Bearer ') || authorization.length <= 7 ||
+          !await _inbox.validatePairing(
+            sourceDeviceId: deviceId,
+            pairingToken: authorization.substring(7),
+          )) {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await _writeJson(request.response, {'error': 'Valid terminal pairing is required.'});
+        return;
+      }
+      final snapshot = await _inbox.getKitchenStationSnapshot();
+      request.response.statusCode = HttpStatus.ok;
+      await _writeJson(request.response, {'protocol': 1, 'catalogue': snapshot});
+      return;
+    }
     if (request.method == 'GET' && request.uri.path == '/v1/menu-customizations') {
       final deviceId = request.headers.value('x-device-id') ?? '';
       final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
@@ -468,6 +485,101 @@ class LanSyncClient implements TerminalSyncClient {
             'quantity_per_menu_unit_milli': component['quantity_per_menu_unit_milli'],
           });
         }
+      }
+    });
+  }
+
+  /// Pulls master-owned kitchen stations and routes, remapping menu rows by SKU.
+  Future<void> syncKitchenStationSnapshot({AppDatabase? database}) async {
+    final request = await _httpClient.getUrl(masterUri.resolve('/v1/kitchen-stations'));
+    request.followRedirects = false;
+    request.headers.set('x-device-id', deviceId);
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $pairingToken');
+    final response = await request.close();
+    final body = await utf8.decoder.bind(response).join();
+    if (response.statusCode != HttpStatus.ok) {
+      throw HttpException('Master kitchen station request failed (HTTP ${response.statusCode}).');
+    }
+    final decoded = jsonDecode(body);
+    if (decoded is! Map<String, dynamic> || decoded['protocol'] != 1 ||
+        decoded['catalogue'] is! Map<String, dynamic>) {
+      throw const FormatException('Master returned an invalid kitchen station catalogue.');
+    }
+    final catalogue = decoded['catalogue'] as Map<String, dynamic>;
+    final rawStations = catalogue['stations'];
+    final rawAssignments = catalogue['assignments'];
+    if (rawStations is! List || rawAssignments is! List ||
+        rawStations.isEmpty || rawStations.length > 1000 ||
+        rawAssignments.length > 50000) {
+      throw const FormatException('Master kitchen station catalogue exceeds supported limits.');
+    }
+    final stations = <Map<String, Object?>>[];
+    final stationIds = <String>{};
+    final stationNames = <String>{};
+    for (final raw in rawStations) {
+      if (raw is! Map<String, dynamic> || raw['id'] is! String ||
+          (raw['id'] as String).isEmpty || !stationIds.add(raw['id'] as String) ||
+          raw['name'] is! String || (raw['name'] as String).trim().isEmpty ||
+          !stationNames.add((raw['name'] as String).trim().toLowerCase()) ||
+          raw['is_active'] is! int || !const {0, 1}.contains(raw['is_active']) ||
+          raw['sort_order'] is! int || raw['created_at_utc_ms'] is! int ||
+          raw['updated_at_utc_ms'] is! int) {
+        throw const FormatException('Master kitchen station entry is invalid or duplicated.');
+      }
+      stations.add(Map<String, Object?>.from(raw));
+    }
+    final assignments = <Map<String, Object?>>[];
+    final assignedSkus = <String>{};
+    for (final raw in rawAssignments) {
+      if (raw is! Map<String, dynamic> || raw['sku'] is! String ||
+          (raw['sku'] as String).trim().isEmpty ||
+          !assignedSkus.add(raw['sku'] as String) ||
+          raw['station_id'] is! String || !stationIds.contains(raw['station_id']) ||
+          raw['updated_at_utc_ms'] is! int) {
+        throw const FormatException('Master menu-to-kitchen assignment is invalid or duplicated.');
+      }
+      assignments.add(Map<String, Object?>.from(raw));
+    }
+
+    final db = await (database ?? AppDatabase.instance).database;
+    await db.transaction((txn) async {
+      for (final station in stations) {
+        final conflict = await txn.query('kitchen_stations', columns: ['id'],
+          where: 'name = ? COLLATE NOCASE AND id != ?',
+          whereArgs: [station['name'], station['id']], limit: 1);
+        if (conflict.isNotEmpty) {
+          throw StateError('Kitchen station name conflicts with a different local station ID.');
+        }
+        final existing = await txn.query('kitchen_stations',
+          columns: ['created_at_utc_ms', 'updated_at_utc_ms'],
+          where: 'id = ?', whereArgs: [station['id']], limit: 1);
+        if (existing.isEmpty) {
+          await txn.insert('kitchen_stations', station);
+        } else if ((existing.single['updated_at_utc_ms'] as int) <=
+            (station['updated_at_utc_ms'] as int)) {
+          await txn.update('kitchen_stations', {
+            'name': station['name'], 'printer_id': station['printer_id'],
+            'is_active': station['is_active'], 'sort_order': station['sort_order'],
+            'updated_at_utc_ms': station['updated_at_utc_ms'],
+          }, where: 'id = ?', whereArgs: [station['id']]);
+        }
+      }
+      final resolved = <Map<String, Object?>>[];
+      for (final assignment in assignments) {
+        final menuRows = await txn.query('menu_items', columns: ['id'],
+          where: 'sku = ?', whereArgs: [assignment['sku']], limit: 2);
+        if (menuRows.length != 1) {
+          throw StateError('Kitchen route SKU ${assignment['sku']} is missing or ambiguous on this terminal.');
+        }
+        resolved.add({
+          'menu_item_id': menuRows.single['id'],
+          'station_id': assignment['station_id'],
+          'updated_at_utc_ms': assignment['updated_at_utc_ms'],
+        });
+      }
+      await txn.delete('menu_item_kitchen_stations');
+      for (final assignment in resolved) {
+        await txn.insert('menu_item_kitchen_stations', assignment);
       }
     });
   }

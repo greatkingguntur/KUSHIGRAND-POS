@@ -13,6 +13,7 @@ enum PosPermission {
   approveMenuItems,
   deleteMenuItems,
   manageInventory,
+  manageKitchenStations,
 }
 
 class AuthenticatedUser {

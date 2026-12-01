@@ -96,6 +96,17 @@ class SyncInboxProcessor {
               case 'kot_ticket':
                 await _applyKotStatus(txn, event, decoded);
                 break;
+              case 'kitchen_station':
+                await _applyKitchenStation(txn, event, decoded);
+                break;
+              case 'menu_item_kitchen_station':
+                await _applyMenuItemKitchenStation(txn, event, decoded);
+                break;
+              case 'kot_item_status':
+              case 'kot_item_cancelled':
+              case 'kot_item_modified':
+                await _applyKotItemEvent(txn, event, decoded);
+                break;
               case 'stock_movement':
                 await _applyStockMovement(txn, event, decoded);
                 break;
@@ -155,6 +166,76 @@ class SyncInboxProcessor {
     return InboxProcessResult(processed: processed, rejected: rejected);
   }
 
+  Future<void> _applyKitchenStation(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final id = payload['id'];
+    final name = payload['name'];
+    final active = payload['is_active'];
+    final sort = payload['sort_order'];
+    final created = payload['created_at_utc_ms'];
+    final updated = payload['updated_at_utc_ms'];
+    final printer = payload['printer_id'];
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        name is! String || name.trim().isEmpty || name.length > 80 ||
+        active is! bool || sort is! int || created is! int || created <= 0 ||
+        updated is! int || updated < created ||
+        (printer != null && printer is! String)) {
+      throw const FormatException('Kitchen station sync payload is invalid.');
+    }
+    final byId = await txn.query('kitchen_stations',
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    final byName = await txn.query('kitchen_stations',
+      where: 'name = ? COLLATE NOCASE AND id != ?',
+      whereArgs: [name.trim(), id], limit: 1);
+    if (byName.isNotEmpty) {
+      throw StateError('Kitchen station name conflicts with a different master station.');
+    }
+    if (byId.isEmpty) {
+      await txn.insert('kitchen_stations', {
+        'id': id, 'name': name.trim(), 'printer_id': printer,
+        'is_active': active ? 1 : 0, 'sort_order': sort,
+        'created_at_utc_ms': created, 'updated_at_utc_ms': updated,
+      });
+    } else if ((byId.single['updated_at_utc_ms'] as int) <= updated) {
+      await txn.update('kitchen_stations', {
+        'name': name.trim(), 'printer_id': printer,
+        'is_active': active ? 1 : 0, 'sort_order': sort,
+        'updated_at_utc_ms': updated,
+      }, where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
+  Future<void> _applyMenuItemKitchenStation(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final sku = payload['sku'];
+    final stationId = payload['station_id'];
+    final updated = payload['updated_at_utc_ms'];
+    if (sku is! String || sku.trim().isEmpty || sku != event['entity_id'] ||
+        stationId is! String || stationId.isEmpty ||
+        updated is! int || updated <= 0) {
+      throw const FormatException('Menu item kitchen route payload is invalid.');
+    }
+    final menu = await txn.query('menu_items', columns: ['id'],
+      where: 'sku = ?', whereArgs: [sku.trim()], limit: 1);
+    if (menu.isEmpty) {
+      throw const SyncDependencyPending('Waiting for menu SKU before applying its kitchen route.');
+    }
+    final station = await txn.query('kitchen_stations',
+      columns: ['id', 'is_active'], where: 'id = ?', whereArgs: [stationId], limit: 1);
+    if (station.isEmpty || station.single['is_active'] != 1) {
+      throw const SyncDependencyPending('Waiting for active kitchen station before applying its route.');
+    }
+    final current = await txn.query('menu_item_kitchen_stations',
+      where: 'menu_item_id = ?', whereArgs: [menu.single['id']], limit: 1);
+    if (current.isNotEmpty && (current.single['updated_at_utc_ms'] as int) > updated) return;
+    await txn.insert('menu_item_kitchen_stations', {
+      'menu_item_id': menu.single['id'], 'station_id': stationId,
+      'updated_at_utc_ms': updated,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
   Future<void> _applyKotStatus(
     Transaction txn,
     Map<String, Object?> event,
@@ -175,10 +256,17 @@ class SyncInboxProcessor {
     }
 
     final order = await _orderForSource(txn, orderId, sourceDeviceId);
-    final tickets = await txn.query('kot_tickets',
-      where: 'order_id = ?', whereArgs: [orderId], limit: 2);
+    final stationId = payload['station_id'];
+    final tickets = stationId is String && stationId.isNotEmpty
+        ? await txn.query('kot_tickets',
+            where: 'order_id = ? AND station_id = ?',
+            whereArgs: [orderId, stationId], limit: 2)
+        : await txn.query('kot_tickets',
+            where: 'order_id = ?', whereArgs: [orderId], limit: 2);
+    // Older single-station clients did not include station_id. Preserve their
+    // compatibility only when the order has exactly one master KOT.
     if (tickets.length != 1) {
-      throw StateError('Master kitchen ticket is missing or ambiguous for this order.');
+      throw StateError('Master kitchen ticket is missing or ambiguous for this order station.');
     }
     final ticket = tickets.single;
     final current = ticket['status'] as String;
@@ -203,12 +291,24 @@ class SyncInboxProcessor {
     await txn.update('kot_tickets', {
       'status': status,
       'updated_at_utc_ms': now,
+      if (status == 'served' || status == 'cancelled') 'completed_at_utc_ms': now,
     }, where: 'id = ?', whereArgs: [ticket['id']]);
-    await txn.update('kot_items', {'status': status},
-      where: 'kot_ticket_id = ?', whereArgs: [ticket['id']]);
-    final orderStatus = status == 'cancelled' ? 'cancelled'
-        : status == 'preparing' ? 'preparing'
-        : status == 'ready' ? 'ready' : 'served';
+    await txn.update('kot_items', {
+      'status': status, 'updated_at_utc_ms': updatedAt,
+      if (status == 'preparing') 'started_at_utc_ms': updatedAt,
+      if (status == 'ready') 'ready_at_utc_ms': updatedAt,
+      if (status == 'served') 'served_at_utc_ms': updatedAt,
+    }, where: 'kot_ticket_id = ?', whereArgs: [ticket['id']]);
+    final siblingRows = await txn.query('kot_tickets',
+      columns: ['status'], where: 'order_id = ?', whereArgs: [orderId]);
+    final siblingStates = siblingRows.map((row) => row['status'] as String).toList();
+    final orderStatus = siblingStates.isNotEmpty && siblingStates.every((s) => s == 'cancelled')
+        ? 'cancelled'
+        : siblingStates.every((s) => s == 'served' || s == 'cancelled')
+            ? 'served'
+            : siblingStates.every((s) => s == 'ready' || s == 'served' || s == 'cancelled')
+                ? 'ready'
+                : siblingStates.any((s) => s == 'preparing') ? 'preparing' : 'placed';
     await txn.update('orders', {
       'status': orderStatus,
       'updated_at_utc_ms': now,
@@ -229,6 +329,123 @@ class SyncInboxProcessor {
       }),
       'created_at_utc_ms': now,
     });
+  }
+
+  Future<void> _applyKotItemEvent(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final itemId = payload['id'];
+    final orderId = payload['order_id'];
+    final orderItemId = payload['order_item_id'];
+    final updatedAt = payload['updated_at_utc_ms'];
+    if (itemId is! String || itemId.isEmpty || itemId != event['entity_id'] ||
+        orderId is! String || orderId.isEmpty ||
+        orderItemId is! String || orderItemId.isEmpty ||
+        updatedAt is! int || updatedAt <= 0) {
+      throw const FormatException('Kitchen item event is missing valid identity or timestamp fields.');
+    }
+    final order = await _orderForSource(txn, orderId, sourceDeviceId);
+    final rows = await txn.rawQuery('''
+      SELECT ki.*, kt.id AS master_ticket_id
+      FROM kot_items ki JOIN kot_tickets kt ON kt.id = ki.kot_ticket_id
+      WHERE ki.order_item_id = ? AND kt.order_id = ?
+      LIMIT 1
+    ''', [orderItemId, orderId]);
+    if (rows.isEmpty) {
+      throw const SyncDependencyPending('Waiting for the master KOT item for this order line.');
+    }
+    final item = rows.single;
+    final current = item['status'] as String;
+    final kind = event['entity_type'] as String;
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    String eventType;
+    String? reason;
+    Map<String, Object?> eventPayload;
+    if (kind == 'kot_item_status') {
+      final status = payload['status'];
+      const transitions = {'queued': 'preparing', 'preparing': 'ready', 'ready': 'served'};
+      if (status is! String || transitions[current] != status) {
+        if (current == status) return;
+        throw StateError('Kitchen item cannot move from $current to $status.');
+      }
+      await txn.update('kot_items', {
+        'status': status, 'updated_at_utc_ms': updatedAt,
+        if (status == 'preparing') 'started_at_utc_ms': updatedAt,
+        if (status == 'ready') 'ready_at_utc_ms': updatedAt,
+        if (status == 'served') 'served_at_utc_ms': updatedAt,
+      }, where: 'id = ?', whereArgs: [item['id']]);
+      eventType = status == 'preparing' ? 'item_started'
+          : status == 'ready' ? 'item_ready' : 'item_served';
+      eventPayload = {'from': current, 'to': status};
+    } else if (kind == 'kot_item_cancelled') {
+      reason = payload['reason'];
+      if (reason is! String || reason.trim().isEmpty || reason.length > 500) {
+        throw const FormatException('Kitchen item cancellation requires a valid reason.');
+      }
+      if (current == 'served' || order['payment_status'] != 'unpaid' ||
+          order['status'] == 'completed' || order['status'] == 'cancelled') {
+        throw StateError('Kitchen item cannot be cancelled in its current order state.');
+      }
+      if (current == 'cancelled') return;
+      await txn.update('kot_items', {'status': 'cancelled', 'updated_at_utc_ms': updatedAt},
+        where: 'id = ?', whereArgs: [item['id']]);
+      eventType = 'item_cancelled';
+      eventPayload = {'from': current, 'to': 'cancelled', 'reason': reason};
+    } else {
+      final quantity = payload['quantity_milli'];
+      reason = payload['reason'];
+      final note = payload['kitchen_note'];
+      if (quantity is! int || quantity <= 0 || reason is! String ||
+          reason.trim().isEmpty || reason.length > 500 ||
+          (note != null && (note is! String || note.length > 500))) {
+        throw const FormatException('Kitchen item modification fields are invalid.');
+      }
+      if (['ready', 'served', 'cancelled'].contains(current)) {
+        throw StateError('Ready, served, or cancelled items cannot be modified.');
+      }
+      await txn.update('kot_items', {
+        'quantity_milli': quantity, 'updated_at_utc_ms': updatedAt,
+      }, where: 'id = ?', whereArgs: [item['id']]);
+      eventType = 'item_modified';
+      eventPayload = {'old_quantity_milli': item['quantity_milli'],
+        'quantity_milli': quantity, 'kitchen_note': note, 'reason': reason};
+    }
+    final idem = event['idempotency_key'] as String;
+    final prior = await txn.query('kot_ticket_events',
+      columns: ['id'], where: 'idempotency_key = ?', whereArgs: ['sync:$sourceDeviceId:$idem'],
+      limit: 1);
+    if (prior.isEmpty) {
+      await txn.insert('kot_ticket_events', {
+        'id': _id(), 'kot_ticket_id': item['master_ticket_id'],
+        'kot_item_id': item['id'], 'event_type': eventType,
+        'reason': reason, 'payload_json': jsonEncode(eventPayload),
+        'idempotency_key': 'sync:$sourceDeviceId:$idem',
+        'actor_user_id': null, 'created_at_utc_ms': updatedAt,
+      });
+    }
+    final ticketItems = await txn.query('kot_items',
+      columns: ['status'], where: 'kot_ticket_id = ?', whereArgs: [item['master_ticket_id']]);
+    final states = ticketItems.map((row) => row['status'] as String).toList();
+    final ticketStatus = states.every((s) => s == 'cancelled') ? 'cancelled'
+        : states.every((s) => s == 'served' || s == 'cancelled') ? 'served'
+        : states.every((s) => s == 'ready' || s == 'served' || s == 'cancelled') ? 'ready'
+        : states.any((s) => s == 'preparing') ? 'preparing' : 'queued';
+    await txn.update('kot_tickets', {
+      'status': ticketStatus, 'updated_at_utc_ms': now,
+      if (ticketStatus == 'served' || ticketStatus == 'cancelled') 'completed_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [item['master_ticket_id']]);
+    final tickets = await txn.query('kot_tickets',
+      columns: ['status'], where: 'order_id = ?', whereArgs: [orderId]);
+    final ticketStates = tickets.map((row) => row['status'] as String).toList();
+    final orderStatus = ticketStates.isNotEmpty && ticketStates.every((s) => s == 'cancelled') ? 'cancelled'
+        : ticketStates.every((s) => s == 'served' || s == 'cancelled') ? 'served'
+        : ticketStates.every((s) => s == 'ready' || s == 'served' || s == 'cancelled') ? 'ready'
+        : ticketStates.any((s) => s == 'preparing') ? 'preparing' : 'placed';
+    await txn.update('orders', {'status': orderStatus, 'updated_at_utc_ms': now,
+      'synced_at_utc_ms': now}, where: 'id = ?', whereArgs: [orderId]);
   }
 
   Future<void> _applySplitBill(
@@ -1626,22 +1843,69 @@ class SyncInboxProcessor {
       }
     }
 
-    final ticketId = _id();
-    await txn.insert('kot_tickets', {
-      'id': ticketId,
-      'order_id': orderId,
-      'ticket_number': 'KOT-$orderNumber',
-      'status': 'queued',
-      'created_at_utc_ms': createdAt,
-      'updated_at_utc_ms': now,
-    });
+    // Rebuild the same station-specific KOT split on the master using the
+    // immutable SKU snapshot. Catalogue IDs are terminal-local, but SKU is shared.
+    final defaultRows = await txn.query('kitchen_stations',
+      columns: ['id', 'name'], where: 'name = ? COLLATE NOCASE AND is_active = 1',
+      whereArgs: ['Main Kitchen'], limit: 1);
+    if (defaultRows.isEmpty) {
+      throw const SyncDependencyPending('The master Main Kitchen station is not configured.');
+    }
+    final grouped = <String, List<Map<String, Object?>>>{};
+    final stationNames = <String, String>{};
     for (final item in itemRows) {
-      await txn.insert('kot_items', {
-        'id': _id(),
-        'kot_ticket_id': ticketId,
-        'order_item_id': item['id'],
-        'quantity_milli': item['quantity_milli'],
-        'status': 'queued',
+      final sku = item['sku_snapshot'] as String?;
+      final stationRows = sku == null ? <Map<String, Object?>>[] : await txn.rawQuery('''
+        SELECT s.id, s.name FROM menu_items m
+        JOIN menu_item_kitchen_stations ms ON ms.menu_item_id = m.id
+        JOIN kitchen_stations s ON s.id = ms.station_id
+        WHERE m.sku = ? AND s.is_active = 1 LIMIT 1
+      ''', [sku]);
+      if (sku != null && stationRows.isEmpty) {
+        final pendingRoutes = await txn.query('sync_inbox',
+          columns: ['payload_json'],
+          where: "entity_type = 'menu_item_kitchen_station' AND status = 'received'");
+        final routePending = pendingRoutes.any((row) {
+          final route = jsonDecode(row['payload_json'] as String);
+          return route is Map<String, dynamic> && route['sku'] == sku;
+        });
+        if (routePending) {
+          throw const SyncDependencyPending('Waiting for the menu item kitchen route before creating its KOT.');
+        }
+      }
+      final station = stationRows.isEmpty ? defaultRows.single : stationRows.single;
+      final stationId = station['id'] as String;
+      grouped.putIfAbsent(stationId, () => []).add(item);
+      stationNames[stationId] = station['name'] as String;
+    }
+    for (final entry in grouped.entries) {
+      final stationId = entry.key;
+      final stationName = stationNames[stationId]!;
+      final normalizedStationCode = stationName.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]+'), '');
+      final stationCode = normalizedStationCode.length > 8
+          ? normalizedStationCode.substring(0, 8) : normalizedStationCode;
+      final ticketId = _id();
+      final ticketNumber = 'KOT-$orderNumber-${stationCode.isEmpty ? stationId.substring(0, 6).toUpperCase() : stationCode}-${stationId.substring(0, 4).toUpperCase()}';
+      await txn.insert('kot_tickets', {
+        'id': ticketId, 'order_id': orderId, 'ticket_number': ticketNumber,
+        'station_id': stationId, 'status': 'queued',
+        'fired_at_utc_ms': now, 'prep_target_minutes': 15,
+        'created_at_utc_ms': createdAt, 'updated_at_utc_ms': now,
+      });
+      for (final item in entry.value) {
+        final kotItemId = _id();
+        await txn.insert('kot_items', {
+          'id': kotItemId, 'kot_ticket_id': ticketId,
+          'order_item_id': item['id'],
+          'quantity_milli': item['quantity_milli'], 'status': 'queued',
+        });
+      }
+      await txn.insert('kot_ticket_events', {
+        'id': _id(), 'kot_ticket_id': ticketId, 'event_type': 'fired',
+        'payload_json': jsonEncode({'source_device_id': sourceDeviceId,
+          'station_id': stationId, 'station_name': stationName}),
+        'idempotency_key': 'sync:$sourceDeviceId:kot-fired:$orderId:$stationId',
+        'actor_user_id': null, 'created_at_utc_ms': now,
       });
     }
     await txn.insert('audit_logs', {
