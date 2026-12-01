@@ -130,7 +130,9 @@ class IngredientRepository {
       if (prior.isNotEmpty) {
         final row = prior.single;
         if (row['ingredient_id'] != ingredientId ||
-            row['quantity_delta_milli'] != quantityDeltaMilli) {
+            row['quantity_delta_milli'] != quantityDeltaMilli ||
+            row['reason'] != cleanReason ||
+            row['movement_type'] != (quantityDeltaMilli > 0 ? 'restock' : 'adjustment')) {
           throw StateError('This idempotency key was already used for a different ingredient movement.');
         }
         return row['stock_after_milli'] as int;
@@ -155,6 +157,27 @@ class IngredientRepository {
         'stock_after_milli': updated, 'idempotency_key': key,
         'reason': cleanReason, 'actor_user_id': actor.user.id,
         'created_at_utc_ms': now,
+      });
+      await txn.insert('sync_queue', {
+        'id': _id(),
+        'entity_type': 'ingredient_movement',
+        'entity_id': key,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'ingredient_id': ingredientId,
+          'movement_type': quantityDeltaMilli > 0 ? 'restock' : 'adjustment',
+          'quantity_delta_milli': quantityDeltaMilli,
+          'stock_after_milli': updated,
+          'reference_id': null,
+          'idempotency_key': key,
+          'reason': cleanReason,
+          'created_at_utc_ms': now,
+        }),
+        'idempotency_key': 'ingredient:$key',
+        'status': 'pending',
+        'attempt_count': 0,
+        'created_at_utc_ms': now,
+        'updated_at_utc_ms': now,
       });
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
