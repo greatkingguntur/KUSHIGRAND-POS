@@ -9,6 +9,7 @@ import 'package:kushigrand_pos/data/app_database.dart';
 import 'package:kushigrand_pos/data/auth_repository.dart';
 import 'package:kushigrand_pos/data/device_repository.dart';
 import 'package:kushigrand_pos/data/ingredient_repository.dart';
+import 'package:kushigrand_pos/data/kitchen_station_repository.dart';
 import 'package:kushigrand_pos/data/order_repository.dart';
 import 'package:kushigrand_pos/data/menu_repository.dart';
 import 'package:kushigrand_pos/data/sync_inbox_repository.dart';
@@ -238,6 +239,36 @@ void main() {
       'quantity_per_menu_unit_milli'], 2500);
     expect(await terminalIngredients.getRecipe(terminalLegacyItem), isEmpty,
       reason: 'A recipe removed on the master must be removed on the terminal.');
+    client.close(force: true);
+  });
+
+  test('master kitchen station routes synchronize to terminals by shared SKU', () async {
+    final masterAuth = AuthRepository(masterDb);
+    final masterOwner = await masterAuth.signIn(displayName: 'Owner', pin: '1234');
+    final terminalAuth = AuthRepository(terminalDb);
+    final terminalOwner = await terminalAuth.signIn(
+      displayName: 'Terminal owner', pin: '5678');
+    final masterItem = await MenuRepository(masterDb).saveMenuItem(
+      actor: masterOwner, name: 'Coffee', sku: 'COFFEE-001',
+      pricePaise: 15000, taxRateBasisPoints: 500, isVegetarian: true);
+    final terminalItem = await MenuRepository(terminalDb).saveMenuItem(
+      actor: terminalOwner, name: 'Coffee', sku: 'COFFEE-001',
+      pricePaise: 15000, taxRateBasisPoints: 500, isVegetarian: true);
+    final stationId = await KitchenStationRepository(masterDb).saveStation(
+      actor: masterOwner, name: 'Beverages', sortOrder: 1);
+    await KitchenStationRepository(masterDb).assignMenuItem(
+      actor: masterOwner, menuItemId: masterItem, stationId: stationId);
+
+    final client = LanSyncClient(masterUri: masterUri, deviceId: deviceId,
+      pairingToken: token, certificateFingerprint: certificateFingerprint);
+    await client.syncKitchenStationSnapshot(database: terminalDb);
+
+    final terminalDbHandle = await terminalDb.database;
+    final route = (await terminalDbHandle.query('menu_item_kitchen_stations',
+      where: 'menu_item_id = ?', whereArgs: [terminalItem])).single;
+    expect(route['station_id'], stationId);
+    expect((await terminalDbHandle.query('kitchen_stations',
+      where: 'id = ?', whereArgs: [stationId])).single['name'], 'Beverages');
     client.close(force: true);
   });
 
