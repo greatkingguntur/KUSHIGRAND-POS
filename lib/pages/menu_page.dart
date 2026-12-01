@@ -534,12 +534,31 @@ class _MenuPageState extends State<MenuPage> {
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                     leading: Icon(Icons.circle, size: 14, color: item.isVegetarian ? Colors.green : Colors.red),
-                    title: Text(item.name),
-                    subtitle: Text('$categoryName • GST ${item.taxRateBasisPoints / 100}% • ${item.isAvailable ? 'Available' : 'Unavailable'}${item.sku == null ? '' : ' • SKU ${item.sku}'}${item.needsReview ? ' • REVIEW REQUIRED' : ''}'),
-                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                      if (item.needsReview) const Tooltip(message: 'Verify printed price and GST before use', child: Icon(Icons.warning_amber_rounded, color: Colors.deepOrange)),
-                      Text(money(item.pricePaise), style: Theme.of(context).textTheme.titleSmall),
-                    ]),
+                    isThreeLine: true,
+                    title: Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(
+                      '$categoryName • GST ${item.taxRateBasisPoints / 100}% • ${item.isAvailable ? 'Available' : 'Unavailable'}${item.sku == null ? '' : ' • SKU ${item.sku}'}${item.needsReview ? ' • REVIEW REQUIRED' : ''}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: SizedBox(
+                      width: 88,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (item.needsReview)
+                            const Tooltip(
+                              message: 'Verify imported item details before use',
+                              child: Icon(Icons.warning_amber_rounded, color: Colors.deepOrange),
+                            ),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(money(item.pricePaise), style: Theme.of(context).textTheme.titleSmall),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                   if (widget.actor.can(PosPermission.manageMenu) ||
                       widget.actor.can(PosPermission.deleteMenuItems))
