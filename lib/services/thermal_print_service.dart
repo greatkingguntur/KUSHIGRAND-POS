@@ -413,6 +413,20 @@ class ThermalPrintService {
         '${item['item_name_snapshot'] ?? 'Item'}',
         styles: const PosStyles(bold: true, height: PosTextSize.size2),
       ));
+      final modifiers = item['modifiers'];
+      if (modifiers is List) {
+        for (final rawModifier in modifiers) {
+          if (rawModifier is Map) {
+            final group = (rawModifier['group_name_snapshot'] as String? ?? '').trim();
+            final option = (rawModifier['option_name_snapshot'] as String? ?? '').trim();
+            final label = [group, option].where((part) => part.isNotEmpty).join(': ');
+            if (label.isNotEmpty) {
+              bytes.addAll(generator.text('  MODIFIER: $label',
+                  styles: const PosStyles(bold: true)));
+            }
+          }
+        }
+      }
       final note = (item['notes'] as String? ?? '').trim();
       if (note.isNotEmpty) bytes.addAll(generator.text('  NOTE: $note'));
     }
