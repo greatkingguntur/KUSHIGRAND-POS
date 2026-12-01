@@ -52,6 +52,10 @@ void main() {
       whereArgs: ['menu_item_kitchen_station_assigned'],
     );
     expect(events, hasLength(1));
+    final syncEvents = await (await database.database).query('sync_queue',
+      where: "entity_type IN ('kitchen_station', 'menu_item_kitchen_station')");
+    expect(syncEvents.map((event) => event['entity_type']).toSet(),
+      {'kitchen_station', 'menu_item_kitchen_station'});
   });
 
   test('rejects duplicate station names regardless of case', () async {
