@@ -134,6 +134,22 @@ class SyncInboxRepository {
     return rows.isEmpty ? null : rows.single;
   }
 
+  /// Returns the master-owned menu modifier catalogue for paired terminals.
+  /// Menu item links are exported by SKU because local menu row IDs are device-local.
+  Future<Map<String, Object?>> getMenuCustomizationSnapshot() async {
+    final db = await _database.database;
+    final groups = await db.query('menu_modifier_groups', orderBy: 'id');
+    final options = await db.query('menu_modifier_options', orderBy: 'group_id, sort_order, id');
+    final assignments = await db.rawQuery('''
+      SELECT mi.sku, mig.group_id, mig.sort_order
+      FROM menu_item_modifier_groups mig
+      JOIN menu_items mi ON mi.id = mig.menu_item_id
+      WHERE mi.sku IS NOT NULL AND TRIM(mi.sku) != ''
+      ORDER BY mi.sku, mig.sort_order, mig.group_id
+    ''');
+    return {'groups': groups, 'options': options, 'assignments': assignments};
+  }
+
   Future<Map<String, int>> getStats() async {
     final rows = await (await _database.database).rawQuery(
       'SELECT status, COUNT(*) AS count FROM sync_inbox GROUP BY status');
