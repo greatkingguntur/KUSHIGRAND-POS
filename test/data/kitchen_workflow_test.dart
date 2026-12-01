@@ -84,7 +84,7 @@ void main() {
     await orders.createOrder(
       actor: owner,
       idempotencyKey: 'multi-station-order',
-      orderType: 'dine_in',
+      orderType: 'takeaway',
       lines: [
         OrderLineInput(menuItemId: itemId, quantityMilli: 1000),
         OrderLineInput(menuItemId: foodItemId, quantityMilli: 2000),
