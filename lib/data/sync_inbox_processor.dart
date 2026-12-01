@@ -1240,7 +1240,37 @@ class SyncInboxProcessor {
           itemCreatedAt is! int || itemCreatedAt <= 0) {
         throw const FormatException('Order contains an invalid item snapshot.');
       }
+      final rawModifiers = raw['modifiers'] ?? const [];
+      if (rawModifiers is! List || rawModifiers.length > 50) {
+        throw const FormatException('Order modifier snapshot must be a list of at most 50 entries.');
+      }
+      final modifierRows = <Map<String, Object?>>[];
+      for (final modifier in rawModifiers) {
+        if (modifier is! Map<String, dynamic> ||
+            modifier['group_name_snapshot'] is! String ||
+            (modifier['group_name_snapshot'] as String).trim().isEmpty ||
+            modifier['option_name_snapshot'] is! String ||
+            (modifier['option_name_snapshot'] as String).trim().isEmpty ||
+            !['variant', 'addon'].contains(modifier['modifier_type']) ||
+            modifier['unit_price_delta_paise'] is! int ||
+            (modifier['unit_price_delta_paise'] as int) < 0 ||
+            modifier['quantity_milli'] is! int ||
+            (modifier['quantity_milli'] as int) <= 0 ||
+            modifier['created_at_utc_ms'] is! int) {
+          throw const FormatException('Order contains an invalid modifier snapshot.');
+        }
+        modifierRows.add({
+          'source_option_id': modifier['source_option_id'] is String ? modifier['source_option_id'] : null,
+          'group_name_snapshot': modifier['group_name_snapshot'],
+          'option_name_snapshot': modifier['option_name_snapshot'],
+          'modifier_type': modifier['modifier_type'],
+          'unit_price_delta_paise': modifier['unit_price_delta_paise'],
+          'quantity_milli': modifier['quantity_milli'],
+          'created_at_utc_ms': modifier['created_at_utc_ms'],
+        });
+      }
       itemRows.add({
+        '_modifiers': modifierRows,
         'id': id,
         'order_id': orderId,
         // Menu catalogue IDs are device-local. Preserve the immutable name,
@@ -1280,28 +1310,40 @@ class SyncInboxProcessor {
         whereArgs: [orderId],
       );
       const snapshotFields = [
-        'id',
-        'sku_snapshot',
-        'item_name_snapshot',
-        'quantity_milli',
-        'unit_price_paise',
-        'tax_rate_basis_points',
-        'discount_paise',
-        'line_total_paise',
-        'notes',
-        'created_at_utc_ms',
+        'id', 'sku_snapshot', 'item_name_snapshot', 'quantity_milli',
+        'unit_price_paise', 'tax_rate_basis_points', 'discount_paise',
+        'line_total_paise', 'notes', 'created_at_utc_ms',
       ];
       final priorById = {
         for (final item in priorItems) item['id'] as String: item,
       };
-      final sameItems = priorItems.length == itemRows.length &&
-          itemRows.every((incoming) {
-            final priorItem = priorById[incoming['id']];
-            return priorItem != null &&
-                snapshotFields.every(
-                  (field) => priorItem[field] == incoming[field],
-                );
-          });
+      var sameItems = priorItems.length == itemRows.length;
+      for (final incoming in itemRows) {
+        final priorItem = priorById[incoming['id']];
+        if (priorItem == null || snapshotFields.any((field) => priorItem[field] != incoming[field])) {
+          sameItems = false;
+          break;
+        }
+        final priorModifiers = await txn.query('order_item_modifiers',
+          where: 'order_item_id = ?', whereArgs: [incoming['id']],
+          orderBy: 'group_name_snapshot, option_name_snapshot');
+        final incomingModifiers = List<Map<String, Object?>>.from(incoming['_modifiers'] as List)
+          ..sort((a, b) => ('${a['group_name_snapshot']}:${a['option_name_snapshot']}').compareTo(
+            '${b['group_name_snapshot']}:${b['option_name_snapshot']}'));
+        final normalizedPrior = priorModifiers.map((m) => {
+          'source_option_id': m['source_option_id'],
+          'group_name_snapshot': m['group_name_snapshot'],
+          'option_name_snapshot': m['option_name_snapshot'],
+          'modifier_type': m['modifier_type'],
+          'unit_price_delta_paise': m['unit_price_delta_paise'],
+          'quantity_milli': m['quantity_milli'],
+          'created_at_utc_ms': m['created_at_utc_ms'],
+        }).toList();
+        if (jsonEncode(normalizedPrior) != jsonEncode(incomingModifiers)) {
+          sameItems = false;
+          break;
+        }
+      }
       if (!sameOrder || !sameItems) {
         throw StateError(
           'Incoming order conflicts with an existing master order or source terminal.',
@@ -1335,7 +1377,13 @@ class SyncInboxProcessor {
       'synced_at_utc_ms': now,
     });
     for (final item in itemRows) {
+      final modifierRows = List<Map<String, Object?>>.from(item.remove('_modifiers') as List);
       await txn.insert('order_items', item);
+      for (final modifier in modifierRows) {
+        await txn.insert('order_item_modifiers', {
+          'id': _id(), 'order_item_id': item['id'], ...modifier,
+        });
+      }
     }
 
     final ticketId = _id();
