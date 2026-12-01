@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 12;
+  static const int schemaVersion = 13;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -64,6 +64,9 @@ class AppDatabase {
       await db.execute("ALTER TABLE orders ADD COLUMN service_charge_paise INTEGER NOT NULL DEFAULT 0 CHECK (service_charge_paise >= 0)");
       await _createAdvancedBillingSchema(db);
       await db.execute("ALTER TABLE payments ADD COLUMN bill_id TEXT REFERENCES split_bills(id) ON DELETE RESTRICT");
+    }
+    if (oldVersion < 13) {
+      await _createMenuCustomizationSchema(db);
     }
     if (oldVersion < 7) {
       await db.execute('''CREATE TABLE sync_inbox (
@@ -172,6 +175,55 @@ class AppDatabase {
     )''');
     await db.execute('CREATE INDEX idx_receipt_prints_order ON receipt_prints(order_id, created_at_utc_ms)');
 
+  }
+
+  Future<void> _createMenuCustomizationSchema(Database db) async {
+    await db.execute('''CREATE TABLE menu_modifier_groups (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL COLLATE NOCASE,
+      modifier_type TEXT NOT NULL CHECK (modifier_type IN ('variant', 'addon')),
+      selection_min INTEGER NOT NULL DEFAULT 0 CHECK (selection_min >= 0),
+      selection_max INTEGER NOT NULL DEFAULT 1 CHECK (selection_max >= selection_min AND selection_max <= 50),
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )''');
+    await db.execute('CREATE UNIQUE INDEX idx_modifier_groups_name_type ON menu_modifier_groups(name COLLATE NOCASE, modifier_type)');
+    await db.execute('''CREATE TABLE menu_modifier_options (
+      id TEXT PRIMARY KEY,
+      group_id TEXT NOT NULL,
+      name TEXT NOT NULL COLLATE NOCASE,
+      price_delta_paise INTEGER NOT NULL DEFAULT 0 CHECK (price_delta_paise >= 0),
+      is_available INTEGER NOT NULL DEFAULT 1 CHECK (is_available IN (0, 1)),
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL,
+      UNIQUE(group_id, name),
+      FOREIGN KEY (group_id) REFERENCES menu_modifier_groups(id) ON DELETE RESTRICT
+    )''');
+    await db.execute('CREATE INDEX idx_modifier_options_group ON menu_modifier_options(group_id, is_available, sort_order)');
+    await db.execute('''CREATE TABLE menu_item_modifier_groups (
+      menu_item_id TEXT NOT NULL,
+      group_id TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY(menu_item_id, group_id),
+      FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE CASCADE,
+      FOREIGN KEY (group_id) REFERENCES menu_modifier_groups(id) ON DELETE RESTRICT
+    )''');
+    await db.execute('CREATE INDEX idx_item_modifier_groups_group ON menu_item_modifier_groups(group_id, menu_item_id)');
+    await db.execute('''CREATE TABLE order_item_modifiers (
+      id TEXT PRIMARY KEY,
+      order_item_id TEXT NOT NULL,
+      source_option_id TEXT,
+      group_name_snapshot TEXT NOT NULL,
+      option_name_snapshot TEXT NOT NULL,
+      modifier_type TEXT NOT NULL CHECK (modifier_type IN ('variant', 'addon')),
+      unit_price_delta_paise INTEGER NOT NULL CHECK (unit_price_delta_paise >= 0),
+      quantity_milli INTEGER NOT NULL DEFAULT 1000 CHECK (quantity_milli > 0),
+      created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE CASCADE
+    )''');
+    await db.execute('CREATE INDEX idx_order_item_modifiers_item ON order_item_modifiers(order_item_id)');
   }
 
   Future<void> _createRecipeSchema(Database db) async {
@@ -656,6 +708,41 @@ class AppDatabase {
     'CREATE INDEX idx_orders_created ON orders(created_at_utc_ms)',
     'CREATE INDEX idx_orders_status ON orders(status, payment_status)',
     'CREATE INDEX idx_order_items_order ON order_items(order_id)',
+    '''CREATE TABLE menu_modifier_groups (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE,
+      modifier_type TEXT NOT NULL CHECK (modifier_type IN ('variant', 'addon')),
+      selection_min INTEGER NOT NULL DEFAULT 0 CHECK (selection_min >= 0),
+      selection_max INTEGER NOT NULL DEFAULT 1 CHECK (selection_max >= selection_min AND selection_max <= 50),
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      created_at_utc_ms INTEGER NOT NULL, updated_at_utc_ms INTEGER NOT NULL
+    )''',
+    'CREATE UNIQUE INDEX idx_modifier_groups_name_type ON menu_modifier_groups(name COLLATE NOCASE, modifier_type)',
+    '''CREATE TABLE menu_modifier_options (
+      id TEXT PRIMARY KEY, group_id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE,
+      price_delta_paise INTEGER NOT NULL DEFAULT 0 CHECK (price_delta_paise >= 0),
+      is_available INTEGER NOT NULL DEFAULT 1 CHECK (is_available IN (0, 1)),
+      sort_order INTEGER NOT NULL DEFAULT 0, created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL, UNIQUE(group_id, name),
+      FOREIGN KEY (group_id) REFERENCES menu_modifier_groups(id) ON DELETE RESTRICT
+    )''',
+    'CREATE INDEX idx_modifier_options_group ON menu_modifier_options(group_id, is_available, sort_order)',
+    '''CREATE TABLE menu_item_modifier_groups (
+      menu_item_id TEXT NOT NULL, group_id TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY(menu_item_id, group_id),
+      FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE CASCADE,
+      FOREIGN KEY (group_id) REFERENCES menu_modifier_groups(id) ON DELETE RESTRICT
+    )''',
+    'CREATE INDEX idx_item_modifier_groups_group ON menu_item_modifier_groups(group_id, menu_item_id)',
+    '''CREATE TABLE order_item_modifiers (
+      id TEXT PRIMARY KEY, order_item_id TEXT NOT NULL, source_option_id TEXT,
+      group_name_snapshot TEXT NOT NULL, option_name_snapshot TEXT NOT NULL,
+      modifier_type TEXT NOT NULL CHECK (modifier_type IN ('variant', 'addon')),
+      unit_price_delta_paise INTEGER NOT NULL CHECK (unit_price_delta_paise >= 0),
+      quantity_milli INTEGER NOT NULL DEFAULT 1000 CHECK (quantity_milli > 0),
+      created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE CASCADE
+    )''',
+    'CREATE INDEX idx_order_item_modifiers_item ON order_item_modifiers(order_item_id)',
     'CREATE INDEX idx_payments_order ON payments(order_id, created_at_utc_ms)',
     'CREATE INDEX idx_refunds_order ON refunds(order_id, created_at_utc_ms)',
     'CREATE INDEX idx_kot_order_status ON kot_tickets(order_id, status)',
