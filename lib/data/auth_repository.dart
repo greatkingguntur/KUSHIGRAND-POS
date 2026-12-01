@@ -19,6 +19,7 @@ enum PosPermission {
   viewTables,
   manageTables,
   sendKitchenOrders,
+  viewSalesAmounts,
 }
 
 class AuthenticatedUser {
