@@ -252,6 +252,37 @@ void main() {
     client.close(force: true);
   });
 
+  test('offline outbox survives terminal restart and reconnects to a restarted master', () async {
+    final terminalPath = '${databaseDirectory.path}/terminal.db';
+    await server!.stop();
+    server = null;
+
+    // Simulate the Android process/database handle closing while the master is
+    // unavailable. The durable outbox must survive reopening the same file.
+    await terminalDb.close();
+    terminalDb = AppDatabase(databasePath: terminalPath);
+    queue = SyncQueueRepository(terminalDb);
+    expect((await queue.getStats())['pending'], 1);
+
+    final tlsIdentity = await MasterTlsIdentity.generateEphemeral();
+    certificateFingerprint = tlsIdentity.fingerprint;
+    server = LanSyncServer(inbox, tlsIdentity: tlsIdentity,
+      processor: SyncInboxProcessor(masterDb));
+    masterUri = await server!.start(
+      bindAddress: InternetAddress.loopbackIPv4, port: 0);
+
+    final client = LanSyncClient(masterUri: masterUri,
+      deviceId: deviceId, pairingToken: token,
+      certificateFingerprint: certificateFingerprint);
+    final result = await client.syncPending(queue: queue);
+    expect(result, {'sent': 1, 'duplicates': 0, 'failed': 0});
+    expect((await queue.getStats())['pending'], 0);
+    expect((await queue.getStats())['synced'], 1);
+    expect((await inbox.getStats())['processed'], 1);
+    expect(await (await masterDb.database).query('orders'), hasLength(1));
+    client.close(force: true);
+  });
+
   test('master processes a received order into orders, items and kitchen ticket', () async {
     final client = LanSyncClient(masterUri: masterUri,
       deviceId: deviceId, pairingToken: token, certificateFingerprint: certificateFingerprint);
