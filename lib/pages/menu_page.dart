@@ -338,7 +338,7 @@ class _MenuPageState extends State<MenuPage> {
                               subtitle: Text('${money(option.priceDeltaPaise)} extra • Order ${option.sortOrder}'),
                               leading: Switch(value: option.isAvailable, onChanged: (value) async {
                                 try { await customizationRepo.setOptionAvailability(actor: widget.actor, optionId: option.id, available: value); refresh(() {}); }
-                                catch (e) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+                                catch (e) { if (!mounted) return; ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
                               }),
                               trailing: IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () async {
                                 Navigator.pop(dialogContext); await editOption(group, option);
