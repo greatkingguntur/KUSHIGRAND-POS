@@ -113,7 +113,7 @@ class MenuCustomizationRepository {
       'entity_id': entityId,
       'operation': 'upsert',
       'payload_json': jsonEncode({'kind': kind, ...payload}),
-      'idempotency_key': 'menu-customization:$kind:$entityId:$now',
+      'idempotency_key': 'menu-customization:$kind:$entityId:$now:${_id()}',
       'status': 'pending',
       'attempt_count': 0,
       'created_at_utc_ms': now,
