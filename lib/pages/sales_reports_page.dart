@@ -68,7 +68,7 @@ class _SalesReportsPageState extends State<SalesReportsPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (!actor.can(PosPermission.viewSalesAmounts)) {
+    if (!widget.actor.can(PosPermission.viewSalesAmounts)) {
       return const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Access restricted. Only the owner or staff explicitly granted sales-amount access can view financial reports.')));
     }
     return FutureBuilder<Map<String, Object?>>(
