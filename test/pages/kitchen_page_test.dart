@@ -36,6 +36,10 @@ void main() {
   tearDown(() async => database.close());
 
   testWidgets('kitchen display refreshes automatically when a new order arrives', (tester) async {
+    // Keep both KOT cards in the viewport; this test is about refresh, not
+    // ListView scrolling or lazy-child construction.
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
     await orders.createOrder(
       actor: owner, idempotencyKey: 'kitchen-auto-refresh-first',
       orderType: 'takeaway',
@@ -54,15 +58,12 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.scrollUntilVisible(
-      find.textContaining(secondOrder.orderNumber),
-      350,
-      scrollable: find.byType(Scrollable).last,
-    );
     expect(find.textContaining(secondOrder.orderNumber), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
   });
 
   testWidgets('kitchen display shows elapsed preparation time and target', (tester) async {
