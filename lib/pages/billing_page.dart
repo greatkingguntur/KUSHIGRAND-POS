@@ -263,92 +263,14 @@ class _BillingPageState extends State<BillingPage> {
     return rupees * 100 + int.parse(parts[1].padRight(2, '0'));
   }
 
-  Future<Map<String, Object?>?> _collectCheckoutOptions() async {
-    final discount = TextEditingController(text: '0');
-    final service = TextEditingController(text: '0');
-    final cash = TextEditingController();
-    final upi = TextEditingController();
-    final card = TextEditingController();
-    final upiRef = TextEditingController();
-    final cardRef = TextEditingController();
-    String? validation;
-    final result = await showDialog<Map<String, Object?>>(
+  Future<Map<String, Object?>?> _collectCheckoutOptions() {
+    return showDialog<Map<String, Object?>>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(builder: (context, refreshDialog) {
-        final d = _parseRupees(discount.text);
-        final s = _parseRupees(service.text);
-        final due = d == null || s == null || d > subtotalPaise ? null :
-          subtotalPaise - d + (subtotalPaise == 0 ? 0 :
-            (taxPaise * (subtotalPaise - d) + subtotalPaise ~/ 2) ~/ subtotalPaise) + s;
-        return AlertDialog(
-          title: const Text('Billing adjustments & payment'),
-          content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: discount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Discount (₹)')),
-              TextField(controller: service, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Service charge (₹)')),
-              const Divider(height: 24),
-              if (due != null) Text('Amount due: ' + money(due),
-                style: Theme.of(context).textTheme.titleMedium),
-              TextField(controller: cash, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Cash received (₹)')),
-              TextField(controller: upi, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'UPI received (₹)')),
-              TextField(controller: upiRef, decoration: const InputDecoration(labelText: 'UPI reference (optional)')),
-              TextField(controller: card, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Card received (₹)')),
-              TextField(controller: cardRef, decoration: const InputDecoration(labelText: 'Card reference (optional)')),
-              if (validation != null) Padding(padding: const EdgeInsets.only(top: 8),
-                child: Text(validation!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
-            ],
-          ))),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-            FilledButton(onPressed: () {
-              final discountValue = _parseRupees(discount.text);
-              final serviceValue = _parseRupees(service.text);
-              final cashValue = _parseRupees(cash.text);
-              final upiValue = _parseRupees(upi.text);
-              final cardValue = _parseRupees(card.text);
-              if (discountValue == null || serviceValue == null || cashValue == null ||
-                  upiValue == null || cardValue == null) {
-                refreshDialog(() => validation = 'Enter valid rupee amounts with up to two decimals.');
-                return;
-              }
-              if (discountValue > subtotalPaise) {
-                refreshDialog(() => validation = 'Discount cannot exceed subtotal.');
-                return;
-              }
-              final adjustedTax = subtotalPaise == 0 ? 0 :
-                (taxPaise * (subtotalPaise - discountValue) + subtotalPaise ~/ 2) ~/ subtotalPaise;
-              final dueAmount = subtotalPaise - discountValue + adjustedTax + serviceValue;
-              final received = cashValue + upiValue + cardValue;
-              if (received <= 0) {
-                refreshDialog(() => validation = 'Enter at least one payment amount; the remaining balance can stay outstanding.');
-                return;
-              }
-              if (received > dueAmount) {
-                refreshDialog(() => validation = 'Payments exceed the adjusted bill total.');
-                return;
-              }
-              final legs = <Map<String, Object?>>[];
-              if (cashValue > 0) legs.add({'key': _key(), 'method': 'cash', 'amount_paise': cashValue});
-              if (upiValue > 0) legs.add({'key': _key(), 'method': 'upi', 'amount_paise': upiValue,
-                'reference_number': upiRef.text.trim()});
-              if (cardValue > 0) legs.add({'key': _key(), 'method': 'card', 'amount_paise': cardValue,
-                'reference_number': cardRef.text.trim()});
-              Navigator.pop(dialogContext, {'discount_paise': discountValue,
-                'service_charge_paise': serviceValue, 'payments': legs});
-            }, child: const Text('Continue')),
-          ],
-        );
-      }),
+      builder: (_) => _CheckoutOptionsDialog(
+        subtotalPaise: subtotalPaise,
+        taxPaise: taxPaise,
+      ),
     );
-    discount.dispose(); service.dispose(); cash.dispose(); upi.dispose(); card.dispose();
-    upiRef.dispose(); cardRef.dispose();
-    return result;
   }
 
   Future<void> checkout() async {
@@ -706,4 +628,203 @@ class _BillingPageState extends State<BillingPage> {
         fontSize: bold ? 18 : 14)),
     ],
   );
+}
+
+
+class _CheckoutOptionsDialog extends StatefulWidget {
+  const _CheckoutOptionsDialog({
+    required this.subtotalPaise,
+    required this.taxPaise,
+  });
+
+  final int subtotalPaise;
+  final int taxPaise;
+
+  @override
+  State<_CheckoutOptionsDialog> createState() => _CheckoutOptionsDialogState();
+}
+
+class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
+  final discount = TextEditingController(text: '0');
+  final service = TextEditingController(text: '0');
+  final cash = TextEditingController();
+  final upi = TextEditingController();
+  final card = TextEditingController();
+  final upiRef = TextEditingController();
+  final cardRef = TextEditingController();
+  String? validation;
+
+  @override
+  void dispose() {
+    discount.dispose();
+    service.dispose();
+    cash.dispose();
+    upi.dispose();
+    card.dispose();
+    upiRef.dispose();
+    cardRef.dispose();
+    super.dispose();
+  }
+
+  int? _parseRupees(String value) {
+    final text = value.trim();
+    if (text.isEmpty) return 0;
+    final parts = text.split('.');
+    if (parts.length > 2 || parts.any((part) => part.isEmpty)) return null;
+    final rupees = int.tryParse(parts[0]);
+    if (rupees == null || rupees < 0 || rupees > 90000000000000) return null;
+    if (parts.length == 1) return rupees * 100;
+    if (parts[1].length > 2 || int.tryParse(parts[1]) == null) return null;
+    return rupees * 100 + int.parse(parts[1].padRight(2, '0'));
+  }
+
+  static String _key() {
+    final random = Random.secure();
+    return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
+  }
+
+  static String _money(int paise) => '₹${(paise / 100).toStringAsFixed(2)}';
+
+  @override
+  Widget build(BuildContext context) {
+    final discountValue = _parseRupees(discount.text);
+    final serviceValue = _parseRupees(service.text);
+    final due = discountValue == null || serviceValue == null ||
+            discountValue > widget.subtotalPaise
+        ? null
+        : widget.subtotalPaise - discountValue +
+            (widget.subtotalPaise == 0
+                ? 0
+                : (widget.taxPaise * (widget.subtotalPaise - discountValue) +
+                        widget.subtotalPaise ~/ 2) ~/
+                    widget.subtotalPaise) +
+            serviceValue;
+
+    return AlertDialog(
+      title: const Text('Billing adjustments & payment'),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: discount,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Discount (₹)'),
+              ),
+              TextField(
+                controller: service,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Service charge (₹)'),
+              ),
+              const Divider(height: 24),
+              if (due != null)
+                Text('Amount due: ${_money(due)}',
+                    style: Theme.of(context).textTheme.titleMedium),
+              TextField(
+                controller: cash,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Cash received (₹)'),
+              ),
+              TextField(
+                controller: upi,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'UPI received (₹)'),
+              ),
+              TextField(
+                controller: upiRef,
+                decoration: const InputDecoration(labelText: 'UPI reference (optional)'),
+              ),
+              TextField(
+                controller: card,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Card received (₹)'),
+              ),
+              TextField(
+                controller: cardRef,
+                decoration: const InputDecoration(labelText: 'Card reference (optional)'),
+              ),
+              if (validation != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(validation!,
+                      style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final discountAmount = _parseRupees(discount.text);
+            final serviceAmount = _parseRupees(service.text);
+            final cashAmount = _parseRupees(cash.text);
+            final upiAmount = _parseRupees(upi.text);
+            final cardAmount = _parseRupees(card.text);
+            if (discountAmount == null || serviceAmount == null ||
+                cashAmount == null || upiAmount == null || cardAmount == null) {
+              setState(() => validation =
+                  'Enter valid rupee amounts with up to two decimals.');
+              return;
+            }
+            if (discountAmount > widget.subtotalPaise) {
+              setState(() => validation = 'Discount cannot exceed subtotal.');
+              return;
+            }
+            final adjustedTax = widget.subtotalPaise == 0
+                ? 0
+                : (widget.taxPaise *
+                            (widget.subtotalPaise - discountAmount) +
+                        widget.subtotalPaise ~/ 2) ~/
+                    widget.subtotalPaise;
+            final dueAmount = widget.subtotalPaise -
+                discountAmount + adjustedTax + serviceAmount;
+            final received = cashAmount + upiAmount + cardAmount;
+            if (received <= 0) {
+              setState(() => validation =
+                  'Enter at least one payment amount; the remaining balance can stay outstanding.');
+              return;
+            }
+            if (received > dueAmount) {
+              setState(() => validation =
+                  'Payments exceed the adjusted bill total.');
+              return;
+            }
+            final legs = <Map<String, Object?>>[];
+            if (cashAmount > 0) {
+              legs.add({'key': _key(), 'method': 'cash', 'amount_paise': cashAmount});
+            }
+            if (upiAmount > 0) {
+              legs.add({
+                'key': _key(),
+                'method': 'upi',
+                'amount_paise': upiAmount,
+                'reference_number': upiRef.text.trim(),
+              });
+            }
+            if (cardAmount > 0) {
+              legs.add({
+                'key': _key(),
+                'method': 'card',
+                'amount_paise': cardAmount,
+                'reference_number': cardRef.text.trim(),
+              });
+            }
+            Navigator.pop(context, {
+              'discount_paise': discountAmount,
+              'service_charge_paise': serviceAmount,
+              'payments': legs,
+            });
+          },
+          child: const Text('Continue'),
+        ),
+      ],
+    );
+  }
 }
