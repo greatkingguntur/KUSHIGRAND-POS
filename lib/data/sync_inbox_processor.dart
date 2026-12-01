@@ -1027,7 +1027,9 @@ class SyncInboxProcessor {
           row['movement_type'] != movementType ||
           row['quantity_delta_milli'] != delta ||
           row['reason'] != reason.trim() ||
-          row['reference_id'] != referenceId) {
+          row['reference_id'] != (referenceId is String
+              ? '$sourceDeviceId:$referenceId'
+              : null)) {
         throw StateError('Incoming ingredient movement conflicts with an existing master movement.');
       }
       return;
