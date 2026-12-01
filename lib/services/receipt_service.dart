@@ -67,9 +67,20 @@ class ReceiptService {
             pw.Padding(
               padding: const pw.EdgeInsets.symmetric(vertical: 3),
               child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-                pw.Expanded(flex: 5, child: pw.Text(
-                    item['item_name_snapshot'] as String? ?? 'Item',
-                    style: const pw.TextStyle(fontSize: 8))),
+                pw.Expanded(flex: 5, child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(item['item_name_snapshot'] as String? ?? 'Item',
+                        style: const pw.TextStyle(fontSize: 8)),
+                    if (item['modifiers'] is List)
+                      for (final modifier in item['modifiers'] as List)
+                        if (modifier is Map)
+                          pw.Text('  + ${modifier['group_name_snapshot'] ?? ''}: ${modifier['option_name_snapshot'] ?? ''}',
+                              style: const pw.TextStyle(fontSize: 7)),
+                    if ((item['notes'] as String?)?.trim().isNotEmpty ?? false)
+                      pw.Text('  Note: ${item['notes']}', style: const pw.TextStyle(fontSize: 7)),
+                  ],
+                )),
                 pw.Expanded(child: pw.Text(_quantity(item['quantity_milli']),
                     textAlign: pw.TextAlign.right,
                     style: const pw.TextStyle(fontSize: 8))),
