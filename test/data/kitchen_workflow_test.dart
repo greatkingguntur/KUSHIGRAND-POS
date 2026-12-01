@@ -185,6 +185,7 @@ void main() {
     await orders.cancelKitchenItem(
       actor: owner, kotItemId: item['id'] as String, reason: 'Customer requested cancellation');
     expect((await db.query('kot_items')).single['status'], 'cancelled');
+    expect((await db.query('orders')).single['status'], 'cancelled');
     expect((await db.query('kot_ticket_events',
       where: 'event_type = ?', whereArgs: ['item_cancelled'])).single['reason'],
       'Customer requested cancellation');
