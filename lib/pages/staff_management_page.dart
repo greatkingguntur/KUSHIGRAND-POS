@@ -269,6 +269,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                   items: const [
                     DropdownMenuItem(value: 'manager', child: Text('Manager')),
                     DropdownMenuItem(value: 'cashier', child: Text('Cashier')),
+                    DropdownMenuItem(value: 'server', child: Text('Server')),
                     DropdownMenuItem(value: 'kitchen', child: Text('Kitchen')),
                   ],
                   onChanged: (value) { if (value != null) setDialog(() => role = value); },
@@ -324,6 +325,11 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     PosPermission.deleteMenuItems => 'Delete menu items',
     PosPermission.manageInventory => 'Manage inventory and stock',
     PosPermission.manageKitchenStations => 'Manage kitchen stations and routing',
+    PosPermission.takeOrders => 'Take and edit customer orders',
+    PosPermission.viewOrders => 'View order status and history',
+    PosPermission.viewTables => 'View tables and occupancy',
+    PosPermission.manageTables => 'Create, edit and deactivate tables',
+    PosPermission.sendKitchenOrders => 'Send orders to kitchen (KOT)',
   };
 
   Future<void> editPermissions(Map<String, Object?> member) async {
