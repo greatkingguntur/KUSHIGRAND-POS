@@ -209,83 +209,161 @@ class _MenuPageState extends State<MenuPage> {
   }
 
   Future<void> configureModifiers(MenuItem item) async {
-    final groupName = TextEditingController();
-    final optionName = TextEditingController();
-    final extraPrice = TextEditingController(text: '0');
-    final minimum = TextEditingController(text: '0');
-    final maximum = TextEditingController(text: '1');
-    String type = 'addon';
-    String? validation;
-    final saved = await showDialog<bool>(context: context, builder: (ctx) =>
-      StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
-        title: Text('Variants & add-ons • ${item.name}'),
-        content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Align(alignment: Alignment.centerLeft, child: Text('Create a modifier group')),
-            TextField(controller: groupName, decoration: const InputDecoration(labelText: 'Group name (e.g. Size, Extra toppings)')),
-            DropdownButtonFormField<String>(
-              initialValue: type,
-              decoration: const InputDecoration(labelText: 'Group type'),
-              items: const [
-                DropdownMenuItem(value: 'variant', child: Text('Variant / size')),
-                DropdownMenuItem(value: 'addon', child: Text('Add-on / extra ingredient')),
-              ],
-              onChanged: (value) => refresh(() {
-                if (value != null) {
-                  type = value;
-                  if (type == 'variant') { minimum.text = '1'; maximum.text = '1'; }
-                  else { minimum.text = '0'; maximum.text = '1'; }
-                }
-              }),
-            ),
-            Row(children: [
-              Expanded(child: TextField(controller: minimum, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Minimum'))),
-              const SizedBox(width: 12),
-              Expanded(child: TextField(controller: maximum, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Maximum'))),
-            ]),
-            const Divider(),
-            const Align(alignment: Alignment.centerLeft, child: Text('First option')),
-            TextField(controller: optionName, decoration: const InputDecoration(labelText: 'Option name (e.g. Large, Extra cheese)')),
-            TextField(controller: extraPrice, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Extra price (₹)')),
-            if (validation != null) Text(validation!, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+    if (!widget.actor.can(PosPermission.manageMenu)) return;
+    Future<void> editOption(MenuModifierGroup group, [MenuModifierOption? option]) async {
+      final name = TextEditingController(text: option?.name ?? '');
+      final price = TextEditingController(text: ((option?.priceDeltaPaise ?? 0) / 100).toStringAsFixed(2));
+      final order = TextEditingController(text: (option?.sortOrder ?? 0).toString());
+      bool available = option?.isAvailable ?? true;
+      String? error;
+      final saved = await showDialog<bool>(context: context, builder: (dialogContext) =>
+        StatefulBuilder(builder: (dialogContext, setDialog) => AlertDialog(
+          title: Text(option == null ? 'Add option • ${group.name}' : 'Edit option • ${group.name}'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: name, decoration: const InputDecoration(labelText: 'Option name')),
+            TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Additional price (₹)')),
+            TextField(controller: order, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Display order')),
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Available for ordering'), value: available, onChanged: (v) => setDialog(() => available = v)),
+            if (error != null) Text(error!, style: TextStyle(color: Theme.of(dialogContext).colorScheme.error)),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () async {
+              final paise = parsePrice(price.text);
+              final sort = int.tryParse(order.text);
+              if (name.text.trim().isEmpty || paise == null || sort == null || sort < 0) {
+                setDialog(() => error = 'Enter a name, valid price and non-negative display order.');
+                return;
+              }
+              try {
+                await customizationRepo.saveOption(actor: widget.actor, id: option?.id,
+                  groupId: group.id, name: name.text, priceDeltaPaise: paise,
+                  isAvailable: available, sortOrder: sort);
+                if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+              } catch (e) { setDialog(() => error = e.toString()); }
+            }, child: const Text('Save option')),
           ],
-        ))),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () async {
-            final min = int.tryParse(minimum.text);
-            final max = int.tryParse(maximum.text);
-            final price = parsePrice(extraPrice.text);
-            if (groupName.text.trim().isEmpty || optionName.text.trim().isEmpty ||
-                min == null || max == null || price == null || min < 0 || max < min || max > 50 ||
-                (type == 'variant' && max != 1)) {
-              refresh(() => validation = 'Enter valid group, option, selection limits and price.');
-              return;
-            }
-            try {
-              final groupId = await customizationRepo.saveGroup(
-                actor: widget.actor, name: groupName.text, type: type,
-                selectionMin: min, selectionMax: max,
-              );
-              await customizationRepo.saveOption(
-                actor: widget.actor, groupId: groupId,
-                name: optionName.text, priceDeltaPaise: price,
-              );
-              await customizationRepo.assignGroup(
-                actor: widget.actor, menuItemId: item.id, groupId: groupId, assigned: true,
-              );
-              if (ctx.mounted) Navigator.pop(ctx, true);
-            } catch (e) {
-              refresh(() => validation = e.toString());
-            }
-          }, child: const Text('Create & assign')),
-        ],
-      )));
-    groupName.dispose(); optionName.dispose(); extraPrice.dispose(); minimum.dispose(); maximum.dispose();
-    if (saved == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Modifier group created and assigned. Add further options from the group editor when available.')));
+        )));
+      name.dispose(); price.dispose(); order.dispose();
+      if (saved == true) await manageGroups();
     }
+
+    Future<void> editGroup([MenuModifierGroup? group]) async {
+      final name = TextEditingController(text: group?.name ?? '');
+      final min = TextEditingController(text: (group?.selectionMin ?? (group?.type == 'variant' ? 1 : 0)).toString());
+      final max = TextEditingController(text: (group?.selectionMax ?? 1).toString());
+      String type = group?.type ?? 'addon';
+      bool active = group?.isActive ?? true;
+      String? error;
+      final saved = await showDialog<bool>(context: context, builder: (dialogContext) =>
+        StatefulBuilder(builder: (dialogContext, setDialog) => AlertDialog(
+          title: Text(group == null ? 'Create modifier group' : 'Edit modifier group'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: name, decoration: const InputDecoration(labelText: 'Group name')),
+            DropdownButtonFormField<String>(initialValue: type,
+              decoration: const InputDecoration(labelText: 'Group type'),
+              items: const [DropdownMenuItem(value: 'variant', child: Text('Variant / size')),
+                DropdownMenuItem(value: 'addon', child: Text('Add-on / extra ingredient'))],
+              onChanged: (v) => setDialog(() { if (v != null) { type = v; if (type == 'variant') { min.text = '1'; max.text = '1'; } } })),
+            Row(children: [
+              Expanded(child: TextField(controller: min, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Minimum selections'))),
+              const SizedBox(width: 8),
+              Expanded(child: TextField(controller: max, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Maximum selections'))),
+            ]),
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Active'), value: active, onChanged: (v) => setDialog(() => active = v)),
+            if (error != null) Text(error!, style: TextStyle(color: Theme.of(dialogContext).colorScheme.error)),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () async {
+              final minimum = int.tryParse(min.text), maximum = int.tryParse(max.text);
+              if (name.text.trim().isEmpty || minimum == null || maximum == null ||
+                  minimum < 0 || maximum < minimum || maximum > 50 ||
+                  (type == 'variant' && maximum != 1)) {
+                setDialog(() => error = 'Enter valid selection limits. Variants allow exactly one selection.');
+                return;
+              }
+              try {
+                await customizationRepo.saveGroup(actor: widget.actor, id: group?.id,
+                  name: name.text, type: type, selectionMin: minimum,
+                  selectionMax: maximum, isActive: active);
+                if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+              } catch (e) { setDialog(() => error = e.toString()); }
+            }, child: const Text('Save group')),
+          ],
+        )));
+      name.dispose(); min.dispose(); max.dispose();
+      if (saved == true) await manageGroups();
+    }
+
+    Future<void> manageGroups() async {
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (dialogContext) =>
+        StatefulBuilder(builder: (dialogContext, refresh) => FutureBuilder<List<List<MenuModifierGroup>>>(
+          future: Future.wait([customizationRepo.getGroups(), customizationRepo.getGroups(menuItemId: item.id)]),
+          builder: (dialogContext, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const AlertDialog(content: SizedBox(height: 90, child: Center(child: CircularProgressIndicator())));
+            }
+            if (snapshot.hasError) return AlertDialog(title: const Text('Modifier groups'), content: Text(snapshot.error.toString()));
+            final allGroups = snapshot.data![0];
+            final assignedIds = snapshot.data![1].map((g) => g.id).toSet();
+            return AlertDialog(
+              title: Text('Variants & add-ons • ${item.name}'),
+              content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
+                mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final group in allGroups) Card(child: ExpansionTile(
+                    title: Text(group.name),
+                    subtitle: Text('${group.type == 'variant' ? 'Variant / size' : 'Add-on'} • Select ${group.selectionMin}–${group.selectionMax}'),
+                    trailing: IconButton(tooltip: 'Edit group', icon: const Icon(Icons.edit_outlined),
+                      onPressed: () async { Navigator.pop(dialogContext); await editGroup(group); }),
+                    children: [
+                      SwitchListTile(title: const Text('Assigned to this menu item'),
+                        value: assignedIds.contains(group.id),
+                        onChanged: (value) async {
+                          try { await customizationRepo.assignGroup(actor: widget.actor, menuItemId: item.id,
+                            groupId: group.id, assigned: value); refresh(() {}); }
+                          catch (e) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+                        }),
+                      FutureBuilder<List<MenuModifierOption>>(future: customizationRepo.getOptions(group.id),
+                        builder: (ctx, optionsSnapshot) {
+                          if (optionsSnapshot.connectionState != ConnectionState.done) return const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator());
+                          if (optionsSnapshot.hasError) return Text(optionsSnapshot.error.toString());
+                          final options = optionsSnapshot.data ?? const <MenuModifierOption>[];
+                          return Column(children: [
+                            for (final option in options) ListTile(
+                              dense: true, title: Text(option.name),
+                              subtitle: Text('${money(option.priceDeltaPaise)} extra • Order ${option.sortOrder}'),
+                              leading: Switch(value: option.isAvailable, onChanged: (value) async {
+                                try { await customizationRepo.setOptionAvailability(actor: widget.actor, optionId: option.id, available: value); refresh(() {}); }
+                                catch (e) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+                              }),
+                              trailing: IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () async {
+                                Navigator.pop(dialogContext); await editOption(group, option);
+                              }),
+                            ),
+                            Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+                              onPressed: () async { Navigator.pop(dialogContext); await editOption(group); },
+                              icon: const Icon(Icons.add), label: const Text('Add option')),
+                            ),
+                          ]);
+                        }),
+                    ],
+                  )),
+                  if (allGroups.isEmpty) const Text('No modifier groups yet. Create a Size, Spice Level or Extra Ingredients group.'),
+                ],
+              ))),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
+                FilledButton.icon(onPressed: () async { Navigator.pop(dialogContext); await editGroup(); },
+                  icon: const Icon(Icons.add), label: const Text('New group')),
+              ],
+            );
+          },
+        )));
+    }
+    await manageGroups();
   }
 
   Future<void> deleteItem(MenuItem item) async {
