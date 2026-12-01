@@ -11,9 +11,11 @@ import '../services/receipt_service.dart';
 import '../services/thermal_print_service.dart';
 
 class KitchenPage extends StatefulWidget {
-  const KitchenPage({super.key, required this.actor, this.repository});
+  const KitchenPage({super.key, required this.actor, this.repository, this.enableAutoRefresh = true});
   final AuthSession actor;
   final OrderRepository? repository;
+  /// Can be disabled by deterministic widget tests; production defaults to polling.
+  final bool enableAutoRefresh;
 
   @override
   State<KitchenPage> createState() => _KitchenPageState();
@@ -40,10 +42,11 @@ class _KitchenPageState extends State<KitchenPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _loadStations();
     refresh();
-    _startRefreshTimer();
+    if (widget.enableAutoRefresh) _startRefreshTimer();
   }
 
   void _startRefreshTimer() {
+    if (!widget.enableAutoRefresh) return;
     _refreshTimer?.cancel();
     _refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted && !_refreshInProgress) refresh(showLoading: false);
@@ -54,7 +57,7 @@ class _KitchenPageState extends State<KitchenPage> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       if (mounted) refresh(showLoading: false);
-      _startRefreshTimer();
+      if (widget.enableAutoRefresh) _startRefreshTimer();
     } else {
       _refreshTimer?.cancel();
       _refreshTimer = null;
