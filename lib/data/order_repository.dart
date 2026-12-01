@@ -592,7 +592,7 @@ class OrderRepository {
         (SELECT e.event_type FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
           AND e.reason IS NOT NULL
           ORDER BY e.created_at_utc_ms DESC, e.id DESC LIMIT 1) AS last_change_type,
-        (SELECT json_extract(e.payload_json, '$.kitchen_note')
+        (SELECT json_extract(e.payload_json, '\$.kitchen_note')
           FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
           AND e.event_type = 'item_modified'
           ORDER BY e.created_at_utc_ms DESC, e.id DESC LIMIT 1) AS last_change_note,
