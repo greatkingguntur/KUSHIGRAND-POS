@@ -500,7 +500,31 @@ class _BillingPageState extends State<BillingPage> {
               ],
               onChanged: submitting || pendingCheckout != null ? null : (value) { if (value != null) setState(() => orderType = value); },
             ),
-            const SizedBox(height: 12),
+            if (orderType == 'dine_in') ...[
+              DropdownButtonFormField<String>(
+                initialValue: availableTables.any((table) => table['id'] == selectedTableId)
+                    ? selectedTableId
+                    : null,
+                decoration: InputDecoration(
+                  labelText: 'Dining table',
+                  border: const OutlineInputBorder(),
+                  helperText: availableTables.isEmpty
+                      ? 'No available tables. Add or free a table before dine-in checkout.'
+                      : 'Choose the table for this order',
+                ),
+                items: availableTables.map((table) => DropdownMenuItem<String>(
+                  value: table['id'] as String,
+                  child: Text('${table['name']} • ${table['capacity']} seats'),
+                )).toList(),
+                onChanged: submitting || pendingCheckout != null || availableTables.isEmpty
+                    ? null
+                    : (value) => setState(() {
+                        selectedTableId = value;
+                        error = null;
+                      }),
+              ),
+              const SizedBox(height: 12),
+            ],
             Expanded(child: quantities.isEmpty
               ? const Center(child: Text('Add items to start a bill.'))
               : ListView(children: menuItems.where((item) => (quantities[item.id] ?? 0) > 0).map((item) {
