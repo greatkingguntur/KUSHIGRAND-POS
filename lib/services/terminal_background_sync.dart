@@ -61,6 +61,9 @@ class TerminalBackgroundSyncRunner {
         // syncPending persists acknowledgements/retries in the local SQLite
         // outbox. The periodic worker is safe to repeat after process death.
         await client.syncPending(queue: createQueue(), batchSize: 20);
+        if (client is LanSyncClient) {
+          await client.syncMenuCustomizationSnapshot(database: AppDatabase.instance);
+        }
         return true;
       } finally {
         client.close(force: true);

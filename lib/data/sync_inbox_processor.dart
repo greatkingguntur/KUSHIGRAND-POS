@@ -99,6 +99,9 @@ class SyncInboxProcessor {
               case 'stock_movement':
                 await _applyStockMovement(txn, event, decoded);
                 break;
+              case 'menu_customization':
+                await _applyMenuCustomization(txn, event, decoded);
+                break;
               case 'supplier':
                 await _applySupplier(txn, event, decoded);
                 break;
@@ -639,6 +642,114 @@ class SyncInboxProcessor {
     });
   }
 
+
+  Future<void> _applyMenuCustomization(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final kind = payload['kind'];
+    if (kind == 'group') {
+      final id = payload['id'];
+      final name = payload['name'];
+      final type = payload['modifier_type'];
+      final min = payload['selection_min'];
+      final max = payload['selection_max'];
+      final active = payload['is_active'];
+      final created = payload['created_at_utc_ms'];
+      final updated = payload['updated_at_utc_ms'];
+      if (id is! String || id.isEmpty || id != event['entity_id'] ||
+          name is! String || name.trim().isEmpty ||
+          !['variant', 'addon'].contains(type) || min is! int || max is! int ||
+          min < 0 || max < min || max > 50 || (type == 'variant' && max != 1) ||
+          active is! int || ![0, 1].contains(active) ||
+          created is! int || created <= 0 || updated is! int || updated <= 0) {
+        throw const FormatException('Modifier group sync payload is invalid.');
+      }
+      final existing = await txn.query('menu_modifier_groups',
+        where: 'id = ?', whereArgs: [id], limit: 1);
+      if (existing.isEmpty) {
+        await txn.insert('menu_modifier_groups', {
+          'id': id, 'name': name.trim(), 'modifier_type': type,
+          'selection_min': min, 'selection_max': max, 'is_active': active,
+          'created_at_utc_ms': created, 'updated_at_utc_ms': updated,
+        });
+      } else {
+        await txn.update('menu_modifier_groups', {
+          'name': name.trim(), 'modifier_type': type,
+          'selection_min': min, 'selection_max': max, 'is_active': active,
+          'updated_at_utc_ms': updated,
+        }, where: 'id = ?', whereArgs: [id]);
+      }
+      return;
+    }
+    if (kind == 'option') {
+      final id = payload['id'];
+      final groupId = payload['group_id'];
+      final name = payload['name'];
+      final price = payload['price_delta_paise'];
+      final available = payload['is_available'];
+      final sort = payload['sort_order'];
+      final created = payload['created_at_utc_ms'];
+      final updated = payload['updated_at_utc_ms'];
+      if (id is! String || id.isEmpty || id != event['entity_id'] ||
+          groupId is! String || groupId.isEmpty ||
+          name is! String || name.trim().isEmpty || price is! int || price < 0 ||
+          available is! int || ![0, 1].contains(available) || sort is! int ||
+          created is! int || created <= 0 || updated is! int || updated <= 0) {
+        throw const FormatException('Modifier option sync payload is invalid.');
+      }
+      final group = await txn.query('menu_modifier_groups',
+        where: 'id = ?', whereArgs: [groupId], limit: 1);
+      if (group.isEmpty) throw const SyncDependencyPending('Waiting for modifier group before applying its option.');
+      final existing = await txn.query('menu_modifier_options',
+        where: 'id = ?', whereArgs: [id], limit: 1);
+      if (existing.isEmpty) {
+        await txn.insert('menu_modifier_options', {
+          'id': id, 'group_id': groupId, 'name': name.trim(),
+          'price_delta_paise': price, 'is_available': available,
+          'sort_order': sort, 'created_at_utc_ms': created,
+          'updated_at_utc_ms': updated,
+        });
+      } else {
+        await txn.update('menu_modifier_options', {
+          'name': name.trim(), 'price_delta_paise': price,
+          'is_available': available, 'sort_order': sort,
+          'updated_at_utc_ms': updated,
+        }, where: 'id = ? AND group_id = ?', whereArgs: [id, groupId]);
+      }
+      return;
+    }
+    if (kind == 'assignment') {
+      final sku = payload['sku'];
+      final groupId = payload['group_id'];
+      final assigned = payload['assigned'];
+      final sort = payload['sort_order'];
+      if (sku is! String || sku.trim().isEmpty || groupId is! String ||
+          groupId.isEmpty || assigned is! bool || sort is! int ||
+          event['entity_id'] != '${sku.trim()}:$groupId') {
+        throw const FormatException('Modifier assignment sync payload is invalid.');
+      }
+      final groups = await txn.query('menu_modifier_groups',
+        columns: ['id'], where: 'id = ?', whereArgs: [groupId], limit: 1);
+      if (groups.isEmpty) throw const SyncDependencyPending('Waiting for modifier group before applying its menu assignment.');
+      final menu = await txn.query('menu_items', columns: ['id'],
+        where: 'sku = ?', whereArgs: [sku.trim()], limit: 1);
+      if (menu.isEmpty) throw const SyncDependencyPending('Waiting for shared menu SKU before applying modifier assignment.');
+      if (assigned) {
+        await txn.insert('menu_item_modifier_groups', {
+          'menu_item_id': menu.single['id'], 'group_id': groupId,
+          'sort_order': sort,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      } else {
+        await txn.delete('menu_item_modifier_groups',
+          where: 'menu_item_id = ? AND group_id = ?',
+          whereArgs: [menu.single['id'], groupId]);
+      }
+      return;
+    }
+    throw const FormatException('Unsupported menu customization event kind.');
+  }
 
   Future<void> _applySupplier(
     Transaction txn,
@@ -1240,7 +1351,37 @@ class SyncInboxProcessor {
           itemCreatedAt is! int || itemCreatedAt <= 0) {
         throw const FormatException('Order contains an invalid item snapshot.');
       }
+      final rawModifiers = raw['modifiers'] ?? const [];
+      if (rawModifiers is! List || rawModifiers.length > 50) {
+        throw const FormatException('Order modifier snapshot must be a list of at most 50 entries.');
+      }
+      final modifierRows = <Map<String, Object?>>[];
+      for (final modifier in rawModifiers) {
+        if (modifier is! Map<String, dynamic> ||
+            modifier['group_name_snapshot'] is! String ||
+            (modifier['group_name_snapshot'] as String).trim().isEmpty ||
+            modifier['option_name_snapshot'] is! String ||
+            (modifier['option_name_snapshot'] as String).trim().isEmpty ||
+            !['variant', 'addon'].contains(modifier['modifier_type']) ||
+            modifier['unit_price_delta_paise'] is! int ||
+            (modifier['unit_price_delta_paise'] as int) < 0 ||
+            modifier['quantity_milli'] is! int ||
+            (modifier['quantity_milli'] as int) <= 0 ||
+            modifier['created_at_utc_ms'] is! int) {
+          throw const FormatException('Order contains an invalid modifier snapshot.');
+        }
+        modifierRows.add({
+          'source_option_id': modifier['source_option_id'] is String ? modifier['source_option_id'] : null,
+          'group_name_snapshot': modifier['group_name_snapshot'],
+          'option_name_snapshot': modifier['option_name_snapshot'],
+          'modifier_type': modifier['modifier_type'],
+          'unit_price_delta_paise': modifier['unit_price_delta_paise'],
+          'quantity_milli': modifier['quantity_milli'],
+          'created_at_utc_ms': modifier['created_at_utc_ms'],
+        });
+      }
       itemRows.add({
+        '_modifiers': modifierRows,
         'id': id,
         'order_id': orderId,
         // Menu catalogue IDs are device-local. Preserve the immutable name,
@@ -1280,28 +1421,40 @@ class SyncInboxProcessor {
         whereArgs: [orderId],
       );
       const snapshotFields = [
-        'id',
-        'sku_snapshot',
-        'item_name_snapshot',
-        'quantity_milli',
-        'unit_price_paise',
-        'tax_rate_basis_points',
-        'discount_paise',
-        'line_total_paise',
-        'notes',
-        'created_at_utc_ms',
+        'id', 'sku_snapshot', 'item_name_snapshot', 'quantity_milli',
+        'unit_price_paise', 'tax_rate_basis_points', 'discount_paise',
+        'line_total_paise', 'notes', 'created_at_utc_ms',
       ];
       final priorById = {
         for (final item in priorItems) item['id'] as String: item,
       };
-      final sameItems = priorItems.length == itemRows.length &&
-          itemRows.every((incoming) {
-            final priorItem = priorById[incoming['id']];
-            return priorItem != null &&
-                snapshotFields.every(
-                  (field) => priorItem[field] == incoming[field],
-                );
-          });
+      var sameItems = priorItems.length == itemRows.length;
+      for (final incoming in itemRows) {
+        final priorItem = priorById[incoming['id']];
+        if (priorItem == null || snapshotFields.any((field) => priorItem[field] != incoming[field])) {
+          sameItems = false;
+          break;
+        }
+        final priorModifiers = await txn.query('order_item_modifiers',
+          where: 'order_item_id = ?', whereArgs: [incoming['id']],
+          orderBy: 'group_name_snapshot, option_name_snapshot');
+        final incomingModifiers = List<Map<String, Object?>>.from(incoming['_modifiers'] as List)
+          ..sort((a, b) => ('${a['group_name_snapshot']}:${a['option_name_snapshot']}').compareTo(
+            '${b['group_name_snapshot']}:${b['option_name_snapshot']}'));
+        final normalizedPrior = priorModifiers.map((m) => {
+          'source_option_id': m['source_option_id'],
+          'group_name_snapshot': m['group_name_snapshot'],
+          'option_name_snapshot': m['option_name_snapshot'],
+          'modifier_type': m['modifier_type'],
+          'unit_price_delta_paise': m['unit_price_delta_paise'],
+          'quantity_milli': m['quantity_milli'],
+          'created_at_utc_ms': m['created_at_utc_ms'],
+        }).toList();
+        if (jsonEncode(normalizedPrior) != jsonEncode(incomingModifiers)) {
+          sameItems = false;
+          break;
+        }
+      }
       if (!sameOrder || !sameItems) {
         throw StateError(
           'Incoming order conflicts with an existing master order or source terminal.',
@@ -1335,7 +1488,13 @@ class SyncInboxProcessor {
       'synced_at_utc_ms': now,
     });
     for (final item in itemRows) {
+      final modifierRows = List<Map<String, Object?>>.from(item.remove('_modifiers') as List);
       await txn.insert('order_items', item);
+      for (final modifier in modifierRows) {
+        await txn.insert('order_item_modifiers', {
+          'id': _id(), 'order_item_id': item['id'], ...modifier,
+        });
+      }
     }
 
     final ticketId = _id();

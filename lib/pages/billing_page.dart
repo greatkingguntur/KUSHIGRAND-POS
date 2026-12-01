@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../data/menu_repository.dart';
+import '../data/menu_customization_repository.dart';
 import '../data/dining_table_repository.dart';
 import '../data/order_repository.dart';
 
@@ -21,12 +22,15 @@ class BillingPage extends StatefulWidget {
 class _BillingPageState extends State<BillingPage> {
   final menuRepository = MenuRepository(AppDatabase.instance);
   final orderRepository = OrderRepository(AppDatabase.instance);
+  final customizationRepository = MenuCustomizationRepository(AppDatabase.instance);
   final tableRepository = DiningTableRepository(AppDatabase.instance);
   List<Map<String, Object?>> availableTables = [];
   String? selectedTableId;
   final searchController = TextEditingController();
   List<MenuItem> menuItems = [];
   final Map<String, int> quantities = {};
+  final Map<String, List<String>> selectedModifiers = {};
+  final Map<String, String> itemInstructions = {};
   String orderType = 'dine_in';
   String search = '';
   bool loading = true;
@@ -62,6 +66,15 @@ class _BillingPageState extends State<BillingPage> {
     try {
       final items = await menuRepository.getMenuItems(availableOnly: true);
       final attempt = await orderRepository.getCheckoutAttempt();
+      if (attempt != null) {
+        for (final raw in (attempt['lines'] as List<dynamic>? ?? const [])) {
+          final line = Map<String, dynamic>.from(raw as Map);
+          final itemId = line['menu_item_id'] as String;
+          modifierPrices[itemId] = await customizationRepository.getOptionPriceTotal(
+            List<String>.from(line['modifier_option_ids'] as List? ?? const []),
+          );
+        }
+      }
       if (!mounted) return;
       setState(() {
         menuItems = items;
@@ -72,7 +85,10 @@ class _BillingPageState extends State<BillingPage> {
           final savedLines = (attempt['lines'] as List<dynamic>? ?? []);
           for (final raw in savedLines) {
             final line = Map<String, dynamic>.from(raw as Map);
-            quantities[line['menu_item_id'] as String] = (line['quantity_milli'] as int) ~/ 1000;
+            final itemId = line['menu_item_id'] as String;
+            quantities[itemId] = (line['quantity_milli'] as int) ~/ 1000;
+            selectedModifiers[itemId] = List<String>.from(line['modifier_option_ids'] as List? ?? const []);
+            itemInstructions[itemId] = line['notes'] as String? ?? '';
           }
         }
         loading = false;
@@ -102,7 +118,8 @@ class _BillingPageState extends State<BillingPage> {
     var total = 0;
     for (final item in menuItems) {
       final quantity = quantities[item.id] ?? 0;
-      total += item.pricePaise * quantity;
+      final modifiers = selectedModifiers[item.id] ?? const <String>[];
+      total += (item.pricePaise + _modifierPrice(item.id, modifiers)) * quantity;
     }
     return total;
   }
@@ -111,9 +128,98 @@ class _BillingPageState extends State<BillingPage> {
     var total = 0;
     for (final item in menuItems) {
       final quantity = quantities[item.id] ?? 0;
-      total += ((item.pricePaise * quantity * item.taxRateBasisPoints) + 5000) ~/ 10000;
+      final lineBase = (item.pricePaise + _modifierPrice(item.id, selectedModifiers[item.id] ?? const [])) * quantity;
+      total += ((lineBase * item.taxRateBasisPoints) + 5000) ~/ 10000;
     }
     return total;
+  }
+
+  int _modifierPrice(String itemId, List<String> optionIds) => modifierPrices[itemId] ?? 0;
+  final Map<String, int> modifierPrices = {};
+
+  Future<void> addCustomizedItem(MenuItem item) async {
+    final groups = await customizationRepository.getGroups(menuItemId: item.id, activeOnly: true);
+    if (!mounted) return;
+    final selected = <String, List<MenuModifierOption>>{};
+    for (final group in groups) {
+      selected[group.id] = [];
+    }
+    final instruction = TextEditingController(text: itemInstructions[item.id] ?? '');
+    String? validation;
+    final result = await showDialog<Map<String, Object?>?>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, refresh) =>
+        AlertDialog(
+          title: Text('Customize ${item.name}'),
+          content: SizedBox(width: 460, child: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final group in groups) ...[
+                Text(group.name, style: Theme.of(dialogContext).textTheme.titleSmall),
+                Text(group.selectionMin == group.selectionMax
+                  ? 'Select ${group.selectionMin}'
+                  : 'Select ${group.selectionMin}–${group.selectionMax}'),
+                FutureBuilder<List<MenuModifierOption>>(
+                  future: customizationRepository.getOptions(group.id, availableOnly: true),
+                  builder: (context, snapshot) {
+                    final options = snapshot.data ?? const <MenuModifierOption>[];
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return const LinearProgressIndicator();
+                    }
+                    return Column(children: options.map((option) {
+                      final chosen = selected[group.id]!.any((entry) => entry.id == option.id);
+                      return CheckboxListTile(
+                        dense: true, contentPadding: EdgeInsets.zero,
+                        title: Text(option.name),
+                        subtitle: Text(option.priceDeltaPaise == 0 ? 'No extra charge' : '+${money(option.priceDeltaPaise)}'),
+                        value: chosen,
+                        onChanged: (value) => refresh(() {
+                          if (value == true) {
+                            if (selected[group.id]!.length < group.selectionMax) selected[group.id]!.add(option);
+                          } else {
+                            selected[group.id]!.removeWhere((entry) => entry.id == option.id);
+                          }
+                        }),
+                      );
+                    }).toList());
+                  },
+                ),
+                const Divider(),
+              ],
+              TextField(controller: instruction, maxLength: 160,
+                decoration: const InputDecoration(labelText: 'Special instructions', hintText: 'Less spicy, no onion, well done…')),
+              if (validation != null) Text(validation!, style: TextStyle(color: Theme.of(dialogContext).colorScheme.error)),
+            ],
+          ))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            FilledButton(onPressed: () {
+              for (final group in groups) {
+                final count = selected[group.id]!.length;
+                if (count < group.selectionMin || count > group.selectionMax) {
+                  refresh(() => validation = '${group.name}: select ${group.selectionMin}–${group.selectionMax} option(s).');
+                  return;
+                }
+              }
+              Navigator.pop(dialogContext, {
+                'ids': selected.values.expand((values) => values).map((option) => option.id).toList(),
+                'names': selected.values.expand((values) => values).map((option) => option.name).toList(),
+                'instruction': instruction.text.trim(),
+                'price': selected.values.expand((values) => values).fold<int>(0, (sum, option) => sum + option.priceDeltaPaise),
+              });
+            }, child: const Text('Add to bill')),
+          ],
+        )),
+    );
+    instruction.dispose();
+    if (result == null || !mounted) return;
+    setState(() {
+      selectedModifiers[item.id] = List<String>.from(result['ids'] as List);
+      modifierPrices[item.id] = result['price'] as int;
+      itemInstructions[item.id] = result['instruction'] as String;
+      quantities[item.id] = (quantities[item.id] ?? 0) + 1;
+    });
   }
 
   int get totalPaise => subtotalPaise + taxPaise;
@@ -255,6 +361,8 @@ class _BillingPageState extends State<BillingPage> {
           .map((item) => {
             'menu_item_id': item.id,
             'quantity_milli': quantities[item.id]! * 1000,
+            'modifier_option_ids': selectedModifiers[item.id] ?? const <String>[],
+            'notes': itemInstructions[item.id] ?? '',
           }).toList(),
       };
       // Persist before the first write to orders/payments.
@@ -271,6 +379,8 @@ class _BillingPageState extends State<BillingPage> {
         return OrderLineInput(
           menuItemId: line['menu_item_id'] as String,
           quantityMilli: line['quantity_milli'] as int,
+          selectedModifierOptionIds: List<String>.from(line['modifier_option_ids'] as List? ?? const []),
+          notes: line['notes'] as String?,
         );
       }).toList();
       final order = await orderRepository.createOrder(
@@ -362,7 +472,7 @@ class _BillingPageState extends State<BillingPage> {
                       trailing: quantity == 0
                         ? IconButton.filledTonal(
                             tooltip: 'Add ${item.name}',
-                            onPressed: () => changeQuantity(item, 1),
+                            onPressed: () => addCustomizedItem(item),
                             icon: const Icon(Icons.add))
                         : Row(mainAxisSize: MainAxisSize.min, children: [
                             IconButton(onPressed: () => changeQuantity(item, -1), icon: const Icon(Icons.remove_circle_outline)),

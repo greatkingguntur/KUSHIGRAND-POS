@@ -202,6 +202,9 @@ class _KitchenPageState extends State<KitchenPage> {
                           style: const TextStyle(fontWeight: FontWeight.bold))),
                         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(item['item_name_snapshot'] as String),
+                          if ((item['modifiers'] as String?)?.isNotEmpty ?? false)
+                            Text(item['modifiers'] as String,
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
                           if ((item['notes'] as String?)?.isNotEmpty ?? false)
                             Text(item['notes'] as String, style: Theme.of(context).textTheme.bodySmall),
                         ])),

@@ -7,11 +7,12 @@ import 'app_database.dart';
 import 'auth_repository.dart';
 
 class OrderLineInput {
-  const OrderLineInput({required this.menuItemId, required this.quantityMilli, this.notes});
+  const OrderLineInput({required this.menuItemId, required this.quantityMilli, this.notes, this.selectedModifierOptionIds = const []});
   final String menuItemId;
   /// 1000 = one item; 1500 = one and a half.
   final int quantityMilli;
   final String? notes;
+  final List<String> selectedModifierOptionIds;
 }
 
 class CreatedOrder {
@@ -122,24 +123,33 @@ class OrderRepository {
           where: 'order_id = ?',
           whereArgs: [row['id']],
         );
-        String itemSignature(String? menuItemId, int quantityMilli, Object? notes) =>
-            jsonEncode([menuItemId, quantityMilli, normalized(notes)]);
+        String itemSignature(String? menuItemId, int quantityMilli, Object? notes, List<String> modifiers) =>
+            jsonEncode([menuItemId, quantityMilli, normalized(notes), [...modifiers]..sort()]);
         final requestedSignatures = lines
             .map((line) => itemSignature(
                   line.menuItemId,
                   line.quantityMilli,
                   line.notes,
+                  line.selectedModifierOptionIds,
                 ))
             .toList()
           ..sort();
-        final existingSignatures = existingItems
-            .map((item) => itemSignature(
-                  item['menu_item_id'] as String?,
-                  item['quantity_milli'] as int,
-                  item['notes'],
-                ))
-            .toList()
-          ..sort();
+        final existingSignatures = <String>[];
+        for (final item in existingItems) {
+          final modifiers = await txn.query(
+            'order_item_modifiers',
+            columns: ['source_option_id'],
+            where: 'order_item_id = ?',
+            whereArgs: [item['id']],
+          );
+          existingSignatures.add(itemSignature(
+            item['menu_item_id'] as String?,
+            item['quantity_milli'] as int,
+            item['notes'],
+            modifiers.map((modifier) => modifier['source_option_id'] as String).toList(),
+          ));
+        }
+        existingSignatures.sort();
 
         final sameHeader = row['order_type'] == orderType &&
             row['table_id'] == tableId &&
@@ -171,20 +181,61 @@ class OrderRepository {
       var subtotal = 0;
       var taxTotal = 0;
       final snapshots = <Map<String, Object?>>[];
+      final modifierSnapshots = <String, List<Map<String, Object?>>>{};
       for (final line in lines) {
         final menuRows = await txn.query('menu_items',
           where: 'id = ? AND is_available = 1 AND needs_review = 0',
           whereArgs: [line.menuItemId], limit: 1);
         if (menuRows.isEmpty) throw StateError('A selected menu item is unavailable or requires owner review.');
         final menu = menuRows.single;
-        final unitPrice = menu['price_paise'] as int;
+        final unitPriceBase = menu['price_paise'] as int;
         final taxRate = menu['tax_rate_basis_points'] as int;
+        final assignedGroups = await txn.rawQuery('''
+          SELECT g.id, g.name, g.modifier_type, g.selection_min, g.selection_max
+          FROM menu_modifier_groups g
+          JOIN menu_item_modifier_groups m ON m.group_id = g.id
+          WHERE m.menu_item_id = ? AND g.is_active = 1
+        ''', [line.menuItemId]);
+        final selectedIds = line.selectedModifierOptionIds.toSet();
+        if (selectedIds.length != line.selectedModifierOptionIds.length) {
+          throw ArgumentError('A modifier option cannot be selected more than once.');
+        }
+        final selectedRows = selectedIds.isEmpty ? <Map<String, Object?>>[] : await txn.rawQuery('''
+          SELECT o.id, o.name, o.price_delta_paise, o.group_id, g.name AS group_name,
+            g.modifier_type
+          FROM menu_modifier_options o
+          JOIN menu_modifier_groups g ON g.id = o.group_id
+          JOIN menu_item_modifier_groups m ON m.group_id = g.id
+          WHERE m.menu_item_id = ? AND o.is_available = 1 AND g.is_active = 1
+            AND o.id IN (${List.filled(selectedIds.length, '?').join(',')})
+        ''', [line.menuItemId, ...selectedIds]);
+        if (selectedRows.length != selectedIds.length) {
+          throw StateError('A selected modifier is unavailable or is not assigned to this menu item.');
+        }
+        for (final group in assignedGroups) {
+          final count = selectedRows.where((option) => option['group_id'] == group['id']).length;
+          if (count < (group['selection_min'] as int) || count > (group['selection_max'] as int)) {
+            throw StateError('${group['name']} requires ${group['selection_min']}–${group['selection_max']} selection(s).');
+          }
+        }
+        final modifierTotal = selectedRows.fold<int>(0, (sum, option) => sum + (option['price_delta_paise'] as int));
+        final unitPrice = unitPriceBase + modifierTotal;
         final base = _roundDiv(unitPrice * line.quantityMilli, 1000);
         final tax = _roundDiv(base * taxRate, 10000);
         subtotal += base;
         taxTotal += tax;
+        final orderItemId = _id();
+        modifierSnapshots[orderItemId] = selectedRows.map((option) => {
+          'source_option_id': option['id'],
+          'group_name_snapshot': option['group_name'],
+          'option_name_snapshot': option['name'],
+          'modifier_type': option['modifier_type'],
+          'unit_price_delta_paise': option['price_delta_paise'],
+          'quantity_milli': 1000,
+          'created_at_utc_ms': now,
+        }).toList();
         snapshots.add({
-          'id': _id(),
+          'id': orderItemId,
           'menu_item_id': line.menuItemId,
           'sku_snapshot': menu['sku'] as String?,
           'item_name_snapshot': menu['name'] as String,
@@ -296,6 +347,9 @@ class OrderRepository {
       });
       for (final snapshot in snapshots) {
         await txn.insert('order_items', {'order_id': orderId, ...snapshot});
+        for (final modifier in modifierSnapshots[snapshot['id']] ?? const <Map<String, Object?>>[]) {
+          await txn.insert('order_item_modifiers', {'id': _id(), 'order_item_id': snapshot['id'], ...modifier});
+        }
       }
 
       final ticketId = _id();
@@ -315,7 +369,7 @@ class OrderRepository {
         'id': orderId, 'order_number': orderNumber, 'order_type': orderType,
         'table_id': tableId, 'subtotal_paise': subtotal, 'discount_paise': discountPaise,
         'service_charge_paise': serviceChargePaise, 'tax_paise': adjustedTax,
-        'total_paise': total, 'created_at_utc_ms': now, 'items': snapshots,
+        'total_paise': total, 'created_at_utc_ms': now, 'items': snapshots.map((item) => {...item, 'modifiers': modifierSnapshots[item['id']] ?? const []}).toList(),
       });
       await txn.insert('sync_queue', {
         'id': _id(), 'entity_type': 'order', 'entity_id': orderId, 'operation': 'upsert',
@@ -434,7 +488,9 @@ class OrderRepository {
     final db = await _database.database;
     return db.rawQuery('''
       SELECT ki.id, ki.quantity_milli, ki.status, oi.item_name_snapshot,
-        oi.notes
+        oi.notes,
+        (SELECT GROUP_CONCAT(m.group_name_snapshot || ': ' || m.option_name_snapshot, ', ')
+          FROM order_item_modifiers m WHERE m.order_item_id = oi.id) AS modifiers
       FROM kot_items ki
       JOIN order_items oi ON oi.id = ki.order_item_id
       WHERE ki.kot_ticket_id = ?
@@ -513,8 +569,17 @@ class OrderRepository {
   }
 
   Future<List<Map<String, Object?>>> getOrderItems(String orderId) async {
-    return (await _database.database).query('order_items', where: 'order_id = ?',
+    final db = await _database.database;
+    final rows = await db.query('order_items', where: 'order_id = ?',
       whereArgs: [orderId], orderBy: 'created_at_utc_ms ASC');
+    final result = <Map<String, Object?>>[];
+    for (final row in rows) {
+      final modifiers = await db.query('order_item_modifiers',
+        where: 'order_item_id = ?', whereArgs: [row['id']],
+        orderBy: 'created_at_utc_ms ASC, id ASC');
+      result.add({...row, 'modifiers': modifiers});
+    }
+    return result;
   }
 
   Future<List<Map<String, Object?>>> getOrderPayments(String orderId) async {
