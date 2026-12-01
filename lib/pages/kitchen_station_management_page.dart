@@ -143,7 +143,7 @@ class _KitchenStationManagementPageState extends State<KitchenStationManagementP
                       overflow: TextOverflow.ellipsis))).toList(),
                   onChanged: item['sku'] == null ? null
                     : (value) => assign(item['id'] as String, value),
-                )),
+                  ),
                 ),
               )),
           ]),
