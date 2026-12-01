@@ -218,12 +218,14 @@ class _PosShellState extends State<PosShell> {
                       : failed > 0
                           ? Icons.cloud_sync
                           : Icons.cloud_done;
+              final compact = MediaQuery.sizeOf(context).width < 600;
               return Row(mainAxisSize: MainAxisSize.min, children: [
-                IconButton(
-                  tooltip: sync.isBusy ? 'Synchronization in progress' : 'Sync now',
-                  onPressed: sync.isPaired && !sync.isBusy ? sync.syncNow : null,
-                  icon: const Icon(Icons.sync),
-                ),
+                if (!compact)
+                  IconButton(
+                    tooltip: sync.isBusy ? 'Synchronization in progress' : 'Sync now',
+                    onPressed: sync.isPaired && !sync.isBusy ? sync.syncNow : null,
+                    icon: const Icon(Icons.sync),
+                  ),
                 if (failed > 0)
                   IconButton(
                     tooltip: 'View failed sync events',
@@ -231,15 +233,20 @@ class _PosShellState extends State<PosShell> {
                     icon: const Icon(Icons.error_outline, color: Colors.deepOrange),
                   ),
                 Tooltip(
-                  message: sync.lastError ?? 'Terminal synchronization status',
-                  child: Chip(
-                    padding: MediaQuery.sizeOf(context).width < 600 ? EdgeInsets.zero : null,
-                    avatar: Icon(icon, size: 16, color: const Color(0xFF176B55)),
-                    label: Text(label),
-                    visualDensity: VisualDensity.compact,
-                    side: BorderSide.none,
-                    backgroundColor: const Color(0xFFEAF4EF),
-                  ),
+                  message: '${label}${sync.lastError == null ? '' : '\n${sync.lastError}'}',
+                  child: compact
+                      ? IconButton(
+                          tooltip: label,
+                          onPressed: sync.isPaired && !sync.isBusy ? sync.syncNow : null,
+                          icon: Icon(icon, color: const Color(0xFF176B55)),
+                        )
+                      : Chip(
+                          avatar: Icon(icon, size: 16, color: const Color(0xFF176B55)),
+                          label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          visualDensity: VisualDensity.compact,
+                          side: BorderSide.none,
+                          backgroundColor: const Color(0xFFEAF4EF),
+                        ),
                 ),
               ]);
             },
@@ -272,11 +279,49 @@ class _PosShellState extends State<PosShell> {
         }),
       ]),
       bottomNavigationBar: wide ? null : NavigationBar(
-        selectedIndex: selectedIndex,
-        onDestinationSelected: (value) => setState(() => selectedIndex = value),
-        destinations: destinations,
+        // Keep the phone navigation to five destinations. The previous ten-item
+        // NavigationBar exceeded the available width on phones and clipped labels.
+        selectedIndex: selectedIndex < 4 ? selectedIndex : 4,
+        onDestinationSelected: (value) {
+          if (value == 4) {
+            _showMoreNavigation(context);
+          } else {
+            setState(() => selectedIndex = value);
+          }
+        },
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.space_dashboard_outlined), selectedIcon: Icon(Icons.space_dashboard), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.point_of_sale_outlined), selectedIcon: Icon(Icons.point_of_sale), label: 'Billing'),
+          NavigationDestination(icon: Icon(Icons.restaurant_menu_outlined), selectedIcon: Icon(Icons.restaurant_menu), label: 'Menu'),
+          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Orders'),
+          NavigationDestination(icon: Icon(Icons.more_horiz), selectedIcon: Icon(Icons.more_horiz), label: 'More'),
+        ],
       ),
     );
+  }
+  
+  Future<void> _showMoreNavigation(BuildContext context) async {
+    final selected = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (var index = 4; index < destinations.length; index++)
+              ListTile(
+                leading: destinations[index].selectedIcon,
+                title: Text(destinations[index].label),
+                selected: selectedIndex == index,
+                onTap: () => Navigator.pop(sheetContext, index),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (selected != null && mounted) {
+      setState(() => selectedIndex = selected);
+    }
   }
 }
 
