@@ -192,7 +192,9 @@ class _MenuPageState extends State<MenuPage> {
           actor: widget.actor,
           id: entry['id']! as String,
           pricePaise: entry['price_paise']! as int,
-          taxRateBasisPoints: entry['tax_rate_basis_points']! as int,
+          taxRateBasisPoints: reviewItems
+              .firstWhere((item) => item.id == entry['id']! as String)
+              .taxRateBasisPoints,
         );
       }
       if (!mounted) return;
@@ -609,7 +611,6 @@ class _BulkMenuReviewDialog extends StatefulWidget {
 
 class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
   late final Map<String, TextEditingController> prices;
-  late final Map<String, int> taxes;
   String? validation;
 
   @override
@@ -619,7 +620,6 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
       for (final item in widget.items)
         item.id: TextEditingController(text: (item.pricePaise / 100).toStringAsFixed(2)),
     };
-    taxes = {for (final item in widget.items) item.id: item.taxRateBasisPoints};
   }
 
   @override
@@ -643,7 +643,6 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
   @override
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
-    final compact = screen.width < 440;
     final dialogWidth = (screen.width - 32).clamp(280.0, 560.0);
     final dialogHeight = (screen.height * 0.62).clamp(240.0, 520.0);
     return AlertDialog(
@@ -654,7 +653,7 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
         height: dialogHeight,
         child: Column(
           children: [
-            const Text('Verify the details below. Nothing is approved until you tap Approve all.'),
+            const Text('Verify each menu price below. Tax settings are managed separately. Nothing is approved until you tap Approve all.'),
             const SizedBox(height: 8),
             Expanded(
               child: ListView.separated(
@@ -668,16 +667,6 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(labelText: 'Verified price (₹)'),
                   );
-                  final taxField = DropdownButtonFormField<int>(
-                    initialValue: taxes[item.id],
-                    decoration: const InputDecoration(labelText: 'GST'),
-                    items: [0, 500, 1200, 1800, 2800]
-                        .map((rate) => DropdownMenuItem(value: rate, child: Text('${rate / 100}%')))
-                        .toList(),
-                    onChanged: (value) {
-                      if (value != null) setState(() => taxes[item.id] = value);
-                    },
-                  );
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -685,17 +674,7 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
                         style: Theme.of(context).textTheme.titleSmall),
                       Text('Source page: ${item.sourcePage ?? 'Unknown'}'),
                       const SizedBox(height: 6),
-                      if (compact) ...[
-                        priceField,
-                        const SizedBox(height: 8),
-                        taxField,
-                      ] else Row(
-                        children: [
-                          Expanded(child: priceField),
-                          const SizedBox(width: 12),
-                          Expanded(child: taxField),
-                        ],
-                      ),
+                      priceField,
                     ],
                   );
                 },
@@ -723,7 +702,6 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
               approvals.add({
                 'id': item.id,
                 'price_paise': price,
-                'tax_rate_basis_points': taxes[item.id]!,
               });
             }
             Navigator.pop(context, approvals);
