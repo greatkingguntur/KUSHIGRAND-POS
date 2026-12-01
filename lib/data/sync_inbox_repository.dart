@@ -156,6 +156,20 @@ class SyncInboxRepository {
   Future<Map<String, Object?>> getIngredientRecipeSnapshot() async {
     final db = await _database.database;
     final ingredients = await db.query('ingredients', orderBy: 'id');
+    final menuSkus = await db.rawQuery('''
+      SELECT sku FROM menu_items
+      WHERE sku IS NOT NULL AND TRIM(sku) != ''
+      ORDER BY sku COLLATE NOCASE
+    ''');
+    final recipesWithoutSku = await db.rawQuery('''
+      SELECT rc.id FROM recipe_components rc
+      JOIN menu_items mi ON mi.id = rc.menu_item_id
+      WHERE mi.sku IS NULL OR TRIM(mi.sku) = ''
+      LIMIT 1
+    ''');
+    if (recipesWithoutSku.isNotEmpty) {
+      throw StateError('Every recipe-enabled menu item needs a SKU before it can synchronize.');
+    }
     final recipes = await db.rawQuery('''
       SELECT mi.sku, rc.id, rc.ingredient_id, rc.quantity_per_menu_unit_milli
       FROM recipe_components rc
@@ -163,7 +177,11 @@ class SyncInboxRepository {
       WHERE mi.sku IS NOT NULL AND TRIM(mi.sku) != ''
       ORDER BY mi.sku, rc.ingredient_id
     ''');
-    return {'ingredients': ingredients, 'recipes': recipes};
+    return {
+      'ingredients': ingredients,
+      'menu_skus': menuSkus.map((row) => row['sku']).toList(),
+      'recipes': recipes,
+    };
   }
 
   Future<Map<String, int>> getStats() async {
