@@ -1773,8 +1773,9 @@ class SyncInboxProcessor {
     for (final entry in grouped.entries) {
       final stationId = entry.key;
       final stationName = stationNames[stationId]!;
-      final stationCode = stationName.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]+'), '')
-        .substring(0, stationName.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]+'), '').length.clamp(0, 8));
+      final normalizedStationCode = stationName.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]+'), '');
+      final stationCode = normalizedStationCode.length > 8
+          ? normalizedStationCode.substring(0, 8) : normalizedStationCode;
       final ticketId = _id();
       final ticketNumber = 'KOT-$orderNumber-${stationCode.isEmpty ? stationId.substring(0, 6).toUpperCase() : stationCode}-${stationId.substring(0, 4).toUpperCase()}';
       await txn.insert('kot_tickets', {
