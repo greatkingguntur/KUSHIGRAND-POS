@@ -545,9 +545,37 @@ class _BillingPageState extends State<BillingPage> {
               ),
               const SizedBox(height: 12),
             ],
-            (wide
-                ? Expanded(child: _cartLineList())
-                : SizedBox(height: 112, child: _cartLineList())),
+            Expanded(child: cartLines.isEmpty
+              ? const Center(child: Text('Add items to start a bill.'))
+              : ListView(children: cartLines.map((line) {
+                  final unitPrice = line.item.pricePaise + line.modifierPricePaise;
+                  final details = [
+                    if (line.modifierNames.isNotEmpty) line.modifierNames.join(', '),
+                    if (line.instruction.isNotEmpty) line.instruction,
+                  ].join(' • ');
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    child: Row(children: [
+                      Expanded(child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(line.item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          Text('${line.quantity} × ${money(unitPrice)}',
+                            style: Theme.of(context).textTheme.bodySmall),
+                          if (details.isNotEmpty) Text(details,
+                            style: Theme.of(context).textTheme.bodySmall),
+                        ],
+                      )),
+                      Text(money(unitPrice * line.quantity)),
+                      IconButton(
+                        tooltip: 'Remove line',
+                        onPressed: submitting || pendingCheckout != null
+                            ? null : () => setState(() => cartLines.remove(line)),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ]),
+                  );
+                }).toList())),
             const Divider(),
             _totalRow('Subtotal', subtotalPaise),
             const SizedBox(height: 6),
@@ -578,50 +606,14 @@ class _BillingPageState extends State<BillingPage> {
               const SizedBox(width: 16),
               SizedBox(width: 360, child: cart),
             ])
-          : SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(height: constraints.maxHeight * 0.38, child: menu),
-                  const SizedBox(height: 12),
-                  cart,
-                  const SizedBox(height: 16),
-                ],
-              ),
-            ),
+          : Column(children: [
+              Expanded(flex: 3, child: menu),
+              const SizedBox(height: 12),
+              Expanded(flex: 2, child: cart),
+            ]),
       );
     });
   }
-
-  Widget _cartLineList() => cartLines.isEmpty
-      ? const Center(child: Text('Add items to start a bill.'))
-      : ListView(children: cartLines.map((line) {
-          final unitPrice = line.item.pricePaise + line.modifierPricePaise;
-          final details = [
-            if (line.modifierNames.isNotEmpty) line.modifierNames.join(', '),
-            if (line.instruction.isNotEmpty) line.instruction,
-          ].join(' • ');
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 7),
-            child: Row(children: [
-              Expanded(child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(line.item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  Text('${line.quantity} × ${money(unitPrice)}', style: const TextStyle(fontSize: 12)),
-                  if (details.isNotEmpty) Text(details, style: const TextStyle(fontSize: 12)),
-                ],
-              )),
-              Text(money(unitPrice * line.quantity)),
-              IconButton(
-                tooltip: 'Remove line',
-                onPressed: submitting || pendingCheckout != null
-                    ? null : () => setState(() => cartLines.remove(line)),
-                icon: const Icon(Icons.delete_outline),
-              ),
-            ]),
-          );
-        }).toList());
 
   Widget _totalRow(String label, int amount, {bool bold = false}) => Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
