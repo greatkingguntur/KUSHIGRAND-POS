@@ -1747,22 +1747,56 @@ class SyncInboxProcessor {
       }
     }
 
-    final ticketId = _id();
-    await txn.insert('kot_tickets', {
-      'id': ticketId,
-      'order_id': orderId,
-      'ticket_number': 'KOT-$orderNumber',
-      'status': 'queued',
-      'created_at_utc_ms': createdAt,
-      'updated_at_utc_ms': now,
-    });
+    // Rebuild the same station-specific KOT split on the master using the
+    // immutable SKU snapshot. Catalogue IDs are terminal-local, but SKU is shared.
+    final defaultRows = await txn.query('kitchen_stations',
+      columns: ['id', 'name'], where: 'name = ? COLLATE NOCASE AND is_active = 1',
+      whereArgs: ['Main Kitchen'], limit: 1);
+    if (defaultRows.isEmpty) {
+      throw const SyncDependencyPending('The master Main Kitchen station is not configured.');
+    }
+    final grouped = <String, List<Map<String, Object?>>>{};
+    final stationNames = <String, String>{};
     for (final item in itemRows) {
-      await txn.insert('kot_items', {
-        'id': _id(),
-        'kot_ticket_id': ticketId,
-        'order_item_id': item['id'],
-        'quantity_milli': item['quantity_milli'],
-        'status': 'queued',
+      final sku = item['sku_snapshot'] as String?;
+      final stationRows = sku == null ? <Map<String, Object?>>[] : await txn.rawQuery('''
+        SELECT s.id, s.name FROM menu_items m
+        JOIN menu_item_kitchen_stations ms ON ms.menu_item_id = m.id
+        JOIN kitchen_stations s ON s.id = ms.station_id
+        WHERE m.sku = ? AND s.is_active = 1 LIMIT 1
+      ''', [sku]);
+      final station = stationRows.isEmpty ? defaultRows.single : stationRows.single;
+      final stationId = station['id'] as String;
+      grouped.putIfAbsent(stationId, () => []).add(item);
+      stationNames[stationId] = station['name'] as String;
+    }
+    for (final entry in grouped.entries) {
+      final stationId = entry.key;
+      final stationName = stationNames[stationId]!;
+      final stationCode = stationName.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]+'), '')
+        .substring(0, stationName.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]+'), '').length.clamp(0, 8));
+      final ticketId = _id();
+      final ticketNumber = 'KOT-$orderNumber-${stationCode.isEmpty ? stationId.substring(0, 6).toUpperCase() : stationCode}-${stationId.substring(0, 4).toUpperCase()}';
+      await txn.insert('kot_tickets', {
+        'id': ticketId, 'order_id': orderId, 'ticket_number': ticketNumber,
+        'station_id': stationId, 'status': 'queued',
+        'fired_at_utc_ms': now, 'prep_target_minutes': 15,
+        'created_at_utc_ms': createdAt, 'updated_at_utc_ms': now,
+      });
+      for (final item in entry.value) {
+        final kotItemId = _id();
+        await txn.insert('kot_items', {
+          'id': kotItemId, 'kot_ticket_id': ticketId,
+          'order_item_id': item['id'],
+          'quantity_milli': item['quantity_milli'], 'status': 'queued',
+        });
+      }
+      await txn.insert('kot_ticket_events', {
+        'id': _id(), 'kot_ticket_id': ticketId, 'event_type': 'fired',
+        'payload_json': jsonEncode({'source_device_id': sourceDeviceId,
+          'station_id': stationId, 'station_name': stationName}),
+        'idempotency_key': 'sync:$sourceDeviceId:kot-fired:$orderId:$stationId',
+        'actor_user_id': null, 'created_at_utc_ms': now,
       });
     }
     await txn.insert('audit_logs', {
