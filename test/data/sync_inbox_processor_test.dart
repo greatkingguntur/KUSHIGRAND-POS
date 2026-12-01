@@ -1267,4 +1267,90 @@ void main() {
   });
 
 
+  test('synchronizes station configuration, multi-station KOTs and item events idempotently', () async {
+    final teaId = await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Tea', sku: 'TEA-001', pricePaise: 1000,
+      taxRateBasisPoints: 0, isVegetarian: true);
+    await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Dosa', sku: 'DOSA-001', pricePaise: 2000,
+      taxRateBasisPoints: 0, isVegetarian: true);
+
+    await receive(type: 'kitchen_station', id: 'station-drinks',
+      key: 'station:drinks:v1', payload: {
+        'id': 'station-drinks', 'name': 'Drinks', 'printer_id': null,
+        'is_active': true, 'sort_order': 1,
+        'created_at_utc_ms': 1000, 'updated_at_utc_ms': 1000,
+      });
+    expect((await processor.processReceived()).processed, 1);
+    await receive(type: 'menu_item_kitchen_station', id: 'TEA-001',
+      key: 'route:tea:v1', payload: {
+        'sku': 'TEA-001', 'station_id': 'station-drinks',
+        'updated_at_utc_ms': 1100,
+      }, receivedAt: 1100);
+    expect((await processor.processReceived()).processed, 1);
+
+    await receive(type: 'order', id: 'order-multi-kot',
+      key: 'order:multi-kot:v1', payload: {
+        'id': 'order-multi-kot', 'order_number': 'T-MULTI',
+        'order_type': 'takeaway', 'subtotal_paise': 3000,
+        'tax_paise': 0, 'total_paise': 3000, 'created_at_utc_ms': 1200,
+        'items': [
+          {'id': 'order-item-tea', 'sku_snapshot': 'TEA-001',
+            'item_name_snapshot': 'Tea', 'quantity_milli': 1000,
+            'unit_price_paise': 1000, 'tax_rate_basis_points': 0,
+            'discount_paise': 0, 'line_total_paise': 1000,
+            'created_at_utc_ms': 1200},
+          {'id': 'order-item-dosa', 'sku_snapshot': 'DOSA-001',
+            'item_name_snapshot': 'Dosa', 'quantity_milli': 1000,
+            'unit_price_paise': 2000, 'tax_rate_basis_points': 0,
+            'discount_paise': 0, 'line_total_paise': 2000,
+            'created_at_utc_ms': 1200},
+        ],
+      }, receivedAt: 1200);
+    expect((await processor.processReceived()).processed, 1);
+
+    final db = await database.database;
+    final tickets = await db.query('kot_tickets',
+      where: 'order_id = ?', whereArgs: ['order-multi-kot']);
+    expect(tickets, hasLength(2));
+    final drinks = tickets.singleWhere((row) => row['station_id'] == 'station-drinks');
+    final main = tickets.singleWhere((row) => row['station_id'] == 'default-kitchen');
+
+    await receive(type: 'kot_ticket', id: 'terminal-drinks-ticket',
+      key: 'ticket:drinks:preparing', payload: {
+        'id': 'terminal-drinks-ticket', 'order_id': 'order-multi-kot',
+        'station_id': 'station-drinks', 'status': 'preparing',
+        'updated_at_utc_ms': 1300,
+      }, receivedAt: 1300);
+    expect((await processor.processReceived()).processed, 1);
+    expect((await db.query('kot_tickets', where: 'id = ?',
+      whereArgs: [drinks['id']])).single['status'], 'preparing');
+    expect((await db.query('kot_tickets', where: 'id = ?',
+      whereArgs: [main['id']])).single['status'], 'queued');
+
+    final drinksItem = (await db.query('kot_items',
+      where: 'kot_ticket_id = ?', whereArgs: [drinks['id']])).single;
+    final terminalItemEvent = {
+      'id': 'terminal-kot-item-tea', 'order_id': 'order-multi-kot',
+      'order_item_id': 'order-item-tea', 'status': 'preparing',
+      'updated_at_utc_ms': 1400,
+    };
+    await receive(type: 'kot_item_status', id: 'terminal-kot-item-tea',
+      key: 'item:tea:preparing', payload: terminalItemEvent, receivedAt: 1400);
+    expect((await processor.processReceived()).processed, 1);
+    expect((await db.query('kot_items', where: 'id = ?',
+      whereArgs: [drinksItem['id']])).single['status'], 'preparing');
+
+    await receive(type: 'kot_item_status', id: 'terminal-kot-item-tea',
+      key: 'item:tea:preparing-replay', payload: terminalItemEvent, receivedAt: 1500);
+    final replay = await processor.processReceived();
+    expect(replay.processed, 1);
+    expect(replay.rejected, 0);
+    expect(await db.query('kot_ticket_events',
+      where: 'idempotency_key = ?', whereArgs: ['sync:$deviceId:item:tea:preparing']),
+      hasLength(1));
+    expect(teaId, isNotEmpty);
+  });
+
+
 }
