@@ -1139,6 +1139,9 @@ void main() {
     final first = await processor.processReceived();
     final originalStatus = await inbox.getEventStatus(
       sourceDeviceId: deviceId, idempotencyKey: 'ingredient-sale-original');
+    if (first.processed != 1 || first.rejected != 0) {
+      throw StateError('Ingredient sync diagnostic: processed=${first.processed}, rejected=${first.rejected}, inbox=${originalStatus?['status']}, last_error=${originalStatus?['last_error']}');
+    }
     expect(first.processed, 1,
       reason: 'Ingredient event status: ${originalStatus?['status']}; error: ${originalStatus?['last_error']}');
     expect(first.rejected, 0);
