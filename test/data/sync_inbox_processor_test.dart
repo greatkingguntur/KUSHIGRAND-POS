@@ -388,7 +388,7 @@ void main() {
       receivedAt: 2000,
     );
     final first = await processor.processReceived();
-    expect(first.processed, 1);
+    expect(first.processed, 1, reason: 'Deferred ingredient movement: ${(await inbox.getEventStatus(sourceDeviceId: deviceId, idempotencyKey: 'ingredient-sale-original'))?['last_error']}');
     expect(first.rejected, 0);
 
     await receive(
