@@ -39,7 +39,7 @@ hooks:
     sqlite3:
       source:
         android: system
-        default: system
+        default: sqlite3
       name:
         android: sqlite
         default: sqlite3
