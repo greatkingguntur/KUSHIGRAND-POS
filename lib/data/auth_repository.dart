@@ -14,6 +14,11 @@ enum PosPermission {
   deleteMenuItems,
   manageInventory,
   manageKitchenStations,
+  takeOrders,
+  viewOrders,
+  viewTables,
+  manageTables,
+  sendKitchenOrders,
 }
 
 class AuthenticatedUser {
@@ -56,9 +61,10 @@ class AuthRepository {
       PosPermission.deleteMenuItems,
   PosPermission.manageInventory,
     },
-    'manager': {PosPermission.manageMenu},
-    'cashier': {},
-    'kitchen': {},
+    'manager': {PosPermission.manageMenu, PosPermission.takeOrders, PosPermission.viewOrders, PosPermission.viewTables, PosPermission.manageTables, PosPermission.sendKitchenOrders},
+    'cashier': {PosPermission.takeOrders, PosPermission.viewOrders, PosPermission.viewTables, PosPermission.sendKitchenOrders},
+    'server': {PosPermission.takeOrders, PosPermission.viewOrders, PosPermission.viewTables, PosPermission.sendKitchenOrders},
+    'kitchen': {PosPermission.viewOrders, PosPermission.sendKitchenOrders},
   };
 
   static String _id() {
@@ -122,7 +128,7 @@ class AuthRepository {
       where: 'user_id = ? AND granted = 1',
       whereArgs: [userId],
     );
-    final permissions = <PosPermission>{};
+    final permissions = <PosPermission>{...(_roleDefaults[row['role'] as String] ?? const <PosPermission>{})};
     for (final permissionRow in permissionRows) {
       for (final permission in PosPermission.values) {
         if (permission.name == permissionRow['permission']) {
@@ -169,7 +175,8 @@ class AuthRepository {
         'created_at_utc_ms': now,
         'updated_at_utc_ms': now,
       });
-      for (final permission in permissions) {
+      final effectivePermissions = <PosPermission>{...(_roleDefaults[role] ?? const <PosPermission>{}), ...permissions};
+      for (final permission in effectivePermissions) {
         await txn.insert('user_permissions', {
           'user_id': id,
           'permission': permission.name,
@@ -183,7 +190,7 @@ class AuthRepository {
         'action': 'staff_created',
         'entity_type': 'user',
         'entity_id': id,
-        'details_json': jsonEncode({'role': role, 'permissions': permissions.map((e) => e.name).toList()}),
+        'details_json': jsonEncode({'role': role, 'permissions': effectivePermissions.map((e) => e.name).toList()}),
         'created_at_utc_ms': now,
       });
     });
