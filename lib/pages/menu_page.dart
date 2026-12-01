@@ -623,51 +623,58 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final compact = screen.width < 440;
+    final dialogWidth = (screen.width - 32).clamp(280.0, 560.0);
+    final dialogHeight = (screen.height * 0.62).clamp(240.0, 520.0);
     return AlertDialog(
-      title: Text('Review all imported items (${widget.items.length})'),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      title: Text('Review imported items (${widget.items.length})'),
       content: SizedBox(
-        width: 560,
-        height: 520,
+        width: dialogWidth,
+        height: dialogHeight,
         child: Column(
           children: [
-            const Text('Verify every printed price and GST rate below. Nothing is approved until you tap Approve all.'),
+            const Text('Verify the details below. Nothing is approved until you tap Approve all.'),
             const SizedBox(height: 8),
             Expanded(
               child: ListView.separated(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 itemCount: widget.items.length,
                 separatorBuilder: (_, __) => const Divider(height: 16),
                 itemBuilder: (context, index) {
                   final item = widget.items[index];
+                  final priceField = TextField(
+                    controller: prices[item.id],
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Verified price (₹)'),
+                  );
+                  final taxField = DropdownButtonFormField<int>(
+                    initialValue: taxes[item.id],
+                    decoration: const InputDecoration(labelText: 'GST'),
+                    items: [0, 500, 1200, 1800, 2800]
+                        .map((rate) => DropdownMenuItem(value: rate, child: Text('${rate / 100}%')))
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) setState(() => taxes[item.id] = value);
+                    },
+                  );
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(item.name, style: Theme.of(context).textTheme.titleSmall),
+                      Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall),
                       Text('Source page: ${item.sourcePage ?? 'Unknown'}'),
-                      Row(
+                      const SizedBox(height: 6),
+                      if (compact) ...[
+                        priceField,
+                        const SizedBox(height: 8),
+                        taxField,
+                      ] else Row(
                         children: [
-                          Expanded(
-                            child: TextField(
-                              controller: prices[item.id],
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              decoration: const InputDecoration(labelText: 'Verified price (₹)'),
-                            ),
-                          ),
+                          Expanded(child: priceField),
                           const SizedBox(width: 12),
-                          Expanded(
-                            child: DropdownButtonFormField<int>(
-                              initialValue: taxes[item.id],
-                              decoration: const InputDecoration(labelText: 'GST'),
-                              items: [0, 500, 1200, 1800, 2800]
-                                  .map((rate) => DropdownMenuItem(
-                                        value: rate,
-                                        child: Text('${rate / 100}%'),
-                                      ))
-                                  .toList(),
-                              onChanged: (value) {
-                                if (value != null) setState(() => taxes[item.id] = value);
-                              },
-                            ),
-                          ),
+                          Expanded(child: taxField),
                         ],
                       ),
                     ],
