@@ -33,36 +33,25 @@ class _DiningTablesPageState extends State<DiningTablesPage> {
   }
 
   Future<void> editTable({Map<String, Object?>? table}) async {
-    final name = TextEditingController(text: table?['name'] as String? ?? '');
-    final capacity = TextEditingController(text: (table?['capacity'] as int? ?? 2).toString());
     final result = await showDialog<(String, int)>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(table == null ? 'Add dining table' : 'Edit dining table'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, autofocus: true, decoration: const InputDecoration(labelText: 'Table name')),
-          TextField(controller: capacity, keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Seating capacity')),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () {
-            final count = int.tryParse(capacity.text);
-            if (name.text.trim().isNotEmpty && count != null && count > 0) {
-              Navigator.pop(context, (name.text.trim(), count));
-            }
-          }, child: const Text('Save')),
-        ],
-      ),
+      builder: (_) => _DiningTableEditorDialog(table: table),
     );
-    name.dispose(); capacity.dispose();
-    if (result == null) return;
+    if (!mounted || result == null) return;
     try {
-      await repository.saveTable(actor: widget.actor, id: table?['id'] as String?,
-        name: result.$1, capacity: result.$2);
+      await repository.saveTable(
+        actor: widget.actor,
+        id: table?['id'] as String?,
+        name: result.$1,
+        capacity: result.$2,
+      );
       await refresh();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
     }
   }
 
@@ -115,6 +104,77 @@ class _DiningTablesPageState extends State<DiningTablesPage> {
               },
             ),
         ),
+    );
+  }
+}
+
+
+class _DiningTableEditorDialog extends StatefulWidget {
+  const _DiningTableEditorDialog({this.table});
+
+  final Map<String, Object?>? table;
+
+  @override
+  State<_DiningTableEditorDialog> createState() => _DiningTableEditorDialogState();
+}
+
+class _DiningTableEditorDialogState extends State<_DiningTableEditorDialog> {
+  late final TextEditingController nameController;
+  late final TextEditingController capacityController;
+
+  @override
+  void initState() {
+    super.initState();
+    nameController = TextEditingController(
+      text: widget.table?['name'] as String? ?? '',
+    );
+    capacityController = TextEditingController(
+      text: (widget.table?['capacity'] as int? ?? 2).toString(),
+    );
+  }
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    capacityController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.table == null ? 'Add dining table' : 'Edit dining table'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: nameController,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Table name'),
+          ),
+          TextField(
+            controller: capacityController,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Seating capacity'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final name = nameController.text.trim();
+            final capacity = int.tryParse(capacityController.text);
+            if (name.isNotEmpty && capacity != null && capacity > 0) {
+              Navigator.pop(context, (name, capacity));
+            }
+          },
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }
