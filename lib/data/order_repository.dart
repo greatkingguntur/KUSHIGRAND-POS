@@ -933,11 +933,13 @@ class OrderRepository {
     final ticketRows = await txn.query('kot_tickets',
       columns: ['status'], where: 'order_id = ?', whereArgs: [orderId]);
     final ticketStates = ticketRows.map((row) => row['status'] as String).toList();
-    final orderStatus = ticketStates.isNotEmpty && ticketStates.every((s) => s == 'served' || s == 'cancelled')
-        ? 'served'
-        : ticketStates.isNotEmpty && ticketStates.every((s) => s == 'ready' || s == 'served' || s == 'cancelled')
-            ? 'ready'
-            : ticketStates.any((s) => s == 'preparing') ? 'preparing' : 'placed';
+    final orderStatus = ticketStates.isNotEmpty && ticketStates.every((s) => s == 'cancelled')
+        ? 'cancelled'
+        : ticketStates.isNotEmpty && ticketStates.every((s) => s == 'served' || s == 'cancelled')
+            ? 'served'
+            : ticketStates.isNotEmpty && ticketStates.every((s) => s == 'ready' || s == 'served' || s == 'cancelled')
+                ? 'ready'
+                : ticketStates.any((s) => s == 'preparing') ? 'preparing' : 'placed';
     await txn.update('orders', {'status': orderStatus, 'updated_at_utc_ms': now},
       where: 'id = ?', whereArgs: [orderId]);
   }
