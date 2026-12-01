@@ -80,21 +80,6 @@ class _KitchenPageState extends State<KitchenPage> {
     super.dispose();
   }
 
-  String _nextStatus(String status) => switch (status) {
-    'queued' => 'preparing',
-    'preparing' => 'ready',
-    'ready' => 'served',
-    _ => status,
-  };
-
-  String _actionLabel(String status) => switch (status) {
-    'queued' => 'Start preparing',
-    'preparing' => 'Mark ready',
-    'ready' => 'Mark served',
-    _ => 'Completed',
-  };
-
-
   Future<void> _updateItemStatus(Map<String, Object?> item, String next) async {
     final itemId = item['id'] as String;
     final messenger = ScaffoldMessenger.of(context);
