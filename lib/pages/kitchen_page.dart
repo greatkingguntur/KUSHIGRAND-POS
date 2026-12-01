@@ -1,4 +1,6 @@
 // ignore: deprecated_member_use
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 
@@ -24,18 +26,37 @@ class _KitchenPageState extends State<KitchenPage> {
   final Map<String, List<Map<String, Object?>>> items = {};
   bool loading = true;
   String? error;
+  Timer? _refreshTimer;
+  bool _refreshInProgress = false;
+  String? _stationId;
+  List<Map<String, Object?>> _stations = [];
   final Set<String> updating = {};
 
   @override
   void initState() {
     super.initState();
+    _loadStations();
     refresh();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted && !_refreshInProgress) refresh(showLoading: false);
+    });
   }
 
-  Future<void> refresh() async {
-    setState(() { loading = true; error = null; });
+  Future<void> _loadStations() async {
     try {
-      final rows = await repository.getKitchenTickets();
+      final rows = await repository.getKitchenStations();
+      if (mounted) setState(() => _stations = rows);
+    } catch (_) {
+      // The ticket list remains usable if station metadata cannot be loaded.
+    }
+  }
+
+  Future<void> refresh({bool showLoading = true}) async {
+    if (_refreshInProgress) return;
+    _refreshInProgress = true;
+    if (showLoading && mounted) setState(() { loading = true; error = null; });
+    try {
+      final rows = await repository.getKitchenTickets(stationId: _stationId);
       final loadedItems = <String, List<Map<String, Object?>>>{};
       for (final ticket in rows) {
         final id = ticket['id'] as String;
@@ -48,7 +69,15 @@ class _KitchenPageState extends State<KitchenPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() { error = e.toString(); loading = false; });
+    } finally {
+      _refreshInProgress = false;
     }
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
   }
 
   String _nextStatus(String status) => switch (status) {
@@ -147,7 +176,31 @@ class _KitchenPageState extends State<KitchenPage> {
       ]),
       ));
     }
-    return RefreshIndicator(
+    return Column(children: [
+      if (_stations.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Row(children: [
+            const Text('Kitchen station'),
+            const SizedBox(width: 12),
+            Expanded(child: DropdownButton<String?>(
+              isExpanded: true,
+              value: _stationId,
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('All stations')),
+                ..._stations.map((station) => DropdownMenuItem<String?>(
+                  value: station['id'] as String,
+                  child: Text(station['name'] as String),
+                )),
+              ],
+              onChanged: (value) {
+                setState(() => _stationId = value);
+                refresh();
+              },
+            )),
+          ]),
+        ),
+      Expanded(child: RefreshIndicator(
       onRefresh: refresh,
       child: tickets.isEmpty
         ? ListView(children: const [
@@ -233,6 +286,7 @@ class _KitchenPageState extends State<KitchenPage> {
               ));
             },
           ),
-    );
+      )),
+    ]);
   }
 }
