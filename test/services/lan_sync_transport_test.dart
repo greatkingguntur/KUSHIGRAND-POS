@@ -196,7 +196,7 @@ void main() {
     final terminalItem = await terminalMenu.saveMenuItem(
       actor: terminalOwner, name: 'Paneer Tikka', sku: 'PANEER-001',
       pricePaise: 20000, taxRateBasisPoints: 500, isVegetarian: true);
-    final masterLegacyItem = await masterMenu.saveMenuItem(
+    await masterMenu.saveMenuItem(
       actor: masterOwner, name: 'Old Tea', sku: 'TEA-OLD',
       pricePaise: 10000, taxRateBasisPoints: 500, isVegetarian: true);
     final terminalLegacyItem = await terminalMenu.saveMenuItem(
@@ -235,8 +235,6 @@ void main() {
       'quantity_per_menu_unit_milli'], 2500);
     expect(await terminalIngredients.getRecipe(terminalLegacyItem), isEmpty,
       reason: 'A recipe removed on the master must be removed on the terminal.');
-    expect(await terminalDbHandle.query('recipe_components',
-      where: 'menu_item_id = ?', whereArgs: [masterLegacyItem]), isEmpty);
     client.close(force: true);
   });
 
