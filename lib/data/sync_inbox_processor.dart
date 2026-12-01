@@ -668,6 +668,20 @@ class SyncInboxProcessor {
       }
       final existing = await txn.query('menu_modifier_groups',
         where: 'id = ?', whereArgs: [id], limit: 1);
+      if (existing.isNotEmpty) {
+        final currentVersion = existing.single['updated_at_utc_ms'] as int;
+        if (currentVersion > updated) return;
+        if (currentVersion == updated) {
+          final current = existing.single;
+          final identical = current['name'] == name.trim() &&
+              current['modifier_type'] == type &&
+              current['selection_min'] == min &&
+              current['selection_max'] == max &&
+              current['is_active'] == active;
+          if (identical) return;
+          throw StateError('Modifier group update conflicts with an existing record at the same version.');
+        }
+      }
       if (existing.isEmpty) {
         await txn.insert('menu_modifier_groups', {
           'id': id, 'name': name.trim(), 'modifier_type': type,
@@ -704,6 +718,20 @@ class SyncInboxProcessor {
       if (group.isEmpty) throw const SyncDependencyPending('Waiting for modifier group before applying its option.');
       final existing = await txn.query('menu_modifier_options',
         where: 'id = ?', whereArgs: [id], limit: 1);
+      if (existing.isNotEmpty) {
+        final currentVersion = existing.single['updated_at_utc_ms'] as int;
+        if (currentVersion > updated) return;
+        if (currentVersion == updated) {
+          final current = existing.single;
+          final identical = current['group_id'] == groupId &&
+              current['name'] == name.trim() &&
+              current['price_delta_paise'] == price &&
+              current['is_available'] == available &&
+              current['sort_order'] == sort;
+          if (identical) return;
+          throw StateError('Modifier option update conflicts with an existing record at the same version.');
+        }
+      }
       if (existing.isEmpty) {
         await txn.insert('menu_modifier_options', {
           'id': id, 'group_id': groupId, 'name': name.trim(),
