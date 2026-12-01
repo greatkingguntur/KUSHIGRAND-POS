@@ -28,6 +28,7 @@ void main() {
     menuItemId = await MenuRepository(database).saveMenuItem(
       actor: owner,
       name: 'Idli',
+      sku: 'IDLI-001',
       pricePaise: 3000,
       taxRateBasisPoints: 500,
       isVegetarian: true,
