@@ -57,13 +57,15 @@ class _DiningTablesPageState extends State<DiningTablesPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.actor.user.role != 'owner') {
-      return const Center(child: Text('Only the owner can manage dining tables.'));
+    if (!widget.actor.can(PosPermission.viewTables)) {
+      return const Center(child: Text('You do not have permission to view dining tables.'));
     }
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => editTable(), icon: const Icon(Icons.add), label: const Text('Add table')),
+      floatingActionButton: widget.actor.can(PosPermission.manageTables)
+          ? FloatingActionButton.extended(
+              onPressed: () => editTable(), icon: const Icon(Icons.add), label: const Text('Add table'))
+          : null,
       body: loading ? const Center(child: CircularProgressIndicator())
         : error != null ? Center(child: Text(error!))
         : RefreshIndicator(
@@ -82,7 +84,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> {
                   leading: CircleAvatar(child: Icon(occupied ? Icons.person : Icons.table_restaurant)),
                   title: Text(table['name'] as String),
                   subtitle: Text('${table['capacity']} seats • ${!active ? 'Inactive' : occupied ? 'Occupied • ${table['active_order_number']}' : 'Available'}'),
-                  trailing: PopupMenuButton<String>(
+                  trailing: widget.actor.can(PosPermission.manageTables) ? PopupMenuButton<String>(
                     onSelected: (value) async {
                       if (value == 'edit') { await editTable(table: table); return; }
                       final messenger = ScaffoldMessenger.of(context);
@@ -99,7 +101,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> {
                       PopupMenuItem(value: active ? 'deactivate' : 'activate',
                         child: Text(active ? 'Deactivate' : 'Activate')),
                     ],
-                  ),
+                  ) : null,
                 ));
               },
             ),
