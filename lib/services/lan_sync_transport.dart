@@ -422,7 +422,7 @@ class LanSyncClient implements TerminalSyncClient {
           'menu_item_id': menuRows.single['id'],
           'group_id': assignment['group_id'],
           'sort_order': assignment['sort_order'],
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        });
       }
     });
   }
