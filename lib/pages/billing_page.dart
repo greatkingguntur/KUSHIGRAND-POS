@@ -19,6 +19,26 @@ class BillingPage extends StatefulWidget {
   State<BillingPage> createState() => _BillingPageState();
 }
 
+class _BillingCartLine {
+  _BillingCartLine({
+    required this.id,
+    required this.item,
+    required this.quantity,
+    required this.modifierOptionIds,
+    required this.instruction,
+    required this.modifierPricePaise,
+    this.modifierNames = const [],
+  });
+
+  final String id;
+  final MenuItem item;
+  int quantity;
+  final List<String> modifierOptionIds;
+  final String instruction;
+  final int modifierPricePaise;
+  final List<String> modifierNames;
+}
+
 class _BillingPageState extends State<BillingPage> {
   final menuRepository = MenuRepository(AppDatabase.instance);
   final orderRepository = OrderRepository(AppDatabase.instance);
@@ -28,9 +48,7 @@ class _BillingPageState extends State<BillingPage> {
   String? selectedTableId;
   final searchController = TextEditingController();
   List<MenuItem> menuItems = [];
-  final Map<String, int> quantities = {};
-  final Map<String, List<String>> selectedModifiers = {};
-  final Map<String, String> itemInstructions = {};
+  final List<_BillingCartLine> cartLines = [];
   String orderType = 'dine_in';
   String search = '';
   bool loading = true;
@@ -66,30 +84,34 @@ class _BillingPageState extends State<BillingPage> {
     try {
       final items = await menuRepository.getMenuItems(availableOnly: true);
       final attempt = await orderRepository.getCheckoutAttempt();
+      final restoredLines = <_BillingCartLine>[];
       if (attempt != null) {
         for (final raw in (attempt['lines'] as List<dynamic>? ?? const [])) {
-          final line = Map<String, dynamic>.from(raw as Map);
-          final itemId = line['menu_item_id'] as String;
-          modifierPrices[itemId] = await customizationRepository.getOptionPriceTotal(
-            List<String>.from(line['modifier_option_ids'] as List? ?? const []),
-          );
+          final saved = Map<String, dynamic>.from(raw as Map);
+          final item = items.where((entry) => entry.id == saved['menu_item_id']).firstOrNull;
+          if (item == null) continue;
+          final optionIds = List<String>.from(saved['modifier_option_ids'] as List? ?? const []);
+          final modifierPrice = await customizationRepository.getOptionPriceTotal(optionIds);
+          restoredLines.add(_BillingCartLine(
+            id: _key(),
+            item: item,
+            quantity: ((saved['quantity_milli'] as int) / 1000).ceil(),
+            modifierOptionIds: optionIds,
+            instruction: saved['notes'] as String? ?? '',
+            modifierPricePaise: modifierPrice,
+          ));
         }
       }
       if (!mounted) return;
       setState(() {
         menuItems = items;
         pendingCheckout = attempt;
+        cartLines
+          ..clear()
+          ..addAll(restoredLines);
         if (attempt != null) {
           orderType = attempt['order_type'] as String;
           selectedTableId = attempt['table_id'] as String?;
-          final savedLines = (attempt['lines'] as List<dynamic>? ?? []);
-          for (final raw in savedLines) {
-            final line = Map<String, dynamic>.from(raw as Map);
-            final itemId = line['menu_item_id'] as String;
-            quantities[itemId] = (line['quantity_milli'] as int) ~/ 1000;
-            selectedModifiers[itemId] = List<String>.from(line['modifier_option_ids'] as List? ?? const []);
-            itemInstructions[itemId] = line['notes'] as String? ?? '';
-          }
         }
         loading = false;
       });
@@ -114,28 +136,13 @@ class _BillingPageState extends State<BillingPage> {
     }
   }
 
-  int get subtotalPaise {
-    var total = 0;
-    for (final item in menuItems) {
-      final quantity = quantities[item.id] ?? 0;
-      final modifiers = selectedModifiers[item.id] ?? const <String>[];
-      total += (item.pricePaise + _modifierPrice(item.id, modifiers)) * quantity;
-    }
-    return total;
-  }
+  int get subtotalPaise => cartLines.fold<int>(
+      0, (total, line) => total + (line.item.pricePaise + line.modifierPricePaise) * line.quantity);
 
-  int get taxPaise {
-    var total = 0;
-    for (final item in menuItems) {
-      final quantity = quantities[item.id] ?? 0;
-      final lineBase = (item.pricePaise + _modifierPrice(item.id, selectedModifiers[item.id] ?? const [])) * quantity;
-      total += ((lineBase * item.taxRateBasisPoints) + 5000) ~/ 10000;
-    }
-    return total;
-  }
-
-  int _modifierPrice(String itemId, List<String> optionIds) => modifierPrices[itemId] ?? 0;
-  final Map<String, int> modifierPrices = {};
+  int get taxPaise => cartLines.fold<int>(0, (total, line) {
+    final lineBase = (line.item.pricePaise + line.modifierPricePaise) * line.quantity;
+    return total + ((lineBase * line.item.taxRateBasisPoints) + 5000) ~/ 10000;
+  });
 
   Future<void> addCustomizedItem(MenuItem item) async {
     final groups = await customizationRepository.getGroups(menuItemId: item.id, activeOnly: true);
@@ -144,7 +151,7 @@ class _BillingPageState extends State<BillingPage> {
     for (final group in groups) {
       selected[group.id] = [];
     }
-    final instruction = TextEditingController(text: itemInstructions[item.id] ?? '');
+    final instruction = TextEditingController();
     String? validation;
     final result = await showDialog<Map<String, Object?>?>(
       context: context,
@@ -206,6 +213,7 @@ class _BillingPageState extends State<BillingPage> {
                 'ids': selected.values.expand((values) => values).map((option) => option.id).toList(),
                 'names': selected.values.expand((values) => values).map((option) => option.name).toList(),
                 'instruction': instruction.text.trim(),
+                'names': selected.values.expand((values) => values).map((option) => option.name).toList(),
                 'price': selected.values.expand((values) => values).fold<int>(0, (sum, option) => sum + option.priceDeltaPaise),
               });
             }, child: const Text('Add to bill')),
@@ -215,24 +223,31 @@ class _BillingPageState extends State<BillingPage> {
     instruction.dispose();
     if (result == null || !mounted) return;
     setState(() {
-      selectedModifiers[item.id] = List<String>.from(result['ids'] as List);
-      modifierPrices[item.id] = result['price'] as int;
-      itemInstructions[item.id] = result['instruction'] as String;
-      quantities[item.id] = (quantities[item.id] ?? 0) + 1;
+      cartLines.add(_BillingCartLine(
+        id: _key(),
+        item: item,
+        quantity: 1,
+        modifierOptionIds: List<String>.from(result['ids'] as List),
+        instruction: result['instruction'] as String,
+        modifierPricePaise: result['price'] as int,
+        modifierNames: List<String>.from(result['names'] as List),
+      ));
     });
   }
 
   int get totalPaise => subtotalPaise + taxPaise;
-  int get itemCount => quantities.values.fold(0, (sum, quantity) => sum + quantity);
+  int get itemCount => cartLines.fold<int>(0, (sum, line) => sum + line.quantity);
+  int quantityFor(MenuItem item) => cartLines
+      .where((line) => line.item.id == item.id)
+      .fold<int>(0, (sum, line) => sum + line.quantity);
 
   void changeQuantity(MenuItem item, int delta) {
     setState(() {
-      final next = (quantities[item.id] ?? 0) + delta;
-      if (next <= 0) {
-        quantities.remove(item.id);
-      } else {
-        quantities[item.id] = next;
-      }
+      final matches = cartLines.where((line) => line.item.id == item.id).toList();
+      if (matches.isEmpty) return;
+      final line = matches.last;
+      line.quantity += delta;
+      if (line.quantity <= 0) cartLines.remove(line);
     });
   }
 
@@ -357,13 +372,12 @@ class _BillingPageState extends State<BillingPage> {
         'payments': options['payments'],
         'order_type': orderType,
         'table_id': orderType == 'dine_in' ? selectedTableId : null,
-        'lines': menuItems.where((item) => (quantities[item.id] ?? 0) > 0)
-          .map((item) => {
-            'menu_item_id': item.id,
-            'quantity_milli': quantities[item.id]! * 1000,
-            'modifier_option_ids': selectedModifiers[item.id] ?? const <String>[],
-            'notes': itemInstructions[item.id] ?? '',
-          }).toList(),
+        'lines': cartLines.map((line) => {
+          'menu_item_id': line.item.id,
+          'quantity_milli': line.quantity * 1000,
+          'modifier_option_ids': line.modifierOptionIds,
+          'notes': line.instruction,
+        }).toList(),
       };
       // Persist before the first write to orders/payments. Surface storage
       // failures in the bill instead of leaving the checkout button unresponsive.
@@ -423,7 +437,7 @@ class _BillingPageState extends State<BillingPage> {
       await orderRepository.completeCheckoutAttempt();
       if (!mounted) return;
       setState(() {
-        quantities.clear();
+        cartLines.clear();
         submitting = false;
         selectedTableId = null;
         pendingCheckout = null;
@@ -468,7 +482,7 @@ class _BillingPageState extends State<BillingPage> {
                   separatorBuilder: (_, __) => const Divider(height: 1),
                   itemBuilder: (context, index) {
                     final item = visibleItems[index];
-                    final quantity = quantities[item.id] ?? 0;
+                    final quantity = quantityFor(item);
                     return ListTile(
                       contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       leading: Icon(item.isVegetarian ? Icons.eco_outlined : Icons.restaurant,
@@ -531,16 +545,34 @@ class _BillingPageState extends State<BillingPage> {
               ),
               const SizedBox(height: 12),
             ],
-            Expanded(child: quantities.isEmpty
+            Expanded(child: cartLines.isEmpty
               ? const Center(child: Text('Add items to start a bill.'))
-              : ListView(children: menuItems.where((item) => (quantities[item.id] ?? 0) > 0).map((item) {
-                  final quantity = quantities[item.id]!;
+              : ListView(children: cartLines.map((line) {
+                  final unitPrice = line.item.pricePaise + line.modifierPricePaise;
+                  final details = [
+                    if (line.modifierNames.isNotEmpty) line.modifierNames.join(', '),
+                    if (line.instruction.isNotEmpty) line.instruction,
+                  ].join(' • ');
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 7),
                     child: Row(children: [
-                      Expanded(child: Text('${item.name}\n$quantity × ${money(item.pricePaise)}',
-                        maxLines: 2, overflow: TextOverflow.ellipsis)),
-                      Text(money(item.pricePaise * quantity)),
+                      Expanded(child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(line.item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          Text('${line.quantity} × ${money(unitPrice)}',
+                            style: Theme.of(context).textTheme.bodySmall),
+                          if (details.isNotEmpty) Text(details,
+                            style: Theme.of(context).textTheme.bodySmall),
+                        ],
+                      )),
+                      Text(money(unitPrice * line.quantity)),
+                      IconButton(
+                        tooltip: 'Remove line',
+                        onPressed: submitting || pendingCheckout != null
+                            ? null : () => setState(() => cartLines.remove(line)),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
                     ]),
                   );
                 }).toList())),
