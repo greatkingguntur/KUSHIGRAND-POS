@@ -488,7 +488,9 @@ class OrderRepository {
     final db = await _database.database;
     return db.rawQuery('''
       SELECT ki.id, ki.quantity_milli, ki.status, oi.item_name_snapshot,
-        oi.notes
+        oi.notes,
+        (SELECT GROUP_CONCAT(m.group_name_snapshot || ': ' || m.option_name_snapshot, ', ')
+          FROM order_item_modifiers m WHERE m.order_item_id = oi.id) AS modifiers
       FROM kot_items ki
       JOIN order_items oi ON oi.id = ki.order_item_id
       WHERE ki.kot_ticket_id = ?
