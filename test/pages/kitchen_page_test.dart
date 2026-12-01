@@ -46,14 +46,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Order:'), findsOneWidget);
 
-    await orders.createOrder(
+    final secondOrder = await orders.createOrder(
       actor: owner, idempotencyKey: 'kitchen-auto-refresh-second',
       orderType: 'takeaway',
       lines: [OrderLineInput(menuItemId: menuItemId, quantityMilli: 2000)],
     );
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Order:'), findsNWidgets(2));
+    await tester.scrollUntilVisible(
+      find.textContaining(secondOrder.orderNumber),
+      350,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.textContaining(secondOrder.orderNumber), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
