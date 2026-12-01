@@ -130,6 +130,23 @@ class LanSyncServer {
       });
       return;
     }
+    if (request.method == 'GET' && request.uri.path == '/v1/ingredient-recipes') {
+      final deviceId = request.headers.value('x-device-id') ?? '';
+      final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
+      if (!authorization.startsWith('Bearer ') || authorization.length <= 7 ||
+          !await _inbox.validatePairing(
+            sourceDeviceId: deviceId,
+            pairingToken: authorization.substring(7),
+          )) {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await _writeJson(request.response, {'error': 'Valid terminal pairing is required.'});
+        return;
+      }
+      final snapshot = await _inbox.getIngredientRecipeSnapshot();
+      request.response.statusCode = HttpStatus.ok;
+      await _writeJson(request.response, {'protocol': 1, 'catalogue': snapshot});
+      return;
+    }
     if (request.method == 'GET' && request.uri.path == '/v1/menu-customizations') {
       final deviceId = request.headers.value('x-device-id') ?? '';
       final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
