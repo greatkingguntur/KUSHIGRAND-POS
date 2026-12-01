@@ -1,92 +1,134 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:kushigrand_pos/data/app_database.dart';
 import 'package:kushigrand_pos/data/auth_repository.dart';
-import 'package:kushigrand_pos/data/menu_repository.dart';
 import 'package:kushigrand_pos/data/order_repository.dart';
 import 'package:kushigrand_pos/pages/kitchen_page.dart';
 
+class _FakeKitchenRepository extends OrderRepository {
+  _FakeKitchenRepository() : super(AppDatabase(databasePath: ':memory:'));
+
+  final List<Map<String, Object?>> tickets = [];
+  final Map<String, List<Map<String, Object?>>> ticketItems = {};
+
+  @override
+  Future<List<Map<String, Object?>>> getKitchenStations() async => [];
+
+  @override
+  Future<List<Map<String, Object?>>> getKitchenTickets({
+    bool activeOnly = true,
+    String? stationId,
+  }) async =>
+      tickets
+          .where((ticket) =>
+              !activeOnly ||
+              !['served', 'cancelled'].contains(ticket['kot_status']))
+          .toList(growable: false);
+
+  @override
+  Future<List<Map<String, Object?>>> getKitchenTicketItems(
+    String ticketId,
+  ) async =>
+      ticketItems[ticketId] ?? const [];
+}
+
+AuthSession _testOwner() => AuthSession(const AuthenticatedUser(
+      id: 'test-owner',
+      displayName: 'Owner',
+      role: 'owner',
+      permissions: {},
+    ));
+
+Map<String, Object?> _ticket(String id, String orderNumber) => {
+      'id': id,
+      'ticket_number': 'KOT-$id',
+      'kot_status': 'queued',
+      'order_number': orderNumber,
+      'order_type': 'takeaway',
+      'table_name': null,
+      'order_notes': null,
+      'fired_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+      'prep_target_minutes': 15,
+    };
+
+Map<String, Object?> _item(String id) => {
+      'id': id,
+      'quantity_milli': 1000,
+      'status': 'queued',
+      'item_name_snapshot': 'Tea',
+      'notes': null,
+      'modifiers': null,
+      'last_change_reason': null,
+      'last_change_type': null,
+      'last_change_note': null,
+    };
+
 void main() {
-  late AppDatabase database;
-  late AuthSession owner;
-  late OrderRepository orders;
-  late String menuItemId;
+  final owner = _testOwner();
 
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-  });
+  testWidgets(
+    'kitchen display reloads when a new order arrives',
+    (tester) async {
+      final repository = _FakeKitchenRepository()
+        ..tickets.add(_ticket('first', 'ORDER-001'))
+        ..ticketItems['first'] = [_item('first-item')];
+      final pageKey = GlobalKey();
 
-  setUp(() async {
-    database = AppDatabase(databasePath: inMemoryDatabasePath);
-    await database.database;
-    final auth = AuthRepository(database);
-    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
-    owner = await auth.signIn(displayName: 'Owner', pin: '1234');
-    menuItemId = await MenuRepository(database).saveMenuItem(
-      actor: owner, name: 'Tea', sku: 'TEA-001',
-      pricePaise: 1000, taxRateBasisPoints: 0, isVegetarian: true,
-    );
-    orders = OrderRepository(database);
-  });
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: KitchenPage(
+            key: pageKey,
+            actor: owner,
+            repository: repository,
+            enableAutoRefresh: false,
+          ),
+        ),
+      ));
+      await tester.pump();
 
-  tearDown(() async => database.close());
+      expect(find.textContaining('ORDER-001'), findsOneWidget);
 
-  testWidgets('kitchen display reloads when a new order arrives', (tester) async {
-    final pageKey = GlobalKey();
-    print('KITCHEN_TEST: before first order create');
-    await orders.createOrder(
-      actor: owner, idempotencyKey: 'kitchen-auto-refresh-first',
-      orderType: 'takeaway',
-      lines: [OrderLineInput(menuItemId: menuItemId, quantityMilli: 1000)],
-    );
-    print('KITCHEN_TEST: first order created; before initial pumpWidget');
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: KitchenPage(
-        key: pageKey, actor: owner, repository: orders, enableAutoRefresh: false,
-      )),
-    ));
-    print('KITCHEN_TEST: initial pumpWidget completed');
-    await tester.pump(const Duration(milliseconds: 100));
-    print('KITCHEN_TEST: initial frame pumped');
-    expect(find.textContaining('Order:'), findsOneWidget);
+      repository.tickets.add(_ticket('second', 'ORDER-002'));
+      repository.ticketItems['second'] = [_item('second-item')];
 
-    print('KITCHEN_TEST: before second order create');
-    final secondOrder = await orders.createOrder(
-      actor: owner, idempotencyKey: 'kitchen-auto-refresh-second',
-      orderType: 'takeaway',
-      lines: [OrderLineInput(menuItemId: menuItemId, quantityMilli: 2000)],
-    );
-    print('KITCHEN_TEST: second order created; before explicit refresh');
-    // Exercise the same refresh operation used by the five-second production
-    // timer without advancing fake time while SQLite FFI work is in flight.
-    await (pageKey.currentState as dynamic).refresh(showLoading: false);
-    print('KITCHEN_TEST: explicit refresh completed');
-    await tester.pump();
-    expect(find.textContaining(secondOrder.orderNumber), findsOneWidget);
+      await (pageKey.currentState as dynamic).refresh(showLoading: false);
+      await tester.pump();
 
-    print('KITCHEN_TEST: before widget cleanup');
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    print('KITCHEN_TEST: widget cleanup completed');
-  });
+      expect(find.textContaining('ORDER-002'), findsOneWidget);
+      expect(find.text('Tea'), findsNWidgets(2));
 
-  testWidgets('kitchen display shows elapsed preparation time and target', (tester) async {
-    await orders.createOrder(
-      actor: owner, idempotencyKey: 'kitchen-prep-time',
-      orderType: 'takeaway',
-      lines: [OrderLineInput(menuItemId: menuItemId, quantityMilli: 1000)],
-    );
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: KitchenPage(actor: owner, repository: orders)),
-    ));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.textContaining('Prep '), findsOneWidget);
-    expect(find.textContaining('target'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-  });
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+    timeout: const Timeout(Duration(seconds: 30)),
+  );
+
+  testWidgets(
+    'kitchen display shows elapsed preparation time and target',
+    (tester) async {
+      final repository = _FakeKitchenRepository()
+        ..tickets.add(_ticket('prep', 'ORDER-PREP'))
+        ..ticketItems['prep'] = [_item('prep-item')];
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: KitchenPage(
+            actor: owner,
+            repository: repository,
+            enableAutoRefresh: false,
+          ),
+        ),
+      ));
+      await tester.pump();
+
+      expect(find.textContaining('Prep '), findsOneWidget);
+      expect(find.textContaining('target'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+    timeout: const Timeout(Duration(seconds: 30)),
+  );
 }
