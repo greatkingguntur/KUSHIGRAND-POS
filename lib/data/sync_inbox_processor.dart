@@ -649,7 +649,6 @@ class SyncInboxProcessor {
     Map<String, dynamic> payload,
   ) async {
     final kind = payload['kind'];
-    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     if (kind == 'group') {
       final id = payload['id'];
       final name = payload['name'];
