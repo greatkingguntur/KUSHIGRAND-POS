@@ -362,7 +362,15 @@ class _BillingPageState extends State<BillingPage> {
     if (pendingCheckout != null) {
       attempt = pendingCheckout!;
     } else {
-      final options = await _collectCheckoutOptions();
+      // Dine-in is pay-later: save and send the order to the kitchen without
+      // opening the payment dialog or recording a payment at order placement.
+      final options = orderType == 'dine_in'
+          ? <String, Object?>{
+              'discount_paise': 0,
+              'service_charge_paise': 0,
+              'payments': <Map<String, Object?>>[],
+            }
+          : await _collectCheckoutOptions();
       if (options == null || !mounted) return;
       attempt = {
         'order_key': _key(),
@@ -447,9 +455,11 @@ class _BillingPageState extends State<BillingPage> {
         ?.fold<int>(0, (sum, raw) => sum + ((raw as Map)['amount_paise'] as int)) ?? order.totalPaise;
       final outstanding = order.totalPaise - paidNow;
       messenger.showSnackBar(
-        SnackBar(content: Text(outstanding > 0
-          ? 'Order ' + order.orderNumber + ' placed. Outstanding balance: ' + money(outstanding)
-          : 'Order ' + order.orderNumber + ' placed and fully paid.')),
+        SnackBar(content: Text(orderType == 'dine_in'
+          ? 'Dine-in order ' + order.orderNumber + ' sent to kitchen. Payment due after the meal: ' + money(order.totalPaise)
+          : outstanding > 0
+            ? 'Order ' + order.orderNumber + ' placed. Outstanding balance: ' + money(outstanding)
+            : 'Order ' + order.orderNumber + ' placed and fully paid.')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -591,8 +601,14 @@ class _BillingPageState extends State<BillingPage> {
               onPressed: itemCount == 0 || submitting ? null : checkout,
               icon: submitting
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.payment),
-              label: Text(submitting ? 'Processing…' : pendingCheckout != null ? 'Retry saved checkout' : 'Place order & collect payment'),
+                : Icon(orderType == 'dine_in' ? Icons.restaurant : Icons.payment),
+              label: Text(submitting
+                ? 'Processing…'
+                : pendingCheckout != null
+                  ? 'Retry saved order'
+                  : orderType == 'dine_in'
+                    ? 'Place Order'
+                    : 'Place Order & Collect Payment'),
             ),
           ]),
         ),
