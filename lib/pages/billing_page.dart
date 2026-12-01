@@ -61,6 +61,8 @@ class _BillingPageState extends State<BillingPage> {
     return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
   }
 
+  bool get canViewBillAmounts => widget.actor.can(PosPermission.viewBillAmounts) || widget.actor.can(PosPermission.viewSalesAmounts);
+
   static String money(int paise) => '₹${(paise / 100).toStringAsFixed(2)}';
 
   @override
@@ -410,7 +412,7 @@ class _BillingPageState extends State<BillingPage> {
                       leading: Icon(item.isVegetarian ? Icons.eco_outlined : Icons.restaurant,
                         color: item.isVegetarian ? Colors.green : Colors.deepOrange),
                       title: Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      subtitle: Text('${money(item.pricePaise)} • GST ${item.taxRateBasisPoints / 100}%'),
+                      subtitle: canViewBillAmounts ? Text(money(item.pricePaise)) : null,
                       trailing: quantity == 0
                         ? IconButton.filledTonal(
                             tooltip: 'Add ${item.name}',
@@ -476,7 +478,7 @@ class _BillingPageState extends State<BillingPage> {
             const SizedBox(height: 6),
             _totalRow('GST', taxPaise),
             const Divider(),
-            _totalRow('Total', totalPaise, bold: true),
+            if (canViewBillAmounts) _totalRow('Total', totalPaise, bold: true),
             if (error != null) Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
