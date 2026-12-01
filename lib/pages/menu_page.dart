@@ -325,7 +325,7 @@ class _MenuPageState extends State<MenuPage> {
                         onChanged: (value) async {
                           try { await customizationRepo.assignGroup(actor: widget.actor, menuItemId: item.id,
                             groupId: group.id, assigned: value); refresh(() {}); }
-                          catch (e) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+                          catch (e) { if (!mounted) return; ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
                         }),
                       FutureBuilder<List<MenuModifierOption>>(future: customizationRepo.getOptions(group.id),
                         builder: (ctx, optionsSnapshot) {
