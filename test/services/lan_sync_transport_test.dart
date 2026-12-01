@@ -345,6 +345,45 @@ void main() {
     client.close(force: true);
   });
 
+  test('terminal delivers station routing and master creates one KOT per kitchen station', () async {
+    final terminalAuth = AuthRepository(terminalDb);
+    final terminalOwner = await terminalAuth.signIn(
+      displayName: 'Terminal owner', pin: '5678');
+    final menu = MenuRepository(terminalDb);
+    final teaId = await menu.saveMenuItem(actor: terminalOwner,
+      name: 'Tea', sku: 'KOT-TEA-001', pricePaise: 1000,
+      taxRateBasisPoints: 0, isVegetarian: true);
+    final dosaId = await menu.saveMenuItem(actor: terminalOwner,
+      name: 'Dosa', sku: 'KOT-DOSA-001', pricePaise: 2000,
+      taxRateBasisPoints: 0, isVegetarian: true);
+    final stationId = await KitchenStationRepository(terminalDb).saveStation(
+      actor: terminalOwner, name: 'Drinks', sortOrder: 1);
+    await KitchenStationRepository(terminalDb).assignMenuItem(
+      actor: terminalOwner, menuItemId: teaId, stationId: stationId);
+    final order = await OrderRepository(terminalDb).createOrder(
+      actor: terminalOwner, idempotencyKey: 'lan-multi-station-kot',
+      orderType: 'takeaway', lines: [
+        OrderLineInput(menuItemId: teaId, quantityMilli: 1000),
+        OrderLineInput(menuItemId: dosaId, quantityMilli: 1000),
+      ]);
+
+    final client = LanSyncClient(masterUri: masterUri, deviceId: deviceId,
+      pairingToken: token, certificateFingerprint: certificateFingerprint);
+    final delivery = await client.syncPending(queue: queue);
+    expect(delivery['failed'], 0);
+
+    final master = await masterDb.database;
+    final tickets = await master.query('kot_tickets',
+      where: 'order_id = ?', whereArgs: [order.id]);
+    expect(tickets, hasLength(2));
+    expect(tickets.map((ticket) => ticket['station_id']).toSet(),
+      containsAll([stationId, 'default-kitchen']));
+    expect(await master.query('kot_ticket_events',
+      where: "event_type = 'fired' AND kot_ticket_id IN (SELECT id FROM kot_tickets WHERE order_id = ?)",
+      whereArgs: [order.id]), hasLength(2));
+    client.close(force: true);
+  });
+
   test('master applies terminal payments idempotently and updates order balance', () async {
     final client = LanSyncClient(masterUri: masterUri,
       deviceId: deviceId, pairingToken: token, certificateFingerprint: certificateFingerprint);
