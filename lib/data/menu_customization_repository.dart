@@ -204,6 +204,14 @@ class MenuCustomizationRepository {
     final now = _now();
     await db.transaction((txn) async {
       await _authorize(txn, actor);
+      if (id != null && selectionMin > 0) {
+        final available = await txn.query('menu_modifier_options',
+          columns: ['id'], where: 'group_id = ? AND is_available = 1',
+          whereArgs: [groupId]);
+        if (available.length < selectionMin) {
+          throw StateError('The group cannot require more selections than its available options.');
+        }
+      }
       if (id == null) {
         await txn.insert('menu_modifier_groups', {
           'id': groupId, 'name': clean, 'modifier_type': type,
@@ -256,6 +264,20 @@ class MenuCustomizationRepository {
       final groups = await txn.query('menu_modifier_groups', columns: ['id'],
         where: 'id = ?', whereArgs: [groupId], limit: 1);
       if (groups.isEmpty) throw StateError('Modifier group no longer exists.');
+      if (!isAvailable) {
+        final group = (await txn.query('menu_modifier_groups',
+          columns: ['selection_min'], where: 'id = ?', whereArgs: [groupId],
+          limit: 1)).single;
+        if ((group['selection_min'] as int) > 0) {
+          final available = await txn.query('menu_modifier_options',
+            columns: ['id'],
+            where: 'group_id = ? AND is_available = 1 AND id != ?',
+            whereArgs: [groupId, optionId]);
+          if (available.length < (group['selection_min'] as int)) {
+            throw StateError('Cannot save this option as unavailable: the required group would have too few available choices.');
+          }
+        }
+      }
       if (id == null) {
         await txn.insert('menu_modifier_options', {
           'id': optionId, 'group_id': groupId, 'name': clean,
