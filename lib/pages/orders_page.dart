@@ -111,7 +111,11 @@ class _OrdersPageState extends State<OrdersPage> {
 
   Future<void> _collectOrderPayment(Map<String, Object?> order) async {
     final orderId = order['id'] as String;
+    if (updating.contains(orderId)) return;
     final messenger = ScaffoldMessenger.of(context);
+    // Lock the row before opening the dialog. This prevents a second tap from
+    // creating another payment flow while the first cashier action is pending.
+    setState(() => updating.add(orderId));
     try {
       final splitBills = await advancedBilling.getSplitBills(orderId);
       if (splitBills.isNotEmpty) {
@@ -196,6 +200,8 @@ class _OrdersPageState extends State<OrdersPage> {
       if (mounted) messenger.showSnackBar(SnackBar(
         content: Text('Could not collect order payment: $e'),
       ));
+    } finally {
+      if (mounted) setState(() => updating.remove(orderId));
     }
   }
 
