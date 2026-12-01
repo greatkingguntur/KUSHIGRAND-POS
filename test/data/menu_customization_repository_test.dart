@@ -32,6 +32,7 @@ void main() {
     itemId = await menu.saveMenuItem(
       actor: owner,
       name: 'Paneer Tikka',
+      sku: 'PANEER-TIKKA',
       pricePaise: 20000,
       taxRateBasisPoints: 500,
     );
