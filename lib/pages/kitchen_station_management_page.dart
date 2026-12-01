@@ -78,8 +78,10 @@ class _KitchenStationManagementPageState extends State<KitchenStationManagementP
         isActive: result[2] as bool);
       await refresh();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
