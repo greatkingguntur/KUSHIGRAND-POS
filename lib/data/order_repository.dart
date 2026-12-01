@@ -684,6 +684,7 @@ class OrderRepository {
         'id': _id(), 'entity_type': 'kot_ticket', 'entity_id': ticketId,
         'operation': 'upsert',
         'payload_json': jsonEncode({'id': ticketId, 'order_id': ticket['order_id'],
+          'station_id': ticket['station_id'],
           'status': status, 'updated_at_utc_ms': now}),
         'idempotency_key': 'kot:$ticketId:$status', 'status': 'pending',
         'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
