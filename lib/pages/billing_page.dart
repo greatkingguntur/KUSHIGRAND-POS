@@ -545,36 +545,9 @@ class _BillingPageState extends State<BillingPage> {
               ),
               const SizedBox(height: 12),
             ],
-            (wide ? Expanded(child: _cartLineList()) : SizedBox(height: 112, child: _cartLineList())),
-            const Divider(),
-                  final unitPrice = line.item.pricePaise + line.modifierPricePaise;
-                  final details = [
-                    if (line.modifierNames.isNotEmpty) line.modifierNames.join(', '),
-                    if (line.instruction.isNotEmpty) line.instruction,
-                  ].join(' • ');
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 7),
-                    child: Row(children: [
-                      Expanded(child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(line.item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                          Text('${line.quantity} × ${money(unitPrice)}',
-                            style: Theme.of(context).textTheme.bodySmall),
-                          if (details.isNotEmpty) Text(details,
-                            style: Theme.of(context).textTheme.bodySmall),
-                        ],
-                      )),
-                      Text(money(unitPrice * line.quantity)),
-                      IconButton(
-                        tooltip: 'Remove line',
-                        onPressed: submitting || pendingCheckout != null
-                            ? null : () => setState(() => cartLines.remove(line)),
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ]),
-                  );
-                }).toList())),
+            (wide
+                ? Expanded(child: _cartLineList())
+                : SizedBox(height: 112, child: _cartLineList())),
             const Divider(),
             _totalRow('Subtotal', subtotalPaise),
             const SizedBox(height: 6),
