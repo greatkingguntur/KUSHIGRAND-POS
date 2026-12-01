@@ -183,11 +183,6 @@ class MenuCustomizationRepository {
     final now = _now();
     await db.transaction((txn) async {
       await _authorize(txn, actor);
-      final options = await txn.query('menu_modifier_options', columns: ['id'],
-        where: 'group_id = ?', whereArgs: [groupId]);
-      if (options.length < selectionMin) {
-        throw StateError('Add at least $selectionMin option(s) before making this group required.');
-      }
       if (id == null) {
         await txn.insert('menu_modifier_groups', {
           'id': groupId, 'name': clean, 'modifier_type': type,
@@ -274,6 +269,13 @@ class MenuCustomizationRepository {
         throw StateError('Menu item or active modifier group no longer exists.');
       }
       if (assigned) {
+        final limits = (await txn.query('menu_modifier_groups',
+          columns: ['selection_min'], where: 'id = ?', whereArgs: [groupId], limit: 1)).single;
+        final availableOptions = await txn.query('menu_modifier_options', columns: ['id'],
+          where: 'group_id = ? AND is_available = 1', whereArgs: [groupId]);
+        if (availableOptions.length < (limits['selection_min'] as int)) {
+          throw StateError('Add enough available options before assigning this required group.');
+        }
         await txn.insert('menu_item_modifier_groups', {
           'menu_item_id': menuItemId, 'group_id': groupId, 'sort_order': sortOrder,
         }, conflictAlgorithm: ConflictAlgorithm.replace);
