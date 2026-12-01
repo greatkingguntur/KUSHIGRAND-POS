@@ -237,6 +237,70 @@ class _MenuPageState extends State<MenuPage> {
     }
   }
 
+  Future<void> openMenuCustomization() async {
+    if (!widget.actor.can(PosPermission.manageMenu)) return;
+    String query = '';
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, refresh) {
+          final filtered = items.where((item) =>
+            item.name.toLowerCase().contains(query.toLowerCase())).toList();
+          return AlertDialog(
+            title: const Text('Menu variations & add-ons'),
+            content: SizedBox(
+              width: 520,
+              height: 560,
+              child: Column(
+                children: [
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('Choose a menu item to configure its sizes, variants and add-ons.'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      labelText: 'Search menu items',
+                    ),
+                    onChanged: (value) => refresh(() => query = value),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: filtered.isEmpty
+                      ? const Center(child: Text('No matching menu items.'))
+                      : ListView.separated(
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (_, index) {
+                            final item = filtered[index];
+                            return ListTile(
+                              title: Text(item.name),
+                              subtitle: Text('${money(item.pricePaise)} • ${item.isVegetarian ? 'Veg' : 'Non-veg'}'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () {
+                                Navigator.pop(dialogContext);
+                                configureModifiers(item);
+                              },
+                            );
+                          },
+                        ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Close'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> configureModifiers(MenuItem item) async {
     if (!widget.actor.can(PosPermission.manageMenu)) return;
     late Future<void> Function() manageGroups;
@@ -415,6 +479,7 @@ class _MenuPageState extends State<MenuPage> {
         Text('Menu management', style: Theme.of(context).textTheme.headlineSmall),
         Wrap(spacing: 8, children: [
           if (widget.actor.can(PosPermission.manageMenu)) ...[
+            OutlinedButton.icon(onPressed: openMenuCustomization, icon: const Icon(Icons.tune), label: const Text('Variations & add-ons')),
             OutlinedButton.icon(onPressed: importPrintedMenu, icon: const Icon(Icons.download_outlined), label: const Text('Import printed menu')),
             OutlinedButton.icon(onPressed: () => editCategory(), icon: const Icon(Icons.category_outlined), label: const Text('Add category')),
           ],
@@ -485,16 +550,10 @@ class _MenuPageState extends State<MenuPage> {
                         runSpacing: 4,
                         children: [
                           if (widget.actor.can(PosPermission.manageMenu))
-                            OutlinedButton.icon(
-                              onPressed: () => configureModifiers(item),
-                              icon: const Icon(Icons.tune),
-                              label: const Text('Customize'),
-                            ),
-                          if (widget.actor.can(PosPermission.manageMenu))
                             TextButton.icon(
                               onPressed: () => editItem(item),
                               icon: const Icon(Icons.edit_outlined),
-                              label: const Text('Edit item'),
+                              label: const Text('Edit details'),
                             ),
                           if (widget.actor.can(PosPermission.deleteMenuItems))
                             TextButton.icon(
