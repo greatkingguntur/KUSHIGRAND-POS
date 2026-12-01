@@ -657,6 +657,20 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
   }
 
 
+  int? _parseRupees(String value) {
+    final text = value.trim();
+    if (text.isEmpty) return 0;
+    final parts = text.split('.');
+    if (parts.length > 2 || parts.any((part) => part.isEmpty)) return null;
+    final rupees = int.tryParse(parts[0]);
+    if (rupees == null || rupees < 0 || rupees > 90000000000000) return null;
+    if (parts.length == 1) return rupees * 100;
+    if (parts[1].length > 2) return null;
+    final fraction = int.tryParse(parts[1]);
+    if (fraction == null) return null;
+    return rupees * 100 + int.parse(parts[1].padRight(2, '0'));
+  }
+
   static String _key() {
     final random = Random.secure();
     return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
@@ -668,7 +682,7 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
   Widget build(BuildContext context) {
     final discountValue = _parseRupees(discount.text);
     final serviceValue = _parseRupees(service.text);
-    final due = discountValue == null || serviceValue == null ||
+    final int? due = discountValue == null || serviceValue == null ||
             discountValue > widget.subtotalPaise
         ? null
         : widget.subtotalPaise - discountValue +
