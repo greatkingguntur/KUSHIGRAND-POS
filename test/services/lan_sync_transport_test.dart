@@ -381,6 +381,25 @@ void main() {
     expect(await master.query('kot_ticket_events',
       where: "event_type = 'fired' AND kot_ticket_id IN (SELECT id FROM kot_tickets WHERE order_id = ?)",
       whereArgs: [order.id]), hasLength(2));
+
+    final terminal = await terminalDb.database;
+    final teaKot = (await terminal.rawQuery('''
+      SELECT ki.id FROM kot_items ki
+      JOIN kot_tickets kt ON kt.id = ki.kot_ticket_id
+      JOIN order_items oi ON oi.id = ki.order_item_id
+      WHERE kt.order_id = ? AND kt.station_id = ? AND oi.menu_item_id = ?
+    ''', [order.id, stationId, teaId])).single;
+    await OrderRepository(terminalDb).updateKitchenItemStatus(
+      actor: terminalOwner, kotItemId: teaKot['id'] as String, status: 'preparing');
+    final statusDelivery = await client.syncPending(queue: queue);
+    expect(statusDelivery['failed'], 0);
+    final masterTea = (await master.rawQuery('''
+      SELECT ki.status FROM kot_items ki
+      JOIN kot_tickets kt ON kt.id = ki.kot_ticket_id
+      JOIN order_items oi ON oi.id = ki.order_item_id
+      WHERE kt.order_id = ? AND kt.station_id = ? AND oi.sku_snapshot = ?
+    ''', [order.id, stationId, 'KOT-TEA-001'])).single;
+    expect(masterTea['status'], 'preparing');
     client.close(force: true);
   });
 
