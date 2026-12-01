@@ -122,13 +122,23 @@ class AuthRepository {
       throw const AuthException('Invalid name or PIN.');
     }
     final userId = row['id'] as String;
+    final roleOverrides = await db.query(
+      'staff_role_overrides',
+      columns: ['role'],
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      limit: 1,
+    );
+    final effectiveRole = roleOverrides.isEmpty
+        ? row['role'] as String
+        : roleOverrides.single['role'] as String;
     final permissionRows = await db.query(
       'user_permissions',
       columns: ['permission'],
       where: 'user_id = ? AND granted = 1',
       whereArgs: [userId],
     );
-    final permissions = <PosPermission>{...(_roleDefaults[row['role'] as String] ?? const <PosPermission>{})};
+    final permissions = <PosPermission>{...(_roleDefaults[effectiveRole] ?? const <PosPermission>{})};
     for (final permissionRow in permissionRows) {
       for (final permission in PosPermission.values) {
         if (permission.name == permissionRow['permission']) {
@@ -139,7 +149,7 @@ class AuthRepository {
     return AuthSession(AuthenticatedUser(
       id: userId,
       displayName: row['display_name'] as String,
-      role: row['role'] as String,
+      role: effectiveRole,
       permissions: permissions,
     ));
   }
@@ -170,11 +180,18 @@ class AuthRepository {
         'id': id,
         'display_name': displayName.trim(),
         'pin_hash': _hashPin(pin),
-        'role': role,
+        'role': role == 'server' ? 'cashier' : role,
         'is_active': 1,
         'created_at_utc_ms': now,
         'updated_at_utc_ms': now,
       });
+      if (role == 'server') {
+        await txn.insert('staff_role_overrides', {
+          'user_id': id,
+          'role': 'server',
+          'updated_at_utc_ms': now,
+        });
+      }
       final effectivePermissions = <PosPermission>{...(_roleDefaults[role] ?? const <PosPermission>{}), ...permissions};
       for (final permission in effectivePermissions) {
         await txn.insert('user_permissions', {
