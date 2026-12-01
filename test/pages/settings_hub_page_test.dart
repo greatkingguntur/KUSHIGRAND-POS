@@ -51,9 +51,15 @@ void main() {
     );
 
     final staffTile = tileFor(tester, 'Staff and terminals');
-    final printerTile = tileFor(tester, 'Thermal printers');
     expect(staffTile.enabled, isFalse);
     expect(staffTile.onTap, isNull);
+    await tester.scrollUntilVisible(
+      find.text('Thermal printers'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    final printerTile = tileFor(tester, 'Thermal printers');
     expect(printerTile.enabled, isFalse);
     expect(printerTile.onTap, isNull);
     expect(find.text('Only owners and managers can open these settings.'),
