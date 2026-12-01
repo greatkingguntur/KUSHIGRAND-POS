@@ -18,7 +18,7 @@ class KitchenPage extends StatefulWidget {
   State<KitchenPage> createState() => _KitchenPageState();
 }
 
-class _KitchenPageState extends State<KitchenPage> {
+class _KitchenPageState extends State<KitchenPage> with WidgetsBindingObserver {
   final repository = OrderRepository(AppDatabase.instance);
   final receiptService = ReceiptService();
   final thermalPrintService = ThermalPrintService();
@@ -35,11 +35,28 @@ class _KitchenPageState extends State<KitchenPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadStations();
     refresh();
+    _startRefreshTimer();
+  }
+
+  void _startRefreshTimer() {
+    _refreshTimer?.cancel();
     _refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted && !_refreshInProgress) refresh(showLoading: false);
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (mounted) refresh(showLoading: false);
+      _startRefreshTimer();
+    } else {
+      _refreshTimer?.cancel();
+      _refreshTimer = null;
+    }
   }
 
   Future<void> _loadStations() async {
@@ -76,6 +93,7 @@ class _KitchenPageState extends State<KitchenPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
     super.dispose();
   }
