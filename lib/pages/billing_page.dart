@@ -66,6 +66,15 @@ class _BillingPageState extends State<BillingPage> {
     try {
       final items = await menuRepository.getMenuItems(availableOnly: true);
       final attempt = await orderRepository.getCheckoutAttempt();
+      if (attempt != null) {
+        for (final raw in (attempt['lines'] as List<dynamic>? ?? const [])) {
+          final line = Map<String, dynamic>.from(raw as Map);
+          final itemId = line['menu_item_id'] as String;
+          modifierPrices[itemId] = await customizationRepository.getOptionPriceTotal(
+            List<String>.from(line['modifier_option_ids'] as List? ?? const []),
+          );
+        }
+      }
       if (!mounted) return;
       setState(() {
         menuItems = items;
