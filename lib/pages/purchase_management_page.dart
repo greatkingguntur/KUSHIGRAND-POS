@@ -216,8 +216,13 @@ class _PurchaseManagementPageState extends State<PurchaseManagementPage> {
         const SizedBox(height: 20),
         Text('Suppliers (${suppliers.length})', style: Theme.of(context).textTheme.titleLarge),
         if (loading) const Center(child: CircularProgressIndicator()),
-        if (!loading && suppliers.isEmpty) const ListTile(
-          leading: Icon(Icons.info_outline), title: Text('No suppliers yet. Add your first supplier.')),
+        if (!loading && suppliers.isEmpty) const Card(
+          child: ListTile(
+            leading: Icon(Icons.info_outline),
+            title: Text('No suppliers yet'),
+            subtitle: Text('Add your first supplier to record invoices and receive stock.'),
+          ),
+        ),
         ...suppliers.map((supplier) => Card(child: ListTile(
           leading: const Icon(Icons.store_outlined),
           title: Text(supplier['name'] as String),
@@ -226,8 +231,13 @@ class _PurchaseManagementPageState extends State<PurchaseManagementPage> {
         const SizedBox(height: 20),
         Text('Received purchases (${history.length})',
           style: Theme.of(context).textTheme.titleLarge),
-        if (!loading && history.isEmpty) const ListTile(
-          leading: Icon(Icons.receipt_long), title: Text('No purchase invoices recorded yet.')),
+        if (!loading && history.isEmpty) const Card(
+          child: ListTile(
+            leading: Icon(Icons.receipt_long),
+            title: Text('No purchase invoices yet'),
+            subtitle: Text('Received supplier invoices will appear here.'),
+          ),
+        ),
         ...history.map((purchase) {
           final date = DateTime.fromMillisecondsSinceEpoch(
             purchase['received_at_utc_ms'] as int).toLocal();
