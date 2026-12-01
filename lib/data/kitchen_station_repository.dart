@@ -148,6 +148,22 @@ class KitchenStationRepository {
           }
         }
       }
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'kitchen_station', 'entity_id': stationId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'id': stationId, 'name': cleanName,
+          'printer_id': printerId?.trim().isEmpty ?? true ? null : printerId!.trim(),
+          'is_active': isActive, 'sort_order': sortOrder,
+          'created_at_utc_ms': id == null ? now : (await txn.query(
+            'kitchen_stations', columns: ['created_at_utc_ms'],
+            where: 'id = ?', whereArgs: [stationId], limit: 1)).single['created_at_utc_ms'],
+          'updated_at_utc_ms': now,
+        }),
+        'idempotency_key': 'kitchen-station:$stationId:$now',
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
       await _audit(txn, actor, id == null ? 'kitchen_station_created' : 'kitchen_station_updated',
           stationId, {'name': cleanName, 'printer_id': printerId, 'is_active': isActive,
             'sort_order': sortOrder}, now);
@@ -176,6 +192,20 @@ class KitchenStationRepository {
         'station_id': stationId,
         'updated_at_utc_ms': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
+      final menuSku = (await txn.query('menu_items', columns: ['sku'],
+        where: 'id = ?', whereArgs: [menuItemId], limit: 1)).single['sku'] as String?;
+      if (menuSku == null || menuSku.trim().isEmpty) {
+        throw StateError('Menu item needs a shared SKU before its kitchen route can synchronize.');
+      }
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'menu_item_kitchen_station', 'entity_id': menuSku,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({'sku': menuSku, 'station_id': stationId,
+          'updated_at_utc_ms': now}),
+        'idempotency_key': 'menu-kitchen-route:$menuSku:$stationId:$now',
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
       await _audit(txn, actor, 'menu_item_kitchen_station_assigned', menuItemId,
           {'station_id': stationId}, now);
     });
