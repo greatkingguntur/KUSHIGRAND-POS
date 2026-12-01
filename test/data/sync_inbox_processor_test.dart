@@ -1349,6 +1349,33 @@ void main() {
     expect(await db.query('kot_ticket_events',
       where: 'idempotency_key = ?', whereArgs: ['sync:$deviceId:item:tea:preparing']),
       hasLength(1));
+
+    await receive(type: 'kot_item_cancelled', id: 'terminal-kot-item-tea',
+      key: 'item:tea:cancelled', payload: {
+        'id': 'terminal-kot-item-tea', 'order_id': 'order-multi-kot',
+        'order_item_id': 'order-item-tea',
+        'reason': 'Customer requested cancellation',
+        'updated_at_utc_ms': 1600,
+      }, receivedAt: 1600);
+    expect((await processor.processReceived()).processed, 1);
+
+    final dosaItem = (await db.rawQuery('''
+      SELECT ki.* FROM kot_items ki
+      JOIN order_items oi ON oi.id = ki.order_item_id
+      WHERE oi.id = 'order-item-dosa'
+    ''')).single;
+    await receive(type: 'kot_item_modified', id: 'terminal-kot-item-dosa',
+      key: 'item:dosa:modified', payload: {
+        'id': 'terminal-kot-item-dosa', 'order_id': 'order-multi-kot',
+        'order_item_id': 'order-item-dosa', 'quantity_milli': 2000,
+        'kitchen_note': 'Less spicy', 'reason': 'Customer changed quantity',
+        'updated_at_utc_ms': 1700,
+      }, receivedAt: 1700);
+    expect((await processor.processReceived()).processed, 1);
+    expect((await db.query('kot_items', where: 'id = ?',
+      whereArgs: [dosaItem['id']])).single['quantity_milli'], 2000);
+    expect(await db.query('kot_ticket_events',
+      where: "event_type IN ('item_cancelled', 'item_modified')"), hasLength(2));
     expect(teaId, isNotEmpty);
   });
 
