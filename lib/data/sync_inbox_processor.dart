@@ -127,9 +127,13 @@ class SyncInboxProcessor {
             processed++;
             madeProgress = true;
           }
-        } on SyncDependencyPending {
-          // Keep the receipt in 'received'. A later pass retries it after its
-          // parent order/payment/lifecycle event has been applied.
+        } on SyncDependencyPending catch (error) {
+          // Keep the receipt in 'received'. Persist the dependency reason so
+          // operators and tests can distinguish a missing parent from a
+          // malformed event without permanently rejecting a valid retry.
+          await db.update('sync_inbox', {
+            'last_error': error.message,
+          }, where: "id = ? AND status = 'received'", whereArgs: [row['id']]);
         } on FormatException catch (error) {
           await _reject(db, row['id'] as String, error.message);
           rejected++;
