@@ -134,15 +134,22 @@ class OrderRepository {
                 ))
             .toList()
           ..sort();
-        final existingSignatures = existingItems
-            .map((item) => itemSignature(
-                  item['menu_item_id'] as String?,
-                  item['quantity_milli'] as int,
-                  item['notes'],
-                  (await txn.query('order_item_modifiers', columns: ['source_option_id'], where: 'order_item_id = ?', whereArgs: [item['id']])).map((m) => m['source_option_id'] as String).toList(),
-                ))
-            .toList()
-          ..sort();
+        final existingSignatures = <String>[];
+        for (final item in existingItems) {
+          final modifiers = await txn.query(
+            'order_item_modifiers',
+            columns: ['source_option_id'],
+            where: 'order_item_id = ?',
+            whereArgs: [item['id']],
+          );
+          existingSignatures.add(itemSignature(
+            item['menu_item_id'] as String?,
+            item['quantity_milli'] as int,
+            item['notes'],
+            modifiers.map((modifier) => modifier['source_option_id'] as String).toList(),
+          ));
+        }
+        existingSignatures.sort();
 
         final sameHeader = row['order_type'] == orderType &&
             row['table_id'] == tableId &&
