@@ -749,7 +749,7 @@ class OrderRepository {
         'operation': 'upsert',
         'payload_json': jsonEncode({
           'id': kotItemId, 'ticket_id': item['kot_ticket_id'],
-          'order_id': item['order_id'], 'status': status,
+          'order_id': item['order_id'], 'order_item_id': item['order_item_id'], 'status': status,
           'updated_at_utc_ms': now,
         }),
         'idempotency_key': 'kot-item-sync:$kotItemId:$status',
@@ -813,7 +813,7 @@ class OrderRepository {
         'operation': 'upsert',
         'payload_json': jsonEncode({
           'id': kotItemId, 'ticket_id': item['kot_ticket_id'],
-          'order_id': item['order_id'], 'reason': cleanReason,
+          'order_id': item['order_id'], 'order_item_id': item['order_item_id'], 'reason': cleanReason,
           'updated_at_utc_ms': now,
         }),
         'idempotency_key': 'kot-item-sync:$kotItemId:cancelled',
@@ -883,7 +883,7 @@ class OrderRepository {
         'operation': 'upsert',
         'payload_json': jsonEncode({
           'id': kotItemId, 'ticket_id': item['kot_ticket_id'],
-          'order_id': item['order_id'], 'quantity_milli': quantityMilli,
+          'order_id': item['order_id'], 'order_item_id': item['order_item_id'], 'quantity_milli': quantityMilli,
           'kitchen_note': cleanNote, 'reason': cleanReason,
           'updated_at_utc_ms': now,
         }),
