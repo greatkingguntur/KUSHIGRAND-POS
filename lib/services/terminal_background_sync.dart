@@ -63,6 +63,7 @@ class TerminalBackgroundSyncRunner {
         await client.syncPending(queue: createQueue(), batchSize: 20);
         if (client is LanSyncClient) {
           await client.syncMenuCustomizationSnapshot(database: AppDatabase.instance);
+          await client.syncIngredientRecipeSnapshot(database: AppDatabase.instance);
         }
         return true;
       } finally {

@@ -330,6 +330,18 @@ class OrderRepository {
           'reason': 'Order $orderNumber', 'actor_user_id': actor.user.id,
           'created_at_utc_ms': now,
         });
+        await txn.insert('sync_queue', {
+          'id': _id(), 'entity_type': 'ingredient_movement', 'entity_id': movementKey,
+          'operation': 'upsert',
+          'payload_json': jsonEncode({
+            'ingredient_id': entry.key, 'movement_type': 'recipe_sale',
+            'quantity_delta_milli': -entry.value, 'stock_after_milli': after,
+            'reference_id': orderId, 'idempotency_key': movementKey,
+            'reason': 'Order $orderNumber', 'created_at_utc_ms': now,
+          }),
+          'idempotency_key': 'ingredient:$movementKey', 'status': 'pending',
+          'attempt_count': 0, 'created_at_utc_ms': now + 2, 'updated_at_utc_ms': now,
+        });
       }
 
       if (discountPaise > subtotal) throw ArgumentError('Discount cannot exceed the item subtotal.');
@@ -780,6 +792,18 @@ class OrderRepository {
           'reference_id': orderId, 'idempotency_key': restoreKey,
           'reason': 'Cancelled order $orderId', 'actor_user_id': actor.user.id,
           'created_at_utc_ms': now,
+        });
+        await txn.insert('sync_queue', {
+          'id': _id(), 'entity_type': 'ingredient_movement', 'entity_id': restoreKey,
+          'operation': 'upsert',
+          'payload_json': jsonEncode({
+            'ingredient_id': ingredientId, 'movement_type': 'recipe_sale_void',
+            'quantity_delta_milli': quantity, 'stock_after_milli': after,
+            'reference_id': orderId, 'idempotency_key': restoreKey,
+            'reason': 'Cancelled order $orderId', 'created_at_utc_ms': now,
+          }),
+          'idempotency_key': 'ingredient:$restoreKey', 'status': 'pending',
+          'attempt_count': 0, 'created_at_utc_ms': now + 1, 'updated_at_utc_ms': now,
         });
       }
       await txn.update('orders', {'status': 'cancelled', 'updated_at_utc_ms': now},

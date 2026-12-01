@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -92,6 +93,10 @@ void main() {
       ingredientId: flour, quantityDeltaMilli: 50000,
       reason: 'Supplier delivery', idempotencyKey: 'flour-restock-1');
     expect(retry, 150000);
+    await expectLater(ingredients.adjustIngredientStock(actor: owner,
+      ingredientId: flour, quantityDeltaMilli: 50000,
+      reason: 'Different delivery', idempotencyKey: 'flour-restock-1'),
+      throwsA(isA<StateError>()));
     final afterWaste = await ingredients.adjustIngredientStock(actor: owner,
       ingredientId: flour, quantityDeltaMilli: -10000,
       reason: 'Spillage', idempotencyKey: 'flour-waste-1');
@@ -103,6 +108,13 @@ void main() {
     final db = await database.database;
     expect(await db.query('ingredient_movements',
       where: 'ingredient_id = ?', whereArgs: [flour]), hasLength(3));
+    final queued = await db.query('sync_queue',
+      where: "entity_type = 'ingredient_movement'");
+    expect(queued, hasLength(2));
+    final queuedByKey = {for (final row in queued)
+      row['idempotency_key']: jsonDecode(row['payload_json'] as String)};
+    expect(queuedByKey['ingredient:flour-restock-1']['movement_type'], 'restock');
+    expect(queuedByKey['ingredient:flour-waste-1']['movement_type'], 'adjustment');
     expect(await db.query('audit_logs',
       where: "entity_type = 'ingredient' AND entity_id = ? AND action = 'ingredient_restocked'",
       whereArgs: [flour]), hasLength(1));

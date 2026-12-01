@@ -99,6 +99,9 @@ class SyncInboxProcessor {
               case 'stock_movement':
                 await _applyStockMovement(txn, event, decoded);
                 break;
+              case 'ingredient_movement':
+                await _applyIngredientMovement(txn, event, decoded);
+                break;
               case 'menu_customization':
                 await _applyMenuCustomization(txn, event, decoded);
                 break;
@@ -124,9 +127,13 @@ class SyncInboxProcessor {
             processed++;
             madeProgress = true;
           }
-        } on SyncDependencyPending {
-          // Keep the receipt in 'received'. A later pass retries it after its
-          // parent order/payment/lifecycle event has been applied.
+        } on SyncDependencyPending catch (error) {
+          // Keep the receipt in 'received'. Persist the dependency reason so
+          // operators and tests can distinguish a missing parent from a
+          // malformed event without permanently rejecting a valid retry.
+          await db.update('sync_inbox', {
+            'last_error': error.message,
+          }, where: "id = ? AND status = 'received'", whereArgs: [row['id']]);
         } on FormatException catch (error) {
           await _reject(db, row['id'] as String, error.message);
           rejected++;
@@ -964,6 +971,128 @@ class SyncInboxProcessor {
       'created_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
     });
     return true;
+  }
+
+  /// Applies an ingredient ledger delta from one authenticated terminal.
+  /// The master computes its own balance; the terminal's stock_after value is
+  /// intentionally ignored. Source-device namespacing makes keys globally unique.
+  Future<void> _applyIngredientMovement(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final movementId = event['entity_id'];
+    final ingredientId = payload['ingredient_id'];
+    final movementType = payload['movement_type'];
+    final delta = payload['quantity_delta_milli'];
+    final incomingKey = payload['idempotency_key'];
+    final reason = payload['reason'];
+    final createdAt = payload['created_at_utc_ms'];
+    final referenceId = payload['reference_id'];
+
+    if (movementId is! String || movementId.isEmpty ||
+        incomingKey is! String || incomingKey.isEmpty || incomingKey != movementId ||
+        ingredientId is! String || ingredientId.isEmpty ||
+        movementType is! String ||
+        !const {'restock', 'adjustment', 'recipe_sale', 'recipe_sale_void'}.contains(movementType) ||
+        delta is! int || delta == 0 ||
+        reason is! String || reason.trim().isEmpty || reason.length > 500 ||
+        createdAt is! int || createdAt <= 0) {
+      throw const FormatException('Ingredient movement payload is missing valid required fields.');
+    }
+    if (movementType == 'restock' && delta <= 0) {
+      throw const FormatException('An ingredient restock must add a positive quantity.');
+    }
+    if (movementType == 'recipe_sale' && delta >= 0) {
+      throw const FormatException('A recipe sale must remove ingredient stock.');
+    }
+    if (movementType == 'recipe_sale_void' && delta <= 0) {
+      throw const FormatException('A recipe sale void must restore ingredient stock.');
+    }
+    if ((movementType == 'recipe_sale' || movementType == 'recipe_sale_void') &&
+        (referenceId is! String || referenceId.isEmpty)) {
+      throw const FormatException('Recipe sale movements must reference their source order.');
+    }
+    if (movementType == 'adjustment' && referenceId != null && referenceId is! String) {
+      throw const FormatException('Ingredient adjustment reference is invalid.');
+    }
+
+    final masterKey = 'sync:$sourceDeviceId:$incomingKey';
+    final prior = await txn.query('ingredient_movements',
+      where: 'idempotency_key = ?', whereArgs: [masterKey], limit: 1);
+    if (prior.isNotEmpty) {
+      final row = prior.single;
+      if (row['ingredient_id'] != ingredientId ||
+          row['movement_type'] != movementType ||
+          row['quantity_delta_milli'] != delta ||
+          row['reason'] != reason.trim() ||
+          row['reference_id'] != (referenceId is String
+              ? '$sourceDeviceId:$referenceId'
+              : null)) {
+        throw StateError('Incoming ingredient movement conflicts with an existing master movement.');
+      }
+      return;
+    }
+
+    final ingredients = await txn.query('ingredients',
+      columns: ['stock_quantity_milli', 'is_active'],
+      where: 'id = ?', whereArgs: [ingredientId], limit: 1);
+    if (ingredients.isEmpty) {
+      throw const SyncDependencyPending('Waiting for the master ingredient catalogue entry.');
+    }
+    if (ingredients.single['is_active'] != 1) {
+      throw StateError('Ingredient is inactive on the master and cannot accept stock movements.');
+    }
+    if (movementType == 'recipe_sale' || movementType == 'recipe_sale_void') {
+      final order = await _orderForSource(txn, referenceId as String, sourceDeviceId);
+      if (movementType == 'recipe_sale' &&
+          (order['status'] == 'cancelled' || order['status'] == 'completed' ||
+           order['payment_status'] == 'refunded')) {
+        throw StateError('Ingredient sale cannot be applied to a closed order.');
+      }
+      if (movementType == 'recipe_sale_void') {
+        if (order['status'] != 'cancelled') {
+          throw const SyncDependencyPending('Waiting for source order cancellation before restoring ingredient stock.');
+        }
+        final originalKey = 'sync:$sourceDeviceId:recipe-sale:$referenceId:$ingredientId';
+        final original = await txn.query('ingredient_movements',
+          where: 'idempotency_key = ?', whereArgs: [originalKey], limit: 1);
+        if (original.isEmpty) return;
+        if (original.single['movement_type'] != 'recipe_sale' ||
+            original.single['quantity_delta_milli'] != -delta ||
+            original.single['ingredient_id'] != ingredientId) {
+          throw StateError('Ingredient restoration must exactly reverse the synchronized sale.');
+        }
+      }
+    }
+
+    final current = ingredients.single['stock_quantity_milli'] as int;
+    final updated = current + delta;
+    if (updated < 0) throw StateError('Ingredient movement would make master stock negative.');
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.update('ingredients', {
+      'stock_quantity_milli': updated, 'updated_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [ingredientId]);
+    await txn.insert('ingredient_movements', {
+      'id': _id(), 'ingredient_id': ingredientId, 'movement_type': movementType,
+      'quantity_delta_milli': delta, 'stock_after_milli': updated,
+      'reference_id': referenceId is String ? '$sourceDeviceId:$referenceId' : null,
+      'idempotency_key': masterKey, 'reason': reason.trim(),
+      'actor_user_id': null, 'created_at_utc_ms': now,
+    });
+    await txn.insert('audit_logs', {
+      'id': _id(), 'actor_user_id': null,
+      'action': 'terminal_ingredient_movement_synced',
+      'entity_type': 'ingredient', 'entity_id': ingredientId,
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId, 'source_idempotency_key': incomingKey,
+        'movement_type': movementType, 'quantity_delta_milli': delta,
+        'stock_after_milli': updated, 'reason': reason.trim(),
+        'source_created_at_utc_ms': createdAt, 'reference_id': referenceId,
+      }),
+      'created_at_utc_ms': now,
+    });
   }
 
   Future<void> _applyStockMovement(

@@ -141,8 +141,43 @@ void main() {
           )''');
           await db.execute('CREATE TABLE orders (id TEXT PRIMARY KEY)');
           await db.execute('CREATE TABLE payments (id TEXT PRIMARY KEY)');
+          await db.execute('CREATE TABLE menu_items (id TEXT PRIMARY KEY)');
+          await db.execute('''CREATE TABLE ingredients (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, unit_code TEXT NOT NULL,
+            stock_quantity_milli INTEGER NOT NULL, low_stock_threshold_milli INTEGER NOT NULL,
+            is_active INTEGER NOT NULL, created_at_utc_ms INTEGER NOT NULL,
+            updated_at_utc_ms INTEGER NOT NULL
+          )''');
+          await db.execute('''CREATE TABLE recipe_components (
+            id TEXT PRIMARY KEY, menu_item_id TEXT NOT NULL, ingredient_id TEXT NOT NULL,
+            quantity_per_menu_unit_milli INTEGER NOT NULL
+          )''');
+          await db.execute('''CREATE TABLE ingredient_movements (
+            id TEXT PRIMARY KEY, ingredient_id TEXT NOT NULL, movement_type TEXT NOT NULL,
+            quantity_delta_milli INTEGER NOT NULL, stock_after_milli INTEGER NOT NULL,
+            reference_id TEXT, idempotency_key TEXT NOT NULL UNIQUE, reason TEXT NOT NULL,
+            actor_user_id TEXT, created_at_utc_ms INTEGER NOT NULL
+          )''');
           await db.insert('orders', {'id': 'legacy-order-v11'});
           await db.insert('payments', {'id': 'legacy-payment-v11'});
+          await db.insert('menu_items', {'id': 'legacy-menu-v11'});
+          await db.insert('ingredients', {
+            'id': 'legacy-ingredient-v11', 'name': 'Legacy Flour', 'unit_code': 'g',
+            'stock_quantity_milli': 5000, 'low_stock_threshold_milli': 500,
+            'is_active': 1, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+          });
+          await db.insert('recipe_components', {
+            'id': 'legacy-recipe-v11', 'menu_item_id': 'legacy-menu-v11',
+            'ingredient_id': 'legacy-ingredient-v11',
+            'quantity_per_menu_unit_milli': 250,
+          });
+          await db.insert('ingredient_movements', {
+            'id': 'legacy-movement-v11', 'ingredient_id': 'legacy-ingredient-v11',
+            'movement_type': 'opening', 'quantity_delta_milli': 5000,
+            'stock_after_milli': 5000, 'reference_id': null,
+            'idempotency_key': 'legacy-opening-v11', 'reason': 'Opening balance',
+            'actor_user_id': null, 'created_at_utc_ms': now,
+          });
           await db.insert('restaurants', {
             'id': 'restaurant-v11',
             'name': 'Existing Restaurant',
@@ -173,6 +208,13 @@ void main() {
       await upgradedDb.query('payments', where: 'id = ?', whereArgs: ['legacy-payment-v11']),
       hasLength(1),
     );
+    expect((await upgradedDb.query('ingredients',
+      where: 'id = ?', whereArgs: ['legacy-ingredient-v11'])).single[
+        'stock_quantity_milli'], 5000);
+    expect(await upgradedDb.query('recipe_components',
+      where: 'id = ?', whereArgs: ['legacy-recipe-v11']), hasLength(1));
+    expect(await upgradedDb.query('ingredient_movements',
+      where: 'id = ?', whereArgs: ['legacy-movement-v11']), hasLength(1));
 
     final orderColumns = await upgradedDb.rawQuery('PRAGMA table_info(orders)');
     expect(orderColumns.map((row) => row['name']),

@@ -130,6 +130,23 @@ class LanSyncServer {
       });
       return;
     }
+    if (request.method == 'GET' && request.uri.path == '/v1/ingredient-recipes') {
+      final deviceId = request.headers.value('x-device-id') ?? '';
+      final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
+      if (!authorization.startsWith('Bearer ') || authorization.length <= 7 ||
+          !await _inbox.validatePairing(
+            sourceDeviceId: deviceId,
+            pairingToken: authorization.substring(7),
+          )) {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await _writeJson(request.response, {'error': 'Valid terminal pairing is required.'});
+        return;
+      }
+      final snapshot = await _inbox.getIngredientRecipeSnapshot();
+      request.response.statusCode = HttpStatus.ok;
+      await _writeJson(request.response, {'protocol': 1, 'catalogue': snapshot});
+      return;
+    }
     if (request.method == 'GET' && request.uri.path == '/v1/menu-customizations') {
       final deviceId = request.headers.value('x-device-id') ?? '';
       final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
@@ -341,6 +358,118 @@ class LanSyncClient implements TerminalSyncClient {
     final decoded = jsonDecode(body);
     return decoded is Map<String, dynamic> &&
         decoded['paired'] == true && decoded['protocol'] == 1;
+  }
+
+  /// Pulls the master-owned ingredient definitions and recipe components.
+  /// Existing local stock balances are retained; only newly seen ingredients
+  /// are seeded from the master's snapshot quantity.
+  Future<void> syncIngredientRecipeSnapshot({AppDatabase? database}) async {
+    final request = await _httpClient.getUrl(masterUri.resolve('/v1/ingredient-recipes'));
+    request.followRedirects = false;
+    request.headers.set('x-device-id', deviceId);
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $pairingToken');
+    final response = await request.close();
+    final body = await utf8.decoder.bind(response).join();
+    if (response.statusCode != HttpStatus.ok) {
+      throw HttpException('Master ingredient/recipe request failed (HTTP ${response.statusCode}).');
+    }
+    final decoded = jsonDecode(body);
+    if (decoded is! Map<String, dynamic> || decoded['protocol'] != 1 ||
+        decoded['catalogue'] is! Map<String, dynamic>) {
+      throw const FormatException('Master returned an invalid ingredient/recipe catalogue.');
+    }
+    final catalogue = decoded['catalogue'] as Map<String, dynamic>;
+    final rawIngredients = catalogue['ingredients'];
+    final rawMenuSkus = catalogue['menu_skus'];
+    final rawRecipes = catalogue['recipes'];
+    if (rawIngredients is! List || rawMenuSkus is! List || rawRecipes is! List ||
+        rawIngredients.length > 10000 || rawMenuSkus.length > 50000 ||
+        rawRecipes.length > 50000) {
+      throw const FormatException('Master ingredient/recipe catalogue exceeds supported limits.');
+    }
+    final menuSkus = <String>{};
+    for (final rawSku in rawMenuSkus) {
+      if (rawSku is! String || rawSku.trim().isEmpty ||
+          rawSku != rawSku.trim().toUpperCase() || !menuSkus.add(rawSku)) {
+        throw const FormatException('Master menu SKU list is invalid or duplicated.');
+      }
+    }
+    final ingredients = <Map<String, Object?>>[];
+    final ingredientIds = <String>{};
+    for (final raw in rawIngredients) {
+      if (raw is! Map<String, dynamic> || raw['id'] is! String ||
+          (raw['id'] as String).isEmpty || !ingredientIds.add(raw['id'] as String) ||
+          raw['name'] is! String || (raw['name'] as String).trim().isEmpty ||
+          !const {'g', 'ml', 'each'}.contains(raw['unit_code']) ||
+          raw['stock_quantity_milli'] is! int || (raw['stock_quantity_milli'] as int) < 0 ||
+          raw['low_stock_threshold_milli'] is! int ||
+          (raw['low_stock_threshold_milli'] as int) < 0 ||
+          raw['is_active'] is! int || !const {0, 1}.contains(raw['is_active']) ||
+          raw['created_at_utc_ms'] is! int || raw['updated_at_utc_ms'] is! int) {
+        throw const FormatException('Master ingredient entry is invalid.');
+      }
+      ingredients.add(Map<String, Object?>.from(raw));
+    }
+    final recipes = <Map<String, Object?>>[];
+    final recipeKeys = <String>{};
+    for (final raw in rawRecipes) {
+      if (raw is! Map<String, dynamic> || raw['sku'] is! String ||
+          !menuSkus.contains(raw['sku']) || raw['id'] is! String ||
+          raw['ingredient_id'] is! String || !ingredientIds.contains(raw['ingredient_id']) ||
+          raw['quantity_per_menu_unit_milli'] is! int ||
+          (raw['quantity_per_menu_unit_milli'] as int) <= 0 ||
+          !recipeKeys.add('${raw['sku']}:${raw['ingredient_id']}')) {
+        throw const FormatException('Master recipe component is invalid.');
+      }
+      recipes.add(Map<String, Object?>.from(raw));
+    }
+
+    final db = await (database ?? AppDatabase.instance).database;
+    await db.transaction((txn) async {
+      for (final ingredient in ingredients) {
+        final existing = await txn.query('ingredients', columns: ['id', 'updated_at_utc_ms'],
+          where: 'id = ?', whereArgs: [ingredient['id']], limit: 1);
+        if (existing.isEmpty) {
+          await txn.insert('ingredients', ingredient);
+        } else if ((ingredient['updated_at_utc_ms'] as int) >=
+            (existing.single['updated_at_utc_ms'] as int)) {
+          // Do not copy a stale master stock snapshot over terminal sales made
+          // while offline. Stock changes travel as additive ledger movements.
+          await txn.update('ingredients', {
+            'name': ingredient['name'], 'unit_code': ingredient['unit_code'],
+            'low_stock_threshold_milli': ingredient['low_stock_threshold_milli'],
+            'is_active': ingredient['is_active'],
+            'updated_at_utc_ms': ingredient['updated_at_utc_ms'],
+          }, where: 'id = ?', whereArgs: [ingredient['id']]);
+        }
+      }
+      final menuItemIdsBySku = <String, String>{};
+      for (final sku in menuSkus) {
+        final menuRows = await txn.query('menu_items', columns: ['id'],
+          where: 'sku = ?', whereArgs: [sku], limit: 2);
+        if (menuRows.length != 1) {
+          throw StateError('Master menu SKU $sku is missing or ambiguous on this terminal.');
+        }
+        menuItemIdsBySku[sku] = menuRows.single['id'] as String;
+      }
+      final bySku = <String, List<Map<String, Object?>>>{};
+      for (final component in recipes) {
+        bySku.putIfAbsent(component['sku'] as String, () => []).add(component);
+      }
+      // Reconcile every master SKU, including menu items whose recipe was
+      // removed or intentionally cleared. This prevents stale terminal recipes.
+      for (final entry in menuItemIdsBySku.entries) {
+        await txn.delete('recipe_components',
+          where: 'menu_item_id = ?', whereArgs: [entry.value]);
+        for (final component in bySku[entry.key] ?? const <Map<String, Object?>>[]) {
+          await txn.insert('recipe_components', {
+            'id': component['id'], 'menu_item_id': entry.value,
+            'ingredient_id': component['ingredient_id'],
+            'quantity_per_menu_unit_milli': component['quantity_per_menu_unit_milli'],
+          });
+        }
+      }
+    });
   }
 
   /// Pulls the authoritative modifier catalogue from the master after
