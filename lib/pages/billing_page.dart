@@ -365,8 +365,14 @@ class _BillingPageState extends State<BillingPage> {
             'notes': itemInstructions[item.id] ?? '',
           }).toList(),
       };
-      // Persist before the first write to orders/payments.
-      await orderRepository.saveCheckoutAttempt(attempt);
+      // Persist before the first write to orders/payments. Surface storage
+      // failures in the bill instead of leaving the checkout button unresponsive.
+      try {
+        await orderRepository.saveCheckoutAttempt(attempt);
+      } catch (e) {
+        if (mounted) setState(() => error = 'Could not save checkout safely: $e');
+        return;
+      }
       if (!mounted) return;
       setState(() => pendingCheckout = attempt);
     }
