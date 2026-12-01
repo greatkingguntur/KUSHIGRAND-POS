@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 
 import '../data/app_database.dart';
 import '../data/sales_report_repository.dart';
+import '../data/auth_repository.dart';
 
 class SalesReportsPage extends StatefulWidget {
-  const SalesReportsPage({super.key});
+  const SalesReportsPage({super.key, required this.actor});
+  final AuthSession actor;
   @override
   State<SalesReportsPage> createState() => _SalesReportsPageState();
 }
@@ -66,6 +68,9 @@ class _SalesReportsPageState extends State<SalesReportsPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!actor.can(PosPermission.viewSalesAmounts)) {
+      return const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Access restricted. Only the owner or staff explicitly granted sales-amount access can view financial reports.')));
+    }
     return FutureBuilder<Map<String, Object?>>(
       future: reportFuture,
       builder: (context, snapshot) {
