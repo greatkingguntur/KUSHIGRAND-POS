@@ -119,8 +119,10 @@ class _KitchenPageState extends State<KitchenPage> {
         kotItemId: item['id'] as String, reason: reason);
       await refresh(showLoading: false);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
