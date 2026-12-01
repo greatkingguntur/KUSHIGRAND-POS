@@ -179,13 +179,19 @@ class _PosShellState extends State<PosShell> {
     final wide = MediaQuery.sizeOf(context).width >= 700;
     return Scaffold(
       appBar: AppBar(
-        title: const Row(children: [
-          Icon(Icons.restaurant, size: 25),
-          SizedBox(width: 10),
-          Text('KUSHIGRAND POS', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: Row(children: [
+          const Icon(Icons.restaurant, size: 25),
+          const SizedBox(width: 8),
+          Flexible(child: Text(
+            MediaQuery.sizeOf(context).width < 600 ? 'Kushi POS' : 'KUSHIGRAND POS',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          )),
         ]),
         actions: [
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Center(child: Text(widget.session.user.displayName))),
+          if (MediaQuery.sizeOf(context).width >= 600)
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Center(child: Text(widget.session.user.displayName))),
           IconButton(tooltip: 'Sign out', onPressed: widget.onSignOut, icon: const Icon(Icons.logout)),
           AnimatedBuilder(
             animation: TerminalSyncRuntime.instance,
@@ -227,6 +233,7 @@ class _PosShellState extends State<PosShell> {
                 Tooltip(
                   message: sync.lastError ?? 'Terminal synchronization status',
                   child: Chip(
+                    padding: MediaQuery.sizeOf(context).width < 600 ? EdgeInsets.zero : null,
                     avatar: Icon(icon, size: 16, color: const Color(0xFF176B55)),
                     label: Text(label),
                     visualDensity: VisualDensity.compact,
