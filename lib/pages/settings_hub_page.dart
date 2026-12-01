@@ -52,8 +52,6 @@ class SettingsHubPage extends StatelessWidget {
         ),
         Card(
           child: ListTile(
-        Card(
-          child: ListTile(
             leading: const Icon(Icons.print_outlined),
             title: const Text('Thermal printers'),
             subtitle: const Text('Configure Bluetooth or LAN printers and print a test ticket.'),
