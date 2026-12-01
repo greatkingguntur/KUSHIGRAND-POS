@@ -60,6 +60,48 @@ void main() {
     expect(order.id, isNotEmpty);
   });
 
+  test('new orders create one KOT per assigned kitchen station', () async {
+    final stations = await database.database;
+    final drinksStationId = 'drinks-station';
+    await stations.insert('kitchen_stations', {
+      'id': drinksStationId,
+      'name': 'Drinks',
+      'is_active': 1,
+      'sort_order': 2,
+      'created_at_utc_ms': 1,
+      'updated_at_utc_ms': 1,
+    });
+    await stations.insert('menu_item_kitchen_stations', {
+      'menu_item_id': itemId,
+      'station_id': drinksStationId,
+      'updated_at_utc_ms': 1,
+    });
+    final foodItemId = await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Dosa', pricePaise: 5000,
+      taxRateBasisPoints: 500, isVegetarian: true,
+    );
+    await orders.createOrder(
+      actor: owner,
+      idempotencyKey: 'multi-station-order',
+      orderType: 'dine_in',
+      lines: [
+        OrderLineInput(menuItemId: itemId, quantityMilli: 1000),
+        OrderLineInput(menuItemId: foodItemId, quantityMilli: 2000),
+      ],
+    );
+    final tickets = await stations.rawQuery(
+      'SELECT station_id, ticket_number, fired_at_utc_ms, prep_target_minutes FROM kot_tickets ORDER BY station_id');
+    expect(tickets, hasLength(2));
+    expect(tickets.map((row) => row['station_id']).toSet(),
+        containsAll([drinksStationId, (await stations.query('kitchen_stations',
+          columns: ['id'], where: 'name = ?', whereArgs: ['Main Kitchen'])).single['id']]));
+    expect(tickets.every((row) => row['fired_at_utc_ms'] != null), isTrue);
+    expect(tickets.every((row) => row['prep_target_minutes'] == 15), isTrue);
+    expect(tickets.map((row) => row['ticket_number']).toSet(), hasLength(2));
+    expect(await stations.query('kot_ticket_events',
+      where: 'event_type = ?', whereArgs: ['fired']), hasLength(2));
+  });
+
   test('KOT rejects skipped or repeated transitions without changing state', () async {
     await orders.createOrder(
       actor: owner, idempotencyKey: 'kot-order-2', orderType: 'takeaway',
