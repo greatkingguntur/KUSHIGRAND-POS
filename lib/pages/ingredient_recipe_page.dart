@@ -242,7 +242,7 @@ class _IngredientRecipePageState extends State<IngredientRecipePage> {
               IconButton(tooltip: 'Restock or adjust', icon: const Icon(Icons.edit_outlined),
                 onPressed: () => adjustIngredient(item)),
             ]),
-          )),
+          ))),
           const Divider(height: 32),
           Text('Menu item recipe', style: Theme.of(context).textTheme.titleLarge),
           if (menuItems.isEmpty) const Text('Create menu items before assigning recipes.'),
