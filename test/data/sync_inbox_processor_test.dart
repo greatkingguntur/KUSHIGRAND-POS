@@ -1347,7 +1347,7 @@ void main() {
     expect(replay.processed, 1);
     expect(replay.rejected, 0);
     expect(await db.query('kot_ticket_events',
-      where: 'idempotency_key = ?', whereArgs: ['sync:$deviceId:$deviceId:item:tea:preparing']),
+      where: 'idempotency_key = ?', whereArgs: ['sync:$deviceId:item:tea:preparing-replay']),
       hasLength(1));
 
     await receive(type: 'kot_item_cancelled', id: 'terminal-kot-item-tea',
