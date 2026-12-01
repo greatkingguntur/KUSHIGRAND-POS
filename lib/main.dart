@@ -233,7 +233,7 @@ class _PosShellState extends State<PosShell> {
                     icon: const Icon(Icons.error_outline, color: Colors.deepOrange),
                   ),
                 Tooltip(
-                  message: '${label}${sync.lastError == null ? '' : '\n${sync.lastError}'}',
+                  message: '$label${sync.lastError == null ? '' : '\n${sync.lastError}'}',
                   child: compact
                       ? IconButton(
                           tooltip: label,
