@@ -380,10 +380,19 @@ class LanSyncClient implements TerminalSyncClient {
     }
     final catalogue = decoded['catalogue'] as Map<String, dynamic>;
     final rawIngredients = catalogue['ingredients'];
+    final rawMenuSkus = catalogue['menu_skus'];
     final rawRecipes = catalogue['recipes'];
-    if (rawIngredients is! List || rawRecipes is! List ||
-        rawIngredients.length > 10000 || rawRecipes.length > 50000) {
+    if (rawIngredients is! List || rawMenuSkus is! List || rawRecipes is! List ||
+        rawIngredients.length > 10000 || rawMenuSkus.length > 50000 ||
+        rawRecipes.length > 50000) {
       throw const FormatException('Master ingredient/recipe catalogue exceeds supported limits.');
+    }
+    final menuSkus = <String>{};
+    for (final rawSku in rawMenuSkus) {
+      if (rawSku is! String || rawSku.trim().isEmpty ||
+          rawSku != rawSku.trim().toUpperCase() || !menuSkus.add(rawSku)) {
+        throw const FormatException('Master menu SKU list is invalid or duplicated.');
+      }
     }
     final ingredients = <Map<String, Object?>>[];
     final ingredientIds = <String>{};
@@ -405,7 +414,7 @@ class LanSyncClient implements TerminalSyncClient {
     final recipeKeys = <String>{};
     for (final raw in rawRecipes) {
       if (raw is! Map<String, dynamic> || raw['sku'] is! String ||
-          (raw['sku'] as String).trim().isEmpty || raw['id'] is! String ||
+          !menuSkus.contains(raw['sku']) || raw['id'] is! String ||
           raw['ingredient_id'] is! String || !ingredientIds.contains(raw['ingredient_id']) ||
           raw['quantity_per_menu_unit_milli'] is! int ||
           (raw['quantity_per_menu_unit_milli'] as int) <= 0 ||
@@ -434,21 +443,27 @@ class LanSyncClient implements TerminalSyncClient {
           }, where: 'id = ?', whereArgs: [ingredient['id']]);
         }
       }
+      final menuItemIdsBySku = <String, String>{};
+      for (final sku in menuSkus) {
+        final menuRows = await txn.query('menu_items', columns: ['id'],
+          where: 'sku = ?', whereArgs: [sku], limit: 2);
+        if (menuRows.length != 1) {
+          throw StateError('Master menu SKU $sku is missing or ambiguous on this terminal.');
+        }
+        menuItemIdsBySku[sku] = menuRows.single['id'] as String;
+      }
       final bySku = <String, List<Map<String, Object?>>>{};
       for (final component in recipes) {
         bySku.putIfAbsent(component['sku'] as String, () => []).add(component);
       }
-      for (final entry in bySku.entries) {
-        final menuRows = await txn.query('menu_items', columns: ['id'],
-          where: 'sku = ?', whereArgs: [entry.key], limit: 2);
-        if (menuRows.length != 1) {
-          throw StateError('Master recipe SKU ${entry.key} is missing or ambiguous on this terminal.');
-        }
-        final menuItemId = menuRows.single['id'] as String;
-        await txn.delete('recipe_components', where: 'menu_item_id = ?', whereArgs: [menuItemId]);
-        for (final component in entry.value) {
+      // Reconcile every master SKU, including menu items whose recipe was
+      // removed or intentionally cleared. This prevents stale terminal recipes.
+      for (final entry in menuItemIdsBySku.entries) {
+        await txn.delete('recipe_components',
+          where: 'menu_item_id = ?', whereArgs: [entry.value]);
+        for (final component in bySku[entry.key] ?? const <Map<String, Object?>>[]) {
           await txn.insert('recipe_components', {
-            'id': component['id'], 'menu_item_id': menuItemId,
+            'id': component['id'], 'menu_item_id': entry.value,
             'ingredient_id': component['ingredient_id'],
             'quantity_per_menu_unit_milli': component['quantity_per_menu_unit_milli'],
           });
