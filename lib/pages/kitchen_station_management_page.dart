@@ -137,7 +137,8 @@ class _KitchenStationManagementPageState extends State<KitchenStationManagementP
                   items: stations.where((s) => s.isActive).map((s) =>
                     DropdownMenuItem(value: s.id, child: Text(s.name,
                       overflow: TextOverflow.ellipsis))).toList(),
-                  onChanged: (value) => assign(item['id'] as String, value),
+                  onChanged: item['sku'] == null ? null
+                    : (value) => assign(item['id'] as String, value),
                 )),
               )),
           ]),
