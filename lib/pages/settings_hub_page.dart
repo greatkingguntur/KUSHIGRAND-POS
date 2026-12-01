@@ -22,6 +22,11 @@ class SettingsHubPage extends StatelessWidget {
         const SizedBox(height: 8),
         const Text('Manage restaurant staff, connected terminals and receipt printers.'),
         const SizedBox(height: 16),
+        if (!canManage)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Only owners and managers can open these settings.'),
+          ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.people_alt_outlined),
@@ -64,11 +69,6 @@ class SettingsHubPage extends StatelessWidget {
                 : null,
           ),
         ),
-        if (!canManage)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: Text('Only owners and managers can open these settings.'),
-          ),
       ],
     );
   }
