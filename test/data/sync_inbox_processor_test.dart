@@ -1346,9 +1346,11 @@ void main() {
     final replay = await processor.processReceived();
     expect(replay.processed, 1);
     expect(replay.rejected, 0);
+    // The same transition is already reflected in master state. A replay under
+    // a new inbox key is acknowledged without writing a duplicate KOT event.
     expect(await db.query('kot_ticket_events',
       where: 'idempotency_key = ?', whereArgs: ['sync:$deviceId:item:tea:preparing-replay']),
-      hasLength(1));
+      isEmpty);
 
     await receive(type: 'kot_item_cancelled', id: 'terminal-kot-item-tea',
       key: 'item:tea:cancelled', payload: {
