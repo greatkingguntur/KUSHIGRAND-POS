@@ -62,4 +62,4 @@ This branch implements the eight requested acceptance areas for the kitchen work
 
 ## Verification note
 
-Automated tests have been added/updated for these workflows. Per the current instruction, no test, analyzer, build, or manual workflow run is being started as part of this push. A green CI run and physical multi-device verification remain separate verification steps and must not be inferred from the presence of the implementation or tests.
+Automated tests have been added/updated for these workflows. Flutter CI is now being triggered against this branch head. Treat the implementation as verified only after the analyzer and full automated test suite complete successfully. Physical multi-device verification remains a separate acceptance step.
