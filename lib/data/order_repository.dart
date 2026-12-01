@@ -364,17 +364,89 @@ class OrderRepository {
         }
       }
 
-      final ticketId = _id();
-      final ticketNumber = 'KOT-$orderNumber';
-      await txn.insert('kot_tickets', {
-        'id': ticketId, 'order_id': orderId, 'ticket_number': ticketNumber,
-        'status': 'queued', 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
-      });
-      for (var i = 0; i < snapshots.length; i++) {
-        await txn.insert('kot_items', {
-          'id': _id(), 'kot_ticket_id': ticketId,
-          'order_item_id': snapshots[i]['id'], 'quantity_milli': snapshots[i]['quantity_milli'],
+      // Route each order line to its configured active kitchen station.
+      // Unassigned/legacy menu items safely fall back to the seeded Main Kitchen.
+      final defaultStations = await txn.query(
+        'kitchen_stations',
+        columns: ['id'],
+        where: 'name = ? COLLATE NOCASE AND is_active = 1',
+        whereArgs: ['Main Kitchen'],
+        limit: 1,
+      );
+      if (defaultStations.isEmpty) {
+        throw StateError('No active Main Kitchen station is configured.');
+      }
+      final defaultStationId = defaultStations.single['id'] as String;
+      final stationItems = <String, List<Map<String, Object?>>>{};
+      for (final snapshot in snapshots) {
+        final assignments = await txn.rawQuery('''
+          SELECT s.id FROM menu_item_kitchen_stations m
+          JOIN kitchen_stations s ON s.id = m.station_id
+          WHERE m.menu_item_id = ? AND s.is_active = 1
+          LIMIT 1
+        ''', [snapshot['menu_item_id']]);
+        final stationId = assignments.isEmpty
+            ? defaultStationId
+            : assignments.single['id'] as String;
+        stationItems.putIfAbsent(stationId, () => []).add(snapshot);
+      }
+      final stationRows = await txn.query(
+        'kitchen_stations',
+        columns: ['id', 'name'],
+        where: 'is_active = 1',
+      );
+      final stationNames = {
+        for (final station in stationRows)
+          station['id'] as String: station['name'] as String,
+      };
+      for (final entry in stationItems.entries) {
+        final stationId = entry.key;
+        final stationCode = (stationNames[stationId] ?? 'KITCHEN')
+            .toUpperCase()
+            .replaceAll(RegExp(r'[^A-Z0-9]+'), '')
+            .substring(0, (stationNames[stationId] ?? 'KITCHEN')
+                .toUpperCase()
+                .replaceAll(RegExp(r'[^A-Z0-9]+'), '')
+                .length.clamp(1, 8));
+        final ticketId = _id();
+        final ticketNumber = 'KOT-$orderNumber-$stationCode';
+        await txn.insert('kot_tickets', {
+          'id': ticketId,
+          'order_id': orderId,
+          'ticket_number': ticketNumber,
+          'station_id': stationId,
           'status': 'queued',
+          'fired_at_utc_ms': now,
+          'prep_target_minutes': 15,
+          'created_at_utc_ms': now,
+          'updated_at_utc_ms': now,
+        });
+        final kotItemIds = <String>[];
+        for (final snapshot in entry.value) {
+          final kotItemId = _id();
+          kotItemIds.add(kotItemId);
+          await txn.insert('kot_items', {
+            'id': kotItemId,
+            'kot_ticket_id': ticketId,
+            'order_item_id': snapshot['id'],
+            'quantity_milli': snapshot['quantity_milli'],
+            'status': 'queued',
+            'updated_at_utc_ms': now,
+          });
+        }
+        await txn.insert('kot_ticket_events', {
+          'id': _id(),
+          'kot_ticket_id': ticketId,
+          'event_type': 'fired',
+          'payload_json': jsonEncode({
+            'order_id': orderId,
+            'order_number': orderNumber,
+            'station_id': stationId,
+            'item_count': kotItemIds.length,
+          }),
+          'idempotency_key': 'kot-fired:$ticketId',
+          'actor_user_id': actor.user.id,
+          'created_at_utc_ms': now,
         });
       }
       final payload = jsonEncode({
