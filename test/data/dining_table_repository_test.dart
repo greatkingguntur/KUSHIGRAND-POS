@@ -59,6 +59,45 @@ void main() {
       throwsA(isA<StateError>()));
   });
 
+  test('dine-in order requires an active available table and prevents double booking', () async {
+    await expectLater(
+      orders.createOrder(actor: owner, idempotencyKey: 'missing-table',
+        orderType: 'dine_in',
+        lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]),
+      throwsA(isA<ArgumentError>()),
+    );
+
+    final firstTable = await tables.saveTable(actor: owner, name: 'T5', capacity: 4);
+    await tables.setTableActive(actor: owner, tableId: firstTable, active: false);
+    await expectLater(
+      orders.createOrder(actor: owner, idempotencyKey: 'inactive-table',
+        orderType: 'dine_in', tableId: firstTable,
+        lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]),
+      throwsA(isA<StateError>()),
+    );
+
+    await tables.setTableActive(actor: owner, tableId: firstTable, active: true);
+    final firstOrder = await orders.createOrder(actor: owner, idempotencyKey: 'table-booking-1',
+      orderType: 'dine_in', tableId: firstTable,
+      lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]);
+    expect(firstOrder.id, isNotEmpty);
+
+    await expectLater(
+      orders.createOrder(actor: owner, idempotencyKey: 'table-booking-2',
+        orderType: 'dine_in', tableId: firstTable,
+        lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      orders.createOrder(actor: owner, idempotencyKey: 'takeaway-with-table',
+        orderType: 'takeaway', tableId: firstTable,
+        lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]),
+      throwsA(isA<ArgumentError>()),
+    );
+
+    expect(await (await database.database).query('orders'), hasLength(1));
+  });
+
   test('inactive staff cannot create tables', () async {
     final staffId = await auth.createStaff(
       actor: owner, displayName: 'Manager', pin: '5678', role: 'manager',
