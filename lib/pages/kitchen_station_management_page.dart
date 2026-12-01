@@ -129,7 +129,11 @@ class _KitchenStationManagementPageState extends State<KitchenStationManagementP
               Card(child: ListTile(
                 title: Text(item['name'] as String),
                 subtitle: Text(item['sku'] as String? ?? 'Add a shared SKU to synchronize this route across terminals'),
-                trailing: SizedBox(width: 180, child: DropdownButton<String>(
+                trailing: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width < 600 ? 132 : 180,
+                  ),
+                  child: DropdownButton<String>(
                   isExpanded: true,
                   value: stations.any((s) => s.id == assignments[item['id']] && s.isActive)
                     ? assignments[item['id']] : null,
@@ -140,6 +144,7 @@ class _KitchenStationManagementPageState extends State<KitchenStationManagementP
                   onChanged: item['sku'] == null ? null
                     : (value) => assign(item['id'] as String, value),
                 )),
+                ),
               )),
           ]),
         ),
