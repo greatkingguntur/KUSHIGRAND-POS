@@ -569,8 +569,17 @@ class OrderRepository {
   }
 
   Future<List<Map<String, Object?>>> getOrderItems(String orderId) async {
-    return (await _database.database).query('order_items', where: 'order_id = ?',
+    final db = await _database.database;
+    final rows = await db.query('order_items', where: 'order_id = ?',
       whereArgs: [orderId], orderBy: 'created_at_utc_ms ASC');
+    final result = <Map<String, Object?>>[];
+    for (final row in rows) {
+      final modifiers = await db.query('order_item_modifiers',
+        where: 'order_item_id = ?', whereArgs: [row['id']],
+        orderBy: 'created_at_utc_ms ASC, id ASC');
+      result.add({...row, 'modifiers': modifiers});
+    }
+    return result;
   }
 
   Future<List<Map<String, Object?>>> getOrderPayments(String orderId) async {
