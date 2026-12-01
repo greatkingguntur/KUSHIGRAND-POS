@@ -1137,7 +1137,10 @@ void main() {
       receivedAt: 2000,
     );
     final first = await processor.processReceived();
-    expect(first.processed, 1);
+    final originalStatus = await inbox.getEventStatus(
+      sourceDeviceId: deviceId, idempotencyKey: 'ingredient-sale-original');
+    expect(first.processed, 1,
+      reason: 'Ingredient event status: ${originalStatus?['status']}; error: ${originalStatus?['last_error']}');
     expect(first.rejected, 0);
 
     // A retry under another inbox receipt is applied without a second deduction.
