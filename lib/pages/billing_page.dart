@@ -139,6 +139,7 @@ class _BillingPageState extends State<BillingPage> {
 
   Future<void> addCustomizedItem(MenuItem item) async {
     final groups = await customizationRepository.getGroups(menuItemId: item.id, activeOnly: true);
+    if (!mounted) return;
     final selected = <String, List<MenuModifierOption>>{};
     for (final group in groups) {
       selected[group.id] = [];
