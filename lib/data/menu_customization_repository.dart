@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:sqflite/sqflite.dart';
@@ -114,7 +115,7 @@ class MenuCustomizationRepository {
       'action': action,
       'entity_type': type,
       'entity_id': id,
-      'details_json': details.toString(),
+      'details_json': jsonEncode(details),
       'created_at_utc_ms': now,
     });
   }
@@ -144,6 +145,19 @@ class MenuCustomizationRepository {
       orderBy: 'sort_order, name COLLATE NOCASE',
     );
     return rows.map(MenuModifierOption.fromMap).toList();
+  }
+
+  Future<int> getOptionPriceTotal(List<String> optionIds) async {
+    if (optionIds.isEmpty) return 0;
+    if (optionIds.length > 50) throw ArgumentError('At most 50 modifier options may be selected.');
+    final unique = optionIds.toSet();
+    if (unique.length != optionIds.length) throw ArgumentError('Duplicate modifier options are not allowed.');
+    final rows = await (await _database.database).rawQuery('''
+      SELECT price_delta_paise FROM menu_modifier_options
+      WHERE is_available = 1 AND id IN (${List.filled(unique.length, '?').join(',')})
+    ''', unique.toList());
+    if (rows.length != unique.length) throw StateError('A selected modifier is no longer available.');
+    return rows.fold<int>(0, (sum, row) => sum + (row['price_delta_paise'] as int));
   }
 
   Future<String> saveGroup({
