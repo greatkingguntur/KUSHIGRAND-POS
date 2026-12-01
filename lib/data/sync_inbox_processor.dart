@@ -291,9 +291,14 @@ class SyncInboxProcessor {
     await txn.update('kot_tickets', {
       'status': status,
       'updated_at_utc_ms': now,
+      if (status == 'served' || status == 'cancelled') 'completed_at_utc_ms': now,
     }, where: 'id = ?', whereArgs: [ticket['id']]);
-    await txn.update('kot_items', {'status': status},
-      where: 'kot_ticket_id = ?', whereArgs: [ticket['id']]);
+    await txn.update('kot_items', {
+      'status': status, 'updated_at_utc_ms': updatedAt,
+      if (status == 'preparing') 'started_at_utc_ms': updatedAt,
+      if (status == 'ready') 'ready_at_utc_ms': updatedAt,
+      if (status == 'served') 'served_at_utc_ms': updatedAt,
+    }, where: 'kot_ticket_id = ?', whereArgs: [ticket['id']]);
     final siblingRows = await txn.query('kot_tickets',
       columns: ['status'], where: 'order_id = ?', whereArgs: [orderId]);
     final siblingStates = siblingRows.map((row) => row['status'] as String).toList();
