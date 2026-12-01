@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 14;
+  static const int schemaVersion = 15;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -41,10 +41,14 @@ class AppDatabase {
       await db.execute(statement);
     }
     await _createAdvancedKitchenSchema(db, includeItemColumns: true);
+    await _createStaffRoleOverrides(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
     // Additive migrations preserve existing restaurant data.
+    if (oldVersion < 15) {
+      await _createStaffRoleOverrides(db);
+    }
     if (oldVersion < 2) {
       await db.execute('ALTER TABLE menu_items ADD COLUMN source_page INTEGER');
       await db.execute('ALTER TABLE menu_items ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1))');
@@ -143,6 +147,17 @@ class AppDatabase {
   /// Additive schema for station routing, item timing and immutable kitchen
   /// change events. Existing KOT rows remain valid and are assigned to the
   /// default station by repository migration logic.
+  Future<void> _createStaffRoleOverrides(Database db) async {
+    // The legacy users.role CHECK constraint predates the Server role.
+    // Keep its compatible stored value and persist the actual role separately.
+    await db.execute('''CREATE TABLE IF NOT EXISTS staff_role_overrides (
+      user_id TEXT PRIMARY KEY,
+      role TEXT NOT NULL CHECK (role IN ('server')),
+      updated_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )''');
+  }
+
   Future<void> _createAdvancedKitchenSchema(Database db,
       {bool includeItemColumns = false}) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS kitchen_stations (
