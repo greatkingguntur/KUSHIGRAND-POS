@@ -40,9 +40,17 @@ class _KitchenPageState extends State<KitchenPage> with WidgetsBindingObserver {
     super.initState();
     repository = widget.repository ?? OrderRepository(AppDatabase.instance);
     WidgetsBinding.instance.addObserver(this);
-    _loadStations();
-    refresh();
+    _initialize();
     if (widget.enableAutoRefresh) _startRefreshTimer();
+  }
+
+  /// Keep startup database reads sequential. The SQLite FFI test database and
+  /// some Android SQLite implementations serialize access; starting station
+  /// and ticket reads together can leave the initial refresh competing with
+  /// subsequent order writes.
+  Future<void> _initialize() async {
+    await _loadStations();
+    if (mounted) await refresh();
   }
 
   void _startRefreshTimer() {
