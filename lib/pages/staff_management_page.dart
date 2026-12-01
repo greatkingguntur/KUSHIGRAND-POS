@@ -330,6 +330,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     PosPermission.viewTables => 'View tables and occupancy',
     PosPermission.manageTables => 'Create, edit and deactivate tables',
     PosPermission.sendKitchenOrders => 'Send orders to kitchen (KOT)',
+    PosPermission.viewSalesAmounts => 'View sales amounts and financial reports',
   };
 
   Future<void> editPermissions(Map<String, Object?> member) async {
