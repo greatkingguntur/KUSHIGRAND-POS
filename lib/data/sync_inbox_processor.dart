@@ -99,6 +99,9 @@ class SyncInboxProcessor {
               case 'stock_movement':
                 await _applyStockMovement(txn, event, decoded);
                 break;
+              case 'menu_customization':
+                await _applyMenuCustomization(txn, event, decoded);
+                break;
               case 'supplier':
                 await _applySupplier(txn, event, decoded);
                 break;
@@ -639,6 +642,115 @@ class SyncInboxProcessor {
     });
   }
 
+
+  Future<void> _applyMenuCustomization(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final kind = payload['kind'];
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    if (kind == 'group') {
+      final id = payload['id'];
+      final name = payload['name'];
+      final type = payload['modifier_type'];
+      final min = payload['selection_min'];
+      final max = payload['selection_max'];
+      final active = payload['is_active'];
+      final created = payload['created_at_utc_ms'];
+      final updated = payload['updated_at_utc_ms'];
+      if (id is! String || id.isEmpty || id != event['entity_id'] ||
+          name is! String || name.trim().isEmpty ||
+          !['variant', 'addon'].contains(type) || min is! int || max is! int ||
+          min < 0 || max < min || max > 50 || (type == 'variant' && max != 1) ||
+          active is! int || ![0, 1].contains(active) ||
+          created is! int || created <= 0 || updated is! int || updated <= 0) {
+        throw const FormatException('Modifier group sync payload is invalid.');
+      }
+      final existing = await txn.query('menu_modifier_groups',
+        where: 'id = ?', whereArgs: [id], limit: 1);
+      if (existing.isEmpty) {
+        await txn.insert('menu_modifier_groups', {
+          'id': id, 'name': name.trim(), 'modifier_type': type,
+          'selection_min': min, 'selection_max': max, 'is_active': active,
+          'created_at_utc_ms': created, 'updated_at_utc_ms': updated,
+        });
+      } else {
+        await txn.update('menu_modifier_groups', {
+          'name': name.trim(), 'modifier_type': type,
+          'selection_min': min, 'selection_max': max, 'is_active': active,
+          'updated_at_utc_ms': updated,
+        }, where: 'id = ?', whereArgs: [id]);
+      }
+      return;
+    }
+    if (kind == 'option') {
+      final id = payload['id'];
+      final groupId = payload['group_id'];
+      final name = payload['name'];
+      final price = payload['price_delta_paise'];
+      final available = payload['is_available'];
+      final sort = payload['sort_order'];
+      final created = payload['created_at_utc_ms'];
+      final updated = payload['updated_at_utc_ms'];
+      if (id is! String || id.isEmpty || id != event['entity_id'] ||
+          groupId is! String || groupId.isEmpty ||
+          name is! String || name.trim().isEmpty || price is! int || price < 0 ||
+          available is! int || ![0, 1].contains(available) || sort is! int ||
+          created is! int || created <= 0 || updated is! int || updated <= 0) {
+        throw const FormatException('Modifier option sync payload is invalid.');
+      }
+      final group = await txn.query('menu_modifier_groups',
+        where: 'id = ?', whereArgs: [groupId], limit: 1);
+      if (group.isEmpty) throw const SyncDependencyPending('Waiting for modifier group before applying its option.');
+      final existing = await txn.query('menu_modifier_options',
+        where: 'id = ?', whereArgs: [id], limit: 1);
+      if (existing.isEmpty) {
+        await txn.insert('menu_modifier_options', {
+          'id': id, 'group_id': groupId, 'name': name.trim(),
+          'price_delta_paise': price, 'is_available': available,
+          'sort_order': sort, 'created_at_utc_ms': created,
+          'updated_at_utc_ms': updated,
+        });
+      } else {
+        await txn.update('menu_modifier_options', {
+          'name': name.trim(), 'price_delta_paise': price,
+          'is_available': available, 'sort_order': sort,
+          'updated_at_utc_ms': updated,
+        }, where: 'id = ? AND group_id = ?', whereArgs: [id, groupId]);
+      }
+      return;
+    }
+    if (kind == 'assignment') {
+      final sku = payload['sku'];
+      final groupId = payload['group_id'];
+      final assigned = payload['assigned'];
+      final sort = payload['sort_order'];
+      if (sku is! String || sku.trim().isEmpty || groupId is! String ||
+          groupId.isEmpty || assigned is! bool || sort is! int ||
+          event['entity_id'] != '${sku.trim()}:$groupId') {
+        throw const FormatException('Modifier assignment sync payload is invalid.');
+      }
+      final groups = await txn.query('menu_modifier_groups',
+        columns: ['id'], where: 'id = ?', whereArgs: [groupId], limit: 1);
+      if (groups.isEmpty) throw const SyncDependencyPending('Waiting for modifier group before applying its menu assignment.');
+      final menu = await txn.query('menu_items', columns: ['id'],
+        where: 'sku = ?', whereArgs: [sku.trim()], limit: 1);
+      if (menu.isEmpty) throw const SyncDependencyPending('Waiting for shared menu SKU before applying modifier assignment.');
+      if (assigned) {
+        await txn.insert('menu_item_modifier_groups', {
+          'menu_item_id': menu.single['id'], 'group_id': groupId,
+          'sort_order': sort,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      } else {
+        await txn.delete('menu_item_modifier_groups',
+          where: 'menu_item_id = ? AND group_id = ?',
+          whereArgs: [menu.single['id'], groupId]);
+      }
+      return;
+    }
+    throw const FormatException('Unsupported menu customization event kind.');
+  }
 
   Future<void> _applySupplier(
     Transaction txn,
