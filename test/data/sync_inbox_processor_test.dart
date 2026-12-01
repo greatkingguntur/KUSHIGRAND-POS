@@ -1069,4 +1069,39 @@ void main() {
     expect(audit.single['details_json'], contains(owner.user.id));
   });
 
+  test('applies modifier catalogue group option and SKU assignment idempotently', () async {
+    final itemId = await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Paneer Tikka', sku: 'PANEER-TIKKA',
+      pricePaise: 20000, taxRateBasisPoints: 500, isVegetarian: true);
+    await receive(type: 'menu_customization', id: 'group-size', key: 'menu:group:size',
+      payload: {
+        'kind': 'group', 'id': 'group-size', 'name': 'Size',
+        'modifier_type': 'variant', 'selection_min': 1, 'selection_max': 1,
+        'is_active': 1, 'created_at_utc_ms': 1000, 'updated_at_utc_ms': 1000,
+      }, receivedAt: 1000);
+    await receive(type: 'menu_customization', id: 'option-large', key: 'menu:option:large',
+      payload: {
+        'kind': 'option', 'id': 'option-large', 'group_id': 'group-size',
+        'name': 'Large', 'price_delta_paise': 5000, 'is_available': 1,
+        'sort_order': 0, 'created_at_utc_ms': 1001, 'updated_at_utc_ms': 1001,
+      }, receivedAt: 1001);
+    await receive(type: 'menu_customization', id: 'PANEER-TIKKA:group-size',
+      key: 'menu:assignment:paneer-size', payload: {
+        'kind': 'assignment', 'sku': 'PANEER-TIKKA', 'group_id': 'group-size',
+        'assigned': true, 'sort_order': 0,
+      }, receivedAt: 1002);
+
+    final result = await processor.processReceived();
+    expect(result.processed, 3);
+    expect(result.rejected, 0);
+    final db = await database.database;
+    expect(await db.query('menu_modifier_groups',
+      where: 'id = ?', whereArgs: ['group-size']), hasLength(1));
+    expect(await db.query('menu_modifier_options',
+      where: 'id = ?', whereArgs: ['option-large']), hasLength(1));
+    expect(await db.query('menu_item_modifier_groups',
+      where: 'menu_item_id = ? AND group_id = ?',
+      whereArgs: [itemId, 'group-size']), hasLength(1));
+  });
+
 }
