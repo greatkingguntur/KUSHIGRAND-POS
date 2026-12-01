@@ -28,7 +28,7 @@ class _KitchenStationManagementPageState extends State<KitchenStationManagementP
     try {
       final db = await AppDatabase.instance.database;
       final loadedStations = await repository.getStations();
-      final loadedMenu = await db.query('menu_items', columns: ['id', 'name'],
+      final loadedMenu = await db.query('menu_items', columns: ['id', 'name', 'sku'],
         where: 'needs_review = 0', orderBy: 'name COLLATE NOCASE ASC');
       final rows = await db.query('menu_item_kitchen_stations');
       if (!mounted) return;
@@ -128,6 +128,7 @@ class _KitchenStationManagementPageState extends State<KitchenStationManagementP
             for (final item in menuItems)
               Card(child: ListTile(
                 title: Text(item['name'] as String),
+                subtitle: Text(item['sku'] as String? ?? 'Add a shared SKU to synchronize this route across terminals'),
                 trailing: SizedBox(width: 180, child: DropdownButton<String>(
                   isExpanded: true,
                   value: stations.any((s) => s.id == assignments[item['id']] && s.isActive)
