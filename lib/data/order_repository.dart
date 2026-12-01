@@ -551,9 +551,13 @@ class OrderRepository {
 
 
   /// Returns kitchen tickets with their parent order and optional table name.
-  Future<List<Map<String, Object?>>> getKitchenTickets({bool activeOnly = true}) async {
+  Future<List<Map<String, Object?>>> getKitchenTickets({bool activeOnly = true, String? stationId}) async {
     final db = await _database.database;
-    final where = activeOnly ? "WHERE k.status NOT IN ('served', 'cancelled')" : '';
+    final filters = <String>[];
+    final args = <Object?>[];
+    if (activeOnly) filters.add("k.status NOT IN ('served', 'cancelled')");
+    if (stationId != null) { filters.add('k.station_id = ?'); args.add(stationId); }
+    final where = filters.isEmpty ? '' : 'WHERE ${filters.join(' AND ')}';
     return db.rawQuery('''
       SELECT k.id, k.order_id, k.ticket_number, k.status AS kot_status,
         k.kitchen_note, k.created_at_utc_ms, k.fired_at_utc_ms,
@@ -568,7 +572,13 @@ class OrderRepository {
       $where
       ORDER BY CASE k.status WHEN 'queued' THEN 0 WHEN 'preparing' THEN 1
         WHEN 'ready' THEN 2 ELSE 3 END, k.created_at_utc_ms ASC
-    ''');
+    ''', args);
+  }
+
+  Future<List<Map<String, Object?>>> getKitchenStations() async {
+    final db = await _database.database;
+    return db.query('kitchen_stations', where: 'is_active = 1',
+        orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
   }
 
   Future<List<Map<String, Object?>>> getKitchenTicketItems(String ticketId) async {
