@@ -327,6 +327,17 @@ class ThermalPrintService {
       final quantity = _formatQuantity(item['quantity_milli']);
       final name = (item['item_name_snapshot'] as String? ?? 'Item').trim();
       bytes.addAll(generator.text('$quantity x $name'));
+      final modifiers = item['modifiers'];
+      if (modifiers is List) {
+        for (final rawModifier in modifiers) {
+          if (rawModifier is Map) {
+            bytes.addAll(generator.text(
+              '  + ${rawModifier['group_name_snapshot'] ?? ''}: ${rawModifier['option_name_snapshot'] ?? ''}'));
+          }
+        }
+      }
+      final itemNote = (item['notes'] as String? ?? '').trim();
+      if (itemNote.isNotEmpty) bytes.addAll(generator.text('  Note: $itemNote'));
       bytes.addAll(generator.text(
         '  Rs ${_money(item['line_total_paise'])}',
         styles: const PosStyles(align: PosAlign.right),
