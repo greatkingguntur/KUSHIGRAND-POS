@@ -198,6 +198,18 @@ class AppDatabase {
       await db.execute('ALTER TABLE kot_items ADD COLUMN served_at_utc_ms INTEGER');
       await db.execute('ALTER TABLE kot_items ADD COLUMN updated_at_utc_ms INTEGER');
     }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await db.insert('kitchen_stations', {
+      'id': 'default-kitchen', 'name': 'Main Kitchen', 'is_active': 1,
+      'sort_order': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await db.rawUpdate(
+      "UPDATE kot_tickets SET station_id = 'default-kitchen' WHERE station_id IS NULL");
+    await db.rawInsert('''
+      INSERT OR IGNORE INTO menu_item_kitchen_stations
+        (menu_item_id, station_id, updated_at_utc_ms)
+      SELECT id, 'default-kitchen', ? FROM menu_items
+    ''', [now]);
     await db.execute('CREATE INDEX IF NOT EXISTS idx_kot_station_status ON kot_tickets(station_id, status, created_at_utc_ms)');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_kot_item_status ON kot_items(status, kot_ticket_id)');
   }
