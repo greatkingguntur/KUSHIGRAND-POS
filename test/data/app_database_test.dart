@@ -123,7 +123,7 @@ void main() {
     );
   });
 
-  test('upgrades an existing v11 database to v12 without losing restaurant data', () async {
+  test('upgrades an existing v11 database through v13 without losing restaurant data', () async {
     final directory = await Directory.systemTemp.createTemp('kushigrand-v11-');
     final path = '${directory.path}/pos-v11.db';
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -157,7 +157,7 @@ void main() {
 
     final upgraded = AppDatabase(databasePath: path);
     final upgradedDb = await upgraded.database;
-    expect(await upgradedDb.getVersion(), 12);
+    expect(await upgradedDb.getVersion(), AppDatabase.schemaVersion);
     final preserved = await upgradedDb.query(
       'restaurants',
       where: 'id = ?',
@@ -186,6 +186,10 @@ void main() {
       'split_bills',
       'split_bill_items',
       'receipt_prints',
+      'menu_modifier_groups',
+      'menu_modifier_options',
+      'menu_item_modifier_groups',
+      'order_item_modifiers',
     ]));
 
     await upgraded.close();
