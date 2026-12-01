@@ -161,6 +161,29 @@ class AppDatabase {
       FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE CASCADE,
       FOREIGN KEY (station_id) REFERENCES kitchen_stations(id) ON DELETE RESTRICT
     )''');
+    // Older installations always have these tables. Keep the migration
+    // resilient to legacy/minimal databases that predate the KOT workflow.
+    await db.execute('''CREATE TABLE IF NOT EXISTS kot_tickets (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      ticket_number TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued', 'preparing', 'ready', 'served', 'cancelled')),
+      kitchen_note TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+    )''');
+    await db.execute('''CREATE TABLE IF NOT EXISTS kot_items (
+      id TEXT PRIMARY KEY,
+      kot_ticket_id TEXT NOT NULL,
+      order_item_id TEXT NOT NULL,
+      quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0),
+      status TEXT NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued', 'preparing', 'ready', 'served', 'cancelled')),
+      FOREIGN KEY (kot_ticket_id) REFERENCES kot_tickets(id) ON DELETE CASCADE,
+      FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE RESTRICT
+    )''');
     await db.execute('''CREATE TABLE IF NOT EXISTS kot_ticket_events (
       id TEXT PRIMARY KEY,
       kot_ticket_id TEXT NOT NULL,
