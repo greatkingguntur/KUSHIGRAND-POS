@@ -109,10 +109,12 @@ void main() {
     expect(await db.query('ingredient_movements',
       where: 'ingredient_id = ?', whereArgs: [flour]), hasLength(3));
     final queued = await db.query('sync_queue',
-      where: "entity_type = 'ingredient_movement'", orderBy: 'created_at_utc_ms ASC');
+      where: "entity_type = 'ingredient_movement'");
     expect(queued, hasLength(2));
-    expect(jsonDecode(queued[0]['payload_json'] as String)['movement_type'], 'restock');
-    expect(jsonDecode(queued[1]['payload_json'] as String)['movement_type'], 'adjustment');
+    final queuedByKey = {for (final row in queued)
+      row['idempotency_key']: jsonDecode(row['payload_json'] as String)};
+    expect(queuedByKey['ingredient:flour-restock-1']['movement_type'], 'restock');
+    expect(queuedByKey['ingredient:flour-waste-1']['movement_type'], 'adjustment');
     expect(await db.query('audit_logs',
       where: "entity_type = 'ingredient' AND entity_id = ? AND action = 'ingredient_restocked'",
       whereArgs: [flour]), hasLength(1));
