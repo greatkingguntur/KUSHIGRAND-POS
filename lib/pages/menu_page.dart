@@ -460,21 +460,55 @@ class _MenuPageState extends State<MenuPage> {
           final item = items[i];
           final matches = categories.where((c) => c.id == item.categoryId).toList();
           final categoryName = matches.isEmpty ? 'Uncategorised' : matches.first.name;
-          return Card(child: ListTile(
-            leading: Icon(Icons.circle, size: 14, color: item.isVegetarian ? Colors.green : Colors.red),
-            title: Text(item.name),
-            subtitle: Text('$categoryName • GST ${item.taxRateBasisPoints / 100}% • ${item.isAvailable ? 'Available' : 'Unavailable'}${item.sku == null ? '' : ' • SKU ${item.sku}'}${item.needsReview ? ' • REVIEW REQUIRED' : ''}'),
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (item.needsReview) const Tooltip(message: 'Verify printed price and GST before use', child: Icon(Icons.warning_amber_rounded, color: Colors.deepOrange)),
-              Text(money(item.pricePaise)),
-              if (widget.actor.can(PosPermission.manageMenu)) ...[
-                IconButton(tooltip: 'Customize variants, sizes and add-ons', onPressed: () => configureModifiers(item), icon: const Icon(Icons.tune)),
-                IconButton(tooltip: 'Edit menu item details and price', onPressed: () => editItem(item), icon: const Icon(Icons.edit_outlined)),
-              ],
-              if (widget.actor.can(PosPermission.deleteMenuItems))
-                IconButton(onPressed: () => deleteItem(item), icon: const Icon(Icons.delete_outline)),
-            ]),
-          ));
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    leading: Icon(Icons.circle, size: 14, color: item.isVegetarian ? Colors.green : Colors.red),
+                    title: Text(item.name),
+                    subtitle: Text('$categoryName • GST ${item.taxRateBasisPoints / 100}% • ${item.isAvailable ? 'Available' : 'Unavailable'}${item.sku == null ? '' : ' • SKU ${item.sku}'}${item.needsReview ? ' • REVIEW REQUIRED' : ''}'),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (item.needsReview) const Tooltip(message: 'Verify printed price and GST before use', child: Icon(Icons.warning_amber_rounded, color: Colors.deepOrange)),
+                      Text(money(item.pricePaise), style: Theme.of(context).textTheme.titleSmall),
+                    ]),
+                  ),
+                  if (widget.actor.can(PosPermission.manageMenu) ||
+                      widget.actor.can(PosPermission.deleteMenuItems))
+                    Padding(
+                      padding: const EdgeInsets.only(left: 48),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          if (widget.actor.can(PosPermission.manageMenu))
+                            OutlinedButton.icon(
+                              onPressed: () => configureModifiers(item),
+                              icon: const Icon(Icons.tune),
+                              label: const Text('Customize'),
+                            ),
+                          if (widget.actor.can(PosPermission.manageMenu))
+                            TextButton.icon(
+                              onPressed: () => editItem(item),
+                              icon: const Icon(Icons.edit_outlined),
+                              label: const Text('Edit item'),
+                            ),
+                          if (widget.actor.can(PosPermission.deleteMenuItems))
+                            TextButton.icon(
+                              onPressed: () => deleteItem(item),
+                              icon: const Icon(Icons.delete_outline),
+                              label: const Text('Delete'),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
         })),
       if (categories.any((c) => !c.isActive)) ExpansionTile(title: const Text('Inactive categories'), children: categories.where((c) => !c.isActive).map((c) => ListTile(
         title: Text(c.name),
