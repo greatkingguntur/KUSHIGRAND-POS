@@ -257,12 +257,14 @@ class SyncInboxProcessor {
 
     final order = await _orderForSource(txn, orderId, sourceDeviceId);
     final stationId = payload['station_id'];
-    if (stationId is! String || stationId.isEmpty) {
-      throw const FormatException('Station identity is required for multi-station KOT synchronization.');
-    }
-    final tickets = await txn.query('kot_tickets',
-      where: 'order_id = ? AND station_id = ?',
-      whereArgs: [orderId, stationId], limit: 2);
+    final tickets = stationId is String && stationId.isNotEmpty
+        ? await txn.query('kot_tickets',
+            where: 'order_id = ? AND station_id = ?',
+            whereArgs: [orderId, stationId], limit: 2)
+        : await txn.query('kot_tickets',
+            where: 'order_id = ?', whereArgs: [orderId], limit: 2);
+    // Older single-station clients did not include station_id. Preserve their
+    // compatibility only when the order has exactly one master KOT.
     if (tickets.length != 1) {
       throw StateError('Master kitchen ticket is missing or ambiguous for this order station.');
     }
