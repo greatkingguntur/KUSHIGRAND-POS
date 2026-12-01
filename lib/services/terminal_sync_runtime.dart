@@ -106,6 +106,7 @@ class TerminalSyncRuntime extends ChangeNotifier with WidgetsBindingObserver {
       final result = await client.syncPending(queue: queue);
       // Pull the master-owned menu modifier catalogue after delivering local
       // events, so every paired terminal uses the same active sizes/add-ons.
+      await client.syncKitchenStationSnapshot(database: AppDatabase.instance);
       await client.syncMenuCustomizationSnapshot(database: AppDatabase.instance);
       await client.syncIngredientRecipeSnapshot(database: AppDatabase.instance);
       _queueStats = await queue.getStats();
