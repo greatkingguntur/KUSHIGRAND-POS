@@ -346,6 +346,15 @@ void main() {
   });
 
   test('terminal delivers station routing and master creates one KOT per kitchen station', () async {
+    final masterAuth = AuthRepository(masterDb);
+    final masterOwner = await masterAuth.signIn(displayName: 'Owner', pin: '1234');
+    final masterMenu = MenuRepository(masterDb);
+    await masterMenu.saveMenuItem(actor: masterOwner, name: 'Tea',
+      sku: 'KOT-TEA-001', pricePaise: 1000,
+      taxRateBasisPoints: 0, isVegetarian: true);
+    await masterMenu.saveMenuItem(actor: masterOwner, name: 'Dosa',
+      sku: 'KOT-DOSA-001', pricePaise: 2000,
+      taxRateBasisPoints: 0, isVegetarian: true);
     final terminalAuth = AuthRepository(terminalDb);
     final terminalOwner = await terminalAuth.signIn(
       displayName: 'Terminal owner', pin: '5678');
