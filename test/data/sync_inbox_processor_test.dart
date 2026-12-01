@@ -1106,6 +1106,86 @@ void main() {
   });
 
 
+  test('isolates identical ingredient movement keys from two terminals', () async {
+    final ingredients = IngredientRepository(database);
+    final ingredientId = await ingredients.saveIngredient(
+      actor: owner, name: 'Rice', unitCode: 'g',
+      openingStockMilli: 10000, lowStockThresholdMilli: 1000);
+    await syncOrder();
+
+    final secondTerminal = await DeviceRepository(database).registerTerminal(
+      actor: owner, deviceName: 'Kitchen terminal 2');
+    await inbox.receive(
+      sourceDeviceId: secondTerminal.deviceId,
+      pairingToken: secondTerminal.pairingToken,
+      entityType: 'order',
+      entityId: 'order-2',
+      operation: 'upsert',
+      idempotencyKey: 'order:terminal:2',
+      payload: {
+        'id': 'order-2',
+        'order_number': 'T-2',
+        'order_type': 'takeaway',
+        'subtotal_paise': 1000,
+        'tax_paise': 0,
+        'total_paise': 1000,
+        'created_at_utc_ms': 1001,
+        'items': [{
+          'id': 'item-2',
+          'sku_snapshot': 'TEA-001',
+          'item_name_snapshot': 'Tea',
+          'quantity_milli': 1000,
+          'unit_price_paise': 1000,
+          'tax_rate_basis_points': 0,
+          'discount_paise': 0,
+          'line_total_paise': 1000,
+          'created_at_utc_ms': 1001,
+        }],
+      },
+      receivedAtUtcMs: 1001,
+    );
+    final orders = await processor.processReceived();
+    expect(orders.processed, 1);
+    expect(orders.rejected, 0);
+
+    const sharedLocalKey = 'recipe-sale:local-sequence-1';
+    final movementPayload = (String orderId) => <String, Object?>{
+      'ingredient_id': ingredientId,
+      'movement_type': 'recipe_sale',
+      'quantity_delta_milli': -1500,
+      'reference_id': orderId,
+      'idempotency_key': sharedLocalKey,
+      'reason': 'Terminal recipe sale',
+      'created_at_utc_ms': 2000,
+    };
+    await receive(type: 'ingredient_movement', id: sharedLocalKey,
+      key: 'terminal-one-movement', payload: movementPayload('order-1'),
+      receivedAt: 2000);
+    await inbox.receive(
+      sourceDeviceId: secondTerminal.deviceId,
+      pairingToken: secondTerminal.pairingToken,
+      entityType: 'ingredient_movement',
+      entityId: sharedLocalKey,
+      operation: 'upsert',
+      idempotencyKey: 'terminal-two-movement',
+      payload: movementPayload('order-2'),
+      receivedAtUtcMs: 2001,
+    );
+
+    final movements = await processor.processReceived();
+    expect(movements.processed, 2);
+    expect(movements.rejected, 0);
+    final db = await database.database;
+    expect((await db.query('ingredients', where: 'id = ?',
+      whereArgs: [ingredientId])).single['stock_quantity_milli'], 7000);
+    expect(await db.query('ingredient_movements',
+      where: 'idempotency_key IN (?, ?)',
+      whereArgs: [
+        'sync:$deviceId:$sharedLocalKey',
+        'sync:${secondTerminal.deviceId}:$sharedLocalKey',
+      ]), hasLength(2));
+  });
+
   test('applies terminal recipe ingredient movement once and rejects conflicting replay', () async {
     final ingredients = IngredientRepository(database);
     final ingredientId = await ingredients.saveIngredient(
