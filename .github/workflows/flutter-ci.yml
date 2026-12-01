@@ -32,11 +32,6 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install system SQLite for host-side tests
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes libsqlite3-0 libsqlite3-dev
-
       - name: Show Flutter version
         run: flutter --version
 
