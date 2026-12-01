@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../data/menu_repository.dart';
+import '../data/menu_customization_repository.dart';
 import '../data/auth_repository.dart';
 import '../data/menu_catalog_importer.dart';
 
@@ -14,6 +15,7 @@ class MenuPage extends StatefulWidget {
 
 class _MenuPageState extends State<MenuPage> {
   final repo = MenuRepository(AppDatabase.instance);
+  final customizationRepo = MenuCustomizationRepository(AppDatabase.instance);
   List<MenuCategory> categories = [];
   List<MenuItem> items = [];
   List<MenuItem> reviewItems = [];
@@ -206,6 +208,86 @@ class _MenuPageState extends State<MenuPage> {
     }
   }
 
+  Future<void> configureModifiers(MenuItem item) async {
+    final groupName = TextEditingController();
+    final optionName = TextEditingController();
+    final extraPrice = TextEditingController(text: '0');
+    final minimum = TextEditingController(text: '0');
+    final maximum = TextEditingController(text: '1');
+    String type = 'addon';
+    String? validation;
+    final saved = await showDialog<bool>(context: context, builder: (ctx) =>
+      StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
+        title: Text('Variants & add-ons • ${item.name}'),
+        content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Align(alignment: Alignment.centerLeft, child: Text('Create a modifier group')),
+            TextField(controller: groupName, decoration: const InputDecoration(labelText: 'Group name (e.g. Size, Extra toppings)')),
+            DropdownButtonFormField<String>(
+              initialValue: type,
+              decoration: const InputDecoration(labelText: 'Group type'),
+              items: const [
+                DropdownMenuItem(value: 'variant', child: Text('Variant / size')),
+                DropdownMenuItem(value: 'addon', child: Text('Add-on / extra ingredient')),
+              ],
+              onChanged: (value) => refresh(() {
+                if (value != null) {
+                  type = value;
+                  if (type == 'variant') { minimum.text = '1'; maximum.text = '1'; }
+                  else { minimum.text = '0'; maximum.text = '1'; }
+                }
+              }),
+            ),
+            Row(children: [
+              Expanded(child: TextField(controller: minimum, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Minimum'))),
+              const SizedBox(width: 12),
+              Expanded(child: TextField(controller: maximum, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Maximum'))),
+            ]),
+            const Divider(),
+            const Align(alignment: Alignment.centerLeft, child: Text('First option')),
+            TextField(controller: optionName, decoration: const InputDecoration(labelText: 'Option name (e.g. Large, Extra cheese)')),
+            TextField(controller: extraPrice, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Extra price (₹)')),
+            if (validation != null) Text(validation!, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+          ],
+        ))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () async {
+            final min = int.tryParse(minimum.text);
+            final max = int.tryParse(maximum.text);
+            final price = parsePrice(extraPrice.text);
+            if (groupName.text.trim().isEmpty || optionName.text.trim().isEmpty ||
+                min == null || max == null || price == null || min < 0 || max < min || max > 50 ||
+                (type == 'variant' && max != 1)) {
+              refresh(() => validation = 'Enter valid group, option, selection limits and price.');
+              return;
+            }
+            try {
+              final groupId = await customizationRepo.saveGroup(
+                actor: widget.actor, name: groupName.text, type: type,
+                selectionMin: min, selectionMax: max,
+              );
+              await customizationRepo.saveOption(
+                actor: widget.actor, groupId: groupId,
+                name: optionName.text, priceDeltaPaise: price,
+              );
+              await customizationRepo.assignGroup(
+                actor: widget.actor, menuItemId: item.id, groupId: groupId, assigned: true,
+              );
+              if (ctx.mounted) Navigator.pop(ctx, true);
+            } catch (e) {
+              refresh(() => validation = e.toString());
+            }
+          }, child: const Text('Create & assign')),
+        ],
+      )));
+    groupName.dispose(); optionName.dispose(); extraPrice.dispose(); minimum.dispose(); maximum.dispose();
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Modifier group created and assigned. Add further options from the group editor when available.')));
+    }
+  }
+
   Future<void> deleteItem(MenuItem item) async {
     final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: const Text('Delete menu item?'),
@@ -264,8 +346,10 @@ class _MenuPageState extends State<MenuPage> {
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               if (item.needsReview) const Tooltip(message: 'Verify printed price and GST before use', child: Icon(Icons.warning_amber_rounded, color: Colors.deepOrange)),
               Text(money(item.pricePaise)),
-              if (widget.actor.can(PosPermission.manageMenu))
+              if (widget.actor.can(PosPermission.manageMenu)) ...[
+                IconButton(tooltip: 'Configure variants and add-ons', onPressed: () => configureModifiers(item), icon: const Icon(Icons.tune)),
                 IconButton(onPressed: () => editItem(item), icon: const Icon(Icons.edit_outlined)),
+              ],
               if (widget.actor.can(PosPermission.deleteMenuItems))
                 IconButton(onPressed: () => deleteItem(item), icon: const Icon(Icons.delete_outline)),
             ]),
