@@ -44,7 +44,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: KitchenPage(actor: owner, repository: orders)),
     ));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.textContaining('Order:'), findsOneWidget);
 
     final secondOrder = await orders.createOrder(
@@ -53,7 +53,7 @@ void main() {
       lines: [OrderLineInput(menuItemId: menuItemId, quantityMilli: 2000)],
     );
     await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.scrollUntilVisible(
       find.textContaining(secondOrder.orderNumber),
       350,
@@ -74,7 +74,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: KitchenPage(actor: owner, repository: orders)),
     ));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.textContaining('Prep '), findsOneWidget);
     expect(find.textContaining('target'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
