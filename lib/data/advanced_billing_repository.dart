@@ -196,12 +196,23 @@ class AdvancedBillingRepository {
       (await database.database).query('split_bills', where: 'order_id = ?',
         whereArgs: [orderId], orderBy: 'created_at_utc_ms ASC, bill_number ASC');
 
-  Future<List<Map<String, Object?>>> getSplitBillItems(String billId) async =>
-      (await database.database).rawQuery('''
-        SELECT sbi.*, oi.item_name_snapshot, oi.unit_price_paise, oi.tax_rate_basis_points
-        FROM split_bill_items sbi JOIN order_items oi ON oi.id = sbi.order_item_id
-        WHERE sbi.split_bill_id = ? ORDER BY oi.created_at_utc_ms
-      ''', [billId]);
+  Future<List<Map<String, Object?>>> getSplitBillItems(String billId) async {
+    final db = await database.database;
+    final rows = await db.rawQuery('''
+      SELECT sbi.*, oi.item_name_snapshot, oi.unit_price_paise, oi.tax_rate_basis_points,
+        oi.notes, oi.id AS source_order_item_id
+      FROM split_bill_items sbi JOIN order_items oi ON oi.id = sbi.order_item_id
+      WHERE sbi.split_bill_id = ? ORDER BY oi.created_at_utc_ms
+    ''', [billId]);
+    final result = <Map<String, Object?>>[];
+    for (final row in rows) {
+      final modifiers = await db.query('order_item_modifiers',
+        where: 'order_item_id = ?', whereArgs: [row['source_order_item_id']],
+        orderBy: 'created_at_utc_ms ASC, id ASC');
+      result.add({...row, 'modifiers': modifiers});
+    }
+    return result;
+  }
 
   Future<int> getBillPaidPaise(String billId) async {
     final db = await database.database;
