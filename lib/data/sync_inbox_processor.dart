@@ -1041,6 +1041,9 @@ class SyncInboxProcessor {
     if (ingredients.isEmpty) {
       throw const SyncDependencyPending('Waiting for the master ingredient catalogue entry.');
     }
+    if (ingredients.single['is_active'] != 1) {
+      throw StateError('Ingredient is inactive on the master and cannot accept stock movements.');
+    }
     if (movementType == 'recipe_sale' || movementType == 'recipe_sale_void') {
       final order = await _orderForSource(txn, referenceId as String, sourceDeviceId);
       if (movementType == 'recipe_sale' &&
