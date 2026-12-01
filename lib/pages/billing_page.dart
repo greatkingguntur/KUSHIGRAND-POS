@@ -555,37 +555,10 @@ class _BillingPageState extends State<BillingPage> {
               ),
               const SizedBox(height: 12),
             ],
-            Expanded(child: cartLines.isEmpty
-              ? const Center(child: Text('Add items to start a bill.'))
-              : ListView(children: cartLines.map((line) {
-                  final unitPrice = line.item.pricePaise + line.modifierPricePaise;
-                  final details = [
-                    if (line.modifierNames.isNotEmpty) line.modifierNames.join(', '),
-                    if (line.instruction.isNotEmpty) line.instruction,
-                  ].join(' • ');
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 7),
-                    child: Row(children: [
-                      Expanded(child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(line.item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                          Text('${line.quantity} × ${money(unitPrice)}',
-                            style: Theme.of(context).textTheme.bodySmall),
-                          if (details.isNotEmpty) Text(details,
-                            style: Theme.of(context).textTheme.bodySmall),
-                        ],
-                      )),
-                      Text(money(unitPrice * line.quantity)),
-                      IconButton(
-                        tooltip: 'Remove line',
-                        onPressed: submitting || pendingCheckout != null
-                            ? null : () => setState(() => cartLines.remove(line)),
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ]),
-                  );
-                }).toList())),
+            if (wide)
+              Expanded(child: _buildCartLines())
+            else
+              _buildCartLines(),
             const Divider(),
             _totalRow('Subtotal', subtotalPaise),
             const SizedBox(height: 6),
@@ -622,13 +595,106 @@ class _BillingPageState extends State<BillingPage> {
               const SizedBox(width: 16),
               SizedBox(width: 360, child: cart),
             ])
-          : Column(children: [
-              Expanded(flex: 3, child: menu),
-              const SizedBox(height: 12),
-              Expanded(flex: 2, child: cart),
-            ]),
+          : SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: searchController,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Search menu items',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (loading)
+                    const Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (error != null && menuItems.isEmpty)
+                    Padding(padding: const EdgeInsets.all(16), child: Text(error!))
+                  else if (visibleItems.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('No available menu items match your search.'),
+                    )
+                  else
+                    ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: visibleItems.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final item = visibleItems[index];
+                        final quantity = quantityFor(item);
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          leading: Icon(item.isVegetarian ? Icons.eco_outlined : Icons.restaurant,
+                            color: item.isVegetarian ? Colors.green : Colors.deepOrange),
+                          title: Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          subtitle: Text('${money(item.pricePaise)} • GST ${item.taxRateBasisPoints / 100}%'),
+                          trailing: quantity == 0
+                            ? IconButton.filledTonal(
+                                tooltip: 'Add ${item.name}',
+                                onPressed: () => addCustomizedItem(item),
+                                icon: const Icon(Icons.add))
+                            : Row(mainAxisSize: MainAxisSize.min, children: [
+                                IconButton(onPressed: () => changeQuantity(item, -1), icon: const Icon(Icons.remove_circle_outline)),
+                                Text('$quantity', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                IconButton(onPressed: () => changeQuantity(item, 1), icon: const Icon(Icons.add_circle_outline)),
+                              ]),
+                        );
+                      },
+                    ),
+                  const SizedBox(height: 12),
+                  cart,
+                ],
+              ),
+            )
       );
     });
+  }
+
+
+  Widget _buildCartLines() {
+    if (cartLines.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 18),
+        child: Center(child: Text('Add items to start a bill.')),
+      );
+    }
+    return Column(children: cartLines.map((line) {
+      final unitPrice = line.item.pricePaise + line.modifierPricePaise;
+      final details = [
+        if (line.modifierNames.isNotEmpty) line.modifierNames.join(', '),
+        if (line.instruction.isNotEmpty) line.instruction,
+      ].join(' • ');
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(children: [
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(line.item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+              Text('${line.quantity} × ${money(unitPrice)}',
+                style: Theme.of(context).textTheme.bodySmall),
+              if (details.isNotEmpty) Text(details,
+                style: Theme.of(context).textTheme.bodySmall),
+            ],
+          )),
+          Text(money(unitPrice * line.quantity)),
+          IconButton(
+            tooltip: 'Remove line',
+            onPressed: submitting || pendingCheckout != null
+                ? null : () => setState(() => cartLines.remove(line)),
+            icon: const Icon(Icons.delete_outline),
+          ),
+        ]),
+      );
+    }).toList());
   }
 
   Widget _totalRow(String label, int amount, {bool bold = false}) => Row(
