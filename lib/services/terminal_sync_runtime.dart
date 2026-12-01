@@ -107,6 +107,7 @@ class TerminalSyncRuntime extends ChangeNotifier with WidgetsBindingObserver {
       // Pull the master-owned menu modifier catalogue after delivering local
       // events, so every paired terminal uses the same active sizes/add-ons.
       await client.syncMenuCustomizationSnapshot(database: AppDatabase.instance);
+      await client.syncIngredientRecipeSnapshot(database: AppDatabase.instance);
       _queueStats = await queue.getStats();
       if (result['failed']! > 0) {
         _lastError = '${result['failed']} event(s) could not be delivered. Check failed events before relying on consolidated data.';
