@@ -1149,7 +1149,7 @@ void main() {
     expect(orders.rejected, 0);
 
     const sharedLocalKey = 'recipe-sale:local-sequence-1';
-    final movementPayload = (String orderId) => <String, Object?>{
+    Map<String, Object?> movementPayload(String orderId) => {
       'ingredient_id': ingredientId,
       'movement_type': 'recipe_sale',
       'quantity_delta_milli': -1500,
