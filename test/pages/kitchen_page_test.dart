@@ -1,4 +1,6 @@
 // ignore: deprecated_member_use
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,6 +14,8 @@ class _FakeKitchenRepository extends OrderRepository {
 
   final List<Map<String, Object?>> tickets = [];
   final Map<String, List<Map<String, Object?>>> ticketItems = {};
+  int ticketReadCount = 0;
+  Completer<void>? ticketReadGate;
 
   @override
   Future<List<Map<String, Object?>>> getKitchenStations() async => [];
@@ -20,18 +24,129 @@ class _FakeKitchenRepository extends OrderRepository {
   Future<List<Map<String, Object?>>> getKitchenTickets({
     bool activeOnly = true,
     String? stationId,
-  }) async =>
-      tickets
+  }) async {
+    ticketReadCount++;
+    await ticketReadGate?.future;
+    return tickets
           .where((ticket) =>
               !activeOnly ||
               !['served', 'cancelled'].contains(ticket['kot_status']))
           .toList(growable: false);
+  }
 
   @override
   Future<List<Map<String, Object?>>> getKitchenTicketItems(
     String ticketId,
   ) async =>
       ticketItems[ticketId] ?? const [];
+
+  testWidgets(
+    'kitchen display polls for new orders every five seconds',
+    (tester) async {
+      final repository = _FakeKitchenRepository()
+        ..tickets.add(_ticket('first', 'ORDER-001'))
+        ..ticketItems['first'] = [_item('first-item')];
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: KitchenPage(
+            actor: owner,
+            repository: repository,
+          ),
+        ),
+      ));
+      await tester.pump();
+      expect(repository.ticketReadCount, 1);
+
+      repository.tickets.add(_ticket('second', 'ORDER-002'));
+      repository.ticketItems['second'] = [_item('second-item')];
+
+      await tester.pump(const Duration(seconds: 4));
+      expect(repository.ticketReadCount, 1);
+      expect(find.textContaining('ORDER-002'), findsNothing);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(repository.ticketReadCount, 2);
+      expect(find.textContaining('ORDER-002'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+    timeout: const Timeout(Duration(seconds: 30)),
+  );
+
+  testWidgets(
+    'kitchen display pauses polling in background and refreshes on resume',
+    (tester) async {
+      final repository = _FakeKitchenRepository()
+        ..tickets.add(_ticket('first', 'ORDER-001'))
+        ..ticketItems['first'] = [_item('first-item')];
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: KitchenPage(
+            actor: owner,
+            repository: repository,
+          ),
+        ),
+      ));
+      await tester.pump();
+      expect(repository.ticketReadCount, 1);
+
+      repository.tickets.add(_ticket('second', 'ORDER-002'));
+      repository.ticketItems['second'] = [_item('second-item')];
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(seconds: 10));
+      expect(repository.ticketReadCount, 1);
+      expect(find.textContaining('ORDER-002'), findsNothing);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump();
+      expect(repository.ticketReadCount, 2);
+      expect(find.textContaining('ORDER-002'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+    timeout: const Timeout(Duration(seconds: 30)),
+  );
+
+  testWidgets(
+    'kitchen display does not start overlapping automatic refreshes',
+    (tester) async {
+      final gate = Completer<void>();
+      final repository = _FakeKitchenRepository()
+        ..ticketReadGate = gate
+        ..tickets.add(_ticket('first', 'ORDER-001'))
+        ..ticketItems['first'] = [_item('first-item')];
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: KitchenPage(
+            actor: owner,
+            repository: repository,
+          ),
+        ),
+      ));
+      await tester.pump();
+      expect(repository.ticketReadCount, 1);
+
+      await tester.pump(const Duration(seconds: 15));
+      expect(repository.ticketReadCount, 1);
+
+      gate.complete();
+      await tester.pump();
+      await tester.pump();
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+    timeout: const Timeout(Duration(seconds: 30)),
+  );
+
 }
 
 AuthSession _testOwner() => AuthSession(const AuthenticatedUser(
