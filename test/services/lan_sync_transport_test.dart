@@ -208,9 +208,13 @@ void main() {
     final flourId = await masterIngredients.saveIngredient(
       actor: masterOwner, name: 'Flour', unitCode: 'g',
       openingStockMilli: 10000, lowStockThresholdMilli: 1000);
-    await terminalIngredients.saveIngredient(
-      actor: terminalOwner, id: flourId, name: 'Flour', unitCode: 'g',
-      openingStockMilli: 7777, lowStockThresholdMilli: 1000);
+    final terminalDbHandle = await terminalDb.database;
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await terminalDbHandle.insert('ingredients', {
+      'id': flourId, 'name': 'Flour', 'unit_code': 'g',
+      'stock_quantity_milli': 7777, 'low_stock_threshold_milli': 1000,
+      'is_active': 1, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+    });
     await masterIngredients.saveRecipe(
       actor: masterOwner, menuItemId: masterItem,
       components: [RecipeComponentInput(
@@ -225,7 +229,6 @@ void main() {
       certificateFingerprint: certificateFingerprint);
     await client.syncIngredientRecipeSnapshot(database: terminalDb);
 
-    final terminalDbHandle = await terminalDb.database;
     final flour = (await terminalDbHandle.query('ingredients',
       where: 'id = ?', whereArgs: [flourId])).single;
     expect(flour['stock_quantity_milli'], 7777,
