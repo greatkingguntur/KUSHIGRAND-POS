@@ -230,8 +230,10 @@ class _IngredientRecipePageState extends State<IngredientRecipePage> {
             OutlinedButton.icon(onPressed: addIngredient, icon: const Icon(Icons.add), label: const Text('Ingredient')),
           ]),
           if (ingredients.isEmpty) const Text('Add ingredients before creating recipes.'),
-          ...ingredients.map((item) => ListTile(
-            contentPadding: EdgeInsets.zero,
+          ...ingredients.map((item) => Card(
+            margin: const EdgeInsets.only(top: 6),
+            child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
             title: Text(item['name']! as String),
             subtitle: Text('Stock: ${formatQty(item['stock_quantity_milli'])} ${item['unit_code']} • Low alert: ${formatQty(item['low_stock_threshold_milli'])}'),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
