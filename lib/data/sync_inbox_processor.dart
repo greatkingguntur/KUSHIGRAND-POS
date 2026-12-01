@@ -96,6 +96,12 @@ class SyncInboxProcessor {
               case 'kot_ticket':
                 await _applyKotStatus(txn, event, decoded);
                 break;
+              case 'kitchen_station':
+                await _applyKitchenStation(txn, event, decoded);
+                break;
+              case 'menu_item_kitchen_station':
+                await _applyMenuItemKitchenStation(txn, event, decoded);
+                break;
               case 'kot_item_status':
               case 'kot_item_cancelled':
               case 'kot_item_modified':
@@ -158,6 +164,76 @@ class SyncInboxProcessor {
       if (!madeProgress) break;
     }
     return InboxProcessResult(processed: processed, rejected: rejected);
+  }
+
+  Future<void> _applyKitchenStation(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final id = payload['id'];
+    final name = payload['name'];
+    final active = payload['is_active'];
+    final sort = payload['sort_order'];
+    final created = payload['created_at_utc_ms'];
+    final updated = payload['updated_at_utc_ms'];
+    final printer = payload['printer_id'];
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        name is! String || name.trim().isEmpty || name.length > 80 ||
+        active is! bool || sort is! int || created is! int || created <= 0 ||
+        updated is! int || updated < created ||
+        (printer != null && printer is! String)) {
+      throw const FormatException('Kitchen station sync payload is invalid.');
+    }
+    final byId = await txn.query('kitchen_stations',
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    final byName = await txn.query('kitchen_stations',
+      where: 'name = ? COLLATE NOCASE AND id != ?',
+      whereArgs: [name.trim(), id], limit: 1);
+    if (byName.isNotEmpty) {
+      throw StateError('Kitchen station name conflicts with a different master station.');
+    }
+    if (byId.isEmpty) {
+      await txn.insert('kitchen_stations', {
+        'id': id, 'name': name.trim(), 'printer_id': printer,
+        'is_active': active ? 1 : 0, 'sort_order': sort,
+        'created_at_utc_ms': created, 'updated_at_utc_ms': updated,
+      });
+    } else if ((byId.single['updated_at_utc_ms'] as int) <= updated) {
+      await txn.update('kitchen_stations', {
+        'name': name.trim(), 'printer_id': printer,
+        'is_active': active ? 1 : 0, 'sort_order': sort,
+        'updated_at_utc_ms': updated,
+      }, where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
+  Future<void> _applyMenuItemKitchenStation(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final sku = payload['sku'];
+    final stationId = payload['station_id'];
+    final updated = payload['updated_at_utc_ms'];
+    if (sku is! String || sku.trim().isEmpty || sku != event['entity_id'] ||
+        stationId is! String || stationId.isEmpty ||
+        updated is! int || updated <= 0) {
+      throw const FormatException('Menu item kitchen route payload is invalid.');
+    }
+    final menu = await txn.query('menu_items', columns: ['id'],
+      where: 'sku = ?', whereArgs: [sku.trim()], limit: 1);
+    if (menu.isEmpty) {
+      throw const SyncDependencyPending('Waiting for menu SKU before applying its kitchen route.');
+    }
+    final station = await txn.query('kitchen_stations',
+      columns: ['id', 'is_active'], where: 'id = ?', whereArgs: [stationId], limit: 1);
+    if (station.isEmpty || station.single['is_active'] != 1) {
+      throw const SyncDependencyPending('Waiting for active kitchen station before applying its route.');
+    }
+    final current = await txn.query('menu_item_kitchen_stations',
+      where: 'menu_item_id = ?', whereArgs: [menu.single['id']], limit: 1);
+    if (current.isNotEmpty && (current.single['updated_at_utc_ms'] as int) > updated) return;
+    await txn.insert('menu_item_kitchen_stations', {
+      'menu_item_id': menu.single['id'], 'station_id': stationId,
+      'updated_at_utc_ms': updated,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> _applyKotStatus(
