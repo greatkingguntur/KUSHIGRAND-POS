@@ -556,9 +556,9 @@ class _BillingPageState extends State<BillingPage> {
               const SizedBox(height: 12),
             ],
             if (wide)
-              Expanded(child: _buildCartLines())
+              Expanded(child: _buildCartLines(scrollable: true))
             else
-              _buildCartLines(),
+              _buildCartLines(scrollable: false),
             const Divider(),
             _totalRow('Subtotal', subtotalPaise),
             const SizedBox(height: 6),
@@ -659,14 +659,14 @@ class _BillingPageState extends State<BillingPage> {
   }
 
 
-  Widget _buildCartLines() {
+  Widget _buildCartLines({required bool scrollable}) {
     if (cartLines.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 18),
         child: Center(child: Text('Add items to start a bill.')),
       );
     }
-    return Column(children: cartLines.map((line) {
+    final rows = cartLines.map((line) {
       final unitPrice = line.item.pricePaise + line.modifierPricePaise;
       final details = [
         if (line.modifierNames.isNotEmpty) line.modifierNames.join(', '),
@@ -694,7 +694,8 @@ class _BillingPageState extends State<BillingPage> {
           ),
         ]),
       );
-    }).toList());
+    }).toList();
+    return scrollable ? ListView(children: rows) : Column(children: rows);
   }
 
   Widget _totalRow(String label, int amount, {bool bold = false}) => Row(
