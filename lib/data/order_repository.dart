@@ -556,11 +556,14 @@ class OrderRepository {
     final where = activeOnly ? "WHERE k.status NOT IN ('served', 'cancelled')" : '';
     return db.rawQuery('''
       SELECT k.id, k.order_id, k.ticket_number, k.status AS kot_status,
-        k.kitchen_note, k.created_at_utc_ms, o.order_number, o.order_type,
+        k.kitchen_note, k.created_at_utc_ms, k.fired_at_utc_ms,
+        k.completed_at_utc_ms, k.prep_target_minutes, k.station_id,
+        s.name AS station_name, o.order_number, o.order_type,
         o.status AS order_status, o.notes AS order_notes, o.table_id,
         t.name AS table_name
       FROM kot_tickets k
       JOIN orders o ON o.id = k.order_id
+      LEFT JOIN kitchen_stations s ON s.id = k.station_id
       LEFT JOIN dining_tables t ON t.id = o.table_id
       $where
       ORDER BY CASE k.status WHEN 'queued' THEN 0 WHEN 'preparing' THEN 1
@@ -611,12 +614,55 @@ class OrderRepository {
       }
       final now = _now();
       await txn.update('kot_tickets', {
-        'status': status, 'updated_at_utc_ms': now,
+        'status': status,
+        'updated_at_utc_ms': now,
+        if (status == 'served') 'completed_at_utc_ms': now,
       }, where: 'id = ?', whereArgs: [ticketId]);
-      await txn.update('kot_items', {'status': status},
-        where: 'kot_ticket_id = ?', whereArgs: [ticketId]);
-      final orderStatus = status == 'preparing' ? 'preparing'
-          : status == 'ready' ? 'ready' : 'served';
+      final kotItems = await txn.query(
+        'kot_items',
+        columns: ['id', 'status'],
+        where: 'kot_ticket_id = ?',
+        whereArgs: [ticketId],
+      );
+      for (final item in kotItems) {
+        final itemId = item['id'] as String;
+        await txn.update('kot_items', {
+          'status': status,
+          'updated_at_utc_ms': now,
+          if (status == 'preparing') 'started_at_utc_ms': now,
+          if (status == 'ready') 'ready_at_utc_ms': now,
+          if (status == 'served') 'served_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [itemId]);
+        final eventType = status == 'preparing'
+            ? 'item_started'
+            : status == 'ready' ? 'item_ready' : 'item_served';
+        await txn.insert('kot_ticket_events', {
+          'id': _id(),
+          'kot_ticket_id': ticketId,
+          'kot_item_id': itemId,
+          'event_type': eventType,
+          'payload_json': jsonEncode({'status': status}),
+          'idempotency_key': 'kot-item:$itemId:$status',
+          'actor_user_id': actor.user.id,
+          'created_at_utc_ms': now,
+        });
+      }
+      // Aggregate all station tickets before advancing the parent order. One
+      // station becoming ready must not mark an order ready while another cooks.
+      final siblingTickets = await txn.query(
+        'kot_tickets',
+        columns: ['status'],
+        where: 'order_id = ?',
+        whereArgs: [ticket['order_id']],
+      );
+      final statuses = siblingTickets.map((row) => row['status'] as String).toList();
+      final orderStatus = statuses.every((value) => value == 'served')
+          ? 'served'
+          : statuses.every((value) => value == 'ready' || value == 'served')
+              ? 'ready'
+              : statuses.any((value) => value == 'preparing')
+                  ? 'preparing'
+                  : 'placed';
       await txn.update('orders', {
         'status': orderStatus, 'updated_at_utc_ms': now,
       }, where: 'id = ?', whereArgs: [ticket['order_id']]);
