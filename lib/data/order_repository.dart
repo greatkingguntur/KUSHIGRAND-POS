@@ -586,6 +586,10 @@ class OrderRepository {
     return db.rawQuery('''
       SELECT ki.id, ki.quantity_milli, ki.status, oi.item_name_snapshot,
         oi.notes,
+        (SELECT e.reason FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
+          ORDER BY e.created_at_utc_ms DESC LIMIT 1) AS last_change_reason,
+        (SELECT e.event_type FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
+          ORDER BY e.created_at_utc_ms DESC LIMIT 1) AS last_change_type,
         (SELECT GROUP_CONCAT(m.group_name_snapshot || ': ' || m.option_name_snapshot, ', ')
           FROM order_item_modifiers m WHERE m.order_item_id = oi.id) AS modifiers
       FROM kot_items ki
