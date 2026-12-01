@@ -1158,19 +1158,21 @@ void main() {
       'reason': 'Terminal recipe sale',
       'created_at_utc_ms': 2000,
     };
-    await receive(type: 'ingredient_movement', id: sharedLocalKey,
-      key: 'terminal-one-movement', payload: movementPayload('order-1'),
-      receivedAt: 2000);
-    await inbox.receive(
-      sourceDeviceId: secondTerminal.deviceId,
-      pairingToken: secondTerminal.pairingToken,
-      entityType: 'ingredient_movement',
-      entityId: sharedLocalKey,
-      operation: 'upsert',
-      idempotencyKey: 'terminal-two-movement',
-      payload: movementPayload('order-2'),
-      receivedAtUtcMs: 2001,
-    );
+    await Future.wait([
+      receive(type: 'ingredient_movement', id: sharedLocalKey,
+        key: 'terminal-one-movement', payload: movementPayload('order-1'),
+        receivedAt: 2000),
+      inbox.receive(
+        sourceDeviceId: secondTerminal.deviceId,
+        pairingToken: secondTerminal.pairingToken,
+        entityType: 'ingredient_movement',
+        entityId: sharedLocalKey,
+        operation: 'upsert',
+        idempotencyKey: 'terminal-two-movement',
+        payload: movementPayload('order-2'),
+        receivedAtUtcMs: 2001,
+      ),
+    ]);
 
     final movements = await processor.processReceived();
     expect(movements.processed, 2);
