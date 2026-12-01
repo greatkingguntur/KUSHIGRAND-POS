@@ -210,6 +210,7 @@ class _MenuPageState extends State<MenuPage> {
 
   Future<void> configureModifiers(MenuItem item) async {
     if (!widget.actor.can(PosPermission.manageMenu)) return;
+    late Future<void> Function() manageGroups;
     Future<void> editOption(MenuModifierGroup group, [MenuModifierOption? option]) async {
       final name = TextEditingController(text: option?.name ?? '');
       final price = TextEditingController(text: ((option?.priceDeltaPaise ?? 0) / 100).toStringAsFixed(2));
@@ -296,7 +297,7 @@ class _MenuPageState extends State<MenuPage> {
       if (saved == true) await manageGroups();
     }
 
-    Future<void> manageGroups() async {
+    manageGroups = () async {
       if (!mounted) return;
       await showDialog<void>(context: context, builder: (dialogContext) =>
         StatefulBuilder(builder: (dialogContext, refresh) => FutureBuilder<List<List<MenuModifierGroup>>>(
@@ -362,7 +363,7 @@ class _MenuPageState extends State<MenuPage> {
             );
           },
         )));
-    }
+    };
     await manageGroups();
   }
 
