@@ -636,8 +636,471 @@ class _OrdersPageState extends State<OrdersPage> {
                 for (final item in items)
                   Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(
                     children: [
-                      Expanded(child: Text('${item['item_name_snapshot']} × ${((item['quantity_milli'] as int) / 1000).toStringAsFixed(3).replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\\.$'), '')}')),
-                      Text(money(item['line_total_paise'])),
+                      Expanded(child: Text('${item['item_name_snapshot']} × ${((item['quantity_milli'] as int) / 1000).toStringAsFixed(3).replaceFirst(RegExp(r'0+
+                if (splitBills.isNotEmpty) ...[
+                  const Divider(),
+                  const Text('SPLIT BILLS', style: TextStyle(fontWeight: FontWeight.bold)),
+                  for (final bill in splitBills)
+                    Padding(padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(children: [
+                        Expanded(child: Text((bill['bill_number'] as String) + ' • ' +
+                          money(bill['total_paise']) + ' • ' + label(bill['status'] as String))),
+                        TextButton(onPressed: () {
+                          Navigator.pop(dialogContext);
+                          _printSplitBill(order, bill);
+                        }, child: const Text('Print')),
+                        TextButton(onPressed: () {
+                          Navigator.pop(dialogContext);
+                          _printSplitBillThermal(order, bill);
+                        }, child: const Text('Thermal')),
+                        if (bill['status'] == 'open')
+                          TextButton(onPressed: () {
+                            Navigator.pop(dialogContext);
+                            _collectSplitBillPayment(order, bill);
+                          }, child: const Text('Collect')),
+                      ])),
+                ],
+                const Divider(),
+                const Text('PAYMENTS', style: TextStyle(fontWeight: FontWeight.bold)),
+                if (payments.isEmpty) const Text('No payments recorded.'),
+                for (final payment in payments)
+                  Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(
+                    '${label(payment['payment_method'] as String)} • ${money(payment['amount_paise'])} • ${label(payment['status'] as String)}')),
+                const Divider(),
+                if (widget.actor.can(PosPermission.viewSalesAmounts)) ...[
+                  _totalRow('Subtotal', money(order['subtotal_paise'])),
+                  _totalRow('Discount', money(order['discount_paise'])),
+                  _totalRow('Tax', money(order['tax_paise'])),
+                  _totalRow('Service charge', money(order['service_charge_paise'])),
+                  _totalRow('Total', money(order['total_paise'])),
+                  _totalRow('Paid', money(order['paid_paise'])),
+                  _totalRow('Refunded', money(payments.where((p) => p['status'] == 'refunded').fold<int>(0, (sum, p) => sum + (p['amount_paise'] as int)))),
+                  _totalRow('Balance', money((order['total_paise'] as int) - (order['paid_paise'] as int))),
+                ],
+                _totalRow('Discount', money(order['discount_paise'])),
+                _totalRow('Tax', money(order['tax_paise'])),
+                _totalRow('Service charge', money(order['service_charge_paise'])),
+                _totalRow('Total', money(order['total_paise'])),
+                _totalRow('Paid', money(order['paid_paise'])),
+                _totalRow('Refunded', money(payments.where((p) => p['status'] == 'refunded').fold<int>(0, (sum, p) => sum + (p['amount_paise'] as int)))),
+                _totalRow('Balance', money((order['total_paise'] as int) - (order['paid_paise'] as int))),
+                if (receiptHistory.isNotEmpty) ...[
+                  const Divider(),
+                  const Text('RECEIPT HISTORY', style: TextStyle(fontWeight: FontWeight.bold)),
+                  for (final receipt in receiptHistory)
+                    Text(label(receipt['format'] as String) + ' • ' + date(receipt['created_at_utc_ms'])),
+                ],
+              ],
+            )),
+          ),
+          actions: [
+            if (splitBills.isEmpty && payments.isEmpty && order['status'] != 'cancelled')
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  _splitOrder(order, items);
+                },
+                icon: const Icon(Icons.call_split),
+                label: const Text('Split into bills'),
+              ),
+            TextButton.icon(
+              onPressed: () => _printThermalReceipt(order, items, payments),
+              icon: const Icon(Icons.print),
+              label: const Text('Thermal print'),
+            ),
+            TextButton.icon(
+              onPressed: () async {
+                try {
+                  final bytes = await receiptService.buildReceiptPdf(
+                    order: order, items: items, payments: payments);
+                  final printed = await Printing.layoutPdf(
+                    name: 'Receipt-${order['order_number']}',
+                    onLayout: (_) async => bytes,
+                  );
+                  if (printed == true) {
+                    await advancedBilling.recordReceiptPrint(
+                      actor: widget.actor, orderId: order['id'] as String, format: 'pdf',
+                      idempotencyKey: 'pdf-receipt-' + DateTime.now().microsecondsSinceEpoch.toString(),
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    messenger.showSnackBar(
+                      SnackBar(content: Text('Could not open print dialog: $e')),
+                    );
+                  }
+                }
+              },
+              icon: const Icon(Icons.print_outlined),
+              label: const Text('Print receipt'),
+            ),
+            if (['owner', 'manager'].contains(widget.actor.user.role) &&
+                order['payment_status'] == 'paid')
+              TextButton.icon(
+                onPressed: () async {
+                  Navigator.pop(dialogContext);
+                  await _refundOrder(order);
+                },
+                icon: const Icon(Icons.currency_exchange),
+                label: const Text('Refund full amount'),
+              ),
+            TextButton(onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close')),
+          ],
+        );
+      });
+    } catch (e) {
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Widget _totalRow(String title, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: Row(children: [Expanded(child: Text(title)), Text(value,
+      style: const TextStyle(fontWeight: FontWeight.w600))]),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Row(children: [
+          Expanded(child: Text('Order history',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold))),
+          IconButton(tooltip: 'Refresh', onPressed: refresh, icon: const Icon(Icons.refresh)),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: DropdownButtonFormField<String>(
+          initialValue: filter,
+          decoration: const InputDecoration(labelText: 'Show orders', border: OutlineInputBorder(), isDense: true),
+          items: const [
+            DropdownMenuItem(value: 'all', child: Text('All orders')),
+            DropdownMenuItem(value: 'placed', child: Text('Placed')),
+            DropdownMenuItem(value: 'preparing', child: Text('Preparing')),
+            DropdownMenuItem(value: 'ready', child: Text('Ready')),
+            DropdownMenuItem(value: 'served', child: Text('Served')),
+            DropdownMenuItem(value: 'completed', child: Text('Completed')),
+            DropdownMenuItem(value: 'cancelled', child: Text('Cancelled')),
+          ],
+          onChanged: (value) { if (value != null) setState(() { filter = value; }); refresh(); },
+        ),
+      ),
+      const SizedBox(height: 8),
+      Expanded(child: loading
+        ? const Center(child: CircularProgressIndicator())
+        : error != null
+          ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(error!), const SizedBox(height: 8),
+              OutlinedButton(onPressed: refresh, child: const Text('Retry')),
+            ]))
+          : orders.isEmpty
+            ? const Center(child: Text('No orders found for this filter.'))
+            : RefreshIndicator(
+                onRefresh: refresh,
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: orders.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    final order = orders[index];
+                    final id = order['id'] as String;
+                    final status = order['status'] as String;
+                    final busy = updating.contains(id);
+                    final table = order['table_name'] as String?;
+                    final paid = order['paid_paise'] as int? ?? 0;
+                    final total = order['total_paise'] as int;
+                    return Card(child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Expanded(child: Text(order['order_number'] as String,
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold))),
+                          Chip(label: Text(label(status))),
+                        ]),
+                        Text('${label(order['order_type'] as String)}${table == null ? '' : ' • $table'} • ${date(order['created_at_utc_ms'])}'),
+                        const SizedBox(height: 5),
+                        Row(children: [
+                          Expanded(child: Text('Total ${money(total)}')),
+                          Text('Paid ${money(paid)}'),
+                        ]),
+                        Row(children: [
+                          Expanded(child: Text('Payment: ${label(order['payment_status'] as String)}')),
+                          Text('Balance ${money(total - paid)}',
+                            style: TextStyle(color: total == paid ? Colors.green : Theme.of(context).colorScheme.error,
+                              fontWeight: FontWeight.w600)),
+                        ]),
+                        const SizedBox(height: 8),
+                        Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.end, children: [
+                          OutlinedButton.icon(onPressed: () => _showDetails(order),
+                            icon: const Icon(Icons.receipt_long), label: const Text('Details')),
+                          if (order['payment_status'] == 'unpaid' ||
+                              order['payment_status'] == 'partial')
+                            FilledButton.tonalIcon(
+                              onPressed: busy ? null : () => _collectOrderPayment(order),
+                              icon: const Icon(Icons.payments_outlined),
+                              label: const Text('Collect balance'),
+                            ),
+                          if (canCancel(order))
+                            TextButton.icon(
+                              onPressed: busy ? null : () async {
+                                final confirmed = await showDialog<bool>(context: context,
+                                  builder: (ctx) => AlertDialog(
+                                    title: const Text('Cancel this order?'),
+                                    content: const Text('This will cancel the order and its kitchen ticket. This action cannot be undone.'),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep order')),
+                                      FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Cancel order')),
+                                    ],
+                                  ));
+                                if (confirmed == true && mounted) await _changeStatus(order, complete: false);
+                              },
+                              icon: const Icon(Icons.cancel_outlined), label: const Text('Cancel')),
+                          if (canComplete(order))
+                            FilledButton.icon(onPressed: busy ? null : () => _changeStatus(order, complete: true),
+                              icon: const Icon(Icons.check_circle_outline), label: const Text('Complete')),
+                          if (busy) const SizedBox(width: 18, height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2)),
+                        ]),
+                      ]),
+                    ));
+                  },
+                ),
+              )),
+    ]);
+  }
+}
+), '').replaceFirst(RegExp(r'\\.
+                if (splitBills.isNotEmpty) ...[
+                  const Divider(),
+                  const Text('SPLIT BILLS', style: TextStyle(fontWeight: FontWeight.bold)),
+                  for (final bill in splitBills)
+                    Padding(padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(children: [
+                        Expanded(child: Text((bill['bill_number'] as String) + ' • ' +
+                          money(bill['total_paise']) + ' • ' + label(bill['status'] as String))),
+                        TextButton(onPressed: () {
+                          Navigator.pop(dialogContext);
+                          _printSplitBill(order, bill);
+                        }, child: const Text('Print')),
+                        TextButton(onPressed: () {
+                          Navigator.pop(dialogContext);
+                          _printSplitBillThermal(order, bill);
+                        }, child: const Text('Thermal')),
+                        if (bill['status'] == 'open')
+                          TextButton(onPressed: () {
+                            Navigator.pop(dialogContext);
+                            _collectSplitBillPayment(order, bill);
+                          }, child: const Text('Collect')),
+                      ])),
+                ],
+                const Divider(),
+                const Text('PAYMENTS', style: TextStyle(fontWeight: FontWeight.bold)),
+                if (payments.isEmpty) const Text('No payments recorded.'),
+                for (final payment in payments)
+                  Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(
+                    '${label(payment['payment_method'] as String)} • ${money(payment['amount_paise'])} • ${label(payment['status'] as String)}')),
+                const Divider(),
+                _totalRow('Subtotal', money(order['subtotal_paise'])),
+                _totalRow('Discount', money(order['discount_paise'])),
+                _totalRow('Tax', money(order['tax_paise'])),
+                _totalRow('Service charge', money(order['service_charge_paise'])),
+                _totalRow('Total', money(order['total_paise'])),
+                _totalRow('Paid', money(order['paid_paise'])),
+                _totalRow('Refunded', money(payments.where((p) => p['status'] == 'refunded').fold<int>(0, (sum, p) => sum + (p['amount_paise'] as int)))),
+                _totalRow('Balance', money((order['total_paise'] as int) - (order['paid_paise'] as int))),
+                if (receiptHistory.isNotEmpty) ...[
+                  const Divider(),
+                  const Text('RECEIPT HISTORY', style: TextStyle(fontWeight: FontWeight.bold)),
+                  for (final receipt in receiptHistory)
+                    Text(label(receipt['format'] as String) + ' • ' + date(receipt['created_at_utc_ms'])),
+                ],
+              ],
+            )),
+          ),
+          actions: [
+            if (splitBills.isEmpty && payments.isEmpty && order['status'] != 'cancelled')
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  _splitOrder(order, items);
+                },
+                icon: const Icon(Icons.call_split),
+                label: const Text('Split into bills'),
+              ),
+            TextButton.icon(
+              onPressed: () => _printThermalReceipt(order, items, payments),
+              icon: const Icon(Icons.print),
+              label: const Text('Thermal print'),
+            ),
+            TextButton.icon(
+              onPressed: () async {
+                try {
+                  final bytes = await receiptService.buildReceiptPdf(
+                    order: order, items: items, payments: payments);
+                  final printed = await Printing.layoutPdf(
+                    name: 'Receipt-${order['order_number']}',
+                    onLayout: (_) async => bytes,
+                  );
+                  if (printed == true) {
+                    await advancedBilling.recordReceiptPrint(
+                      actor: widget.actor, orderId: order['id'] as String, format: 'pdf',
+                      idempotencyKey: 'pdf-receipt-' + DateTime.now().microsecondsSinceEpoch.toString(),
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    messenger.showSnackBar(
+                      SnackBar(content: Text('Could not open print dialog: $e')),
+                    );
+                  }
+                }
+              },
+              icon: const Icon(Icons.print_outlined),
+              label: const Text('Print receipt'),
+            ),
+            if (['owner', 'manager'].contains(widget.actor.user.role) &&
+                order['payment_status'] == 'paid')
+              TextButton.icon(
+                onPressed: () async {
+                  Navigator.pop(dialogContext);
+                  await _refundOrder(order);
+                },
+                icon: const Icon(Icons.currency_exchange),
+                label: const Text('Refund full amount'),
+              ),
+            TextButton(onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close')),
+          ],
+        );
+      });
+    } catch (e) {
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Widget _totalRow(String title, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: Row(children: [Expanded(child: Text(title)), Text(value,
+      style: const TextStyle(fontWeight: FontWeight.w600))]),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Row(children: [
+          Expanded(child: Text('Order history',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold))),
+          IconButton(tooltip: 'Refresh', onPressed: refresh, icon: const Icon(Icons.refresh)),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: DropdownButtonFormField<String>(
+          initialValue: filter,
+          decoration: const InputDecoration(labelText: 'Show orders', border: OutlineInputBorder(), isDense: true),
+          items: const [
+            DropdownMenuItem(value: 'all', child: Text('All orders')),
+            DropdownMenuItem(value: 'placed', child: Text('Placed')),
+            DropdownMenuItem(value: 'preparing', child: Text('Preparing')),
+            DropdownMenuItem(value: 'ready', child: Text('Ready')),
+            DropdownMenuItem(value: 'served', child: Text('Served')),
+            DropdownMenuItem(value: 'completed', child: Text('Completed')),
+            DropdownMenuItem(value: 'cancelled', child: Text('Cancelled')),
+          ],
+          onChanged: (value) { if (value != null) setState(() { filter = value; }); refresh(); },
+        ),
+      ),
+      const SizedBox(height: 8),
+      Expanded(child: loading
+        ? const Center(child: CircularProgressIndicator())
+        : error != null
+          ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(error!), const SizedBox(height: 8),
+              OutlinedButton(onPressed: refresh, child: const Text('Retry')),
+            ]))
+          : orders.isEmpty
+            ? const Center(child: Text('No orders found for this filter.'))
+            : RefreshIndicator(
+                onRefresh: refresh,
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: orders.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    final order = orders[index];
+                    final id = order['id'] as String;
+                    final status = order['status'] as String;
+                    final busy = updating.contains(id);
+                    final table = order['table_name'] as String?;
+                    final paid = order['paid_paise'] as int? ?? 0;
+                    final total = order['total_paise'] as int;
+                    return Card(child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Expanded(child: Text(order['order_number'] as String,
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold))),
+                          Chip(label: Text(label(status))),
+                        ]),
+                        Text('${label(order['order_type'] as String)}${table == null ? '' : ' • $table'} • ${date(order['created_at_utc_ms'])}'),
+                        const SizedBox(height: 5),
+                        Row(children: [
+                          Expanded(child: Text('Total ${money(total)}')),
+                          Text('Paid ${money(paid)}'),
+                        ]),
+                        Row(children: [
+                          Expanded(child: Text('Payment: ${label(order['payment_status'] as String)}')),
+                          Text('Balance ${money(total - paid)}',
+                            style: TextStyle(color: total == paid ? Colors.green : Theme.of(context).colorScheme.error,
+                              fontWeight: FontWeight.w600)),
+                        ]),
+                        const SizedBox(height: 8),
+                        Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.end, children: [
+                          OutlinedButton.icon(onPressed: () => _showDetails(order),
+                            icon: const Icon(Icons.receipt_long), label: const Text('Details')),
+                          if (order['payment_status'] == 'unpaid' ||
+                              order['payment_status'] == 'partial')
+                            FilledButton.tonalIcon(
+                              onPressed: busy ? null : () => _collectOrderPayment(order),
+                              icon: const Icon(Icons.payments_outlined),
+                              label: const Text('Collect balance'),
+                            ),
+                          if (canCancel(order))
+                            TextButton.icon(
+                              onPressed: busy ? null : () async {
+                                final confirmed = await showDialog<bool>(context: context,
+                                  builder: (ctx) => AlertDialog(
+                                    title: const Text('Cancel this order?'),
+                                    content: const Text('This will cancel the order and its kitchen ticket. This action cannot be undone.'),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep order')),
+                                      FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Cancel order')),
+                                    ],
+                                  ));
+                                if (confirmed == true && mounted) await _changeStatus(order, complete: false);
+                              },
+                              icon: const Icon(Icons.cancel_outlined), label: const Text('Cancel')),
+                          if (canComplete(order))
+                            FilledButton.icon(onPressed: busy ? null : () => _changeStatus(order, complete: true),
+                              icon: const Icon(Icons.check_circle_outline), label: const Text('Complete')),
+                          if (busy) const SizedBox(width: 18, height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2)),
+                        ]),
+                      ]),
+                    ));
+                  },
+                ),
+              )),
+    ]);
+  }
+}
+), '')}')),
+                      if (widget.actor.can(PosPermission.viewSalesAmounts)) Text(money(item['line_total_paise'])),
                     ],
                   )),
                 if (splitBills.isNotEmpty) ...[
