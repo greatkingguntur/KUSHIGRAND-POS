@@ -5,6 +5,7 @@ import '../widgets/pos_responsive.dart';
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../data/dining_table_repository.dart';
+import 'billing_page.dart';
 
 class DiningTablesPage extends StatefulWidget {
   const DiningTablesPage({super.key, required this.actor});
@@ -211,7 +212,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
   Widget _tableCard(BuildContext context, Map<String, Object?> table, {bool compact = false}) {
     final state = _state(table), color = _stateColor(context, state);
     return Card(child: InkWell(
-      onTap: canManage ? () => editTable(table: table) : null,
+      onTap: () async { if (_state(table) == 'Available' && widget.actor.can(PosPermission.takeOrders)) { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BillingPage(actor: widget.actor, initialTableId: table['id'] as String))); await refresh(); } else if (canManage) { await editTable(table: table); } },
       borderRadius: BorderRadius.circular(12),
       child: Padding(padding: const EdgeInsets.all(10), child: Column(
         mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start,
@@ -247,6 +248,8 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
           Text(table['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
           Text('${table['capacity']} seats', style: Theme.of(context).textTheme.bodySmall),
+          if (table['assigned_server_name'] != null) Text('Server: ${table['assigned_server_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+          if (table['merge_group_id'] != null) const Text('Merged seating', style: TextStyle(fontSize: 10)),
           if (!compact) Text(state, maxLines: 1, overflow: TextOverflow.ellipsis,
             style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 11)),
         ],
