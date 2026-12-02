@@ -44,6 +44,7 @@ class AppDatabase {
     await _createStaffRoleOverrides(db);
     await _createRestaurantProfileSchema(db);
     await _createDiningTableManagementSchema(db);
+    await _upgradeDiningTableOperationsSchema(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
