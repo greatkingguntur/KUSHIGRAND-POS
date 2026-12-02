@@ -191,13 +191,18 @@ class OrderRepository {
         if (tableRows.isEmpty) {
           throw StateError('The selected dining table is unavailable or inactive. Refresh tables and try again.');
         }
-        final occupiedRows = await txn.query(
-          'orders',
-          columns: ['id'],
-          where: "table_id = ? AND status NOT IN ('completed', 'cancelled')",
-          whereArgs: [cleanTableId],
-          limit: 1,
-        );
+        final occupiedRows = await txn.rawQuery("""
+          SELECT o.id FROM orders o
+          WHERE o.status NOT IN ('completed', 'cancelled')
+            AND o.table_id IN (
+              SELECT member.id FROM dining_tables selected
+              JOIN dining_tables member
+                ON member.id = selected.id
+                OR (selected.merge_group_id IS NOT NULL AND member.merge_group_id = selected.merge_group_id)
+              WHERE selected.id = ?
+            )
+          LIMIT 1
+        """, [cleanTableId]);
         if (occupiedRows.isNotEmpty) {
           throw StateError('The selected dining table already has an active order. Choose another table.');
         }
@@ -210,6 +215,16 @@ class OrderRepository {
       final orderId = _id();
       final orderNumber = 'KG-${DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toLocal().year.toString().padLeft(4, '0')}${DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toLocal().month.toString().padLeft(2, '0')}${DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toLocal().day.toString().padLeft(2, '0')}-${now.toString().substring(now.toString().length - 6)}';
 
+      final profileRows = await txn.query('restaurant_profile', where: "id = 'default'", limit: 1);
+      final profile = profileRows.isEmpty ? <String, Object?>{} : profileRows.single;
+      final gstTreatment = profile['gst_treatment'] as String? ?? 'not_registered';
+      final taxMode = profile['tax_mode'] as String? ?? 'exclusive';
+      final supplyType = profile['gst_supply_type'] as String? ?? 'intra_state';
+      final gstRate = switch (gstTreatment) {
+        'restaurant_5' => 500,
+        'specified_premises_18' => 1800,
+        _ => 0,
+      };
       var subtotal = 0;
       var taxTotal = 0;
       final snapshots = <Map<String, Object?>>[];
@@ -221,7 +236,7 @@ class OrderRepository {
         if (menuRows.isEmpty) throw StateError('A selected menu item is unavailable or requires owner review.');
         final menu = menuRows.single;
         final unitPriceBase = menu['price_paise'] as int;
-        final taxRate = menu['tax_rate_basis_points'] as int;
+        final taxRate = gstRate;
         final assignedGroups = await txn.rawQuery('''
           SELECT g.id, g.name, g.modifier_type, g.selection_min, g.selection_max
           FROM menu_modifier_groups g
@@ -253,7 +268,9 @@ class OrderRepository {
         final modifierTotal = selectedRows.fold<int>(0, (sum, option) => sum + (option['price_delta_paise'] as int));
         final unitPrice = unitPriceBase + modifierTotal;
         final base = _roundDiv(unitPrice * line.quantityMilli, 1000);
-        final tax = _roundDiv(base * taxRate, 10000);
+        final tax = taxRate == 0 ? 0 : (taxMode == 'inclusive'
+            ? _roundDiv(base * taxRate, 10000 + taxRate)
+            : _roundDiv(base * taxRate, 10000));
         subtotal += base;
         taxTotal += tax;
         final orderItemId = _id();
@@ -275,7 +292,7 @@ class OrderRepository {
           'unit_price_paise': unitPrice,
           'tax_rate_basis_points': taxRate,
           'discount_paise': 0,
-          'line_total_paise': base + tax,
+          'line_total_paise': base + (taxMode == 'exclusive' ? tax : 0),
           'notes': line.notes?.trim().isEmpty ?? true ? null : line.notes!.trim(),
           'created_at_utc_ms': now,
         });
@@ -378,14 +395,22 @@ class OrderRepository {
 
       if (discountPaise > subtotal) throw ArgumentError('Discount cannot exceed the item subtotal.');
       final taxableAfterDiscount = subtotal - discountPaise;
-      final adjustedTax = subtotal == 0 ? 0 : _roundDiv(taxTotal * taxableAfterDiscount, subtotal);
-      final total = taxableAfterDiscount + adjustedTax + serviceChargePaise;
+      final adjustedTax = gstRate == 0 || taxableAfterDiscount == 0 ? 0
+          : (taxMode == 'inclusive'
+              ? _roundDiv(taxableAfterDiscount * gstRate, 10000 + gstRate)
+              : _roundDiv(taxTotal * taxableAfterDiscount, subtotal));
+      final cgst = supplyType == 'intra_state' ? adjustedTax ~/ 2 : 0;
+      final sgst = supplyType == 'intra_state' ? adjustedTax - cgst : 0;
+      final igst = supplyType == 'inter_state' ? adjustedTax : 0;
+      final total = taxableAfterDiscount + (taxMode == 'exclusive' ? adjustedTax : 0) + serviceChargePaise;
       await txn.insert('orders', {
         'id': orderId, 'order_number': orderNumber, 'order_type': orderType,
         'table_id': tableId, 'customer_name': customerName?.trim(), 'customer_phone': customerPhone?.trim(),
         'status': 'placed', 'payment_status': 'unpaid', 'subtotal_paise': subtotal,
         'discount_paise': discountPaise, 'service_charge_paise': serviceChargePaise,
-        'tax_paise': adjustedTax, 'total_paise': total,
+        'tax_paise': adjustedTax, 'cgst_paise': cgst, 'sgst_paise': sgst,
+        'igst_paise': igst, 'gst_rate_basis_points': gstRate,
+        'gst_treatment': gstTreatment, 'gst_tax_mode': taxMode, 'total_paise': total,
         'notes': notes?.trim(), 'idempotency_key': key, 'device_id': deviceId,
         'created_by_user_id': actor.user.id, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
       });
@@ -485,7 +510,9 @@ class OrderRepository {
         'id': orderId, 'order_number': orderNumber, 'order_type': orderType,
         'table_id': tableId, 'subtotal_paise': subtotal, 'discount_paise': discountPaise,
         'service_charge_paise': serviceChargePaise, 'tax_paise': adjustedTax,
-        'total_paise': total, 'created_at_utc_ms': now, 'items': snapshots.map((item) => {...item, 'modifiers': modifierSnapshots[item['id']] ?? const []}).toList(),
+        'cgst_paise': cgst, 'sgst_paise': sgst, 'igst_paise': igst,
+        'gst_rate_basis_points': gstRate, 'gst_treatment': gstTreatment,
+        'gst_tax_mode': taxMode, 'total_paise': total, 'created_at_utc_ms': now, 'items': snapshots.map((item) => {...item, 'modifiers': modifierSnapshots[item['id']] ?? const []}).toList(),
       });
       await txn.insert('sync_queue', {
         'id': _id(), 'entity_type': 'order', 'entity_id': orderId, 'operation': 'upsert',

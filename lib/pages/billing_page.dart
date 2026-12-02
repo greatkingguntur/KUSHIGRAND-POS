@@ -12,13 +12,82 @@ import '../data/menu_repository.dart';
 import '../data/menu_customization_repository.dart';
 import '../data/dining_table_repository.dart';
 import '../data/order_repository.dart';
+import '../data/restaurant_profile_repository.dart';
 
 class BillingPage extends StatefulWidget {
-  const BillingPage({super.key, required this.actor});
+  const BillingPage({super.key, required this.actor, this.initialTableId});
   final AuthSession actor;
+  final String? initialTableId;
 
   @override
   State<BillingPage> createState() => _BillingPageState();
+}
+
+class _CustomizeBillingItemDialog extends StatefulWidget {
+  const _CustomizeBillingItemDialog({required this.item, required this.groups, required this.optionsByGroup});
+  final MenuItem item;
+  final List<MenuModifierGroup> groups;
+  final Map<String, List<MenuModifierOption>> optionsByGroup;
+  @override
+  State<_CustomizeBillingItemDialog> createState() => _CustomizeBillingItemDialogState();
+}
+
+class _CustomizeBillingItemDialogState extends State<_CustomizeBillingItemDialog> {
+  final Map<String, List<MenuModifierOption>> selected = {};
+  String? validation;
+  @override
+  void initState() {
+    super.initState();
+    for (final group in widget.groups) { selected[group.id] = []; }
+  }
+  void _submit() {
+    for (final group in widget.groups) {
+      final count = selected[group.id]!.length;
+      if (count < group.selectionMin || count > group.selectionMax) {
+        setState(() => validation = '${group.name}: select ${group.selectionMin}–${group.selectionMax} option(s).');
+        return;
+      }
+    }
+    Navigator.of(context).pop({
+      'ids': selected.values.expand((values) => values).map((option) => option.id).toList(),
+      'names': selected.values.expand((values) => values).map((option) => option.name).toList(),
+      'price': selected.values.expand((values) => values).fold<int>(0, (sum, option) => sum + option.priceDeltaPaise),
+    });
+  }
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Customize ${widget.item.name}'),
+    content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 460),
+      child: SingleChildScrollView(child: Column(
+        mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final group in widget.groups) ...[
+            Text(group.name, style: Theme.of(context).textTheme.titleSmall),
+            Text(group.selectionMin == group.selectionMax ? 'Select ${group.selectionMin}' : 'Select ${group.selectionMin}–${group.selectionMax}'),
+            Column(children: (widget.optionsByGroup[group.id] ?? const <MenuModifierOption>[]).map((option) {
+              final chosen = selected[group.id]!.any((entry) => entry.id == option.id);
+              return CheckboxListTile(
+                dense: true, contentPadding: EdgeInsets.zero, title: Text(option.name),
+                subtitle: Text(option.priceDeltaPaise == 0 ? 'No extra charge' : '+${'₹' + (option.priceDeltaPaise / 100).toStringAsFixed(2)}'),
+                value: chosen,
+                onChanged: (value) => setState(() {
+                  if (value == true) {
+                    if (selected[group.id]!.length < group.selectionMax) selected[group.id]!.add(option);
+                  } else { selected[group.id]!.removeWhere((entry) => entry.id == option.id); }
+                }),
+              );
+            }).toList()),
+            const Divider(),
+          ],
+
+          if (validation != null) Text(validation!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        ],
+      ))),
+    actions: [
+      TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+      FilledButton(onPressed: _submit, child: const Text('Add to bill')),
+    ],
+  );
 }
 
 class _BillingCartLine {
@@ -36,7 +105,7 @@ class _BillingCartLine {
   final MenuItem item;
   int quantity;
   final List<String> modifierOptionIds;
-  final String instruction;
+  String instruction;
   final int modifierPricePaise;
   final List<String> modifierNames;
 }
@@ -44,6 +113,10 @@ class _BillingCartLine {
 class _BillingPageState extends State<BillingPage> {
   final menuRepository = MenuRepository(AppDatabase.instance);
   final orderRepository = OrderRepository(AppDatabase.instance);
+  final profileRepository = RestaurantProfileRepository(AppDatabase.instance);
+  String gstTreatment = 'not_registered';
+  String gstSupplyType = 'intra_state';
+  String taxMode = 'exclusive';
   final customizationRepository = MenuCustomizationRepository(AppDatabase.instance);
   final tableRepository = DiningTableRepository(AppDatabase.instance);
   List<Map<String, Object?>> availableTables = [];
@@ -73,8 +146,10 @@ class _BillingPageState extends State<BillingPage> {
   @override
   void initState() {
     super.initState();
+    selectedTableId = widget.initialTableId;
     loadMenu();
     loadTables();
+    loadGstSettings();
     searchController.addListener(() {
       if (mounted) setState(() => search = searchController.text.trim().toLowerCase());
     });
@@ -131,6 +206,26 @@ class _BillingPageState extends State<BillingPage> {
     }
   }
 
+  Future<void> loadGstSettings() async {
+    try {
+      final profile = await profileRepository.getProfile();
+      if (!mounted) return;
+      setState(() {
+        gstTreatment = profile['gst_treatment'] as String? ?? 'not_registered';
+        gstSupplyType = profile['gst_supply_type'] as String? ?? 'intra_state';
+        taxMode = profile['tax_mode'] as String? ?? 'exclusive';
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = 'Could not load GST settings: $e');
+    }
+  }
+
+  int get gstRateBasisPoints => switch (gstTreatment) {
+    'restaurant_5' => 500,
+    'specified_premises_18' => 1800,
+    _ => 0,
+  };
+
   Future<void> loadTables() async {
     try {
       final rows = await tableRepository.getAvailableTables();
@@ -149,103 +244,101 @@ class _BillingPageState extends State<BillingPage> {
   int get subtotalPaise => cartLines.fold<int>(
       0, (total, line) => total + (line.item.pricePaise + line.modifierPricePaise) * line.quantity);
 
-  int get taxPaise => cartLines.fold<int>(0, (total, line) {
-    final lineBase = (line.item.pricePaise + line.modifierPricePaise) * line.quantity;
-    return total + ((lineBase * line.item.taxRateBasisPoints) + 5000) ~/ 10000;
-  });
+  int get taxPaise => gstRateBasisPoints == 0 ? 0
+      : (taxMode == 'inclusive'
+          ? (subtotalPaise * gstRateBasisPoints + (10000 + gstRateBasisPoints) ~/ 2) ~/ (10000 + gstRateBasisPoints)
+          : (subtotalPaise * gstRateBasisPoints + 5000) ~/ 10000);
+  int get cgstPaise => gstSupplyType == 'intra_state' ? taxPaise ~/ 2 : 0;
+  int get sgstPaise => gstSupplyType == 'intra_state' ? taxPaise - cgstPaise : 0;
+  int get igstPaise => gstSupplyType == 'inter_state' ? taxPaise : 0;
 
   Future<void> addCustomizedItem(MenuItem item) async {
     final groups = await customizationRepository.getGroups(menuItemId: item.id, activeOnly: true);
     if (!mounted) return;
-    final selected = <String, List<MenuModifierOption>>{};
-    for (final group in groups) {
-      selected[group.id] = [];
+
+    // Items without required modifier groups are added immediately. Servers
+    // can add preparation notes later from the small note button on the cart line.
+    if (groups.isEmpty) {
+      setState(() {
+        cartLines.add(_BillingCartLine(
+          id: _key(), item: item, quantity: 1,
+          modifierOptionIds: const [], instruction: '',
+          modifierPricePaise: 0, modifierNames: const [],
+        ));
+      });
+      return;
     }
-    final instruction = TextEditingController();
-    String? validation;
+
+    final optionsByGroup = <String, List<MenuModifierOption>>{};
+    for (final group in groups) {
+      optionsByGroup[group.id] = await customizationRepository.getOptions(
+        group.id, availableOnly: true,
+      );
+      if (!mounted) return;
+    }
+
     final result = await showDialog<Map<String, Object?>?>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, refresh) =>
-        AlertDialog(
-          title: Text('Customize ${item.name}'),
-          content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 460), child: SingleChildScrollView(child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final group in groups) ...[
-                Text(group.name, style: Theme.of(dialogContext).textTheme.titleSmall),
-                Text(group.selectionMin == group.selectionMax
-                  ? 'Select ${group.selectionMin}'
-                  : 'Select ${group.selectionMin}–${group.selectionMax}'),
-                FutureBuilder<List<MenuModifierOption>>(
-                  future: customizationRepository.getOptions(group.id, availableOnly: true),
-                  builder: (context, snapshot) {
-                    final options = snapshot.data ?? const <MenuModifierOption>[];
-                    if (snapshot.connectionState != ConnectionState.done) {
-                      return const LinearProgressIndicator();
-                    }
-                    return Column(children: options.map((option) {
-                      final chosen = selected[group.id]!.any((entry) => entry.id == option.id);
-                      return CheckboxListTile(
-                        dense: true, contentPadding: EdgeInsets.zero,
-                        title: Text(option.name),
-                        subtitle: Text(option.priceDeltaPaise == 0 ? 'No extra charge' : '+${money(option.priceDeltaPaise)}'),
-                        value: chosen,
-                        onChanged: (value) => refresh(() {
-                          if (value == true) {
-                            if (selected[group.id]!.length < group.selectionMax) selected[group.id]!.add(option);
-                          } else {
-                            selected[group.id]!.removeWhere((entry) => entry.id == option.id);
-                          }
-                        }),
-                      );
-                    }).toList());
-                  },
-                ),
-                const Divider(),
-              ],
-              TextField(controller: instruction, maxLength: 160,
-                decoration: const InputDecoration(labelText: 'Special instructions', hintText: 'Less spicy, no onion, well done…')),
-              if (validation != null) Text(validation!, style: TextStyle(color: Theme.of(dialogContext).colorScheme.error)),
-            ],
-          ))),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-            FilledButton(onPressed: () {
-              for (final group in groups) {
-                final count = selected[group.id]!.length;
-                if (count < group.selectionMin || count > group.selectionMax) {
-                  refresh(() => validation = '${group.name}: select ${group.selectionMin}–${group.selectionMax} option(s).');
-                  return;
-                }
-              }
-              Navigator.pop(dialogContext, {
-                'ids': selected.values.expand((values) => values).map((option) => option.id).toList(),
-                'names': selected.values.expand((values) => values).map((option) => option.name).toList(),
-                'instruction': instruction.text.trim(),
-                
-                'price': selected.values.expand((values) => values).fold<int>(0, (sum, option) => sum + option.priceDeltaPaise),
-              });
-            }, child: const Text('Add to bill')),
-          ],
-        )),
+      builder: (_) => _CustomizeBillingItemDialog(
+        item: item, groups: groups, optionsByGroup: optionsByGroup,
+      ),
     );
-    instruction.dispose();
     if (result == null || !mounted) return;
     setState(() {
       cartLines.add(_BillingCartLine(
-        id: _key(),
-        item: item,
-        quantity: 1,
+        id: _key(), item: item, quantity: 1,
         modifierOptionIds: List<String>.from(result['ids'] as List),
-        instruction: result['instruction'] as String,
+        instruction: '',
         modifierPricePaise: result['price'] as int,
         modifierNames: List<String>.from(result['names'] as List),
       ));
     });
   }
 
-  int get totalPaise => subtotalPaise + taxPaise;
+  Future<void> _editLineInstructions(_BillingCartLine line) async {
+    if (widget.actor.user.role != 'server' || submitting || pendingCheckout != null) return;
+    final controller = TextEditingController(text: line.instruction);
+    try {
+      final result = await showDialog<String?>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Instructions – ${line.item.name}'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 160,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              hintText: 'Less spicy, no onion, well done…',
+              labelText: 'Preparation instructions',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(null),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(''),
+              child: const Text('Clear'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      );
+      if (result != null && mounted) {
+        setState(() => line.instruction = result);
+      }
+    } finally {
+      controller.dispose();
+    }
+  }
+
+  int get totalPaise => subtotalPaise + (taxMode == 'exclusive' ? taxPaise : 0);
   int get itemCount => cartLines.fold<int>(0, (sum, line) => sum + line.quantity);
   int quantityFor(MenuItem item) => cartLines
       .where((line) => line.item.id == item.id)
@@ -269,6 +362,7 @@ class _BillingPageState extends State<BillingPage> {
       builder: (_) => _CheckoutOptionsDialog(
         subtotalPaise: subtotalPaise,
         taxPaise: taxPaise,
+        taxInclusive: taxMode == 'inclusive',
       ),
     );
   }
@@ -504,7 +598,11 @@ class _BillingPageState extends State<BillingPage> {
             const Divider(),
             _totalRow('Subtotal', subtotalPaise),
             const SizedBox(height: 5),
-            _totalRow('GST', taxPaise),
+            if (gstRateBasisPoints > 0 && gstSupplyType == 'intra_state') ...[
+              _totalRow('CGST (${(gstRateBasisPoints / 200).toStringAsFixed(2)}%)', cgstPaise),
+              _totalRow('SGST (${(gstRateBasisPoints / 200).toStringAsFixed(2)}%)', sgstPaise),
+            ] else if (gstRateBasisPoints > 0)
+              _totalRow('IGST (${(gstRateBasisPoints / 100).toStringAsFixed(2)}%)', igstPaise),
             if (canViewBillAmounts) ...[const Divider(), _totalRow('Total', totalPaise, bold: true)],
             if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
             const SizedBox(height: 10),
@@ -619,6 +717,15 @@ class _BillingPageState extends State<BillingPage> {
             ],
           )),
           Text(money(unitPrice * line.quantity)),
+          if (widget.actor.user.role == 'server')
+            IconButton(
+              tooltip: line.instruction.isEmpty ? 'Add preparation instructions' : 'Edit preparation instructions',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              onPressed: submitting || pendingCheckout != null
+                  ? null : () => _editLineInstructions(line),
+              icon: Icon(line.instruction.isEmpty ? Icons.note_add_outlined : Icons.edit_note),
+            ),
           IconButton(
             tooltip: 'Remove line',
             onPressed: submitting || pendingCheckout != null
@@ -646,10 +753,12 @@ class _CheckoutOptionsDialog extends StatefulWidget {
   const _CheckoutOptionsDialog({
     required this.subtotalPaise,
     required this.taxPaise,
+    required this.taxInclusive,
   });
 
   final int subtotalPaise;
   final int taxPaise;
+  final bool taxInclusive;
 
   @override
   State<_CheckoutOptionsDialog> createState() => _CheckoutOptionsDialogState();
@@ -707,11 +816,11 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
             discountValue > widget.subtotalPaise
         ? null
         : widget.subtotalPaise - discountValue +
-            (widget.subtotalPaise == 0
+            (widget.taxInclusive ? 0 : (widget.subtotalPaise == 0
                 ? 0
                 : (widget.taxPaise * (widget.subtotalPaise - discountValue) +
                         widget.subtotalPaise ~/ 2) ~/
-                    widget.subtotalPaise) +
+                    widget.subtotalPaise)) +
             serviceValue;
 
     return AlertDialog(

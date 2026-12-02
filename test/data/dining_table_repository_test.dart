@@ -103,6 +103,7 @@ void main() {
       actor: owner, displayName: 'Manager', pin: '5678', role: 'manager',
     );
     final manager = await auth.signIn(displayName: 'Manager', pin: '5678');
+    await auth.setStaffActive(actor: owner, userId: staffId, active: false);
     await expectLater(tables.saveTable(actor: manager, name: 'T3', capacity: 2),
       throwsA(isA<AuthException>()));
     expect(await (await database.database).query('dining_tables'), isEmpty);
@@ -116,4 +117,135 @@ void main() {
       throwsA(isA<ArgumentError>()));
     expect(await (await database.database).query('dining_tables'), isEmpty);
   });
+
+  test('sections, floor-plan metadata and operational states are persisted', () async {
+    final sectionId = await tables.saveSection(actor: owner, name: 'Patio');
+    final id = await tables.saveTable(actor: owner, name: 'P1', capacity: 4,
+      sectionId: sectionId, shape: 'round', positionX: 0.35, positionY: 0.6);
+    final row = (await tables.getTables(sectionId: sectionId)).single;
+    expect(row['section_name'], 'Patio');
+    expect(row['shape'], 'round');
+    expect((row['position_x'] as num).toDouble(), 0.35);
+    await tables.setOperationalStatus(actor: owner, tableId: id, status: 'cleaning');
+    expect((await tables.getTables(sectionId: sectionId)).single['operational_status'], 'cleaning');
+    await tables.setOperationalStatus(actor: owner, tableId: id, status: 'ready');
+  });
+
+  test('reservation idempotency, capacity and status transitions are enforced', () async {
+    final id = await tables.saveTable(actor: owner, name: 'R1', capacity: 2);
+    final at = DateTime.now().add(const Duration(days: 1));
+    final reservationId = await tables.createReservation(actor: owner,
+      idempotencyKey: 'reservation-test-1', guestName: 'Guest', partySize: 2,
+      reservationAt: at, tableId: id);
+    final repeated = await tables.createReservation(actor: owner,
+      idempotencyKey: 'reservation-test-1', guestName: 'Guest', partySize: 2,
+      reservationAt: at, tableId: id);
+    expect(repeated, reservationId);
+    await expectLater(tables.createReservation(actor: owner,
+      idempotencyKey: 'reservation-test-2', guestName: 'Second', partySize: 2,
+      reservationAt: at.add(const Duration(minutes: 30)), tableId: id),
+      throwsA(isA<StateError>()));
+    await tables.updateReservationStatus(actor: owner, reservationId: reservationId, status: 'seated');
+    expect((await tables.getReservations(from: at.subtract(const Duration(hours: 1)),
+      to: at.add(const Duration(hours: 1)))).single['status'], 'seated');
+  });
+
+  test('active order can be transferred only to an available table', () async {
+    final from = await tables.saveTable(actor: owner, name: 'A1', capacity: 4);
+    final to = await tables.saveTable(actor: owner, name: 'A2', capacity: 4);
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'transfer-order',
+      orderType: 'dine_in', tableId: from,
+      lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]);
+    await tables.transferActiveOrder(actor: owner, fromTableId: from, toTableId: to);
+    final db = await database.database;
+    final moved = await db.query('orders', columns: ['table_id'], where: 'id = ?', whereArgs: [order.id]);
+    expect(moved.single['table_id'], to);
+    await expectLater(tables.transferActiveOrder(actor: owner, fromTableId: from, toTableId: to),
+      throwsA(isA<StateError>()));
+  });
+
+
+  test('server assignment and table merge/split are persisted safely', () async {
+    final serverId = await auth.createStaff(actor: owner, displayName: 'Server One', pin: '5678', role: 'server');
+    final first = await tables.saveTable(actor: owner, name: 'M1', capacity: 4);
+    final second = await tables.saveTable(actor: owner, name: 'M2', capacity: 4);
+    await tables.assignServer(actor: owner, tableId: first, serverUserId: serverId);
+    expect((await tables.getTables()).firstWhere((row) => row['id'] == first)['assigned_server_user_id'], serverId);
+    await tables.mergeTables(actor: owner, primaryTableId: first, tableIds: [first, second]);
+    final merged = await tables.getTables();
+    final group = merged.firstWhere((row) => row['id'] == first)['merge_group_id'];
+    expect(group, isNotNull);
+    expect(merged.firstWhere((row) => row['id'] == second)['merge_group_id'], group);
+    await tables.splitTableGroup(actor: owner, tableId: second);
+    final split = await tables.getTables();
+    expect(split.every((row) => row['merge_group_id'] == null), isTrue);
+  });
+
+  test('merge rejects tables with active orders or future reservations', () async {
+    final first = await tables.saveTable(actor: owner, name: 'Safe-M1', capacity: 4);
+    final second = await tables.saveTable(actor: owner, name: 'Safe-M2', capacity: 4);
+    await orders.createOrder(actor: owner, idempotencyKey: 'merge-active-order',
+      orderType: 'dine_in', tableId: first,
+      lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]);
+    await expectLater(tables.mergeTables(actor: owner, primaryTableId: first,
+      tableIds: [first, second]), throwsA(isA<StateError>()));
+    final db = await database.database;
+    await db.update('orders', {'status': 'completed'}, where: 'table_id = ?', whereArgs: [first]);
+    await tables.createReservation(actor: owner, idempotencyKey: 'merge-reservation',
+      guestName: 'Reserved guest', partySize: 2,
+      reservationAt: DateTime.now().add(const Duration(days: 2)), tableId: second);
+    await expectLater(tables.mergeTables(actor: owner, primaryTableId: first,
+      tableIds: [first, second]), throwsA(isA<StateError>()));
+  });
+
+  test('merged seating is treated as one occupied unit and transfers as a group', () async {
+    final first = await tables.saveTable(actor: owner, name: 'Group-A', capacity: 4);
+    final second = await tables.saveTable(actor: owner, name: 'Group-B', capacity: 4);
+    final destination = await tables.saveTable(actor: owner, name: 'Group-C', capacity: 4);
+    await tables.mergeTables(actor: owner, primaryTableId: first, tableIds: [first, second]);
+    await orders.createOrder(actor: owner, idempotencyKey: 'merged-order-1',
+      orderType: 'dine_in', tableId: first,
+      lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]);
+    await expectLater(orders.createOrder(actor: owner, idempotencyKey: 'merged-order-2',
+      orderType: 'dine_in', tableId: second,
+      lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]),
+      throwsA(isA<StateError>()));
+    await expectLater(tables.setOperationalStatus(actor: owner, tableId: second, status: 'cleaning'),
+      throwsA(isA<StateError>()));
+    await expectLater(tables.setTableActive(actor: owner, tableId: second, active: false),
+      throwsA(isA<StateError>()));
+    expect((await tables.getAvailableTables()).map((row) => row['id']), isNot(contains(second)));
+    await tables.transferActiveOrder(actor: owner, fromTableId: second, toTableId: destination);
+    final db = await database.database;
+    final active = await db.query('orders', columns: ['table_id'], where: "status NOT IN ('completed','cancelled')");
+    expect(active.single['table_id'], destination);
+    expect((await tables.getAvailableTables()).map((row) => row['id']), contains(first));
+    expect((await tables.getAvailableTables()).map((row) => row['id']), contains(second));
+  });
+
+  test('seated reservation remains attached to its table until completed', () async {
+    final id = await tables.saveTable(actor: owner, name: 'Seated-R1', capacity: 4);
+    final at = DateTime.now().add(const Duration(hours: 1));
+    final reservationId = await tables.createReservation(actor: owner,
+      idempotencyKey: 'seated-reservation', guestName: 'Seated guest', partySize: 2,
+      reservationAt: at, tableId: id);
+    await tables.updateReservationStatus(actor: owner, reservationId: reservationId, status: 'seated');
+    final row = (await tables.getTables()).singleWhere((row) => row['id'] == id);
+    expect(row['reservation_status'], 'seated');
+    expect(row['reserved_guest'], 'Seated guest');
+    await tables.updateReservationStatus(actor: owner, reservationId: reservationId, status: 'completed');
+    final completed = (await tables.getTables()).singleWhere((row) => row['id'] == id);
+    expect(completed['reservation_id'], isNull);
+  });
+
+  test('server without table management permission cannot create or update reservations', () async {
+    final serverId = await auth.createStaff(actor: owner, displayName: 'Server Two', pin: '6789', role: 'server');
+    final server = await auth.signIn(displayName: 'Server Two', pin: '6789');
+    final at = DateTime.now().add(const Duration(days: 1));
+    await expectLater(tables.createReservation(actor: server,
+      idempotencyKey: 'server-reservation', guestName: 'Guest', partySize: 2, reservationAt: at),
+      throwsA(isA<AuthException>()));
+    expect(serverId, isNotEmpty);
+  });
+
 }

@@ -18,6 +18,13 @@ class RestaurantProfileRepository {
     'other': 'Other',
   };
 
+  static const gstTreatments = <String, String>{
+    'not_registered': 'Not registered for GST',
+    'restaurant_5': 'Restaurant service – 5% GST',
+    'specified_premises_18': 'Specified premises – 18% GST',
+    'exempt': 'Exempt supply',
+  };
+
   static const orderTypes = <String, String>{
     'dine_in': 'Dine-in',
     'pickup': 'Pickup / takeaway',
@@ -45,6 +52,8 @@ class RestaurantProfileRepository {
         'currency_code': 'INR',
         'tax_mode': 'exclusive',
         'gstin': null,
+        'gst_treatment': 'not_registered',
+        'gst_supply_type': 'intra_state',
         'enabled_order_types_json': jsonEncode(orderTypes.keys.toList()),
         'enabled_modules_json': jsonEncode(modules.keys.toList()),
       };
@@ -57,6 +66,8 @@ class RestaurantProfileRepository {
     required String businessType,
     required String taxMode,
     required String? gstin,
+    required String gstTreatment,
+    required String gstSupplyType,
     required Set<String> enabledOrderTypes,
     required Set<String> enabledModules,
   }) async {
@@ -64,6 +75,11 @@ class RestaurantProfileRepository {
     if (name.isEmpty) throw ArgumentError('Restaurant name is required.');
     if (!businessTypes.containsKey(businessType)) throw ArgumentError('Choose a valid restaurant type.');
     if (!['inclusive', 'exclusive'].contains(taxMode)) throw ArgumentError('Choose a valid tax mode.');
+    if (!gstTreatments.containsKey(gstTreatment)) throw ArgumentError('Choose a valid GST treatment.');
+    if (!['intra_state', 'inter_state'].contains(gstSupplyType)) throw ArgumentError('Choose a valid place-of-supply type.');
+    if (gstTreatment != 'not_registered' && gstTreatment != 'exempt' && (gstin == null || gstin.trim().isEmpty)) {
+      throw ArgumentError('Enter the restaurant GSTIN before enabling a taxable GST treatment.');
+    }
     if (enabledOrderTypes.isEmpty) throw ArgumentError('Enable at least one order type.');
     if (!enabledModules.contains('billing') || !enabledModules.contains('orders')) {
       throw ArgumentError('Billing and order management are required core modules.');
@@ -81,6 +97,8 @@ class RestaurantProfileRepository {
       'business_type': businessType,
       'currency_code': 'INR',
       'tax_mode': taxMode,
+      'gst_treatment': gstTreatment,
+      'gst_supply_type': gstSupplyType,
       'gstin': gstin?.trim().isEmpty == true ? null : gstin?.trim(),
       'enabled_order_types_json': jsonEncode(orderTypes.keys.where(enabledOrderTypes.contains).toList()),
       'enabled_modules_json': jsonEncode(modules.keys.where(enabledModules.contains).toList()),

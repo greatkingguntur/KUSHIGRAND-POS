@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:kushigrand_pos/data/app_database.dart';
+import 'package:kushigrand_pos/data/restaurant_profile_repository.dart';
 import 'package:kushigrand_pos/data/auth_repository.dart';
 import 'package:kushigrand_pos/data/menu_customization_repository.dart';
 import 'package:kushigrand_pos/data/menu_repository.dart';
@@ -26,6 +27,16 @@ void main() {
     final auth = AuthRepository(database);
     await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
     owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    await RestaurantProfileRepository(database).saveProfile(
+      restaurantName: 'KushiGrand',
+      businessType: 'full_service',
+      taxMode: 'exclusive',
+      gstin: '29ABCDE1234F1Z5',
+      gstTreatment: 'restaurant_5',
+      gstSupplyType: 'intra_state',
+      enabledOrderTypes: RestaurantProfileRepository.orderTypes.keys.toSet(),
+      enabledModules: RestaurantProfileRepository.modules.keys.toSet(),
+    );
     menu = MenuRepository(database);
     customization = MenuCustomizationRepository(database);
     orders = OrderRepository(database);

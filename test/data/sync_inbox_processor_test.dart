@@ -1382,4 +1382,34 @@ void main() {
   });
 
 
+  test('sync applies merged table groups and removes them after split', () async {
+    await receive(type: 'dining_table_section', id: 'default-main-floor', key: 'floor-1-event',
+      payload: {'id': 'default-main-floor', 'name': 'Main Floor'});
+    await receive(type: 'dining_table', id: 'table-1', key: 'table-1-event',
+      payload: {'id': 'table-1', 'name': 'Table 1', 'capacity': 4,
+        'section_id': 'default-main-floor', 'is_active': true, 'shape': 'rectangle',
+        'position_x': 0.1, 'position_y': 0.2, 'operational_status': 'ready',
+        'merge_group_id': 'group-1', 'primary_table_id': 'table-1'});
+    await receive(type: 'dining_table', id: 'table-2', key: 'table-2-event',
+      payload: {'id': 'table-2', 'name': 'Table 2', 'capacity': 4,
+        'section_id': 'default-main-floor', 'is_active': true, 'shape': 'round',
+        'position_x': 0.3, 'position_y': 0.4, 'operational_status': 'ready',
+        'merge_group_id': 'group-1', 'primary_table_id': 'table-1'});
+    final merged = await processor.processReceived();
+    expect(merged.processed, 3);
+    expect(merged.rejected, 0);
+    var db = await database.database;
+    expect((await db.query('dining_table_groups', where: 'id = ?', whereArgs: ['group-1'])).single['primary_table_id'], 'table-1');
+
+    await receive(type: 'dining_table', id: 'table-1', key: 'table-1-split',
+      payload: {'id': 'table-1', 'merge_group_id': null});
+    await receive(type: 'dining_table', id: 'table-2', key: 'table-2-split',
+      payload: {'id': 'table-2', 'merge_group_id': null});
+    final split = await processor.processReceived();
+    expect(split.processed, 2);
+    expect(split.rejected, 0);
+    db = await database.database;
+    expect(await db.query('dining_table_groups', where: 'id = ?', whereArgs: ['group-1']), isEmpty);
+  });
+
 }

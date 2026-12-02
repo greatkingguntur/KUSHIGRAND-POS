@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 17;
+  static const int schemaVersion = 20;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -43,6 +43,9 @@ class AppDatabase {
     await _createAdvancedKitchenSchema(db, includeItemColumns: true);
     await _createStaffRoleOverrides(db);
     await _createRestaurantProfileSchema(db);
+    await _upgradeGstConfigurationSchema(db);
+    await _createDiningTableManagementSchema(db);
+    await _upgradeDiningTableOperationsSchema(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -144,9 +147,101 @@ class AppDatabase {
       )''');
       await db.execute('CREATE INDEX idx_user_permissions_user ON user_permissions(user_id)');
     }
+    if (oldVersion < 18) {
+      await _createDiningTableManagementSchema(db);
+    }
+    if (oldVersion < 19) {
+      await _upgradeDiningTableOperationsSchema(db);
+    }
+    if (oldVersion < 20) {
+      await _upgradeGstConfigurationSchema(db);
+    }
   }
 
 
+
+
+  /// Additive table operations schema. Existing tables and active orders are
+  /// retained; default section and operational status are backfilled safely.
+  Future<void> _createDiningTableManagementSchema(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS dining_table_sections (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )''');
+    final tableExists = await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'dining_tables'");
+    if (tableExists.isEmpty) return;
+    await db.execute('''CREATE TABLE IF NOT EXISTS dining_table_reservations (
+      id TEXT PRIMARY KEY,
+      guest_name TEXT NOT NULL,
+      guest_phone TEXT,
+      party_size INTEGER NOT NULL CHECK (party_size BETWEEN 1 AND 50),
+      reservation_at_utc_ms INTEGER NOT NULL,
+      duration_minutes INTEGER NOT NULL DEFAULT 90 CHECK (duration_minutes BETWEEN 15 AND 720),
+      status TEXT NOT NULL DEFAULT 'booked'
+        CHECK (status IN ('booked','seated','completed','cancelled','no_show')),
+      table_id TEXT,
+      notes TEXT,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      created_by_user_id TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (table_id) REFERENCES dining_tables(id) ON DELETE SET NULL,
+      FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_table_reservations_time ON dining_table_reservations(status, reservation_at_utc_ms)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_table_reservations_table ON dining_table_reservations(table_id, status)');
+    final columns = await db.rawQuery('PRAGMA table_info(dining_tables)');
+    final names = columns.map((row) => row['name'] as String).toSet();
+    if (!names.contains('section_id')) {
+      await db.execute('ALTER TABLE dining_tables ADD COLUMN section_id TEXT REFERENCES dining_table_sections(id) ON DELETE SET NULL');
+    }
+    if (!names.contains('operational_status')) {
+      await db.execute("ALTER TABLE dining_tables ADD COLUMN operational_status TEXT NOT NULL DEFAULT 'ready' CHECK (operational_status IN ('ready','cleaning','blocked'))");
+    }
+    if (!names.contains('shape')) {
+      await db.execute("ALTER TABLE dining_tables ADD COLUMN shape TEXT NOT NULL DEFAULT 'rectangle' CHECK (shape IN ('rectangle','round','square'))");
+    }
+    if (!names.contains('position_x')) {
+      await db.execute('ALTER TABLE dining_tables ADD COLUMN position_x REAL NOT NULL DEFAULT 0');
+    }
+    if (!names.contains('position_y')) {
+      await db.execute('ALTER TABLE dining_tables ADD COLUMN position_y REAL NOT NULL DEFAULT 0');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await db.insert('dining_table_sections', {
+      'id': 'default-main-floor', 'name': 'Main Floor', 'sort_order': 0,
+      'is_active': 1, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  /// Adds server assignment and table-group metadata without rewriting existing rows.
+  Future<void> _upgradeDiningTableOperationsSchema(Database db) async {
+    final tableExists = await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'dining_tables'");
+    if (tableExists.isEmpty) return;
+    final columns = await db.rawQuery('PRAGMA table_info(dining_tables)');
+    final names = columns.map((row) => row['name'] as String).toSet();
+    if (!names.contains('assigned_server_user_id')) {
+      await db.execute('ALTER TABLE dining_tables ADD COLUMN assigned_server_user_id TEXT REFERENCES users(id) ON DELETE SET NULL');
+    }
+    if (!names.contains('merge_group_id')) {
+      await db.execute('ALTER TABLE dining_tables ADD COLUMN merge_group_id TEXT');
+    }
+    await db.execute('''CREATE TABLE IF NOT EXISTS dining_table_groups (
+      id TEXT PRIMARY KEY,
+      primary_table_id TEXT NOT NULL,
+      name TEXT,
+      created_by_user_id TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (primary_table_id) REFERENCES dining_tables(id) ON DELETE CASCADE,
+      FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_dining_tables_merge_group ON dining_tables(merge_group_id)');
+  }
 
   Future<void> _createRestaurantProfileSchema(Database db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS restaurant_profile (
@@ -162,6 +257,25 @@ class AppDatabase {
       created_at_utc_ms INTEGER NOT NULL,
       updated_at_utc_ms INTEGER NOT NULL
     )''');
+  }
+
+  Future<void> _upgradeGstConfigurationSchema(Database db) async {
+    final profileColumns = await db.rawQuery('PRAGMA table_info(restaurant_profile)');
+    final profileNames = profileColumns.map((row) => row['name'] as String).toSet();
+    if (!profileNames.contains('gst_treatment')) {
+      await db.execute("ALTER TABLE restaurant_profile ADD COLUMN gst_treatment TEXT NOT NULL DEFAULT 'not_registered' CHECK (gst_treatment IN ('not_registered','restaurant_5','specified_premises_18','exempt'))");
+    }
+    if (!profileNames.contains('gst_supply_type')) {
+      await db.execute("ALTER TABLE restaurant_profile ADD COLUMN gst_supply_type TEXT NOT NULL DEFAULT 'intra_state' CHECK (gst_supply_type IN ('intra_state','inter_state'))");
+    }
+    final orderColumns = await db.rawQuery('PRAGMA table_info(orders)');
+    final orderNames = orderColumns.map((row) => row['name'] as String).toSet();
+    if (!orderNames.contains('cgst_paise')) await db.execute('ALTER TABLE orders ADD COLUMN cgst_paise INTEGER NOT NULL DEFAULT 0');
+    if (!orderNames.contains('sgst_paise')) await db.execute('ALTER TABLE orders ADD COLUMN sgst_paise INTEGER NOT NULL DEFAULT 0');
+    if (!orderNames.contains('igst_paise')) await db.execute('ALTER TABLE orders ADD COLUMN igst_paise INTEGER NOT NULL DEFAULT 0');
+    if (!orderNames.contains('gst_rate_basis_points')) await db.execute('ALTER TABLE orders ADD COLUMN gst_rate_basis_points INTEGER NOT NULL DEFAULT 0');
+    if (!orderNames.contains('gst_treatment')) await db.execute("ALTER TABLE orders ADD COLUMN gst_treatment TEXT NOT NULL DEFAULT 'not_registered'");
+    if (!orderNames.contains('gst_tax_mode')) await db.execute("ALTER TABLE orders ADD COLUMN gst_tax_mode TEXT NOT NULL DEFAULT 'exclusive'");
   }
 
   /// Additive schema for station routing, item timing and immutable kitchen

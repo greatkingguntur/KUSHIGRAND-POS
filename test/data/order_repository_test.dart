@@ -5,6 +5,7 @@ import 'package:kushigrand_pos/data/app_database.dart';
 import 'package:kushigrand_pos/data/auth_repository.dart';
 import 'package:kushigrand_pos/data/menu_repository.dart';
 import 'package:kushigrand_pos/data/order_repository.dart';
+import 'package:kushigrand_pos/data/restaurant_profile_repository.dart';
 
 void main() {
   late AppDatabase database;
@@ -27,6 +28,16 @@ void main() {
     owner = await auth.signIn(displayName: 'Owner', pin: '1234');
     menu = MenuRepository(database);
     orders = OrderRepository(database);
+    await RestaurantProfileRepository(database).saveProfile(
+      restaurantName: 'KushiGrand',
+      businessType: 'full_service',
+      taxMode: 'exclusive',
+      gstin: '29ABCDE1234F1Z5',
+      gstTreatment: 'restaurant_5',
+      gstSupplyType: 'intra_state',
+      enabledOrderTypes: {'dine_in', 'pickup', 'delivery'},
+      enabledModules: {'billing', 'menu', 'orders'},
+    );
     teaId = await menu.saveMenuItem(actor: owner, name: 'Tea', pricePaise: 10000,
       taxRateBasisPoints: 500, isVegetarian: true);
   });
@@ -101,6 +112,38 @@ void main() {
     expect((await db.query('kot_tickets')).length, 1);
     expect((await db.query('kot_items')).length, 1);
     expect((await db.query('sync_queue', where: 'entity_type = ?', whereArgs: ['order'])).length, 1);
+  });
+
+  test('central GST overrides menu tax and persists CGST and SGST split', () async {
+    await menu.saveMenuItem(actor: owner, id: teaId, name: 'Tea', pricePaise: 10000,
+      taxRateBasisPoints: 1800, isVegetarian: true);
+    final created = await orders.createOrder(actor: owner, idempotencyKey: 'central-gst-5',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+    final row = (await (await database.database).query('orders',
+      where: 'id = ?', whereArgs: [created.id])).single;
+    expect(row['gst_rate_basis_points'], 500);
+    expect(row['tax_paise'], 500);
+    expect(row['cgst_paise'], 250);
+    expect(row['sgst_paise'], 250);
+    expect(row['igst_paise'], 0);
+    expect(created.totalPaise, 10500);
+  });
+
+  test('inter-state central GST is persisted as IGST only', () async {
+    await RestaurantProfileRepository(database).saveProfile(
+      restaurantName: 'KushiGrand', businessType: 'full_service',
+      taxMode: 'exclusive', gstin: '29ABCDE1234F1Z5',
+      gstTreatment: 'restaurant_5', gstSupplyType: 'inter_state',
+      enabledOrderTypes: {'dine_in', 'pickup', 'delivery'},
+      enabledModules: {'billing', 'menu', 'orders'},
+    );
+    final created = await orders.createOrder(actor: owner, idempotencyKey: 'central-gst-igst',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+    final row = (await (await database.database).query('orders',
+      where: 'id = ?', whereArgs: [created.id])).single;
+    expect(row['cgst_paise'], 0);
+    expect(row['sgst_paise'], 0);
+    expect(row['igst_paise'], 500);
   });
 
   test('order creation is idempotent and preserves original item snapshot', () async {

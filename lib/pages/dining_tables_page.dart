@@ -1,60 +1,138 @@
+// ignore_for_file: prefer_interpolation_to_compose_strings
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../widgets/pos_responsive.dart';
-
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../data/dining_table_repository.dart';
+import 'billing_page.dart';
 
 class DiningTablesPage extends StatefulWidget {
   const DiningTablesPage({super.key, required this.actor});
   final AuthSession actor;
-
   @override
   State<DiningTablesPage> createState() => _DiningTablesPageState();
 }
 
-class _DiningTablesPageState extends State<DiningTablesPage> {
+class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerProviderStateMixin {
   final repository = DiningTableRepository(AppDatabase.instance);
+  final GlobalKey _floorPlanKey = GlobalKey();
+  late final TabController tabs;
   List<Map<String, Object?>> tables = [];
+  List<Map<String, Object?>> sections = [];
+  List<Map<String, Object?>> reservations = [];
+  List<Map<String, Object?>> servers = [];
+  String? sectionId;
   bool loading = true;
   String? error;
 
+  bool get canManage => widget.actor.can(PosPermission.manageTables);
+
   @override
-  void initState() { super.initState(); refresh(); }
+  void initState() {
+    super.initState();
+    tabs = TabController(length: 3, vsync: this);
+    refresh();
+  }
+
+  @override
+  void dispose() { tabs.dispose(); super.dispose(); }
 
   Future<void> refresh() async {
-    setState(() { loading = true; error = null; });
+    if (mounted) { setState(() { loading = true; error = null; }); }
     try {
-      final result = await repository.getTables();
-      if (mounted) setState(() { tables = result; loading = false; });
+      final results = await Future.wait([
+        repository.getSections(),
+        repository.getTables(sectionId: sectionId),
+        repository.getReservations(),
+        repository.getAssignableServers(),
+      ]);
+      if (mounted) {
+        setState(() {
+          sections = results[0]; tables = results[1]; reservations = results[2]; servers = results[3]; loading = false;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); loading = false; });
     }
   }
 
   Future<void> editTable({Map<String, Object?>? table}) async {
-    final result = await showDialog<(String, int)>(
-      context: context,
-      builder: (_) => _DiningTableEditorDialog(table: table),
-    );
+    final result = await showDialog<_TableForm>(context: context,
+      builder: (_) => _TableEditor(table: table, sections: sections));
     if (!mounted || result == null) return;
     try {
-      await repository.saveTable(
-        actor: widget.actor,
-        id: table?['id'] as String?,
-        name: result.$1,
-        capacity: result.$2,
-      );
+      await repository.saveTable(actor: widget.actor, id: table?['id'] as String?,
+        name: result.name, capacity: result.capacity, sectionId: result.sectionId,
+        shape: result.shape, positionX: result.x, positionY: result.y,
+        assignedServerUserId: table?['assigned_server_user_id'] as String?);
       await refresh();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
-      }
+    } catch (e) { _message(e); }
+  }
+
+  Future<void> addSection() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(context: context, builder: (context) => AlertDialog(
+      title: const Text('Add floor or section'),
+      content: TextField(controller: controller, autofocus: true, decoration: const InputDecoration(labelText: 'Name')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Save')),
+      ],
+    ));
+    controller.dispose();
+    if (name == null || name.trim().isEmpty) return;
+    try { await repository.saveSection(actor: widget.actor, name: name); await refresh(); }
+    catch (e) { _message(e); }
+  }
+
+  Future<void> addReservation() async {
+    final result = await showDialog<_ReservationForm>(context: context, builder: (_) => _ReservationEditor(tables: tables));
+    if (!mounted || result == null) return;
+    try {
+      await repository.createReservation(actor: widget.actor,
+        idempotencyKey: 'reservation-ui-${DateTime.now().microsecondsSinceEpoch}',
+        guestName: result.guest, guestPhone: result.phone, partySize: result.partySize,
+        reservationAt: result.at, durationMinutes: result.duration, tableId: result.tableId, notes: result.notes);
+      await refresh();
+    } catch (e) { _message(e); }
+  }
+
+  void _message(Object e) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+  }
+
+  Future<String?> _chooseServer(String? current) async {
+    return showDialog<String>(context: context, builder: (context) => SimpleDialog(
+      title: const Text('Assign server'),
+      children: [
+        SimpleDialogOption(onPressed: () => Navigator.pop(context, '__none__'), child: const Text('Unassigned')),
+        for (final server in servers)
+          SimpleDialogOption(onPressed: () => Navigator.pop(context, server['id'] as String),
+            child: Text(server['display_name'] as String)),
+      ],
+    )).then((value) => value ?? '__cancel__');
+  }
+
+  String _state(Map<String, Object?> table) {
+    if (table['is_active'] != 1) return 'Inactive';
+    if (table['active_order_id'] != null) {
+      return table['payment_status'] == 'paid' ? 'Payment received • Service pending' : 'Occupied';
     }
+    if (table['reservation_id'] != null) return table['reservation_status'] == 'seated' ? 'Seated • ${table['reserved_guest']}' : 'Reserved • ${table['reserved_guest']}';
+    switch (table['operational_status']) {
+      case 'cleaning': return 'Cleaning';
+      case 'blocked': return 'Blocked';
+      default: return 'Available';
+    }
+  }
+
+  Color _stateColor(BuildContext context, String value) {
+    if (value == 'Available') return Colors.green;
+    if (value == 'Cleaning' || value == 'Blocked' || value == 'Inactive') return Colors.orange;
+    if (value.startsWith('Reserved')) return Colors.blue;
+    return Theme.of(context).colorScheme.primary;
   }
 
   @override
@@ -62,123 +140,334 @@ class _DiningTablesPageState extends State<DiningTablesPage> {
     if (!widget.actor.can(PosPermission.viewTables)) {
       return const Center(child: Text('You do not have permission to view dining tables.'));
     }
+    final available = tables.where((t) => _state(t) == 'Available').length;
+    final occupied = tables.where((t) => _state(t) == 'Occupied' || _state(t).startsWith('Payment received')).length;
+    final reserved = tables.where((t) => _state(t).startsWith('Reserved')).length;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: widget.actor.can(PosPermission.manageTables)
-          ? FloatingActionButton.extended(
-              onPressed: () => editTable(), icon: const Icon(Icons.add), label: const Text('Add table'))
-          : null,
+      floatingActionButton: canManage ? FloatingActionButton.extended(
+        onPressed: () => editTable(), icon: const Icon(Icons.add), label: const Text('Add table')) : null,
       body: loading ? const Center(child: CircularProgressIndicator())
         : error != null ? Center(child: Text(error!))
-        : RefreshIndicator(
-          onRefresh: refresh,
-          child: tables.isEmpty
-            ? ListView(children: const [SizedBox(height: 150), Icon(Icons.table_restaurant, size: 52),
-                Center(child: Text('No tables configured. Add your first table.'))])
-            : ListView.separated(
-              padding: EdgeInsets.all(PosResponsive.pagePadding(context)), itemCount: tables.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final table = tables[index];
-                final occupied = table['active_order_id'] != null;
-                final active = table['is_active'] == 1;
-                return Card(child: ListTile(
-                  leading: CircleAvatar(child: Icon(occupied ? Icons.person : Icons.table_restaurant)),
-                  title: Text(table['name'] as String),
-                  subtitle: Text('${table['capacity']} seats • ${!active ? 'Inactive' : occupied ? 'Occupied • ${table['active_order_number']}' : 'Available'}'),
-                  trailing: widget.actor.can(PosPermission.manageTables) ? PopupMenuButton<String>(
-                    onSelected: (value) async {
-                      if (value == 'edit') { await editTable(table: table); return; }
-                      final messenger = ScaffoldMessenger.of(context);
-                      try {
-                        await repository.setTableActive(actor: widget.actor,
-                          tableId: table['id'] as String, active: value == 'activate');
-                        await refresh();
-                      } catch (e) {
-                        if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.toString())));
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                      PopupMenuItem(value: active ? 'deactivate' : 'activate',
-                        child: Text(active ? 'Deactivate' : 'Activate')),
-                    ],
-                  ) : null,
-                ));
-              },
+        : RefreshIndicator(onRefresh: refresh, child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.all(PosResponsive.pagePadding(context)),
+          children: [
+            Row(children: [
+              Expanded(child: Text('Table management', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold))),
+              IconButton(tooltip: 'Refresh tables', onPressed: refresh, icon: const Icon(Icons.refresh)),
+              if (canManage) IconButton(tooltip: 'Add floor or section', onPressed: addSection, icon: const Icon(Icons.layers_outlined)),
+            ]),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              _CountPill(label: 'Available', count: available, color: Colors.green),
+              _CountPill(label: 'Occupied', count: occupied, color: Theme.of(context).colorScheme.primary),
+              _CountPill(label: 'Reserved', count: reserved, color: Colors.blue),
+              _CountPill(label: 'Total', count: tables.length, color: Colors.blueGrey),
+            ]),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String?>(
+              initialValue: sectionId,
+              decoration: const InputDecoration(labelText: 'Floor / section', border: OutlineInputBorder()),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('All floors')),
+                ...sections.map((s) => DropdownMenuItem<String?>(value: s['id'] as String, child: Text(s['name'] as String))),
+              ],
+              onChanged: (value) { setState(() => sectionId = value); refresh(); },
             ),
-        ),
-    );
-  }
-}
-
-
-class _DiningTableEditorDialog extends StatefulWidget {
-  const _DiningTableEditorDialog({this.table});
-
-  final Map<String, Object?>? table;
-
-  @override
-  State<_DiningTableEditorDialog> createState() => _DiningTableEditorDialogState();
-}
-
-class _DiningTableEditorDialogState extends State<_DiningTableEditorDialog> {
-  late final TextEditingController nameController;
-  late final TextEditingController capacityController;
-
-  @override
-  void initState() {
-    super.initState();
-    nameController = TextEditingController(
-      text: widget.table?['name'] as String? ?? '',
-    );
-    capacityController = TextEditingController(
-      text: (widget.table?['capacity'] as int? ?? 2).toString(),
+            const SizedBox(height: 12),
+            TabBar(controller: tabs, tabs: const [
+              Tab(icon: Icon(Icons.grid_view), text: 'Grid'),
+              Tab(icon: Icon(Icons.map_outlined), text: 'Floor plan'),
+              Tab(icon: Icon(Icons.event_available), text: 'Reservations'),
+            ]),
+            SizedBox(height: 620, child: TabBarView(controller: tabs, children: [
+              _buildGrid(context),
+              _buildFloorPlan(context),
+              _buildReservations(context),
+            ])),
+          ],
+        )),
     );
   }
 
-  @override
-  void dispose() {
-    nameController.dispose();
-    capacityController.dispose();
-    super.dispose();
+  Widget _buildGrid(BuildContext context) {
+    if (tables.isEmpty) return const Center(child: Text('No tables configured. Add a table to get started.'));
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 900 ? 4 : constraints.maxWidth >= 560 ? 3 : constraints.maxWidth >= 360 ? 2 : 1;
+      return GridView.builder(
+        padding: const EdgeInsets.only(top: 12, bottom: 90),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns, crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 1.35),
+        itemCount: tables.length,
+        itemBuilder: (context, index) => _tableCard(context, tables[index]),
+      );
+    });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.table == null ? 'Add dining table' : 'Edit dining table'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
+  Widget _buildFloorPlan(BuildContext context) {
+    if (tables.isEmpty) return const Center(child: Text('Add tables to place them on the floor plan.'));
+    return LayoutBuilder(builder: (context, constraints) {
+      return DragTarget<Map<String, Object?>>(onWillAcceptWithDetails: (_) => true, builder: (context, candidates, rejected) => Stack(key: _floorPlanKey, children: [
+        Positioned.fill(child: Container(
+          margin: const EdgeInsets.only(top: 12, bottom: 12),
+          decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor),
+            borderRadius: BorderRadius.circular(14),
+            color: Theme.of(context).colorScheme.surfaceContainerLow),
+          child: const Center(child: Text('Floor plan • Drag tables to reposition them')),
+        )),
+        for (final table in tables)
+          Positioned(
+            left: ((table['position_x'] as num?)?.toDouble() ?? 0) * (constraints.maxWidth - 112),
+            top: 56 + ((table['position_y'] as num?)?.toDouble() ?? 0) * 430,
+            child: Draggable<Map<String, Object?>>(
+              data: table,
+              feedback: Material(color: Colors.transparent, child: SizedBox(width: 104, height: 74, child: _tableCard(context, table, compact: true))),
+              childWhenDragging: Opacity(opacity: 0.25, child: SizedBox(width: 104, height: 74, child: _tableCard(context, table, compact: true))),
+              onDragEnd: (details) async {
+                if (!details.wasAccepted || !canManage) return;
+                final box = _floorPlanKey.currentContext?.findRenderObject() as RenderBox?;
+                if (box == null) return;
+                final local = box.globalToLocal(details.offset + const Offset(52, 37));
+                if (!box.size.contains(local)) return;
+                final px = ((local.dx - 52) / (box.size.width - 104).clamp(1.0, double.infinity)).clamp(0.0, 1.0).toDouble();
+                final py = ((local.dy - 56) / 430).clamp(0.0, 1.0).toDouble();
+                try {
+                  await repository.saveTable(actor: widget.actor, id: table['id'] as String,
+                    name: table['name'] as String, capacity: table['capacity'] as int,
+                    sectionId: table['section_id'] as String?, shape: table['shape'] as String? ?? 'rectangle',
+                    positionX: px, positionY: py, assignedServerUserId: table['assigned_server_user_id'] as String?);
+                  await refresh();
+                } catch (e) { _message(e); }
+              },
+              child: SizedBox(width: 104, height: 74, child: _tableCard(context, table, compact: true)),
+            ),
+          ),
+      ]),);
+    });
+  }
+
+  Widget _tableCard(BuildContext context, Map<String, Object?> table, {bool compact = false}) {
+    final state = _state(table), color = _stateColor(context, state);
+    return Card(child: InkWell(
+      onTap: () async { if ((_state(table) == 'Available' || _state(table).startsWith('Seated')) && widget.actor.can(PosPermission.takeOrders)) { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BillingPage(actor: widget.actor, initialTableId: table['id'] as String))); await refresh(); } else if (canManage) { await editTable(table: table); } },
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(padding: const EdgeInsets.all(10), child: Column(
+        mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextField(
-            controller: nameController,
-            autofocus: true,
-            decoration: const InputDecoration(labelText: 'Table name'),
-          ),
-          TextField(
-            controller: capacityController,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Seating capacity'),
-          ),
+          Row(children: [
+            Icon(table['shape'] == 'round' ? Icons.circle_outlined : Icons.table_restaurant, color: color, size: compact ? 18 : 22),
+            const Spacer(),
+            if (canManage) PopupMenuButton<String>(
+              padding: EdgeInsets.zero,
+              onSelected: (value) async {
+                try {
+                  if (value == 'edit') { await editTable(table: table); return; }
+                  if (value == 'assign_server') { final selected = await _chooseServer(table['assigned_server_user_id'] as String?); if (selected != '__cancel__') await repository.assignServer(actor: widget.actor, tableId: table['id'] as String, serverUserId: selected == '__none__' ? null : selected); await refresh(); return; }
+                  if (value == 'merge') { final target = await showDialog<String>(context: context, builder: (_) => _MergeDialog(tables: tables.where((t) => t['id'] != table['id'] && t['merge_group_id'] == null).toList())); if (target != null) await repository.mergeTables(actor: widget.actor, primaryTableId: table['id'] as String, tableIds: [table['id'] as String, target]); await refresh(); return; }
+                  if (value == 'split') { await repository.splitTableGroup(actor: widget.actor, tableId: table['id'] as String); await refresh(); return; }
+                  if (value == 'transfer') {
+                    final target = await showDialog<String>(context: context, builder: (_) => _TransferDialog(
+                      source: table['id'] as String, available: tables.where((t) => t['id'] != table['id'] && _state(t) == 'Available').toList()));
+                    if (target != null) await repository.transferActiveOrder(actor: widget.actor, fromTableId: table['id'] as String, toTableId: target);
+                  } else {
+                    await repository.setOperationalStatus(actor: widget.actor, tableId: table['id'] as String, status: value);
+                  }
+                  await refresh();
+                } catch (e) { _message(e); }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'edit', child: Text('Edit table / position')),
+                const PopupMenuItem(value: 'assign_server', child: Text('Assign server')),
+                if (table['merge_group_id'] == null) const PopupMenuItem(value: 'merge', child: Text('Merge with another table')),
+                if (table['merge_group_id'] != null) const PopupMenuItem(value: 'split', child: Text('Split merged tables')),
+                if (table['active_order_id'] != null) const PopupMenuItem(value: 'transfer', child: Text('Transfer active order')),
+                const PopupMenuItem(value: 'ready', child: Text('Mark available / cleaned')),
+                const PopupMenuItem(value: 'cleaning', child: Text('Mark cleaning')),
+                const PopupMenuItem(value: 'blocked', child: Text('Block table')),
+              ],
+            ),
+          ]),
+          const Spacer(),
+          Text(table['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+          Text('${table['capacity']} seats', style: Theme.of(context).textTheme.bodySmall),
+          if (table['assigned_server_name'] != null) Text('Server: ${table['assigned_server_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+          if (table['merge_group_id'] != null) const Text('Merged seating', style: TextStyle(fontSize: 10)),
+          if (!compact) Text(state, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 11)),
         ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () {
-            final name = nameController.text.trim();
-            final capacity = int.tryParse(capacityController.text);
-            if (name.isNotEmpty && capacity != null && capacity > 0) {
-              Navigator.pop(context, (name, capacity));
-            }
-          },
-          child: const Text('Save'),
-        ),
-      ],
-    );
+      )),
+    ));
   }
+
+  Widget _buildReservations(BuildContext context) {
+    return Column(children: [
+      if (canManage) Align(alignment: Alignment.centerRight, child: FilledButton.icon(
+        onPressed: addReservation, icon: const Icon(Icons.add), label: const Text('New reservation'))),
+      Expanded(child: reservations.isEmpty ? const Center(child: Text('No upcoming reservations.'))
+        : ListView.separated(
+          padding: const EdgeInsets.only(top: 8, bottom: 80), itemCount: reservations.length,
+          separatorBuilder: (_, __) => const Divider(height: 1),
+          itemBuilder: (context, index) {
+            final r = reservations[index];
+            final at = DateTime.fromMillisecondsSinceEpoch(r['reservation_at_utc_ms'] as int).toLocal();
+            return ListTile(
+              leading: const CircleAvatar(child: Icon(Icons.event)),
+              title: Text('${r['guest_name']} • ${r['party_size']} guests'),
+              subtitle: Text('${at.day.toString().padLeft(2,'0')}/${at.month.toString().padLeft(2,'0')} ${at.hour.toString().padLeft(2,'0')}:${at.minute.toString().padLeft(2,'0')} • ${r['table_name'] ?? 'Unassigned'} • ${r['status']}'),
+              trailing: canManage && ['booked', 'seated'].contains(r['status']) ? PopupMenuButton<String>(
+                onSelected: (status) async {
+                  try { await repository.updateReservationStatus(actor: widget.actor, reservationId: r['id'] as String, status: status); await refresh(); }
+                  catch (e) { _message(e); }
+                },
+                itemBuilder: (_) => r['status'] == 'seated' ? const [
+                  PopupMenuItem(value: 'completed', child: Text('Mark completed')),
+                ] : const [
+                  PopupMenuItem(value: 'seated', child: Text('Mark seated')),
+                  PopupMenuItem(value: 'cancelled', child: Text('Cancel')),
+                  PopupMenuItem(value: 'no_show', child: Text('Mark no-show')),
+                ],
+              ) : null,
+            );
+          },
+        )),
+    ]);
+  }
+}
+
+class _CountPill extends StatelessWidget {
+  const _CountPill({required this.label, required this.count, required this.color});
+  final String label; final int count; final Color color;
+  @override
+  Widget build(BuildContext context) => Chip(
+    avatar: CircleAvatar(backgroundColor: color, radius: 5),
+    label: Text('$label: $count'),
+  );
+}
+
+class _TableForm {
+  const _TableForm(this.name, this.capacity, this.sectionId, this.shape, this.x, this.y);
+  final String name; final int capacity; final String? sectionId; final String shape; final double x; final double y;
+}
+
+class _TableEditor extends StatefulWidget {
+  const _TableEditor({this.table, required this.sections});
+  final Map<String, Object?>? table; final List<Map<String, Object?>> sections;
+  @override State<_TableEditor> createState() => _TableEditorState();
+}
+class _TableEditorState extends State<_TableEditor> {
+  late final TextEditingController name, capacity, x, y;
+  String? section; String shape = 'rectangle';
+  @override void initState() {
+    super.initState();
+    final t = widget.table;
+    name = TextEditingController(text: t?['name'] as String? ?? '');
+    capacity = TextEditingController(text: (t?['capacity'] as int? ?? 2).toString());
+    x = TextEditingController(text: ((t?['position_x'] as num?)?.toDouble() ?? 0).toString());
+    y = TextEditingController(text: ((t?['position_y'] as num?)?.toDouble() ?? 0).toString());
+    section = t?['section_id'] as String? ?? (widget.sections.isEmpty ? null : widget.sections.first['id'] as String);
+    shape = t?['shape'] as String? ?? 'rectangle';
+  }
+  @override void dispose() { name.dispose(); capacity.dispose(); x.dispose(); y.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.table == null ? 'Add dining table' : 'Edit dining table'),
+    content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      TextField(controller: name, decoration: const InputDecoration(labelText: 'Table name')),
+      TextField(controller: capacity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Seating capacity')),
+      DropdownButtonFormField<String>(initialValue: section, decoration: const InputDecoration(labelText: 'Floor / section'),
+        items: widget.sections.map((s) => DropdownMenuItem(value: s['id'] as String, child: Text(s['name'] as String))).toList(),
+        onChanged: (v) => setState(() => section = v)),
+      DropdownButtonFormField<String>(initialValue: shape, decoration: const InputDecoration(labelText: 'Shape'),
+        items: const [DropdownMenuItem(value: 'rectangle', child: Text('Rectangle')), DropdownMenuItem(value: 'round', child: Text('Round')), DropdownMenuItem(value: 'square', child: Text('Square'))],
+        onChanged: (v) => setState(() => shape = v ?? 'rectangle')),
+      Row(children: [
+        Expanded(child: TextField(controller: x, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Floor X (0–1)'))),
+        const SizedBox(width: 8),
+        Expanded(child: TextField(controller: y, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Floor Y (0–1)'))),
+      ]),
+    ])),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      FilledButton(onPressed: () {
+        final c = int.tryParse(capacity.text), px = double.tryParse(x.text), py = double.tryParse(y.text);
+        if (name.text.trim().isEmpty || c == null || c < 1 || px == null || py == null || px < 0 || px > 1 || py < 0 || py > 1) return;
+        Navigator.pop(context, _TableForm(name.text.trim(), c, section, shape, px, py));
+      }, child: const Text('Save')),
+    ],
+  );
+}
+
+class _ReservationForm {
+  const _ReservationForm(this.guest, this.phone, this.partySize, this.at, this.duration, this.tableId, this.notes);
+  final String guest; final String? phone; final int partySize; final DateTime at; final int duration; final String? tableId; final String? notes;
+}
+class _ReservationEditor extends StatefulWidget {
+  const _ReservationEditor({required this.tables});
+  final List<Map<String, Object?>> tables;
+  @override State<_ReservationEditor> createState() => _ReservationEditorState();
+}
+class _ReservationEditorState extends State<_ReservationEditor> {
+  final guest = TextEditingController(), phone = TextEditingController(), party = TextEditingController(text: '2'), notes = TextEditingController();
+  DateTime at = DateTime.now().add(const Duration(hours: 1)); String? tableId; int duration = 90;
+  @override void dispose() { guest.dispose(); phone.dispose(); party.dispose(); notes.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context) => AlertDialog(
+    title: const Text('New reservation'),
+    content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      TextField(controller: guest, decoration: const InputDecoration(labelText: 'Guest name')),
+      TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone')),
+      TextField(controller: party, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Party size')),
+      ListTile(contentPadding: EdgeInsets.zero, title: const Text('Reservation time'), subtitle: Text(at.toLocal().toString()),
+        trailing: IconButton(icon: const Icon(Icons.edit_calendar), onPressed: () async {
+          final date = await showDatePicker(context: context, initialDate: at, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 365)));
+          if (date == null || !context.mounted) return;
+          final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(at));
+          if (time != null) setState(() => at = DateTime(date.year, date.month, date.day, time.hour, time.minute));
+        })),
+      DropdownButtonFormField<String?>(initialValue: tableId, decoration: const InputDecoration(labelText: 'Table (optional)'),
+        items: [const DropdownMenuItem<String?>(value: null, child: Text('Assign later')),
+          ...widget.tables.map((t) => DropdownMenuItem<String?>(value: t['id'] as String, child: Text('${t['name']} • ${t['capacity']} seats')))],
+        onChanged: (v) => setState(() => tableId = v)),
+      TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes')),
+    ])),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      FilledButton(onPressed: () {
+        final count = int.tryParse(party.text);
+        if (guest.text.trim().isEmpty || count == null || count < 1) return;
+        Navigator.pop(context, _ReservationForm(guest.text.trim(), phone.text.trim().isEmpty ? null : phone.text.trim(), count, at, duration, tableId, notes.text.trim()));
+      }, child: const Text('Save reservation')),
+    ],
+  );
+}
+
+class _MergeDialog extends StatelessWidget {
+  const _MergeDialog({required this.tables});
+  final List<Map<String, Object?>> tables;
+  @override Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Merge tables'),
+    content: tables.isEmpty ? const Text('No other unmerged table is available.')
+      : SizedBox(width: 320, child: ListView(shrinkWrap: true, children: [
+        for (final table in tables) ListTile(title: Text(table['name'] as String),
+          subtitle: Text(table['capacity'].toString() + ' seats'),
+          onTap: () => Navigator.pop(context, table['id'] as String)),
+      ])),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
+  );
+}
+
+class _TransferDialog extends StatelessWidget {
+  const _TransferDialog({required this.source, required this.available});
+  final String source; final List<Map<String, Object?>> available;
+  @override Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Transfer active order'),
+    content: available.isEmpty ? const Text('No available destination tables.')
+      : SizedBox(width: 360, child: ListView(shrinkWrap: true, children: [
+        for (final table in available) ListTile(
+          subtitle: Text(table['capacity'].toString() + ' seats'),
+          onTap: () => Navigator.pop(context, table['id'] as String),
+        ),
+      ])),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
+  );
 }

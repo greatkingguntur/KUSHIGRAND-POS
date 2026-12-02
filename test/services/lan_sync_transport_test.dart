@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:kushigrand_pos/data/app_database.dart';
+import 'package:kushigrand_pos/data/restaurant_profile_repository.dart';
 import 'package:kushigrand_pos/data/auth_repository.dart';
 import 'package:kushigrand_pos/data/device_repository.dart';
 import 'package:kushigrand_pos/data/ingredient_repository.dart';
@@ -98,6 +99,16 @@ void main() {
     await terminalAuth.bootstrapOwner(displayName: 'Terminal owner', pin: '5678');
     final terminalOwner = await terminalAuth.signIn(
       displayName: 'Terminal owner', pin: '5678');
+    await RestaurantProfileRepository(terminalDb).saveProfile(
+      restaurantName: 'KushiGrand',
+      businessType: 'full_service',
+      taxMode: 'exclusive',
+      gstin: '29ABCDE1234F1Z5',
+      gstTreatment: 'restaurant_5',
+      gstSupplyType: 'intra_state',
+      enabledOrderTypes: RestaurantProfileRepository.orderTypes.keys.toSet(),
+      enabledModules: RestaurantProfileRepository.modules.keys.toSet(),
+    );
     final itemId = await MenuRepository(terminalDb).saveMenuItem(
       actor: terminalOwner, name: 'Tea', pricePaise: 10000,
       taxRateBasisPoints: 500, isVegetarian: true);
