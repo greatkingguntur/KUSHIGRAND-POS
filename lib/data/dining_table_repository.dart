@@ -150,7 +150,6 @@ class DiningTableRepository {
     final db = await database.database;
     return db.transaction((txn) async {
       await _requireManage(txn, actor);
-      final now = _now();
       final names = <String>{};
       for (final table in tables) {
         final name = (table['name'] as String).trim();
