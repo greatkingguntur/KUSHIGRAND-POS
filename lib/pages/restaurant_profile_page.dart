@@ -22,6 +22,8 @@ class _RestaurantProfilePageState extends State<RestaurantProfilePage> {
   final gstinController = TextEditingController();
   String businessType = 'full_service';
   String taxMode = 'exclusive';
+  String gstTreatment = 'not_registered';
+  String gstSupplyType = 'intra_state';
   Set<String> orderTypes = {'dine_in', 'pickup', 'delivery'};
   Set<String> modules = {'billing', 'menu', 'orders', 'kitchen', 'tables', 'inventory', 'reports'};
   bool loading = true;
@@ -43,6 +45,8 @@ class _RestaurantProfilePageState extends State<RestaurantProfilePage> {
         gstinController.text = profile['gstin'] as String? ?? '';
         businessType = profile['business_type'] as String? ?? 'full_service';
         taxMode = profile['tax_mode'] as String? ?? 'exclusive';
+        gstTreatment = profile['gst_treatment'] as String? ?? 'not_registered';
+        gstSupplyType = profile['gst_supply_type'] as String? ?? 'intra_state';
         orderTypes = (jsonDecode(profile['enabled_order_types_json'] as String) as List).cast<String>().toSet();
         modules = (jsonDecode(profile['enabled_modules_json'] as String) as List).cast<String>().toSet();
         loading = false;
@@ -60,6 +64,8 @@ class _RestaurantProfilePageState extends State<RestaurantProfilePage> {
         businessType: businessType,
         taxMode: taxMode,
         gstin: gstinController.text,
+        gstTreatment: gstTreatment,
+        gstSupplyType: gstSupplyType,
         enabledOrderTypes: orderTypes,
         enabledModules: modules,
       );
@@ -80,8 +86,8 @@ class _RestaurantProfilePageState extends State<RestaurantProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.actor.isOwner) {
-      return const Scaffold(body: Center(child: Text('Only the restaurant owner can change restaurant configuration.')));
+    if (!widget.actor.can(PosPermission.managePricesAndTax)) {
+      return const Scaffold(body: Center(child: Text('You do not have permission to manage GST settings.')));
     }
     if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     return Scaffold(
@@ -113,7 +119,33 @@ class _RestaurantProfilePageState extends State<RestaurantProfilePage> {
           ),
           const SizedBox(height: 12),
           TextField(controller: gstinController, textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(labelText: 'GSTIN (optional)', border: OutlineInputBorder())),
+            decoration: const InputDecoration(labelText: 'GSTIN (required for taxable GST registration)', border: OutlineInputBorder())),
+          const SizedBox(height: 20),
+          Text('Central GST configuration', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 6),
+          const Text('GST is configured once here and applied to bills automatically. Select only the treatment applicable to your restaurant registration and premises.'),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: gstTreatment,
+            decoration: const InputDecoration(labelText: 'GST treatment', border: OutlineInputBorder()),
+            items: RestaurantProfileRepository.gstTreatments.entries.map((entry) =>
+              DropdownMenuItem(value: entry.key, child: Text(entry.value))).toList(),
+            onChanged: (value) { if (value != null) setState(() => gstTreatment = value); },
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: gstSupplyType,
+            decoration: const InputDecoration(labelText: 'Place of supply', border: OutlineInputBorder()),
+            items: const [
+              DropdownMenuItem(value: 'intra_state', child: Text('Intra-state – CGST + SGST')),
+              DropdownMenuItem(value: 'inter_state', child: Text('Inter-state – IGST')),
+            ],
+            onChanged: (value) { if (value != null) setState(() => gstSupplyType = value); },
+          ),
+          if (gstTreatment == 'restaurant_5')
+            const Padding(padding: EdgeInsets.only(top: 8), child: Text('5% GST: CGST 2.5% + SGST 2.5% for intra-state supply, or IGST 5% where applicable.')),
+          if (gstTreatment == 'specified_premises_18')
+            const Padding(padding: EdgeInsets.only(top: 8), child: Text('18% GST: CGST 9% + SGST 9% for intra-state supply, or IGST 18% where applicable.')),
           const SizedBox(height: 24),
           Text('Order types', style: Theme.of(context).textTheme.titleLarge),
           const Text('Choose the order workflows this restaurant uses.'),
