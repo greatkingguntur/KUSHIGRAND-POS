@@ -93,6 +93,17 @@ void main() {
     expect(override.single['role'], 'server');
   });
 
+  test('kitchen role can update kitchen status but server role cannot', () async {
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    await auth.createStaff(actor: owner, displayName: 'Kitchen One', pin: '4321', role: 'kitchen');
+    await auth.createStaff(actor: owner, displayName: 'Server One', pin: '5678', role: 'server');
+    final kitchen = await auth.signIn(displayName: 'Kitchen One', pin: '4321');
+    final server = await auth.signIn(displayName: 'Server One', pin: '5678');
+    expect(kitchen.can(PosPermission.updateKitchenStatus), isTrue);
+    expect(server.can(PosPermission.updateKitchenStatus), isFalse);
+  });
+
   test('owner can update existing staff permissions and changes are audited', () async {
     await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
     final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
