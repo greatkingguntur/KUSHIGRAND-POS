@@ -1,6 +1,8 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../widgets/pos_responsive.dart';
+
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../data/menu_repository.dart';
@@ -83,7 +85,7 @@ class _PurchaseManagementPageState extends State<PurchaseManagementPage> {
     final address = TextEditingController();
     final saved = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: const Text('Add supplier'),
-      content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(
+      content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 440), child: SingleChildScrollView(child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(controller: name, textCapitalization: TextCapitalization.words,
@@ -134,7 +136,7 @@ class _PurchaseManagementPageState extends State<PurchaseManagementPage> {
     final saved = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, refreshDialog) => AlertDialog(
         title: const Text('Receive supplier purchase'),
-        content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(
+        content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 440), child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<String>(
@@ -252,7 +254,7 @@ class _PurchaseManagementPageState extends State<PurchaseManagementPage> {
               if (!context.mounted) return;
               await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
                 title: Text('Invoice ${purchase['invoice_number']}'),
-                content: SizedBox(width: 420, child: ListView(shrinkWrap: true,
+                content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 420), child: ListView(shrinkWrap: true,
                   children: lines.map((line) => ListTile(
                     title: Text(line['item_name_snapshot'] as String),
                     subtitle: Text('${quantity(line['quantity_milli'])} × ${money(line['unit_cost_paise'])}'),

@@ -4,6 +4,8 @@ import 'dart:math';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../widgets/pos_responsive.dart';
+
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../data/menu_repository.dart';
@@ -55,6 +57,7 @@ class _BillingPageState extends State<BillingPage> {
   String search = '';
   bool loading = true;
   bool submitting = false;
+  int mobilePane = 0; // 0 = menu/order entry, 1 = current order/payment
   String? error;
   Map<String, Object?>? pendingCheckout;
 
@@ -63,7 +66,7 @@ class _BillingPageState extends State<BillingPage> {
     return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
   }
 
-  bool get canViewBillAmounts => widget.actor.can(PosPermission.viewBillAmounts) || widget.actor.can(PosPermission.viewSalesAmounts);
+  bool get canViewBillAmounts => widget.actor.can(PosPermission.viewBillAmounts) || widget.actor.can(PosPermission.viewSalesAmounts) || widget.actor.can(PosPermission.collectPayments);
 
   static String money(int paise) => '₹${(paise / 100).toStringAsFixed(2)}';
 
@@ -165,7 +168,7 @@ class _BillingPageState extends State<BillingPage> {
       builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, refresh) =>
         AlertDialog(
           title: Text('Customize ${item.name}'),
-          content: SizedBox(width: 460, child: SingleChildScrollView(child: Column(
+          content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 460), child: SingleChildScrollView(child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -392,8 +395,9 @@ class _BillingPageState extends State<BillingPage> {
       (selectedCategoryId == null || item.categoryId == selectedCategoryId) &&
       item.name.toLowerCase().contains(search)).toList();
     return LayoutBuilder(builder: (context, constraints) {
-      final tablet = constraints.maxWidth >= 900;
+      final tablet = constraints.maxWidth >= 960;
       final compact = constraints.maxWidth < 600;
+      final narrow = constraints.maxWidth < 380;
       final searchField = TextField(
         controller: searchController,
         decoration: InputDecoration(
@@ -426,9 +430,9 @@ class _BillingPageState extends State<BillingPage> {
           : GridView.builder(
               padding: const EdgeInsets.all(5),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: compact ? 2 : 3,
-                mainAxisSpacing: 9, crossAxisSpacing: 9,
-                childAspectRatio: compact ? 1.28 : 1.45,
+                crossAxisCount: compact ? 2 : constraints.maxWidth >= 700 ? 3 : 2,
+                mainAxisSpacing: 8, crossAxisSpacing: 8,
+                childAspectRatio: narrow ? 1.05 : compact ? 1.18 : 1.38,
               ),
               itemCount: filtered.length,
               itemBuilder: (context, index) {
@@ -466,8 +470,9 @@ class _BillingPageState extends State<BillingPage> {
       final cartPanel = Card(
         margin: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          padding: const EdgeInsets.all(12),
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Expanded(child: Text(pendingCheckout == null ? 'Current order' : 'Saved order • retry', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
               Text('$itemCount items', style: Theme.of(context).textTheme.bodySmall),
@@ -492,7 +497,10 @@ class _BillingPageState extends State<BillingPage> {
               ),
             ],
             const Divider(height: 22),
-            Expanded(child: _buildCartLines(scrollable: true)),
+            SizedBox(
+              height: compact ? 76 : 120,
+              child: _buildCartLines(scrollable: true),
+            ),
             const Divider(),
             _totalRow('Subtotal', subtotalPaise),
             const SizedBox(height: 5),
@@ -506,7 +514,8 @@ class _BillingPageState extends State<BillingPage> {
               label: Text(submitting ? 'Processing…' : pendingCheckout != null ? 'Retry saved order' : orderType == 'dine_in' ? 'Place Order • Send KOT' : 'Place Order & Collect Payment'),
             ),
             if (orderType == 'dine_in') Padding(padding: const EdgeInsets.only(top: 4), child: Text('Payment can be collected after the meal.', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall)),
-          ]),
+            ]),
+          ),
         ),
       );
       if (tablet) {
@@ -516,10 +525,56 @@ class _BillingPageState extends State<BillingPage> {
           const SizedBox(width: 12), SizedBox(width: 360, child: cartPanel),
         ]));
       }
-      return Padding(padding: const EdgeInsets.all(10), child: Column(children: [
-        searchField, const SizedBox(height: 8), categoriesStrip(), const SizedBox(height: 8),
-        menuGrid(), const SizedBox(height: 8), SizedBox(height: compact ? 270 : 320, child: cartPanel),
-      ]));
+      final pagePadding = PosResponsive.pagePadding(context);
+      Widget switchTile({required int index, required IconData icon, required String title, required String subtitle}) {
+        final selected = mobilePane == index;
+        return Expanded(child: Material(
+          color: selected ? Theme.of(context).colorScheme.primaryContainer : Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: .55),
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => mobilePane = index),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 62),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: selected ? Theme.of(context).colorScheme.primary : Theme.of(context).dividerColor),
+              ),
+              child: Row(children: [
+                Icon(icon, size: 22),
+                const SizedBox(width: 8),
+                Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+                ])),
+                if (selected) const Icon(Icons.check_circle, size: 18),
+              ]),
+            ),
+          ),
+        ));
+      }
+
+      return Padding(
+        padding: EdgeInsets.all(pagePadding),
+        child: Column(children: [
+          Row(children: [
+            switchTile(index: 0, icon: Icons.restaurant_menu, title: 'Billing order', subtitle: 'Menu & add items'),
+            const SizedBox(width: 8),
+            switchTile(index: 1, icon: Icons.receipt_long, title: 'Current order', subtitle: '$itemCount items • Payment'),
+          ]),
+          const SizedBox(height: 10),
+          Expanded(child: mobilePane == 0
+            ? Column(children: [
+                searchField,
+                const SizedBox(height: 8),
+                categoriesStrip(),
+                const SizedBox(height: 8),
+                menuGrid(),
+              ])
+            : cartPanel),
+        ]),
+      );
     });
   }
 
@@ -662,7 +717,7 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
     return AlertDialog(
       title: const Text('Billing adjustments & payment'),
       content: SizedBox(
-        width: 440,
+        width: PosResponsive.dialogWidth(context, maxWidth: 440),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

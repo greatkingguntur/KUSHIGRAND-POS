@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
 import 'package:print_bluetooth_thermal_plus/print_bluetooth_thermal.dart';
 
 import '../data/auth_repository.dart';

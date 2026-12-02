@@ -1,6 +1,8 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../widgets/pos_responsive.dart';
+
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../data/dining_table_repository.dart';
@@ -74,7 +76,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> {
             ? ListView(children: const [SizedBox(height: 150), Icon(Icons.table_restaurant, size: 52),
                 Center(child: Text('No tables configured. Add your first table.'))])
             : ListView.separated(
-              padding: const EdgeInsets.all(16), itemCount: tables.length,
+              padding: EdgeInsets.all(PosResponsive.pagePadding(context)), itemCount: tables.length,
               separatorBuilder: (_, __) => const SizedBox(height: 8),
               itemBuilder: (context, index) {
                 final table = tables[index];

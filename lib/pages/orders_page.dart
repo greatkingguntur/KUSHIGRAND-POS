@@ -1,6 +1,8 @@
 // ignore_for_file: prefer_interpolation_to_compose_strings, curly_braces_in_flow_control_structures
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
+import '../widgets/pos_responsive.dart';
 import 'package:printing/printing.dart';
 
 import '../data/app_database.dart';
@@ -27,6 +29,8 @@ class _OrdersPageState extends State<OrdersPage> {
   bool loading = true;
   String? error;
   String filter = 'all';
+  String ordersView = 'all';
+  DateTimeRange? dateRange;
   final Set<String> updating = {};
 
   @override
@@ -48,7 +52,8 @@ class _OrdersPageState extends State<OrdersPage> {
     }
   }
 
-  bool get canViewBillAmounts => widget.actor.can(PosPermission.viewBillAmounts) || widget.actor.can(PosPermission.viewSalesAmounts);
+  bool get canViewBillAmounts => widget.actor.can(PosPermission.viewBillAmounts) || widget.actor.can(PosPermission.viewSalesAmounts) || widget.actor.can(PosPermission.collectPayments);
+  bool get canCollectPayments => widget.actor.can(PosPermission.collectPayments);
 
   String money(Object? value) {
     final paise = value is int ? value : 0;
@@ -65,6 +70,7 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   bool canComplete(Map<String, Object?> order) {
+    if (!widget.actor.can(PosPermission.completeOrders)) return false;
     if (order['payment_status'] != 'paid') return false;
     final status = order['status'] as String;
     if (order['order_type'] == 'dine_in') return status == 'served';
@@ -324,7 +330,7 @@ class _OrdersPageState extends State<OrdersPage> {
         builder: (context, refreshDialog) => AlertDialog(
           title: const Text('Split order into bills'),
           content: SizedBox(
-            width: 620,
+            width: PosResponsive.dialogWidth(context, maxWidth: 620),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -618,7 +624,7 @@ class _OrdersPageState extends State<OrdersPage> {
         return AlertDialog(
           title: Text('Order ${order['order_number']}'),
           content: SizedBox(
-            width: 520,
+            width: PosResponsive.dialogWidth(context, maxWidth: 520),
             child: SingleChildScrollView(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -767,6 +773,20 @@ class _OrdersPageState extends State<OrdersPage> {
 
   @override
   Widget build(BuildContext context) {
+    final runningOrders = orders.where((o) => !['completed', 'cancelled'].contains(o['status'])).toList();
+    final pendingOrders = orders.where((o) => ['placed', 'preparing'].contains(o['status'])).toList();
+    final visibleOrders = orders.where((o) {
+      final active = !['completed', 'cancelled'].contains(o['status']);
+      if (ordersView == 'running' && !active) return false;
+      if (ordersView == 'tables' && (o['order_type'] != 'dine_in' || !active || o['table_name'] == null)) return false;
+      if (dateRange != null) {
+        final d = DateTime.fromMillisecondsSinceEpoch(o['created_at_utc_ms'] as int).toLocal();
+        final from = DateTime(dateRange!.start.year, dateRange!.start.month, dateRange!.start.day);
+        final to = DateTime(dateRange!.end.year, dateRange!.end.month, dateRange!.end.day, 23, 59, 59, 999);
+        if (d.isBefore(from) || d.isAfter(to)) return false;
+      }
+      return true;
+    }).toList();
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -776,9 +796,26 @@ class _OrdersPageState extends State<OrdersPage> {
           IconButton(tooltip: 'Refresh', onPressed: refresh, icon: const Icon(Icons.refresh)),
         ]),
       ),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
+        Expanded(child: Card(child: ListTile(dense: true, leading: const Icon(Icons.receipt_long), title: Text('${orders.length}'), subtitle: const Text('All orders')))),
+        Expanded(child: Card(child: ListTile(dense: true, leading: const Icon(Icons.timelapse), title: Text('${runningOrders.length}'), subtitle: const Text('Running')))),
+        Expanded(child: Card(child: ListTile(dense: true, leading: const Icon(Icons.pending_actions), title: Text('${pendingOrders.length}'), subtitle: const Text('Pending')))),
+      ])),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: SegmentedButton<String>(
+        segments: const [
+          ButtonSegment(value: 'all', label: Text('All Orders')),
+          ButtonSegment(value: 'running', label: Text('Running')),
+          ButtonSegment(value: 'tables', label: Text('Tables')),
+        ],
+        selected: {ordersView},
+        showSelectedIcon: false,
+        onSelectionChanged: (v) => setState(() => ordersView = v.first),
+      )),
+
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: DropdownButtonFormField<String>(
+        padding: EdgeInsets.symmetric(horizontal: PosResponsive.pagePadding(context)),
+        child: Row(children: [
+          Expanded(child: DropdownButtonFormField<String>(
           initialValue: filter,
           decoration: const InputDecoration(labelText: 'Show orders', border: OutlineInputBorder(), isDense: true),
           items: const [
@@ -791,7 +828,20 @@ class _OrdersPageState extends State<OrdersPage> {
             DropdownMenuItem(value: 'cancelled', child: Text('Cancelled')),
           ],
           onChanged: (value) { if (value != null) setState(() { filter = value; }); refresh(); },
+        )),
+        const SizedBox(width: 8),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final selected = await showDateRangePicker(context: context,
+              firstDate: DateTime(2020), lastDate: DateTime.now().add(const Duration(days: 365)),
+              initialDateRange: dateRange);
+            if (mounted) setState(() => dateRange = selected);
+          },
+          icon: const Icon(Icons.date_range),
+          label: Text(dateRange == null ? 'Dates' : 'Filtered'),
         ),
+        if (dateRange != null) IconButton(onPressed: () => setState(() => dateRange = null), icon: const Icon(Icons.close)),
+        ]),
       ),
       const SizedBox(height: 8),
       Expanded(child: loading
@@ -801,16 +851,16 @@ class _OrdersPageState extends State<OrdersPage> {
               Text(error!), const SizedBox(height: 8),
               OutlinedButton(onPressed: refresh, child: const Text('Retry')),
             ]))
-          : orders.isEmpty
+          : visibleOrders.isEmpty
             ? const Center(child: Text('No orders found for this filter.'))
             : RefreshIndicator(
                 onRefresh: refresh,
                 child: ListView.separated(
                   padding: const EdgeInsets.all(16),
-                  itemCount: orders.length,
+                  itemCount: visibleOrders.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
-                    final order = orders[index];
+                    final order = visibleOrders[index];
                     final id = order['id'] as String;
                     final status = order['status'] as String;
                     final busy = updating.contains(id);
@@ -841,7 +891,7 @@ class _OrdersPageState extends State<OrdersPage> {
                         Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.end, children: [
                           OutlinedButton.icon(onPressed: () => _showDetails(order),
                             icon: const Icon(Icons.receipt_long), label: const Text('Details')),
-                          if (widget.actor.can(PosPermission.viewBillAmounts) &&
+                          if (canCollectPayments &&
                               (order['payment_status'] == 'unpaid' || order['payment_status'] == 'partial'))
                             FilledButton.tonalIcon(
                               onPressed: busy ? null : () => _collectOrderPayment(order),

@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../data/kitchen_station_repository.dart';
@@ -131,7 +132,7 @@ class _KitchenStationManagementPageState extends State<KitchenStationManagementP
                 subtitle: Text(item['sku'] as String? ?? 'Add a shared SKU to synchronize this route across terminals'),
                 trailing: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: MediaQuery.sizeOf(context).width < 600 ? 132 : 180,
+                    maxWidth: MediaQuery.sizeOf(context).width < 360 ? 104 : MediaQuery.sizeOf(context).width < 600 ? 124 : 180,
                   ),
                   child: DropdownButton<String>(
                   isExpanded: true,

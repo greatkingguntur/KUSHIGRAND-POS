@@ -1,5 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
+import '../widgets/pos_responsive.dart';
 import 'package:flutter/services.dart';
 
 import '../data/app_database.dart';
@@ -161,7 +163,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
         builder: (dialogContext, setDialog) => AlertDialog(
           title: const Text('Register POS terminal'),
           content: SizedBox(
-            width: 420,
+            width: PosResponsive.dialogWidth(context, maxWidth: 420),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Text('Give this device a unique name, such as Counter 1 or Billing 2.'),
               const SizedBox(height: 12),
@@ -204,7 +206,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Terminal registered'),
         content: SizedBox(
-          width: 460,
+          width: PosResponsive.dialogWidth(context, maxWidth: 460),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Save these credentials now. The pairing token is shown only once and cannot be recovered later. Enter the HTTPS master address, the master SHA-256 fingerprint shown above, the device ID and token on the terminal.'),
             const SizedBox(height: 12),
@@ -277,8 +279,10 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     PosPermission.viewTables => 'View tables and occupancy',
     PosPermission.manageTables => 'Create, edit and deactivate tables',
     PosPermission.sendKitchenOrders => 'Send orders to kitchen (KOT)',
-    PosPermission.viewBillAmounts => 'View bill amounts and collect payments',
+    PosPermission.viewBillAmounts => 'View bill amounts',
     PosPermission.viewSalesAmounts => 'View business sales totals and financial reports',
+    PosPermission.collectPayments => 'Collect payments and record payment methods',
+    PosPermission.completeOrders => 'Complete paid orders after service',
   };
 
   Future<void> editPermissions(Map<String, Object?> member) async {
@@ -299,7 +303,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
         builder: (dialogContext, setDialog) => AlertDialog(
           title: Text('Permissions — ${member['display_name']}'),
           content: SizedBox(
-            width: 420,
+            width: PosResponsive.dialogWidth(context, maxWidth: 420),
             child: SingleChildScrollView(child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -402,9 +406,8 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     }
     final theme = Theme.of(context);
     return LayoutBuilder(builder: (context, constraints) {
-      final compact = constraints.maxWidth < 600;
       return ListView(
-        padding: EdgeInsets.fromLTRB(compact ? 12 : 20, compact ? 12 : 20, compact ? 12 : 20, 32),
+        padding: EdgeInsets.fromLTRB(PosResponsive.pagePadding(context), PosResponsive.pagePadding(context), PosResponsive.pagePadding(context), 32),
         children: [
           Center(
             child: ConstrainedBox(
@@ -735,7 +738,7 @@ class _CreateStaffDialogState extends State<_CreateStaffDialog> {
     return AlertDialog(
       title: const Text('Create staff account'),
       content: SizedBox(
-        width: 440,
+        width: PosResponsive.dialogWidth(context, maxWidth: 440),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

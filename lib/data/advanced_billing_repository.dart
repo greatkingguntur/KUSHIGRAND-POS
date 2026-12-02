@@ -236,6 +236,9 @@ class AdvancedBillingRepository {
     final db = await database.database;
     return db.transaction((txn) async {
       await _actor(txn, actor);
+      if (!actor.can(PosPermission.collectPayments)) {
+        throw const AuthException('You do not have permission to collect payments.');
+      }
       final prior = await txn.query('payments', where: 'idempotency_key = ?', whereArgs: [key], limit: 1);
       if (prior.isNotEmpty) {
         final p = prior.single;

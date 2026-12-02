@@ -2,6 +2,7 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
 import 'package:printing/printing.dart';
 
 import '../data/app_database.dart';

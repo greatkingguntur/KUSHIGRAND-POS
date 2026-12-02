@@ -181,12 +181,20 @@ void main() {
     final review = (await repository.getItemsNeedingReview()).first;
     await expectLater(repository.approveMenuItem(actor: cashier, id: review.id,
       pricePaise: review.pricePaise, taxRateBasisPoints: 500), throwsA(isA<AuthException>()));
-    await db.insert('user_permissions', {'user_id': cashier.user.id,
-      'permission': PosPermission.approveMenuItems.name, 'granted': 1,
-      'updated_at_utc_ms': DateTime.now().millisecondsSinceEpoch});
-    await db.insert('user_permissions', {'user_id': cashier.user.id,
-      'permission': PosPermission.managePricesAndTax.name, 'granted': 1,
-      'updated_at_utc_ms': DateTime.now().millisecondsSinceEpoch});
+    // Staff creation stores a complete grant/deny snapshot. Update the two
+    // existing rows rather than inserting duplicate permission keys.
+    await db.update('user_permissions', {
+      'granted': 1,
+      'updated_at_utc_ms': DateTime.now().millisecondsSinceEpoch,
+    }, where: 'user_id = ? AND permission = ?', whereArgs: [
+      cashier.user.id, PosPermission.approveMenuItems.name,
+    ]);
+    await db.update('user_permissions', {
+      'granted': 1,
+      'updated_at_utc_ms': DateTime.now().millisecondsSinceEpoch,
+    }, where: 'user_id = ? AND permission = ?', whereArgs: [
+      cashier.user.id, PosPermission.managePricesAndTax.name,
+    ]);
     await repository.approveMenuItem(actor: cashier, id: review.id,
       pricePaise: review.pricePaise, taxRateBasisPoints: 500);
     expect((await repository.getMenuItems()).length, 1);
