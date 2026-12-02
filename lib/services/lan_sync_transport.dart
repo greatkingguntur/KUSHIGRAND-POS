@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import '../data/app_database.dart';
+import '../data/auth_repository.dart';
 import '../data/sync_inbox_repository.dart';
 import '../data/sync_inbox_processor.dart';
 import '../data/sync_queue_repository.dart';
@@ -128,6 +129,10 @@ class LanSyncServer {
         'paired': valid,
         'protocol': 1,
       });
+      return;
+    }
+    if (request.method == 'POST' && request.uri.path == '/v1/auth/sign-in') {
+      await _handleStaffSignIn(request);
       return;
     }
     if (request.method == 'GET' && request.uri.path == '/v1/ingredient-recipes') {
@@ -298,6 +303,63 @@ class LanSyncServer {
     } catch (_) {
       request.response.statusCode = HttpStatus.internalServerError;
       await _writeJson(request.response, {'error': 'The master could not accept this event.'});
+    }
+  }
+
+  Future<void> _handleStaffSignIn(HttpRequest request) async {
+    final deviceId = request.headers.value('x-device-id') ?? '';
+    final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
+    if (!authorization.startsWith('Bearer ') || authorization.length <= 7 ||
+        !await _inbox.validatePairing(
+          sourceDeviceId: deviceId,
+          pairingToken: authorization.substring(7),
+        )) {
+      request.response.statusCode = HttpStatus.unauthorized;
+      await _writeJson(request.response, {'error': 'This POS device is not paired with the Master POS.'});
+      return;
+    }
+    try {
+      if (request.contentLength > 4096) {
+        throw const FormatException('Sign-in request is too large.');
+      }
+      final bytes = BytesBuilder(copy: false);
+      var oversized = false;
+      await for (final chunk in request) {
+        if (bytes.length + chunk.length > 4096) {
+          oversized = true;
+        } else if (!oversized) {
+          bytes.add(chunk);
+        }
+      }
+      if (oversized) throw const FormatException('Sign-in request is too large.');
+      final decoded = jsonDecode(utf8.decode(bytes.takeBytes()));
+      if (decoded is! Map<String, dynamic> ||
+          decoded['display_name'] is! String || decoded['pin'] is! String) {
+        throw const FormatException('Staff name and PIN are required.');
+      }
+      final session = await AuthRepository(AppDatabase.instance).signIn(
+        displayName: decoded['display_name'] as String,
+        pin: decoded['pin'] as String,
+      );
+      request.response.statusCode = HttpStatus.ok;
+      await _writeJson(request.response, {
+        'authenticated': true,
+        'user': {
+          'id': session.user.id,
+          'display_name': session.user.displayName,
+          'role': session.user.role,
+          'permissions': session.user.permissions.map((permission) => permission.name).toList(),
+        },
+      });
+    } on AuthException {
+      request.response.statusCode = HttpStatus.unauthorized;
+      await _writeJson(request.response, {'error': 'Invalid staff name or PIN, or the account is inactive.'});
+    } on FormatException catch (error) {
+      request.response.statusCode = HttpStatus.badRequest;
+      await _writeJson(request.response, {'error': error.message});
+    } catch (_) {
+      request.response.statusCode = HttpStatus.internalServerError;
+      await _writeJson(request.response, {'error': 'Master POS could not authenticate this staff account.'});
     }
   }
 
