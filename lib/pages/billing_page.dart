@@ -22,6 +22,79 @@ class BillingPage extends StatefulWidget {
   State<BillingPage> createState() => _BillingPageState();
 }
 
+class _CustomizeBillingItemDialog extends StatefulWidget {
+  const _CustomizeBillingItemDialog({required this.item, required this.groups, required this.optionsByGroup});
+  final MenuItem item;
+  final List<MenuModifierGroup> groups;
+  final Map<String, List<MenuModifierOption>> optionsByGroup;
+  @override
+  State<_CustomizeBillingItemDialog> createState() => _CustomizeBillingItemDialogState();
+}
+
+class _CustomizeBillingItemDialogState extends State<_CustomizeBillingItemDialog> {
+  final TextEditingController instruction = TextEditingController();
+  final Map<String, List<MenuModifierOption>> selected = {};
+  String? validation;
+  @override
+  void initState() {
+    super.initState();
+    for (final group in widget.groups) { selected[group.id] = []; }
+  }
+  @override
+  void dispose() { instruction.dispose(); super.dispose(); }
+  void _submit() {
+    for (final group in widget.groups) {
+      final count = selected[group.id]!.length;
+      if (count < group.selectionMin || count > group.selectionMax) {
+        setState(() => validation = '${group.name}: select ${group.selectionMin}–${group.selectionMax} option(s).');
+        return;
+      }
+    }
+    Navigator.of(context).pop({
+      'ids': selected.values.expand((values) => values).map((option) => option.id).toList(),
+      'names': selected.values.expand((values) => values).map((option) => option.name).toList(),
+      'instruction': instruction.text.trim(),
+      'price': selected.values.expand((values) => values).fold<int>(0, (sum, option) => sum + option.priceDeltaPaise),
+    });
+  }
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Customize ${widget.item.name}'),
+    content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 460),
+      child: SingleChildScrollView(child: Column(
+        mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final group in widget.groups) ...[
+            Text(group.name, style: Theme.of(context).textTheme.titleSmall),
+            Text(group.selectionMin == group.selectionMax ? 'Select ${group.selectionMin}' : 'Select ${group.selectionMin}–${group.selectionMax}'),
+            Column(children: (widget.optionsByGroup[group.id] ?? const <MenuModifierOption>[]).map((option) {
+              final chosen = selected[group.id]!.any((entry) => entry.id == option.id);
+              return CheckboxListTile(
+                dense: true, contentPadding: EdgeInsets.zero, title: Text(option.name),
+                subtitle: Text(option.priceDeltaPaise == 0 ? 'No extra charge' : '+${money(option.priceDeltaPaise)}'),
+                value: chosen,
+                onChanged: (value) => setState(() {
+                  if (value == true) {
+                    if (selected[group.id]!.length < group.selectionMax) selected[group.id]!.add(option);
+                  } else { selected[group.id]!.removeWhere((entry) => entry.id == option.id); }
+                }),
+              );
+            }).toList()),
+            const Divider(),
+          ],
+          TextField(controller: instruction, maxLength: 160,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Special instructions', hintText: 'Less spicy, no onion, well done…')),
+          if (validation != null) Text(validation!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        ],
+      ))),
+    actions: [
+      TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+      FilledButton(onPressed: _submit, child: const Text('Add to bill')),
+    ],
+  );
+}
+
 class _BillingCartLine {
   _BillingCartLine({
     required this.id,
@@ -172,71 +245,10 @@ class _BillingPageState extends State<BillingPage> {
       if (!mounted) return;
     }
 
-    final selected = <String, List<MenuModifierOption>>{};
-    for (final group in groups) {
-      selected[group.id] = [];
-    }
-    final instruction = TextEditingController();
-    String? validation;
     final result = await showDialog<Map<String, Object?>?>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, refresh) =>
-        AlertDialog(
-          title: Text('Customize ${item.name}'),
-          content: SizedBox(width: PosResponsive.dialogWidth(dialogContext, maxWidth: 460), child: SingleChildScrollView(child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final group in groups) ...[
-                Text(group.name, style: Theme.of(dialogContext).textTheme.titleSmall),
-                Text(group.selectionMin == group.selectionMax
-                  ? 'Select ${group.selectionMin}'
-                  : 'Select ${group.selectionMin}–${group.selectionMax}'),
-                Column(children: (optionsByGroup[group.id] ?? const <MenuModifierOption>[]).map((option) {
-                  final chosen = selected[group.id]!.any((entry) => entry.id == option.id);
-                  return CheckboxListTile(
-                    dense: true, contentPadding: EdgeInsets.zero,
-                    title: Text(option.name),
-                    subtitle: Text(option.priceDeltaPaise == 0 ? 'No extra charge' : '+${money(option.priceDeltaPaise)}'),
-                    value: chosen,
-                    onChanged: (value) => refresh(() {
-                      if (value == true) {
-                        if (selected[group.id]!.length < group.selectionMax) selected[group.id]!.add(option);
-                      } else {
-                        selected[group.id]!.removeWhere((entry) => entry.id == option.id);
-                      }
-                    }),
-                  );
-                }).toList()),
-                const Divider(),
-              ],
-              TextField(controller: instruction, maxLength: 160,
-                decoration: const InputDecoration(labelText: 'Special instructions', hintText: 'Less spicy, no onion, well done…')),
-              if (validation != null) Text(validation!, style: TextStyle(color: Theme.of(dialogContext).colorScheme.error)),
-            ],
-          ))),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-            FilledButton(onPressed: () {
-              for (final group in groups) {
-                final count = selected[group.id]!.length;
-                if (count < group.selectionMin || count > group.selectionMax) {
-                  refresh(() => validation = '${group.name}: select ${group.selectionMin}–${group.selectionMax} option(s).');
-                  return;
-                }
-              }
-              Navigator.pop(dialogContext, {
-                'ids': selected.values.expand((values) => values).map((option) => option.id).toList(),
-                'names': selected.values.expand((values) => values).map((option) => option.name).toList(),
-                'instruction': instruction.text.trim(),
-                
-                'price': selected.values.expand((values) => values).fold<int>(0, (sum, option) => sum + option.priceDeltaPaise),
-              });
-            }, child: const Text('Add to bill')),
-          ],
-        )),
+      builder: (_) => _CustomizeBillingItemDialog(item: item, groups: groups, optionsByGroup: optionsByGroup),
     );
-    instruction.dispose();
     if (result == null || !mounted) return;
     setState(() {
       cartLines.add(_BillingCartLine(
