@@ -210,6 +210,10 @@ void main() {
       orderType: 'dine_in', tableId: second,
       lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]),
       throwsA(isA<StateError>()));
+    await expectLater(tables.setOperationalStatus(actor: owner, tableId: second, status: 'cleaning'),
+      throwsA(isA<StateError>()));
+    await expectLater(tables.setTableActive(actor: owner, tableId: second, active: false),
+      throwsA(isA<StateError>()));
     expect((await tables.getAvailableTables()).map((row) => row['id']), isNot(contains(second)));
     await tables.transferActiveOrder(actor: owner, fromTableId: second, toTableId: destination);
     final db = await database.database;
