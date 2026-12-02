@@ -29,6 +29,12 @@ void main() {
     );
 
     expect(tileFor(tester, 'Staff and terminals').enabled, isTrue);
+    await tester.scrollUntilVisible(
+      find.text('Thermal printers'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(tileFor(tester, 'Thermal printers').enabled, isTrue);
     expect(find.text('Only owners and managers can open these settings.'),
         findsNothing);
@@ -41,6 +47,12 @@ void main() {
     );
 
     expect(tileFor(tester, 'Staff and terminals').enabled, isTrue);
+    await tester.scrollUntilVisible(
+      find.text('Thermal printers'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(tileFor(tester, 'Thermal printers').enabled, isTrue);
   });
 
@@ -50,6 +62,12 @@ void main() {
       MaterialApp(home: SettingsHubPage(actor: sessionFor('cashier'))),
     );
 
+    await tester.scrollUntilVisible(
+      find.text('Staff and terminals'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     final staffTile = tileFor(tester, 'Staff and terminals');
     expect(staffTile.enabled, isFalse);
     expect(staffTile.onTap, isNull);
