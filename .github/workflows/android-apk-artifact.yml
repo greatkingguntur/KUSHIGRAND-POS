@@ -107,27 +107,15 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           gradle_file = Path("android/app/build.gradle.kts")
-          source = gradle_file.read_text()
-          updated, replacements = re.subn(
-              r'(?m)^(\\s*applicationId\\s*=\\s*)"com\\.kushigrand\\.pos"(\\s*)
-      - name: Publish Android APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: kushigrand-main-and-server-apks-${{ github.sha }}
-          path: build/pos-artifacts/*.apk
-          if-no-files-found: error
-          retention-days: 14
-,
-              r'\\g<1>"com.kushigrand.server"\\g<2>',
-              source,
-          )
-          if replacements != 1:
-              raise SystemExit(f"Expected one applicationId, found {replacements}")
-          gradle_file.write_text(updated)
-          if 'applicationId = "com.kushigrand.server"' not in updated:
+          lines = gradle_file.read_text().splitlines()
+          matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one applicationId, found {len(matches)}")
+          lines[matches[0]] = '    applicationId = "com.kushigrand.server"'
+          gradle_file.write_text("\n".join(lines) + "\n")
+          if 'applicationId = "com.kushigrand.server"' not in gradle_file.read_text():
               raise SystemExit("Server application ID was not applied")
           PY
 
