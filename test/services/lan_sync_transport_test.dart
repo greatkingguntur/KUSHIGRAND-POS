@@ -119,7 +119,8 @@ void main() {
     final tlsIdentity = await MasterTlsIdentity.generateEphemeral();
     certificateFingerprint = tlsIdentity.fingerprint;
     server = LanSyncServer(inbox, tlsIdentity: tlsIdentity,
-      processor: SyncInboxProcessor(masterDb));
+      processor: SyncInboxProcessor(masterDb),
+      authRepository: AuthRepository(masterDb));
     masterUri = await server!.start(
       bindAddress: InternetAddress.loopbackIPv4, port: 0);
   });
