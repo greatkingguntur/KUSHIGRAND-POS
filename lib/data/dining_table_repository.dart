@@ -45,6 +45,11 @@ class DiningTableRepository {
     });
   }
 
+  Future<List<Map<String, Object?>>> getAssignableServers() async {
+    final db = await database.database;
+    return db.rawQuery("SELECT u.id, u.display_name FROM users u LEFT JOIN staff_role_overrides r ON r.user_id = u.id WHERE u.is_active = 1 AND (u.role = 'server' OR r.role = 'server') ORDER BY u.display_name COLLATE NOCASE");
+  }
+
   Future<List<Map<String, Object?>>> getSections() async {
     final db = await database.database;
     return db.query('dining_table_sections', where: 'is_active = 1', orderBy: 'sort_order, name');
@@ -73,13 +78,14 @@ class DiningTableRepository {
     return db.rawQuery('''
       SELECT t.id, t.name, t.capacity, t.is_active, t.sort_order,
         t.section_id, s.name AS section_name, t.operational_status, t.shape,
-        t.position_x, t.position_y,
+        t.position_x, t.position_y, t.assigned_server_user_id, server.display_name AS assigned_server_name, t.merge_group_id,
         o.id AS active_order_id, o.order_number AS active_order_number,
         o.total_paise AS active_order_total, o.payment_status,
         r.id AS reservation_id, r.guest_name AS reserved_guest,
         r.party_size AS reserved_party_size, r.reservation_at_utc_ms
       FROM dining_tables t
       LEFT JOIN dining_table_sections s ON s.id = t.section_id
+      LEFT JOIN users server ON server.id = t.assigned_server_user_id
       LEFT JOIN orders o ON o.table_id = t.id
         AND o.status NOT IN ('completed', 'cancelled')
       LEFT JOIN dining_table_reservations r ON r.table_id = t.id
@@ -93,7 +99,7 @@ class DiningTableRepository {
 
   Future<String> saveTable({required AuthSession actor, String? id,
     required String name, required int capacity, String? sectionId,
-    String shape = 'rectangle', double positionX = 0, double positionY = 0}) async {
+    String shape = 'rectangle', double positionX = 0, double positionY = 0, String? assignedServerUserId}) async {
     final cleanName = name.trim();
     if (cleanName.isEmpty) throw ArgumentError('Enter a table name.');
     if (capacity < 1 || capacity > 50) throw ArgumentError('Capacity must be between 1 and 50.');
@@ -114,25 +120,74 @@ class DiningTableRepository {
       final payload = <String, Object?>{
         'id': tableId, 'name': cleanName, 'capacity': capacity,
         'section_id': sectionId ?? 'default-main-floor', 'shape': shape,
-        'position_x': positionX, 'position_y': positionY, 'is_active': true,
+        'position_x': positionX, 'position_y': positionY, 'assigned_server_user_id': assignedServerUserId, 'is_active': true,
       };
       if (existing.isEmpty) {
         await txn.insert('dining_tables', {
           'id': tableId, 'name': cleanName, 'capacity': capacity, 'is_active': 1,
           'sort_order': 0, 'section_id': sectionId ?? 'default-main-floor',
           'shape': shape, 'position_x': positionX, 'position_y': positionY,
-          'operational_status': 'ready',
+          'assigned_server_user_id': assignedServerUserId, 'operational_status': 'ready',
         });
       } else {
         await txn.update('dining_tables', {
           'name': cleanName, 'capacity': capacity, 'section_id': sectionId,
           'shape': shape, 'position_x': positionX, 'position_y': positionY,
+          'assigned_server_user_id': assignedServerUserId,
         }, where: 'id = ?', whereArgs: [tableId]);
       }
       await _auditAndQueue(txn, actor,
         action: existing.isEmpty ? 'dining_table_created' : 'dining_table_updated',
         entityType: 'dining_table', entityId: tableId, payload: payload, key: 'dining-table');
       return tableId;
+    });
+  }
+
+  Future<void> assignServer({required AuthSession actor, required String tableId, String? serverUserId}) async {
+    final db = await database.database;
+    await db.transaction((txn) async {
+      await _requireManage(txn, actor);
+      final table = await txn.query('dining_tables', where: 'id = ?', whereArgs: [tableId], limit: 1);
+      if (table.isEmpty) throw StateError('Dining table not found.');
+      if (serverUserId != null) {
+        final server = await txn.rawQuery("SELECT u.id FROM users u LEFT JOIN staff_role_overrides r ON r.user_id = u.id WHERE u.id = ? AND u.is_active = 1 AND (u.role = 'server' OR r.role = 'server')", [serverUserId]);
+        if (server.isEmpty) throw StateError('Choose an active server account.');
+      }
+      await txn.update('dining_tables', {'assigned_server_user_id': serverUserId}, where: 'id = ?', whereArgs: [tableId]);
+      await _auditAndQueue(txn, actor, action: 'dining_table_server_assigned', entityType: 'dining_table', entityId: tableId, payload: {'id': tableId, 'assigned_server_user_id': serverUserId}, key: 'dining-table-server');
+    });
+  }
+
+  Future<void> mergeTables({required AuthSession actor, required String primaryTableId, required List<String> tableIds}) async {
+    final ids = {...tableIds, primaryTableId};
+    if (ids.length < 2) throw ArgumentError('Select at least two tables to merge.');
+    final db = await database.database;
+    await db.transaction((txn) async {
+      await _requireManage(txn, actor);
+      final placeholders = List.filled(ids.length, '?').join(',');
+      final rows = await txn.rawQuery('SELECT id, is_active FROM dining_tables WHERE id IN ($placeholders)', ids.toList());
+      if (rows.length != ids.length || rows.any((r) => r['is_active'] != 1)) throw StateError('All selected tables must exist and be active.');
+      final existing = await txn.rawQuery('SELECT DISTINCT merge_group_id FROM dining_tables WHERE id IN ($placeholders) AND merge_group_id IS NOT NULL', ids.toList());
+      if (existing.isNotEmpty) throw StateError('Split the existing table group before merging these tables.');
+      final groupId = _id(), now = _now();
+      await txn.insert('dining_table_groups', {'id': groupId, 'primary_table_id': primaryTableId, 'name': null, 'created_by_user_id': actor.user.id, 'created_at_utc_ms': now, 'updated_at_utc_ms': now});
+      await txn.update('dining_tables', {'merge_group_id': groupId}, where: 'id IN ($placeholders)', whereArgs: ids.toList());
+      for (final id in ids) { await _auditAndQueue(txn, actor, action: 'dining_table_merged', entityType: 'dining_table', entityId: id, payload: {'id': id, 'merge_group_id': groupId, 'primary_table_id': primaryTableId}, key: 'dining-table-merge'); }
+    });
+  }
+
+  Future<void> splitTableGroup({required AuthSession actor, required String tableId}) async {
+    final db = await database.database;
+    await db.transaction((txn) async {
+      await _requireManage(txn, actor);
+      final rows = await txn.query('dining_tables', columns: ['merge_group_id'], where: 'id = ?', whereArgs: [tableId], limit: 1);
+      if (rows.isEmpty) throw StateError('Dining table not found.');
+      final groupId = rows.single['merge_group_id'] as String?;
+      if (groupId == null) throw StateError('This table is not part of a merged group.');
+      final members = await txn.query('dining_tables', columns: ['id'], where: 'merge_group_id = ?', whereArgs: [groupId]);
+      await txn.update('dining_tables', {'merge_group_id': null}, where: 'merge_group_id = ?', whereArgs: [groupId]);
+      await txn.delete('dining_table_groups', where: 'id = ?', whereArgs: [groupId]);
+      for (final member in members) { final id = member['id'] as String; await _auditAndQueue(txn, actor, action: 'dining_table_split', entityType: 'dining_table', entityId: id, payload: {'id': id, 'merge_group_id': null}, key: 'dining-table-split'); }
     });
   }
 
@@ -206,7 +261,7 @@ class DiningTableRepository {
     if (idempotencyKey.trim().isEmpty) throw ArgumentError('Reservation request key is required.');
     final db = await database.database;
     return db.transaction((txn) async {
-      await _requireActive(txn, actor);
+      await _requireManage(txn, actor);
       final prior = await txn.query('dining_table_reservations', where: 'idempotency_key = ?', whereArgs: [idempotencyKey], limit: 1);
       if (prior.isNotEmpty) return prior.single['id'] as String;
       if (tableId != null) {
@@ -254,7 +309,7 @@ class DiningTableRepository {
     if (!['seated', 'completed', 'cancelled', 'no_show'].contains(status)) throw ArgumentError('Invalid reservation status.');
     final db = await database.database;
     await db.transaction((txn) async {
-      await _requireActive(txn, actor);
+      await _requireManage(txn, actor);
       final rows = await txn.query('dining_table_reservations', where: "id = ? AND status = 'booked'",
         whereArgs: [reservationId], limit: 1);
       if (rows.isEmpty) throw StateError('Reservation is no longer active.');
