@@ -181,6 +181,38 @@ void main() {
     expect(split.every((row) => row['merge_group_id'] == null), isTrue);
   });
 
+  test('merge rejects tables with active orders or future reservations', () async {
+    final first = await tables.saveTable(actor: owner, name: 'Safe-M1', capacity: 4);
+    final second = await tables.saveTable(actor: owner, name: 'Safe-M2', capacity: 4);
+    await orders.createOrder(actor: owner, idempotencyKey: 'merge-active-order',
+      orderType: 'dine_in', tableId: first,
+      lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]);
+    await expectLater(tables.mergeTables(actor: owner, primaryTableId: first,
+      tableIds: [first, second]), throwsA(isA<StateError>()));
+    final db = await database.database;
+    await db.update('orders', {'status': 'completed'}, where: 'table_id = ?', whereArgs: [first]);
+    await tables.createReservation(actor: owner, idempotencyKey: 'merge-reservation',
+      guestName: 'Reserved guest', partySize: 2,
+      reservationAt: DateTime.now().add(const Duration(days: 2)), tableId: second);
+    await expectLater(tables.mergeTables(actor: owner, primaryTableId: first,
+      tableIds: [first, second]), throwsA(isA<StateError>()));
+  });
+
+  test('seated reservation remains attached to its table until completed', () async {
+    final id = await tables.saveTable(actor: owner, name: 'Seated-R1', capacity: 4);
+    final at = DateTime.now().add(const Duration(hours: 1));
+    final reservationId = await tables.createReservation(actor: owner,
+      idempotencyKey: 'seated-reservation', guestName: 'Seated guest', partySize: 2,
+      reservationAt: at, tableId: id);
+    await tables.updateReservationStatus(actor: owner, reservationId: reservationId, status: 'seated');
+    final row = (await tables.getTables()).singleWhere((row) => row['id'] == id);
+    expect(row['reservation_status'], 'seated');
+    expect(row['reserved_guest'], 'Seated guest');
+    await tables.updateReservationStatus(actor: owner, reservationId: reservationId, status: 'completed');
+    final completed = (await tables.getTables()).singleWhere((row) => row['id'] == id);
+    expect(completed['reservation_id'], isNull);
+  });
+
   test('server without table management permission cannot create or update reservations', () async {
     final serverId = await auth.createStaff(actor: owner, displayName: 'Server Two', pin: '6789', role: 'server');
     final server = await auth.signIn(displayName: 'Server Two', pin: '6789');
