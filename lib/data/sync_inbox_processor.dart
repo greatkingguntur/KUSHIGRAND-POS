@@ -245,7 +245,8 @@ class SyncInboxProcessor {
       'position_x': positionX.toDouble(),
       'position_y': positionY.toDouble(),
       'assigned_server_user_id': serverId,
-      'merge_group_id': payload.containsKey('merge_group_id') ? payload['merge_group_id'] : old['merge_group_id'],
+      // Insert/update the table before linking the group to respect the FK.
+      'merge_group_id': null,
     };
     if (existing.isEmpty) {
       await txn.insert('dining_tables', {'id': id, ...values, 'sort_order': 0});
@@ -254,8 +255,11 @@ class SyncInboxProcessor {
     }
 
     final previousGroupId = old['merge_group_id'] as String?;
-    final groupId = values['merge_group_id'] as String?;
+    final groupId = payload['merge_group_id'];
     if (groupId != null) {
+      if (groupId is! String || groupId.isEmpty) {
+        throw const FormatException('Merged table group identity is invalid.');
+      }
       final primaryId = payload['primary_table_id'];
       if (primaryId is! String || primaryId.isEmpty) {
         throw const FormatException('Merged table event is missing its primary table.');
@@ -274,6 +278,8 @@ class SyncInboxProcessor {
         await txn.update('dining_table_groups', {'primary_table_id': primaryId, 'updated_at_utc_ms': now},
           where: 'id = ?', whereArgs: [groupId]);
       }
+      await txn.update('dining_tables', {'merge_group_id': groupId},
+        where: 'id = ?', whereArgs: [id]);
     } else if (previousGroupId != null) {
       final remaining = await txn.query('dining_tables', columns: ['id'],
         where: 'merge_group_id = ?', whereArgs: [previousGroupId], limit: 1);
