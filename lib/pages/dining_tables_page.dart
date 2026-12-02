@@ -38,8 +38,15 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
   @override
   void dispose() { tabs.dispose(); super.dispose(); }
 
-  Future<void> refresh() async {
-    if (mounted) { setState(() { loading = true; error = null; }); }
+  Future<void> refresh({bool showLoading = true}) async {
+    // Keep the current controls mounted during filter changes. Removing the
+    // DropdownButtonFormField while its popup route is closing can leave
+    // inherited-widget dependents attached to a deactivated element.
+    if (mounted && showLoading) {
+      setState(() { loading = true; error = null; });
+    } else if (mounted) {
+      setState(() { error = null; });
+    }
     try {
       final results = await Future.wait([
         repository.getSections(),
@@ -214,7 +221,10 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
                 const DropdownMenuItem<String?>(value: null, child: Text('All floors')),
                 ...sections.map((s) => DropdownMenuItem<String?>(value: s['id'] as String, child: Text(s['name'] as String))),
               ],
-              onChanged: (value) { setState(() => sectionId = value); refresh(); },
+              onChanged: (value) {
+                setState(() => sectionId = value);
+                refresh(showLoading: false);
+              },
             ),
             const SizedBox(height: 12),
             TabBar(controller: tabs, tabs: const [
