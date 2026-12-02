@@ -71,6 +71,23 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
     } catch (e) { _message(e); }
   }
 
+  Future<void> deleteTable(Map<String, Object?> table) async {
+    final confirmed = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+      title: const Text('Delete dining table?'),
+      content: Text('Delete ${table['name']}? Tables with active orders or reservations cannot be deleted.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Delete')),
+      ],
+    ));
+    if (confirmed != true || !mounted) return;
+    try {
+      await repository.deleteTable(actor: widget.actor, tableId: table['id'] as String);
+      await refresh();
+      _message('Table deleted.');
+    } catch (e) { _message(e); }
+  }
+
   Future<void> addSection() async {
     final controller = TextEditingController();
     final name = await showDialog<String>(context: context, builder: (context) => AlertDialog(
@@ -263,6 +280,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
               onSelected: (value) async {
                 try {
                   if (value == 'edit') { await editTable(table: table); return; }
+                  if (value == 'delete') { await deleteTable(table); return; }
                   if (value == 'assign_server') { final selected = await _chooseServer(table['assigned_server_user_id'] as String?); if (selected != '__cancel__') await repository.assignServer(actor: widget.actor, tableId: table['id'] as String, serverUserId: selected == '__none__' ? null : selected); await refresh(); return; }
                   if (value == 'merge') { final target = await showDialog<String>(context: context, builder: (_) => _MergeDialog(tables: tables.where((t) => t['id'] != table['id'] && t['merge_group_id'] == null).toList())); if (target != null) await repository.mergeTables(actor: widget.actor, primaryTableId: table['id'] as String, tableIds: [table['id'] as String, target]); await refresh(); return; }
                   if (value == 'split') { await repository.splitTableGroup(actor: widget.actor, tableId: table['id'] as String); await refresh(); return; }
@@ -278,6 +296,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'edit', child: Text('Edit table / position')),
+                const PopupMenuItem(value: 'delete', child: Text('Delete table')),
                 const PopupMenuItem(value: 'assign_server', child: Text('Assign server')),
                 if (table['merge_group_id'] == null) const PopupMenuItem(value: 'merge', child: Text('Merge with another table')),
                 if (table['merge_group_id'] != null) const PopupMenuItem(value: 'split', child: Text('Split merged tables')),
