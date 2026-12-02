@@ -389,38 +389,51 @@ class DiningTableRepository {
 
   Future<String> createReservation({required AuthSession actor, required String idempotencyKey,
     required String guestName, String? guestPhone, required int partySize,
-    required DateTime reservationAt, int durationMinutes = 90, String? tableId, String? notes}) async {
+    required DateTime reservationAt, int durationMinutes = 90, String? tableId,
+    List<String>? tableIds, String? notes}) async {
     final guest = guestName.trim();
     if (guest.isEmpty) throw ArgumentError('Guest name is required.');
     if (partySize < 1 || partySize > 50) throw ArgumentError('Party size must be between 1 and 50.');
     if (reservationAt.isBefore(DateTime.now().subtract(const Duration(minutes: 5)))) throw ArgumentError('Reservation time must be in the future.');
     if (durationMinutes < 15 || durationMinutes > 720) throw ArgumentError('Duration must be between 15 and 720 minutes.');
     if (idempotencyKey.trim().isEmpty) throw ArgumentError('Reservation request key is required.');
+    final selectedIds = <String>{...?tableIds, if (tableId != null) tableId}.toList();
     final db = await database.database;
     return db.transaction((txn) async {
       await _requireManage(txn, actor);
       final prior = await txn.query('dining_table_reservations', where: 'idempotency_key = ?', whereArgs: [idempotencyKey], limit: 1);
       if (prior.isNotEmpty) return prior.single['id'] as String;
-      if (tableId != null) {
-        final table = await txn.query('dining_tables', where: "id = ? AND is_active = 1 AND operational_status = 'ready'",
-          whereArgs: [tableId], limit: 1);
-        if (table.isEmpty) throw StateError('Selected table is unavailable.');
-        if ((table.single['capacity'] as int) < partySize) throw StateError('Guest count exceeds this table capacity.');
-        final start = reservationAt.millisecondsSinceEpoch;
+      var primaryTableId = selectedIds.isEmpty ? null : selectedIds.first;
+      if (selectedIds.isNotEmpty) {
+        final placeholders = List.filled(selectedIds.length, '?').join(',');
+        final selected = await txn.rawQuery(
+          "SELECT id, capacity FROM dining_tables WHERE id IN ($placeholders) AND is_active = 1 AND operational_status = 'ready'",
+          selectedIds);
+        if (selected.length != selectedIds.length) throw StateError('One or more selected tables are unavailable.');
+        final capacity = selected.fold<int>(0, (sum, row) => sum + (row['capacity'] as int));
+        if (capacity < partySize) throw StateError('Selected tables seat $capacity guests, but this reservation needs $partySize. Select another table.');
+        final start = reservationAt.toUtc().millisecondsSinceEpoch;
         final end = start + durationMinutes * 60000;
-        final overlap = await txn.rawQuery('''
-          SELECT id FROM dining_table_reservations
-          WHERE table_id = ? AND status = 'booked'
-            AND reservation_at_utc_ms < ?
-            AND reservation_at_utc_ms + duration_minutes * 60000 > ?
-          LIMIT 1
-        ''', [tableId, end, start]);
-        if (overlap.isNotEmpty) throw StateError('This table already has a reservation at that time.');
+        final overlapping = await txn.query('dining_table_reservations',
+          columns: ['id', 'table_id', 'table_ids_json'],
+          where: "status = 'booked' AND reservation_at_utc_ms < ? AND reservation_at_utc_ms + duration_minutes * 60000 > ?",
+          whereArgs: [end, start]);
+        for (final reservation in overlapping) {
+          final assigned = <String>{
+            if (reservation['table_id'] != null) reservation['table_id'] as String,
+            ...((jsonDecode(reservation['table_ids_json'] as String? ?? '[]') as List).whereType<String>()),
+          };
+          if (assigned.intersection(selectedIds.toSet()).isNotEmpty) {
+            throw StateError('One of the selected tables already has a reservation at that time.');
+          }
+        }
       }
       final id = _id(), now = _now(), at = reservationAt.toUtc().millisecondsSinceEpoch;
+      final tableIdsJson = jsonEncode(selectedIds);
       final payload = {'id': id, 'guest_name': guest, 'guest_phone': guestPhone?.trim(),
         'party_size': partySize, 'reservation_at_utc_ms': at, 'duration_minutes': durationMinutes,
-        'status': 'booked', 'table_id': tableId, 'notes': notes?.trim(), 'idempotency_key': idempotencyKey};
+        'status': 'booked', 'table_id': primaryTableId, 'table_ids_json': tableIdsJson,
+        'notes': notes?.trim(), 'idempotency_key': idempotencyKey};
       await txn.insert('dining_table_reservations', {
         ...payload, 'created_by_user_id': actor.user.id, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
       });
@@ -434,12 +447,25 @@ class DiningTableRepository {
     final db = await database.database;
     final start = (from ?? DateTime.now()).toUtc().millisecondsSinceEpoch;
     final end = (to ?? DateTime.now().add(const Duration(days: 7))).toUtc().millisecondsSinceEpoch;
-    return db.rawQuery('''
-      SELECT r.*, t.name AS table_name FROM dining_table_reservations r
-      LEFT JOIN dining_tables t ON t.id = r.table_id
-      WHERE r.reservation_at_utc_ms BETWEEN ? AND ?
-      ORDER BY r.reservation_at_utc_ms
-    ''', [start, end]);
+    final rows = await db.query('dining_table_reservations',
+      where: 'reservation_at_utc_ms BETWEEN ? AND ?', whereArgs: [start, end],
+      orderBy: 'reservation_at_utc_ms');
+    final result = <Map<String, Object?>>[];
+    for (final row in rows) {
+      final ids = <String>{
+        if (row['table_id'] != null) row['table_id'] as String,
+        ...((jsonDecode(row['table_ids_json'] as String? ?? '[]') as List).whereType<String>()),
+      }.toList();
+      var names = <String>[];
+      if (ids.isNotEmpty) {
+        final placeholders = List.filled(ids.length, '?').join(',');
+        final assigned = await db.rawQuery(
+          'SELECT name FROM dining_tables WHERE id IN ($placeholders) ORDER BY name', ids);
+        names = assigned.map((item) => item['name'] as String).toList();
+      }
+      result.add({...row, 'table_ids': ids, 'table_names': names, 'table_name': names.join(', ')});
+    }
+    return result;
   }
 
   Future<void> updateReservationStatus({required AuthSession actor, required String reservationId, required String status}) async {
