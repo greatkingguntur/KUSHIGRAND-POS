@@ -109,7 +109,7 @@ class DiningTableRepository {
           where: 'id = ? AND is_active = 1', whereArgs: [sectionId], limit: 1);
         if (section.isEmpty) throw StateError('Selected floor or section is unavailable.');
       }
-      final now = _now(), tableId = id ?? _id();
+      final tableId = id ?? _id();
       final existing = await txn.query('dining_tables', where: 'id = ?', whereArgs: [tableId], limit: 1);
       final payload = <String, Object?>{
         'id': tableId, 'name': cleanName, 'capacity': capacity,
