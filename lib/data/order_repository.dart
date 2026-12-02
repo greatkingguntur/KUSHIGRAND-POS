@@ -675,6 +675,9 @@ class OrderRepository {
     required String ticketId,
     required String status,
   }) async {
+    if (!actor.can(PosPermission.updateKitchenStatus)) {
+      throw const AuthException('You do not have permission to update kitchen item status.');
+    }
     const transitions = {
       'queued': 'preparing',
       'preparing': 'ready',
