@@ -115,12 +115,16 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
   Future<void> load() async {
     setState(() { loading = true; error = null; });
     try {
-      final rows = await (await AppDatabase.instance.database).query(
-        'users',
-        columns: ['id', 'display_name', 'role', 'is_active', 'created_at_utc_ms'],
-        where: "role != 'owner'",
-        orderBy: 'display_name COLLATE NOCASE',
-      );
+      final db = await AppDatabase.instance.database;
+      final rows = await db.rawQuery('''
+        SELECT u.id, u.display_name,
+               COALESCE(r.role, u.role) AS role,
+               u.is_active, u.created_at_utc_ms
+        FROM users u
+        LEFT JOIN staff_role_overrides r ON r.user_id = u.id
+        WHERE u.role != 'owner'
+        ORDER BY u.display_name COLLATE NOCASE
+      ''');
       final registered = await devices.getTerminals(actor: widget.actor);
       if (mounted) setState(() { staff = rows; terminals = registered; loading = false; });
     } catch (e) {
@@ -247,6 +251,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     final name = TextEditingController();
     final pin = TextEditingController();
     String role = 'cashier';
+    bool creating = false;
     final permissions = <PosPermission>{};
     String? validation;
     final created = await showDialog<bool>(
@@ -263,16 +268,27 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                 TextField(controller: pin, obscureText: true, keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'PIN (4–8 digits)')),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: role,
-                  decoration: const InputDecoration(labelText: 'Role'),
-                  items: const [
-                    DropdownMenuItem(value: 'manager', child: Text('Manager')),
-                    DropdownMenuItem(value: 'cashier', child: Text('Cashier')),
-                    DropdownMenuItem(value: 'server', child: Text('Server')),
-                    DropdownMenuItem(value: 'kitchen', child: Text('Kitchen')),
-                  ],
-                  onChanged: (value) { if (value != null) setDialog(() => role = value); },
+                InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Role',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: role,
+                      isExpanded: true,
+                      items: const [
+                        DropdownMenuItem(value: 'manager', child: Text('Manager')),
+                        DropdownMenuItem(value: 'cashier', child: Text('Cashier')),
+                        DropdownMenuItem(value: 'server', child: Text('Server')),
+                        DropdownMenuItem(value: 'kitchen', child: Text('Kitchen')),
+                      ],
+                      onChanged: creating ? null : (value) {
+                        if (value != null) setDialog(() => role = value);
+                      },
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 const Align(alignment: Alignment.centerLeft,
@@ -295,19 +311,30 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () async {
-              if (name.text.trim().isEmpty || !RegExp(r'^\d{4,8}$').hasMatch(pin.text)) {
-                setDialog(() => validation = 'Enter a name and a 4–8 digit PIN.');
-                return;
-              }
-              try {
-                await auth.createStaff(actor: widget.actor, displayName: name.text,
-                  pin: pin.text, role: role, permissions: permissions);
-                if (dialogContext.mounted) Navigator.pop(dialogContext, true);
-              } catch (e) {
-                setDialog(() => validation = e.toString());
-              }
-            }, child: const Text('Create account')),
+            FilledButton(
+              onPressed: creating ? null : () async {
+                if (name.text.trim().isEmpty || !RegExp(r'^\\d{4,8}$').hasMatch(pin.text)) {
+                  setDialog(() => validation = 'Enter a name and a 4–8 digit PIN.');
+                  return;
+                }
+                setDialog(() { creating = true; validation = null; });
+                try {
+                  await auth.createStaff(
+                    actor: widget.actor,
+                    displayName: name.text,
+                    pin: pin.text,
+                    role: role,
+                    permissions: permissions,
+                  );
+                  if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+                } catch (e) {
+                  if (dialogContext.mounted) {
+                    setDialog(() { creating = false; validation = e.toString(); });
+                  }
+                }
+              },
+              child: Text(creating ? 'Creating…' : 'Create account'),
+            ),
           ],
         ),
       ),
