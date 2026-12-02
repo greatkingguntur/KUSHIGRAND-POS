@@ -57,6 +57,7 @@ class _BillingPageState extends State<BillingPage> {
   String search = '';
   bool loading = true;
   bool submitting = false;
+  int mobilePane = 0; // 0 = menu/order entry, 1 = current order/payment
   String? error;
   Map<String, Object?>? pendingCheckout;
 
@@ -524,11 +525,56 @@ class _BillingPageState extends State<BillingPage> {
           const SizedBox(width: 12), SizedBox(width: 360, child: cartPanel),
         ]));
       }
-      return Padding(padding: EdgeInsets.all(PosResponsive.pagePadding(context)), child: Column(children: [
-        searchField, const SizedBox(height: 8), categoriesStrip(), const SizedBox(height: 8),
-        menuGrid(), const SizedBox(height: 8),
-        SizedBox(height: (constraints.maxHeight * (compact ? .44 : .48)).clamp(250.0, 380.0).toDouble(), child: cartPanel),
-      ]));
+      final pagePadding = PosResponsive.pagePadding(context);
+      Widget switchTile({required int index, required IconData icon, required String title, required String subtitle}) {
+        final selected = mobilePane == index;
+        return Expanded(child: Material(
+          color: selected ? Theme.of(context).colorScheme.primaryContainer : Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: .55),
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => mobilePane = index),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 62),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: selected ? Theme.of(context).colorScheme.primary : Theme.of(context).dividerColor),
+              ),
+              child: Row(children: [
+                Icon(icon, size: 22),
+                const SizedBox(width: 8),
+                Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+                ])),
+                if (selected) const Icon(Icons.check_circle, size: 18),
+              ]),
+            ),
+          ),
+        ));
+      }
+
+      return Padding(
+        padding: EdgeInsets.all(pagePadding),
+        child: Column(children: [
+          Row(children: [
+            switchTile(index: 0, icon: Icons.restaurant_menu, title: 'Billing order', subtitle: 'Menu & add items'),
+            const SizedBox(width: 8),
+            switchTile(index: 1, icon: Icons.receipt_long, title: 'Current order', subtitle: '$itemCount items • Payment'),
+          ]),
+          const SizedBox(height: 10),
+          Expanded(child: mobilePane == 0
+            ? Column(children: [
+                searchField,
+                const SizedBox(height: 8),
+                categoriesStrip(),
+                const SizedBox(height: 8),
+                menuGrid(),
+              ])
+            : cartPanel),
+        ]),
+      );
     });
   }
 
