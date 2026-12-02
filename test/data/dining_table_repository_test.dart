@@ -164,4 +164,31 @@ void main() {
       throwsA(isA<StateError>()));
   });
 
+
+  test('server assignment and table merge/split are persisted safely', () async {
+    final serverId = await auth.createStaff(actor: owner, displayName: 'Server One', pin: '5678', role: 'server');
+    final first = await tables.saveTable(actor: owner, name: 'M1', capacity: 4);
+    final second = await tables.saveTable(actor: owner, name: 'M2', capacity: 4);
+    await tables.assignServer(actor: owner, tableId: first, serverUserId: serverId);
+    expect((await tables.getTables()).firstWhere((row) => row['id'] == first)['assigned_server_user_id'], serverId);
+    await tables.mergeTables(actor: owner, primaryTableId: first, tableIds: [first, second]);
+    final merged = await tables.getTables();
+    final group = merged.firstWhere((row) => row['id'] == first)['merge_group_id'];
+    expect(group, isNotNull);
+    expect(merged.firstWhere((row) => row['id'] == second)['merge_group_id'], group);
+    await tables.splitTableGroup(actor: owner, tableId: second);
+    final split = await tables.getTables();
+    expect(split.every((row) => row['merge_group_id'] == null), isTrue);
+  });
+
+  test('server without table management permission cannot create or update reservations', () async {
+    final serverId = await auth.createStaff(actor: owner, displayName: 'Server Two', pin: '6789', role: 'server');
+    final server = await auth.signIn(displayName: 'Server Two', pin: '6789');
+    final at = DateTime.now().add(const Duration(days: 1));
+    await expectLater(tables.createReservation(actor: server,
+      idempotencyKey: 'server-reservation', guestName: 'Guest', partySize: 2, reservationAt: at),
+      throwsA(isA<AuthException>()));
+    expect(serverId, isNotEmpty);
+  });
+
 }
