@@ -216,6 +216,8 @@ class AppDatabase {
 
   /// Adds server assignment and table-group metadata without rewriting existing rows.
   Future<void> _upgradeDiningTableOperationsSchema(Database db) async {
+    final tableExists = await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'dining_tables'");
+    if (tableExists.isEmpty) return;
     final columns = await db.rawQuery('PRAGMA table_info(dining_tables)');
     final names = columns.map((row) => row['name'] as String).toSet();
     if (!names.contains('assigned_server_user_id')) {
