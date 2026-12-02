@@ -469,8 +469,9 @@ class _BillingPageState extends State<BillingPage> {
       final cartPanel = Card(
         margin: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          padding: const EdgeInsets.all(12),
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Expanded(child: Text(pendingCheckout == null ? 'Current order' : 'Saved order • retry', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
               Text('$itemCount items', style: Theme.of(context).textTheme.bodySmall),
@@ -495,7 +496,10 @@ class _BillingPageState extends State<BillingPage> {
               ),
             ],
             const Divider(height: 22),
-            Expanded(child: _buildCartLines(scrollable: true)),
+            SizedBox(
+              height: compact ? 76 : 120,
+              child: _buildCartLines(scrollable: true),
+            ),
             const Divider(),
             _totalRow('Subtotal', subtotalPaise),
             const SizedBox(height: 5),
@@ -509,7 +513,8 @@ class _BillingPageState extends State<BillingPage> {
               label: Text(submitting ? 'Processing…' : pendingCheckout != null ? 'Retry saved order' : orderType == 'dine_in' ? 'Place Order • Send KOT' : 'Place Order & Collect Payment'),
             ),
             if (orderType == 'dine_in') Padding(padding: const EdgeInsets.only(top: 4), child: Text('Payment can be collected after the meal.', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall)),
-          ]),
+            ]),
+          ),
         ),
       );
       if (tablet) {
