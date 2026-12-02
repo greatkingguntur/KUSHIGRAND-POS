@@ -201,31 +201,40 @@ class SyncInboxProcessor {
   }
 
   Future<void> _applyDiningTable(Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload) async {
-    final id = payload['id'], name = payload['name'], capacity = payload['capacity'];
-    if (id is! String || id.isEmpty || id != event['entity_id'] ||
-        name is! String || name.trim().isEmpty || capacity is! int || capacity < 1 || capacity > 50) {
-      throw const FormatException('Dining table sync payload is invalid.');
+    final id = payload['id'];
+    if (id is! String || id.isEmpty || id != event['entity_id']) {
+      throw const FormatException('Dining table sync identity is invalid.');
     }
-    final sectionId = payload['section_id'];
+    final existing = await txn.query('dining_tables', where: 'id = ?', whereArgs: [id], limit: 1);
+    final old = existing.isEmpty ? <String, Object?>{} : existing.single;
+    final name = payload['name'] ?? old['name'];
+    final capacity = payload['capacity'] ?? old['capacity'];
+    if (name is! String || name.trim().isEmpty || capacity is! int || capacity < 1 || capacity > 50) {
+      throw const FormatException('Dining table sync payload is incomplete.');
+    }
+    final sectionId = payload.containsKey('section_id') ? payload['section_id'] : old['section_id'];
     if (sectionId is String) {
       final section = await txn.query('dining_table_sections', columns: ['id'], where: 'id = ?', whereArgs: [sectionId], limit: 1);
       if (section.isEmpty) throw const SyncDependencyPending('Waiting for the dining floor before applying its table.');
     }
-    final serverId = payload['assigned_server_user_id'];
+    final serverId = payload.containsKey('assigned_server_user_id') ? payload['assigned_server_user_id'] : old['assigned_server_user_id'];
     if (serverId is String) {
       final server = await txn.query('users', columns: ['id'], where: 'id = ? AND is_active = 1', whereArgs: [serverId], limit: 1);
       if (server.isEmpty) throw const SyncDependencyPending('Waiting for the assigned server account before applying its table.');
     }
-    final existing = await txn.query('dining_tables', where: 'id = ?', whereArgs: [id], limit: 1);
-    final status = payload['operational_status'] is String ? payload['operational_status'] as String : 'ready';
-    if (!['ready', 'cleaning', 'blocked'].contains(status)) throw const FormatException('Dining table operational status is invalid.');
+    final status = payload['operational_status'] ?? old['operational_status'] ?? 'ready';
+    if (status is! String || !['ready', 'cleaning', 'blocked'].contains(status)) {
+      throw const FormatException('Dining table operational status is invalid.');
+    }
     final values = <String, Object?>{
-      'name': name.trim(), 'capacity': capacity, 'is_active': payload['is_active'] == false ? 0 : 1,
+      'name': name.trim(), 'capacity': capacity,
+      'is_active': payload['is_active'] == false ? 0 : (payload['is_active'] == true ? 1 : (old['is_active'] ?? 1)),
       'section_id': sectionId, 'operational_status': status,
-      'shape': ['rectangle', 'round', 'square'].contains(payload['shape']) ? payload['shape'] : 'rectangle',
-      'position_x': payload['position_x'] is num ? (payload['position_x'] as num).toDouble() : 0.0,
-      'position_y': payload['position_y'] is num ? (payload['position_y'] as num).toDouble() : 0.0,
+      'shape': payload['shape'] ?? old['shape'] ?? 'rectangle',
+      'position_x': payload['position_x'] ?? old['position_x'] ?? 0.0,
+      'position_y': payload['position_y'] ?? old['position_y'] ?? 0.0,
       'assigned_server_user_id': serverId,
+      'merge_group_id': payload.containsKey('merge_group_id') ? payload['merge_group_id'] : old['merge_group_id'],
     };
     if (existing.isEmpty) {
       await txn.insert('dining_tables', {'id': id, ...values, 'sort_order': 0});
