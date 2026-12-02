@@ -191,13 +191,18 @@ class OrderRepository {
         if (tableRows.isEmpty) {
           throw StateError('The selected dining table is unavailable or inactive. Refresh tables and try again.');
         }
-        final occupiedRows = await txn.query(
-          'orders',
-          columns: ['id'],
-          where: "table_id = ? AND status NOT IN ('completed', 'cancelled')",
-          whereArgs: [cleanTableId],
-          limit: 1,
-        );
+        final occupiedRows = await txn.rawQuery("""
+          SELECT o.id FROM orders o
+          WHERE o.status NOT IN ('completed', 'cancelled')
+            AND o.table_id IN (
+              SELECT member.id FROM dining_tables selected
+              JOIN dining_tables member
+                ON member.id = selected.id
+                OR (selected.merge_group_id IS NOT NULL AND member.merge_group_id = selected.merge_group_id)
+              WHERE selected.id = ?
+            )
+          LIMIT 1
+        """, [cleanTableId]);
         if (occupiedRows.isNotEmpty) {
           throw StateError('The selected dining table already has an active order. Choose another table.');
         }
