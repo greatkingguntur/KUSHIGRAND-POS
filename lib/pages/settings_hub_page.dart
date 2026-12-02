@@ -7,6 +7,7 @@ import '../data/auth_repository.dart';
 import 'printer_settings_page.dart';
 import 'kitchen_station_management_page.dart';
 import 'staff_management_page.dart';
+import 'restaurant_profile_page.dart';
 
 class SettingsHubPage extends StatelessWidget {
   const SettingsHubPage({super.key, required this.actor});
@@ -29,6 +30,20 @@ class SettingsHubPage extends StatelessWidget {
             padding: EdgeInsets.only(top: 8),
             child: Text('Only owners and managers can open these settings.'),
           ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.store_mall_directory_outlined),
+            title: const Text('Restaurant profile and operating modes'),
+            subtitle: const Text('Configure restaurant type, order workflows, tax display and enabled POS modules.'),
+            trailing: const Icon(Icons.chevron_right),
+            enabled: actor.isOwner,
+            onTap: actor.isOwner
+                ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => RestaurantProfilePage(actor: actor),
+                    ))
+                : null,
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.people_alt_outlined),
