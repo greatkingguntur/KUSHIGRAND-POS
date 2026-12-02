@@ -439,6 +439,48 @@ class LanSyncClient implements TerminalSyncClient {
         decoded['paired'] == true && decoded['protocol'] == 1;
   }
 
+  /// Authenticates staff against the authoritative users table on the paired Master POS.
+  /// The PIN is sent only over certificate-pinned HTTPS and is never stored on this terminal.
+  Future<AuthSession> authenticateStaff({
+    required String displayName,
+    required String pin,
+  }) async {
+    final request = await _httpClient.postUrl(masterUri.resolve('/v1/auth/sign-in'));
+    request.followRedirects = false;
+    request.headers.contentType = ContentType.json;
+    request.headers.set('x-device-id', deviceId);
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $pairingToken');
+    request.write(jsonEncode({'display_name': displayName.trim(), 'pin': pin}));
+    final response = await request.close();
+    final body = await utf8.decoder.bind(response).join();
+    final decoded = body.isEmpty ? null : jsonDecode(body);
+    if (response.statusCode != HttpStatus.ok ||
+        decoded is! Map<String, dynamic> || decoded['authenticated'] != true ||
+        decoded['user'] is! Map<String, dynamic>) {
+      final message = decoded is Map<String, dynamic> && decoded['error'] is String
+          ? decoded['error'] as String
+          : 'Master POS sign-in failed (HTTP ${response.statusCode}).';
+      throw AuthException(message);
+    }
+    final user = decoded['user'] as Map<String, dynamic>;
+    final rawPermissions = user['permissions'];
+    if (user['id'] is! String || user['display_name'] is! String ||
+        user['role'] is! String || rawPermissions is! List ||
+        rawPermissions.any((value) => value is! String)) {
+      throw const FormatException('Master POS returned an invalid staff session.');
+    }
+    final granted = rawPermissions.cast<String>().toSet();
+    final permissions = PosPermission.values
+        .where((permission) => granted.contains(permission.name))
+        .toSet();
+    return AuthSession(AuthenticatedUser(
+      id: user['id'] as String,
+      displayName: user['display_name'] as String,
+      role: user['role'] as String,
+      permissions: permissions,
+    ));
+  }
+
   /// Pulls the master-owned ingredient definitions and recipe components.
   /// Existing local stock balances are retained; only newly seen ingredients
   /// are seeded from the master's snapshot quantity.
