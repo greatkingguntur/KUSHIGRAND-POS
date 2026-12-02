@@ -99,8 +99,17 @@ class _AuthGateState extends State<AuthGate> {
     try {
       if (setup) await auth.bootstrapOwner(displayName: name.text, pin: pin.text);
       final signedIn = await auth.signIn(displayName: name.text, pin: pin.text);
+      if (posAppMode != 'main' && signedIn.isOwner) {
+        throw const AuthException('Use the KUSHIGRAND Master POS app to sign in as the owner.');
+      }
       if (posAppMode == 'server' && signedIn.user.role != 'server') {
         throw const AuthException('This app is for Server accounts. Ask the owner to create or assign your Server account.');
+      }
+      if (posAppMode == 'kitchen' && signedIn.user.role != 'kitchen') {
+        throw const AuthException('This app is for Kitchen accounts. Ask the owner to assign your Kitchen role.');
+      }
+      if (posAppMode == 'billing' && !signedIn.user.can(PosPermission.collectPayments)) {
+        throw const AuthException('Billing access requires the Collect Payments permission. Ask the owner to update your staff permissions.');
       }
       if (adminLogin && !signedIn.isOwner) {
         throw const AuthException('This account does not have administrator access. Use Staff Login.');
@@ -320,6 +329,27 @@ class _PosShellState extends State<PosShell> {
   @override
   Widget build(BuildContext context) {
     if (posAppMode == 'server') return _buildServerShell(context);
+    if (posAppMode == 'billing') {
+      return _buildRestrictedTerminalShell(
+        context,
+        title: 'Kushi Billing',
+        pages: [BillingPage(actor: widget.session), OrdersPage(actor: widget.session)],
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.point_of_sale_outlined), selectedIcon: Icon(Icons.point_of_sale), label: 'Billing'),
+          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Orders'),
+        ],
+      );
+    }
+    if (posAppMode == 'kitchen') {
+      return _buildRestrictedTerminalShell(
+        context,
+        title: 'Kushi Kitchen',
+        pages: [KitchenPage(actor: widget.session)],
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.soup_kitchen_outlined), selectedIcon: Icon(Icons.soup_kitchen), label: 'Kitchen'),
+        ],
+      );
+    }
     final wide = MediaQuery.sizeOf(context).width >= 840;
     return Scaffold(
       drawer: wide ? null : Drawer(
@@ -563,6 +593,60 @@ class _PosShellState extends State<PosShell> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildRestrictedTerminalShell(
+    BuildContext context, {
+    required String title,
+    required List<Widget> pages,
+    required List<NavigationDestination> destinations,
+  }) {
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final pageIndex = selectedIndex.clamp(0, pages.length - 1).toInt();
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+        actions: [
+          AnimatedBuilder(
+            animation: TerminalSyncRuntime.instance,
+            builder: (context, _) {
+              final sync = TerminalSyncRuntime.instance;
+              final pending = sync.queueStats['pending']! + sync.queueStats['in_progress']!;
+              final unavailable = !sync.isPaired || !sync.masterReachable;
+              final label = unavailable
+                  ? 'Offline • $pending pending'
+                  : pending > 0
+                      ? '$pending pending'
+                      : 'Synced';
+              return Tooltip(
+                message: label,
+                child: IconButton(
+                  onPressed: sync.isPaired && !sync.isBusy ? sync.syncNow : null,
+                  icon: Icon(
+                    unavailable ? Icons.cloud_off : pending > 0 ? Icons.sync : Icons.cloud_done,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: widget.onSignOut,
+            icon: const Icon(Icons.logout),
+          ),
+          SizedBox(width: compact ? 4 : 12),
+        ],
+      ),
+      body: IndexedStack(index: pageIndex, children: pages),
+      bottomNavigationBar: destinations.length < 2
+          ? null
+          : NavigationBar(
+              selectedIndex: pageIndex,
+              onDestinationSelected: (index) => setState(() => selectedIndex = index),
+              destinations: destinations,
+            ),
     );
   }
 
