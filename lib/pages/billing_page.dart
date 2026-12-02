@@ -48,6 +48,8 @@ class _BillingPageState extends State<BillingPage> {
   String? selectedTableId;
   final searchController = TextEditingController();
   List<MenuItem> menuItems = [];
+  List<MenuCategory> categories = [];
+  String? selectedCategoryId;
   final List<_BillingCartLine> cartLines = [];
   String orderType = 'dine_in';
   String search = '';
@@ -85,6 +87,7 @@ class _BillingPageState extends State<BillingPage> {
     setState(() { loading = true; error = null; });
     try {
       final items = await menuRepository.getMenuItems(availableOnly: true);
+      final loadedCategories = await menuRepository.getCategories(activeOnly: true);
       final attempt = await orderRepository.getCheckoutAttempt();
       final restoredLines = <_BillingCartLine>[];
       if (attempt != null) {
@@ -107,6 +110,8 @@ class _BillingPageState extends State<BillingPage> {
       if (!mounted) return;
       setState(() {
         menuItems = items;
+        categories = loadedCategories;
+        if (selectedCategoryId != null && !loadedCategories.any((category) => category.id == selectedCategoryId)) selectedCategoryId = null;
         pendingCheckout = attempt;
         cartLines
           ..clear()
@@ -383,195 +388,154 @@ class _BillingPageState extends State<BillingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final visibleItems = menuItems.where((item) => item.name.toLowerCase().contains(search)).toList();
+    final filtered = menuItems.where((item) =>
+      (selectedCategoryId == null || item.categoryId == selectedCategoryId) &&
+      item.name.toLowerCase().contains(search)).toList();
     return LayoutBuilder(builder: (context, constraints) {
-      final wide = constraints.maxWidth >= 850;
-      final menu = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        TextField(
-          controller: searchController,
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.search), hintText: 'Search menu items',
-            border: OutlineInputBorder(),
-          ),
+      final tablet = constraints.maxWidth >= 900;
+      final compact = constraints.maxWidth < 600;
+      final searchField = TextField(
+        controller: searchController,
+        decoration: InputDecoration(
+          prefixIcon: const Icon(Icons.search),
+          hintText: 'Search menu items',
+          suffixIcon: search.isEmpty ? null : IconButton(onPressed: searchController.clear, icon: const Icon(Icons.close)),
+          border: const OutlineInputBorder(), isDense: true,
         ),
-        const SizedBox(height: 12),
-        Expanded(child: loading
-          ? const Center(child: CircularProgressIndicator())
-          : error != null && menuItems.isEmpty
-            ? Center(child: Text(error!))
-            : visibleItems.isEmpty
-              ? const Center(child: Text('No available menu items match your search.'))
-              : ListView.separated(
-                  itemCount: visibleItems.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final item = visibleItems[index];
-                    final quantity = quantityFor(item);
-                    return ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      leading: Icon(item.isVegetarian ? Icons.eco_outlined : Icons.restaurant,
-                        color: item.isVegetarian ? Colors.green : Colors.deepOrange),
-                      title: Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      subtitle: canViewBillAmounts ? Text(money(item.pricePaise)) : null,
-                      trailing: quantity == 0
-                        ? IconButton.filledTonal(
-                            tooltip: 'Add ${item.name}',
-                            onPressed: () => addCustomizedItem(item),
-                            icon: const Icon(Icons.add))
-                        : Row(mainAxisSize: MainAxisSize.min, children: [
-                            IconButton(onPressed: () => changeQuantity(item, -1), icon: const Icon(Icons.remove_circle_outline)),
-                            Text('$quantity', style: const TextStyle(fontWeight: FontWeight.bold)),
-                            IconButton(onPressed: () => changeQuantity(item, 1), icon: const Icon(Icons.add_circle_outline)),
-                          ]),
-                    );
-                  },
-                )),
-      ]);
-
-      final cart = Card(
+      );
+      Widget categoriesRail() => Container(
+        width: 148,
+        decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: .45), borderRadius: BorderRadius.circular(12)),
+        child: ListView(padding: const EdgeInsets.all(8), children: [
+          _categoryTile('All items', null),
+          for (final category in categories) _categoryTile(category.name, category.id),
+        ]),
+      );
+      Widget categoriesStrip() => SizedBox(
+        height: 44,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: const Text('All'), selected: selectedCategoryId == null, onSelected: (_) => setState(() => selectedCategoryId = null))),
+          for (final category in categories)
+            Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(category.name), selected: selectedCategoryId == category.id, onSelected: (_) => setState(() => selectedCategoryId = category.id)),
+        ]),
+      );
+      Widget menuGrid() => Expanded(
+        child: loading ? const Center(child: CircularProgressIndicator())
+          : error != null && menuItems.isEmpty ? Center(child: Text(error!))
+          : filtered.isEmpty ? const Center(child: Text('No available menu items in this category.'))
+          : GridView.builder(
+              padding: const EdgeInsets.all(5),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: compact ? 2 : 3,
+                mainAxisSpacing: 9, crossAxisSpacing: 9,
+                childAspectRatio: compact ? 1.28 : 1.45,
+              ),
+              itemCount: filtered.length,
+              itemBuilder: (context, index) {
+                final item = filtered[index];
+                final quantity = quantityFor(item);
+                return Material(
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: submitting || pendingCheckout != null ? null : () => addCustomizedItem(item),
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .65)), borderRadius: BorderRadius.circular(12)),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Icon(item.isVegetarian ? Icons.eco_outlined : Icons.restaurant, size: 16, color: item.isVegetarian ? Colors.green : Colors.deepOrange),
+                          const Spacer(),
+                          if (quantity > 0) CircleAvatar(radius: 12, child: Text('$quantity', style: const TextStyle(fontSize: 11))),
+                        ]),
+                        const Spacer(),
+                        Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 4),
+                        Row(children: [
+                          if (canViewBillAmounts) Expanded(child: Text(money(item.pricePaise), style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold))),
+                          Icon(Icons.add_circle, color: Theme.of(context).colorScheme.primary),
+                        ]),
+                      ]),
+                    ),
+                  ),
+                );
+              },
+            ),
+      );
+      final cartPanel = Card(
+        margin: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(pendingCheckout == null ? 'Current bill' : 'Pending checkout — retry safely', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: orderType,
-              decoration: const InputDecoration(labelText: 'Order type', border: OutlineInputBorder()),
-              items: const [
-                DropdownMenuItem(value: 'dine_in', child: Text('Dine in')),
-                DropdownMenuItem(value: 'takeaway', child: Text('Takeaway')),
-                DropdownMenuItem(value: 'delivery', child: Text('Delivery')),
+            Row(children: [
+              Expanded(child: Text(pendingCheckout == null ? 'Current order' : 'Saved order • retry', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
+              Text('$itemCount items', style: Theme.of(context).textTheme.bodySmall),
+            ]),
+            const SizedBox(height: 10),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'dine_in', label: Text('Dine In')),
+                ButtonSegment(value: 'delivery', label: Text('Delivery')),
+                ButtonSegment(value: 'takeaway', label: Text('Pickup')),
               ],
-              onChanged: submitting || pendingCheckout != null ? null : (value) { if (value != null) setState(() => orderType = value); },
+              selected: {orderType}, showSelectedIcon: false,
+              onSelectionChanged: submitting || pendingCheckout != null ? null : (value) => setState(() { orderType = value.first; error = null; }),
             ),
             if (orderType == 'dine_in') ...[
+              const SizedBox(height: 10),
               DropdownButtonFormField<String>(
-                initialValue: availableTables.any((table) => table['id'] == selectedTableId)
-                    ? selectedTableId
-                    : null,
-                decoration: InputDecoration(
-                  labelText: 'Dining table',
-                  border: const OutlineInputBorder(),
-                  helperText: availableTables.isEmpty
-                      ? 'No available tables. Add or free a table before dine-in checkout.'
-                      : 'Choose the table for this order',
-                ),
-                items: availableTables.map((table) => DropdownMenuItem<String>(
-                  value: table['id'] as String,
-                  child: Text('${table['name']} • ${table['capacity']} seats'),
-                )).toList(),
-                onChanged: submitting || pendingCheckout != null || availableTables.isEmpty
-                    ? null
-                    : (value) => setState(() {
-                        selectedTableId = value;
-                        error = null;
-                      }),
+                initialValue: availableTables.any((table) => table['id'] == selectedTableId) ? selectedTableId : null,
+                decoration: InputDecoration(labelText: 'Select table', border: const OutlineInputBorder(), helperText: availableTables.isEmpty ? 'No available tables' : null),
+                items: availableTables.map((table) => DropdownMenuItem<String>(value: table['id'] as String, child: Text('\${table['name']} • \${table['capacity']} seats'))).toList(),
+                onChanged: submitting || pendingCheckout != null || availableTables.isEmpty ? null : (value) => setState(() { selectedTableId = value; error = null; }),
               ),
-              const SizedBox(height: 12),
             ],
-            if (wide)
-              Expanded(child: _buildCartLines(scrollable: true))
-            else
-              _buildCartLines(scrollable: false),
+            const Divider(height: 22),
+            Expanded(child: _buildCartLines(scrollable: true)),
             const Divider(),
             _totalRow('Subtotal', subtotalPaise),
-            const SizedBox(height: 6),
+            const SizedBox(height: 5),
             _totalRow('GST', taxPaise),
-            const Divider(),
-            if (canViewBillAmounts) _totalRow('Total', totalPaise, bold: true),
-            if (error != null) Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            ),
-            const SizedBox(height: 12),
+            if (canViewBillAmounts) ...[const Divider(), _totalRow('Total', totalPaise, bold: true)],
+            if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+            const SizedBox(height: 10),
             FilledButton.icon(
               onPressed: itemCount == 0 || submitting ? null : checkout,
-              icon: submitting
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : Icon(orderType == 'dine_in' ? Icons.restaurant : Icons.payment),
-              label: Text(submitting
-                ? 'Processing…'
-                : pendingCheckout != null
-                  ? 'Retry saved order'
-                  : orderType == 'dine_in'
-                    ? 'Place Order'
-                    : 'Place Order & Collect Payment'),
+              icon: submitting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(orderType == 'dine_in' ? Icons.restaurant : Icons.payment),
+              label: Text(submitting ? 'Processing…' : pendingCheckout != null ? 'Retry saved order' : orderType == 'dine_in' ? 'Place Order • Send KOT' : 'Place Order & Collect Payment'),
             ),
+            if (orderType == 'dine_in') Padding(padding: const EdgeInsets.only(top: 4), child: Text('Payment can be collected after the meal.', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall)),
           ]),
         ),
       );
-
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: wide
-          ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(flex: 3, child: menu),
-              const SizedBox(width: 16),
-              SizedBox(width: 360, child: cart),
-            ])
-          : SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: searchController,
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      hintText: 'Search menu items',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (loading)
-                    const Padding(
-                      padding: EdgeInsets.all(32),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  else if (error != null && menuItems.isEmpty)
-                    Padding(padding: const EdgeInsets.all(16), child: Text(error!))
-                  else if (visibleItems.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('No available menu items match your search.'),
-                    )
-                  else
-                    ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: visibleItems.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final item = visibleItems[index];
-                        final quantity = quantityFor(item);
-                        return ListTile(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          leading: Icon(item.isVegetarian ? Icons.eco_outlined : Icons.restaurant,
-                            color: item.isVegetarian ? Colors.green : Colors.deepOrange),
-                          title: Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                          subtitle: Text('${money(item.pricePaise)} • GST ${item.taxRateBasisPoints / 100}%'),
-                          trailing: quantity == 0
-                            ? IconButton.filledTonal(
-                                tooltip: 'Add ${item.name}',
-                                onPressed: () => addCustomizedItem(item),
-                                icon: const Icon(Icons.add))
-                            : Row(mainAxisSize: MainAxisSize.min, children: [
-                                IconButton(onPressed: () => changeQuantity(item, -1), icon: const Icon(Icons.remove_circle_outline)),
-                                Text('$quantity', style: const TextStyle(fontWeight: FontWeight.bold)),
-                                IconButton(onPressed: () => changeQuantity(item, 1), icon: const Icon(Icons.add_circle_outline)),
-                              ]),
-                        );
-                      },
-                    ),
-                  const SizedBox(height: 12),
-                  cart,
-                ],
-              ),
-            )
-      );
+      if (tablet) {
+        return Padding(padding: const EdgeInsets.all(12), child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          categoriesRail(), const SizedBox(width: 12),
+          Expanded(child: Column(children: [searchField, const SizedBox(height: 10), menuGrid()])),
+          const SizedBox(width: 12), SizedBox(width: 360, child: cartPanel),
+        ]));
+      }
+      return Padding(padding: const EdgeInsets.all(10), child: Column(children: [
+        searchField, const SizedBox(height: 8), categoriesStrip(), const SizedBox(height: 8),
+        menuGrid(), const SizedBox(height: 8), SizedBox(height: compact ? 270 : 320, child: cartPanel),
+      ]));
     });
   }
 
+  Widget _categoryTile(String label, String? id) {
+    final selected = selectedCategoryId == id;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: ListTile(
+        dense: true, visualDensity: VisualDensity.compact, selected: selected,
+        selectedTileColor: Theme.of(context).colorScheme.primaryContainer,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
+        onTap: () => setState(() => selectedCategoryId = id),
+      ),
+    );
+  }
 
   Widget _buildCartLines({required bool scrollable}) {
     if (cartLines.isEmpty) {
