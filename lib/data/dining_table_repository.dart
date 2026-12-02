@@ -86,7 +86,9 @@ class DiningTableRepository {
       FROM dining_tables t
       LEFT JOIN dining_table_sections s ON s.id = t.section_id
       LEFT JOIN users server ON server.id = t.assigned_server_user_id
-      LEFT JOIN orders o ON o.table_id = t.id
+      LEFT JOIN orders o ON
+        (o.table_id = t.id OR (t.merge_group_id IS NOT NULL AND o.table_id IN
+          (SELECT member.id FROM dining_tables member WHERE member.merge_group_id = t.merge_group_id)))
         AND o.status NOT IN ('completed', 'cancelled')
       LEFT JOIN dining_table_reservations r ON r.table_id = t.id
         AND (r.status = 'seated' OR
@@ -243,20 +245,31 @@ class DiningTableRepository {
     final db = await database.database;
     await db.transaction((txn) async {
       await _requireManage(txn, actor);
+      final sourceTable = await txn.query('dining_tables', where: 'id = ?', whereArgs: [fromTableId], limit: 1);
       final destination = await txn.query('dining_tables', where: "id = ? AND is_active = 1 AND operational_status = 'ready'",
         whereArgs: [toTableId], limit: 1);
-      if (destination.isEmpty) throw StateError('Destination table is not available.');
-      final sourceOrders = await txn.query('orders', where: "table_id = ? AND status NOT IN ('completed','cancelled')",
-        whereArgs: [fromTableId], limit: 2);
+      if (sourceTable.isEmpty || destination.isEmpty) throw StateError('Source or destination table is unavailable.');
+      final sourceGroup = sourceTable.single['merge_group_id'] as String?;
+      final destinationGroup = destination.single['merge_group_id'] as String?;
+      final sourceOrders = await txn.rawQuery("""
+        SELECT o.* FROM orders o WHERE o.status NOT IN ('completed','cancelled')
+          AND o.table_id IN (SELECT id FROM dining_tables WHERE id = ? OR (? IS NOT NULL AND merge_group_id = ?))
+        LIMIT 2
+      """, [fromTableId, sourceGroup, sourceGroup]);
       if (sourceOrders.length != 1) throw StateError(sourceOrders.isEmpty ? 'No active order to transfer.' : 'Multiple active orders found; transfer is blocked for safety.');
-      final occupied = await txn.query('orders', columns: ['id'],
-        where: "table_id = ? AND status NOT IN ('completed','cancelled')", whereArgs: [toTableId], limit: 1);
-      if (occupied.isNotEmpty) throw StateError('Destination table is already occupied.');
+      final occupied = await txn.rawQuery("""
+        SELECT o.id FROM orders o WHERE o.status NOT IN ('completed','cancelled')
+          AND o.table_id IN (SELECT id FROM dining_tables WHERE id = ? OR (? IS NOT NULL AND merge_group_id = ?))
+        LIMIT 1
+      """, [toTableId, destinationGroup, destinationGroup]);
+      if (occupied.isNotEmpty) throw StateError('Destination table group is already occupied.');
+      final destinationPrimary = destinationGroup == null ? toTableId :
+        (await txn.query('dining_table_groups', columns: ['primary_table_id'], where: 'id = ?', whereArgs: [destinationGroup], limit: 1)).first['primary_table_id'] as String;
       final now = _now(), orderId = sourceOrders.single['id'] as String;
-      await txn.update('orders', {'table_id': toTableId, 'updated_at_utc_ms': now}, where: 'id = ?', whereArgs: [orderId]);
+      await txn.update('orders', {'table_id': destinationPrimary, 'updated_at_utc_ms': now}, where: 'id = ?', whereArgs: [orderId]);
       await _auditAndQueue(txn, actor, action: 'dining_order_transferred',
         entityType: 'order', entityId: orderId,
-        payload: {'id': orderId, 'from_table_id': fromTableId, 'table_id': toTableId, 'updated_at_utc_ms': now},
+        payload: {'id': orderId, 'from_table_id': fromTableId, 'table_id': destinationPrimary, 'updated_at_utc_ms': now},
         key: 'dining-order-transfer');
     });
   }
@@ -338,7 +351,13 @@ class DiningTableRepository {
     return db.rawQuery("""
       SELECT t.id, t.name, t.capacity FROM dining_tables t
       WHERE t.is_active = 1 AND t.operational_status = 'ready'
-        AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.table_id = t.id AND o.status NOT IN ('completed','cancelled'))
+        AND NOT EXISTS (
+          SELECT 1 FROM orders o WHERE o.status NOT IN ('completed','cancelled')
+            AND o.table_id IN (SELECT member.id FROM dining_tables selected
+              JOIN dining_tables member ON member.id = selected.id
+                OR (selected.merge_group_id IS NOT NULL AND member.merge_group_id = selected.merge_group_id)
+              WHERE selected.id = t.id)
+        )
       ORDER BY t.sort_order, t.name
     """);
   }
