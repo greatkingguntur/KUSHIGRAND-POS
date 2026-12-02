@@ -93,7 +93,7 @@ class DiningTableRepository {
       LEFT JOIN dining_table_reservations r ON r.table_id = t.id
         AND (r.status = 'seated' OR
           (r.status = 'booked' AND r.reservation_at_utc_ms BETWEEN ? AND ?))
-      WHERE (? IS NULL OR t.section_id = ?)
+      WHERE t.is_active = 1 AND (? IS NULL OR t.section_id = ?)
       GROUP BY t.id
       ORDER BY s.sort_order, t.sort_order, t.name
     ''', [_now() - 30 * 60 * 1000, _now() + 3 * 60 * 60 * 1000, sectionId, sectionId]);
@@ -201,6 +201,31 @@ class DiningTableRepository {
       await txn.update('dining_tables', {'merge_group_id': null}, where: 'merge_group_id = ?', whereArgs: [groupId]);
       await txn.delete('dining_table_groups', where: 'id = ?', whereArgs: [groupId]);
       for (final member in members) { final id = member['id'] as String; await _auditAndQueue(txn, actor, action: 'dining_table_split', entityType: 'dining_table', entityId: id, payload: {'id': id, 'merge_group_id': null}, key: 'dining-table-split'); }
+    });
+  }
+
+  /// Soft-deletes a table so other terminals can receive the tombstone.
+  /// Active orders, reservations, and merged groups must be resolved first.
+  Future<void> deleteTable({required AuthSession actor, required String tableId}) async {
+    final db = await database.database;
+    await db.transaction((txn) async {
+      await _requireManage(txn, actor);
+      final rows = await txn.query('dining_tables', where: 'id = ?', whereArgs: [tableId], limit: 1);
+      if (rows.isEmpty || rows.single['is_active'] != 1) throw StateError('Dining table not found.');
+      final groupId = rows.single['merge_group_id'] as String?;
+      if (groupId != null) throw StateError('Split the merged table group before deleting a table.');
+      final occupied = await txn.query('orders', columns: ['id'],
+        where: "table_id = ? AND status NOT IN ('completed','cancelled')",
+        whereArgs: [tableId], limit: 1);
+      if (occupied.isNotEmpty) throw StateError('Complete or transfer the active order before deleting this table.');
+      final reserved = await txn.query('dining_table_reservations', columns: ['id'],
+        where: "table_id = ? AND status IN ('booked','seated')",
+        whereArgs: [tableId], limit: 1);
+      if (reserved.isNotEmpty) throw StateError('Cancel or complete the active reservation before deleting this table.');
+      await txn.update('dining_tables', {'is_active': 0}, where: 'id = ?', whereArgs: [tableId]);
+      await _auditAndQueue(txn, actor, action: 'dining_table_deleted',
+        entityType: 'dining_table', entityId: tableId,
+        payload: {'id': tableId, 'is_active': false}, key: 'dining-table-delete');
     });
   }
 
