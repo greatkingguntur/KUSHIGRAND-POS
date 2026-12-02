@@ -145,6 +145,57 @@ class DiningTableRepository {
     });
   }
 
+  Future<int> createTablesBulk({required AuthSession actor, required List<Map<String, Object?>> tables}) async {
+    if (tables.isEmpty) throw ArgumentError('Configure at least one table.');
+    final db = await database.database;
+    return db.transaction((txn) async {
+      await _requireManage(txn, actor);
+      final now = _now();
+      final names = <String>{};
+      for (final table in tables) {
+        final name = (table['name'] as String).trim();
+        final capacity = table['capacity'] as int;
+        final shape = table['shape'] as String;
+        final x = table['position_x'] as double, y = table['position_y'] as double;
+        if (name.isEmpty || !names.add(name.toLowerCase())) throw ArgumentError('Table names must be non-empty and unique.');
+        if (capacity < 1 || capacity > 50) throw ArgumentError('Capacity must be between 1 and 50.');
+        if (!['rectangle', 'round', 'square'].contains(shape)) throw ArgumentError('Invalid table shape.');
+        if (!x.isFinite || !y.isFinite || x < 0 || x > 1 || y < 0 || y > 1) throw ArgumentError('Floor-plan positions must be between 0 and 1.');
+      }
+      final existing = await txn.query('dining_tables', columns: ['name'], where: 'is_active = 1');
+      final existingNames = existing.map((row) => (row['name'] as String).toLowerCase()).toSet();
+      final duplicates = names.intersection(existingNames);
+      if (duplicates.isNotEmpty) throw StateError('Table name already exists: ${duplicates.first}. Choose a different prefix or starting number.');
+      final sectionId = tables.first['section_id'] as String?;
+      if (tables.any((t) => t['section_id'] != sectionId)) throw ArgumentError('Bulk-created tables must belong to one floor or section.');
+      if (sectionId != null && sectionId != 'default-main-floor') {
+        final section = await txn.query('dining_table_sections', columns: ['id'], where: 'id = ? AND is_active = 1', whereArgs: [sectionId], limit: 1);
+        if (section.isEmpty) throw StateError('Selected floor or section is unavailable.');
+      }
+      for (final table in tables) {
+        final id = _id();
+        final name = (table['name'] as String).trim();
+        final payload = <String, Object?>{
+          'id': id, 'name': name, 'capacity': table['capacity'],
+          'section_id': sectionId ?? 'default-main-floor',
+          'shape': table['shape'], 'position_x': table['position_x'],
+          'position_y': table['position_y'], 'assigned_server_user_id': null,
+          'is_active': true,
+        };
+        await txn.insert('dining_tables', {
+          'id': id, 'name': name, 'capacity': table['capacity'], 'is_active': 1,
+          'sort_order': 0, 'section_id': sectionId ?? 'default-main-floor',
+          'shape': table['shape'], 'position_x': table['position_x'],
+          'position_y': table['position_y'], 'assigned_server_user_id': null,
+          'operational_status': 'ready',
+        });
+        await _auditAndQueue(txn, actor, action: 'dining_table_created',
+          entityType: 'dining_table', entityId: id, payload: payload, key: 'dining-table');
+      }
+      return tables.length;
+    });
+  }
+
   Future<void> assignServer({required AuthSession actor, required String tableId, String? serverUserId}) async {
     final db = await database.database;
     await db.transaction((txn) async {
