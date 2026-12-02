@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 15;
+  static const int schemaVersion = 16;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -46,7 +46,7 @@ class AppDatabase {
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
     // Additive migrations preserve existing restaurant data.
-    if (oldVersion < 15) {
+    if (oldVersion < 16) {
       await _createStaffRoleOverrides(db);
     }
     if (oldVersion < 2) {
