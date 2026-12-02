@@ -341,6 +341,33 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     }
   }
 
+  Future<void> deleteStaff(Map<String, Object?> member) async {
+    final userId = member['id'] as String;
+    final name = member['display_name'] as String;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete staff account?'),
+        content: Text('Permanently delete the login account for "$name"? Historical orders and audit records will be retained, but this staff member will no longer be able to sign in.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(dialogContext).colorScheme.error),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete account'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await auth.deleteStaff(actor: widget.actor, userId: userId);
+      await load();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Staff account "$name" deleted.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
   Future<void> toggleActive(Map<String, Object?> member) async {
     final active = member['is_active'] == 1;
     try {
@@ -604,10 +631,12 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                             onSelected: (value) {
                               if (value == 'permissions') editPermissions(member);
                               if (value == 'status') toggleActive(member);
+                              if (value == 'delete') deleteStaff(member);
                             },
                             itemBuilder: (_) => [
                               const PopupMenuItem(value: 'permissions', child: Text('Edit permissions')),
                               PopupMenuItem(value: 'status', child: Text(active ? 'Deactivate' : 'Reactivate')),
+                              const PopupMenuItem(value: 'delete', child: Text('Delete staff account', style: TextStyle(color: Colors.red))),
                             ],
                           ),
                         ),
@@ -663,7 +692,7 @@ class _CreateStaffDialogState extends State<_CreateStaffDialog> {
   Future<void> create() async {
     final name = nameController.text.trim();
     final pin = pinController.text;
-    if (name.isEmpty || !RegExp(r'^\d{4,8}$').hasMatch(pin)) {
+    if (name.isEmpty || pin.length < 4 || pin.length > 8 || !pin.codeUnits.every((digit) => digit >= 48 && digit <= 57)) {
       setState(() => validation = 'Enter a name and a 4–8 digit PIN.');
       return;
     }
