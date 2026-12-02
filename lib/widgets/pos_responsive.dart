@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 /// Shared responsive rules for phones and tablets.
 abstract final class PosResponsive {
