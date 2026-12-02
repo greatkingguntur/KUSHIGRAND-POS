@@ -67,7 +67,15 @@ class AuthRepository {
   PosPermission.manageInventory,
     },
     'manager': {PosPermission.manageMenu, PosPermission.takeOrders, PosPermission.viewOrders, PosPermission.viewTables, PosPermission.manageTables, PosPermission.sendKitchenOrders},
-    'cashier': {PosPermission.takeOrders, PosPermission.viewOrders, PosPermission.viewTables, PosPermission.sendKitchenOrders},
+    'cashier': {
+      PosPermission.takeOrders,
+      PosPermission.viewOrders,
+      PosPermission.viewTables,
+      PosPermission.sendKitchenOrders,
+      PosPermission.viewBillAmounts,
+      PosPermission.collectPayments,
+      PosPermission.completeOrders,
+    },
     'server': {PosPermission.takeOrders, PosPermission.viewOrders, PosPermission.viewTables, PosPermission.sendKitchenOrders},
     'kitchen': {PosPermission.viewOrders, PosPermission.sendKitchenOrders, PosPermission.updateKitchenStatus},
   };
