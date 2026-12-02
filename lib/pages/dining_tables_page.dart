@@ -250,42 +250,54 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
   Widget _buildFloorPlan(BuildContext context) {
     if (tables.isEmpty) return const Center(child: Text('Add tables to place them on the floor plan.'));
     return LayoutBuilder(builder: (context, constraints) {
-      return DragTarget<Map<String, Object?>>(onWillAcceptWithDetails: (_) => true, builder: (context, candidates, rejected) => Stack(key: _floorPlanKey, children: [
-        Positioned.fill(child: Container(
-          margin: const EdgeInsets.only(top: 12, bottom: 12),
-          decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor),
-            borderRadius: BorderRadius.circular(14),
-            color: Theme.of(context).colorScheme.surfaceContainerLow),
-          child: const Center(child: Text('Floor plan • Drag tables to reposition them')),
-        )),
-        for (final table in tables)
-          Positioned(
-            left: ((table['position_x'] as num?)?.toDouble() ?? 0) * (constraints.maxWidth - 112),
-            top: 56 + ((table['position_y'] as num?)?.toDouble() ?? 0) * 430,
-            child: Draggable<Map<String, Object?>>(
-              data: table,
-              feedback: Material(color: Colors.transparent, child: SizedBox(width: 104, height: 74, child: _tableCard(context, table, compact: true))),
-              childWhenDragging: Opacity(opacity: 0.25, child: SizedBox(width: 104, height: 74, child: _tableCard(context, table, compact: true))),
-              onDragEnd: (details) async {
-                if (!details.wasAccepted || !canManage) return;
-                final box = _floorPlanKey.currentContext?.findRenderObject() as RenderBox?;
-                if (box == null) return;
-                final local = box.globalToLocal(details.offset + const Offset(52, 37));
-                if (!box.size.contains(local)) return;
-                final px = ((local.dx - 52) / (box.size.width - 104).clamp(1.0, double.infinity)).clamp(0.0, 1.0).toDouble();
-                final py = ((local.dy - 56) / 430).clamp(0.0, 1.0).toDouble();
-                try {
-                  await repository.saveTable(actor: widget.actor, id: table['id'] as String,
-                    name: table['name'] as String, capacity: table['capacity'] as int,
-                    sectionId: table['section_id'] as String?, shape: table['shape'] as String? ?? 'rectangle',
-                    positionX: px, positionY: py, assignedServerUserId: table['assigned_server_user_id'] as String?);
-                  await refresh();
-                } catch (e) { _message(e); }
-              },
-              child: SizedBox(width: 104, height: 74, child: _tableCard(context, table, compact: true)),
+      const cardWidth = 120.0;
+      const cardHeight = 112.0;
+      const horizontalInset = 12.0;
+      const verticalInset = 24.0;
+      final usableWidth = (constraints.maxWidth - cardWidth - horizontalInset * 2).clamp(0.0, double.infinity);
+      final usableHeight = (constraints.maxHeight - cardHeight - verticalInset * 2).clamp(0.0, double.infinity);
+      return DragTarget<Map<String, Object?>>(onWillAcceptWithDetails: (_) => true,
+        builder: (context, candidates, rejected) => Stack(key: _floorPlanKey, children: [
+          Positioned.fill(child: Container(
+            margin: const EdgeInsets.only(top: 12, bottom: 12),
+            decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor),
+              borderRadius: BorderRadius.circular(14),
+              color: Theme.of(context).colorScheme.surfaceContainerLow),
+            child: const Center(child: Text('Floor plan • Drag tables to reposition them')),
+          )),
+          for (final table in tables)
+            Positioned(
+              left: horizontalInset + ((table['position_x'] as num?)?.toDouble() ?? 0).clamp(0.0, 1.0) * usableWidth,
+              top: verticalInset + ((table['position_y'] as num?)?.toDouble() ?? 0).clamp(0.0, 1.0) * usableHeight,
+              width: cardWidth,
+              height: cardHeight,
+              child: Draggable<Map<String, Object?>>(
+                data: table,
+                feedback: Material(color: Colors.transparent,
+                  child: SizedBox(width: cardWidth, height: cardHeight, child: _tableCard(context, table, compact: true))),
+                childWhenDragging: Opacity(opacity: 0.25,
+                  child: SizedBox(width: cardWidth, height: cardHeight, child: _tableCard(context, table, compact: true))),
+                onDragEnd: (details) async {
+                  if (!details.wasAccepted || !canManage) return;
+                  final box = _floorPlanKey.currentContext?.findRenderObject() as RenderBox?;
+                  if (box == null || usableWidth <= 0 || usableHeight <= 0) return;
+                  final local = box.globalToLocal(details.offset + const Offset(cardWidth / 2, cardHeight / 2));
+                  if (!box.size.contains(local)) return;
+                  final px = ((local.dx - horizontalInset - cardWidth / 2) / usableWidth).clamp(0.0, 1.0).toDouble();
+                  final py = ((local.dy - verticalInset - cardHeight / 2) / usableHeight).clamp(0.0, 1.0).toDouble();
+                  try {
+                    await repository.saveTable(actor: widget.actor, id: table['id'] as String,
+                      name: table['name'] as String, capacity: table['capacity'] as int,
+                      sectionId: table['section_id'] as String?, shape: table['shape'] as String? ?? 'rectangle',
+                      positionX: px, positionY: py, assignedServerUserId: table['assigned_server_user_id'] as String?);
+                    await refresh();
+                  } catch (e) { _message(e); }
+                },
+                child: SizedBox(width: cardWidth, height: cardHeight, child: _tableCard(context, table, compact: true)),
+              ),
             ),
-          ),
-      ]),);
+        ]),
+      );
     });
   }
 
@@ -294,7 +306,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
     return Card(child: InkWell(
       onTap: () async { if ((_state(table) == 'Available' || _state(table).startsWith('Seated')) && widget.actor.can(PosPermission.takeOrders)) { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BillingPage(actor: widget.actor, initialTableId: table['id'] as String))); await refresh(); } else if (canManage) { await editTable(table: table); } },
       borderRadius: BorderRadius.circular(12),
-      child: Padding(padding: const EdgeInsets.all(10), child: Column(
+      child: Padding(padding: EdgeInsets.all(compact ? 8 : 10), child: Column(
         mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
