@@ -46,6 +46,7 @@ class AppDatabase {
     await _upgradeGstConfigurationSchema(db);
     await _createDiningTableManagementSchema(db);
     await _upgradeDiningTableOperationsSchema(db);
+    await _upgradeReservationTableAssignmentsSchema(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
