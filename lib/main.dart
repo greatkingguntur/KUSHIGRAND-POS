@@ -21,6 +21,8 @@ import 'pages/settings_hub_page.dart';
 import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
 
+const String posAppMode = String.fromEnvironment('POS_APP', defaultValue: 'main');
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppDatabase.instance.database;
@@ -97,6 +99,9 @@ class _AuthGateState extends State<AuthGate> {
     try {
       if (setup) await auth.bootstrapOwner(displayName: name.text, pin: pin.text);
       final signedIn = await auth.signIn(displayName: name.text, pin: pin.text);
+      if (posAppMode == 'server' && signedIn.user.role != 'server') {
+        throw const AuthException('This app is for Server accounts. Ask the owner to create or assign your Server account.');
+      }
       if (adminLogin && !signedIn.isOwner) {
         throw const AuthException('This account does not have administrator access. Use Staff Login.');
       }
@@ -314,6 +319,7 @@ class _PosShellState extends State<PosShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (posAppMode == 'server') return _buildServerShell(context);
     final wide = MediaQuery.sizeOf(context).width >= 840;
     return Scaffold(
       drawer: wide ? null : Drawer(
@@ -493,6 +499,73 @@ class _PosShellState extends State<PosShell> {
     );
   }
   
+  Widget _buildServerShell(BuildContext context) {
+    final pages = <Widget>[
+      DiningTablesPage(actor: widget.session),
+      OrdersPage(actor: widget.session),
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: const Row(children: [
+          Icon(Icons.room_service_outlined),
+          SizedBox(width: 10),
+          Text('Kushi Server', style: TextStyle(fontWeight: FontWeight.w800)),
+        ]),
+        actions: [
+          AnimatedBuilder(
+            animation: TerminalSyncRuntime.instance,
+            builder: (context, _) {
+              final sync = TerminalSyncRuntime.instance;
+              final pending = sync.queueStats['pending']! + sync.queueStats['in_progress']!;
+              return Tooltip(
+                message: !sync.isPaired
+                    ? 'Local mode'
+                    : !sync.masterReachable
+                        ? 'Offline • $pending pending'
+                        : pending > 0
+                            ? '$pending changes waiting to sync'
+                            : 'Synced',
+                child: IconButton(
+                  onPressed: sync.isPaired && !sync.isBusy ? sync.syncNow : null,
+                  icon: Icon(
+                    !sync.isPaired || !sync.masterReachable
+                        ? Icons.cloud_off
+                        : pending > 0
+                            ? Icons.sync
+                            : Icons.cloud_done,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: widget.onSignOut,
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
+      body: IndexedStack(index: selectedIndex.clamp(0, 1), children: pages),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selectedIndex.clamp(0, 1),
+        onDestinationSelected: (index) => setState(() => selectedIndex = index),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.table_restaurant_outlined),
+            selectedIcon: Icon(Icons.table_restaurant),
+            label: 'Tables & Orders',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: 'Order Status',
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _drawerItem(BuildContext context, int index) {
     final destination = destinations[index];
     final selected = selectedIndex == index;
