@@ -416,7 +416,7 @@ class _BillingPageState extends State<BillingPage> {
         child: ListView(scrollDirection: Axis.horizontal, children: [
           Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: const Text('All'), selected: selectedCategoryId == null, onSelected: (_) => setState(() => selectedCategoryId = null))),
           for (final category in categories)
-            Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(category.name), selected: selectedCategoryId == category.id, onSelected: (_) => setState(() => selectedCategoryId = category.id)),
+            Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(category.name), selected: selectedCategoryId == category.id, onSelected: (_) => setState(() => selectedCategoryId = category.id))),
         ]),
       );
       Widget menuGrid() => Expanded(
