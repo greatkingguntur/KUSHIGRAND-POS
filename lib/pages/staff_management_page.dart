@@ -440,6 +440,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                   clipBehavior: Clip.antiAlias,
                   child: ExpansionTile(
                     initiallyExpanded: false,
+                    maintainState: true,
                     leading: const Icon(Icons.lan_outlined),
                     title: const Text('Master LAN sync'),
                     subtitle: Text(MasterSyncRuntime.instance.isRunning
@@ -495,6 +496,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                 Card(
                   clipBehavior: Clip.antiAlias,
                   child: ExpansionTile(
+                    maintainState: true,
                     leading: const Icon(Icons.phonelink_setup),
                     title: const Text('Connect this device to a master'),
                     subtitle: Text(terminalConfig == null ? 'Pair this tablet as a terminal' : 'This device is paired'),
@@ -564,6 +566,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                 Card(
                   clipBehavior: Clip.antiAlias,
                   child: ExpansionTile(
+                    maintainState: true,
                     leading: const Icon(Icons.devices_other),
                     title: const Text('Registered POS terminals'),
                     subtitle: Text('${terminals.where((device) => device.isActive).length} active • ${terminals.length} total'),
