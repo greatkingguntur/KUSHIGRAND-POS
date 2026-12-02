@@ -42,12 +42,17 @@ class _MenuPageState extends State<MenuPage> {
   }
 
   int? parsePrice(String input) {
-    final s = input.trim();
+    final value = input.trim();
     if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(value)) {
-    final p = s.split('.');
-    final rupees = int.tryParse(p[0]);
-    if (rupees == null) return null;
-    return rupees * 100 + (p.length == 1 ? 0 : int.parse(p[1].padRight(2, '0')));
+      return null;
+    }
+    final parts = value.split('.');
+    final rupees = int.tryParse(parts[0]);
+    if (rupees == null || rupees < 0) return null;
+    final paise = parts.length == 1
+        ? 0
+        : int.parse(parts[1].padRight(2, '0'));
+    return rupees * 100 + paise;
   }
 
   String money(int p) => '₹${p ~/ 100}.${(p % 100).toString().padLeft(2, '0')}';
