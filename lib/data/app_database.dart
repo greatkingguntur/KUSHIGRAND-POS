@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 16;
+  static const int schemaVersion = 17;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -42,10 +42,14 @@ class AppDatabase {
     }
     await _createAdvancedKitchenSchema(db, includeItemColumns: true);
     await _createStaffRoleOverrides(db);
+    await _createRestaurantProfileSchema(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
     // Additive migrations preserve existing restaurant data.
+    if (oldVersion < 17) {
+      await _createRestaurantProfileSchema(db);
+    }
     if (oldVersion < 16) {
       await _createStaffRoleOverrides(db);
     }
@@ -143,6 +147,22 @@ class AppDatabase {
   }
 
 
+
+  Future<void> _createRestaurantProfileSchema(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS restaurant_profile (
+      id TEXT PRIMARY KEY CHECK (id = 'default'),
+      restaurant_name TEXT NOT NULL,
+      business_type TEXT NOT NULL CHECK (business_type IN
+        ('full_service', 'quick_service', 'cafe', 'bakery_sweets', 'cloud_kitchen', 'catering', 'other')),
+      currency_code TEXT NOT NULL DEFAULT 'INR',
+      tax_mode TEXT NOT NULL DEFAULT 'exclusive' CHECK (tax_mode IN ('inclusive', 'exclusive')),
+      gstin TEXT,
+      enabled_order_types_json TEXT NOT NULL DEFAULT '["dine_in","pickup","delivery"]',
+      enabled_modules_json TEXT NOT NULL DEFAULT '["billing","menu","orders","kitchen","tables","inventory","reports"]',
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )''');
+  }
 
   /// Additive schema for station routing, item timing and immutable kitchen
   /// change events. Existing KOT rows remain valid and are assigned to the
