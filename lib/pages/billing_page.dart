@@ -84,12 +84,7 @@ class _CustomizeBillingItemDialogState extends State<_CustomizeBillingItemDialog
             }).toList()),
             const Divider(),
           ],
-          if (widget.allowSpecialInstructions)
-            TextField(controller: instruction, maxLength: 160,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Server instructions', hintText: 'Less spicy, no onion, well done…'))
-          else
-            const Text('Item options can be selected here. Ask your server to add preparation instructions when taking the order.'),
+
           if (validation != null) Text(validation!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ],
       ))),
@@ -115,7 +110,7 @@ class _BillingCartLine {
   final MenuItem item;
   int quantity;
   final List<String> modifierOptionIds;
-  final String instruction;
+  String instruction;
   final int modifierPricePaise;
   final List<String> modifierNames;
 }
@@ -266,35 +261,87 @@ class _BillingPageState extends State<BillingPage> {
     final groups = await customizationRepository.getGroups(menuItemId: item.id, activeOnly: true);
     if (!mounted) return;
 
-    // Load modifier options before opening the dialog. Keeping asynchronous
-    // FutureBuilders inside the route caused inherited-widget dependents to
-    // outlive the dialog during the Add to bill pop/rebuild on some devices.
+    // Items without required modifier groups are added immediately. Servers
+    // can add preparation notes later from the small note button on the cart line.
+    if (groups.isEmpty) {
+      setState(() {
+        cartLines.add(_BillingCartLine(
+          id: _key(), item: item, quantity: 1,
+          modifierOptionIds: const [], instruction: '',
+          modifierPricePaise: 0, modifierNames: const [],
+        ));
+      });
+      return;
+    }
+
     final optionsByGroup = <String, List<MenuModifierOption>>{};
     for (final group in groups) {
       optionsByGroup[group.id] = await customizationRepository.getOptions(
-        group.id,
-        availableOnly: true,
+        group.id, availableOnly: true,
       );
       if (!mounted) return;
     }
 
     final result = await showDialog<Map<String, Object?>?>(
       context: context,
-      builder: (_) => _CustomizeBillingItemDialog(item: item, groups: groups, optionsByGroup: optionsByGroup,
-        allowSpecialInstructions: widget.actor.user.role == 'server'),
+      builder: (_) => _CustomizeBillingItemDialog(
+        item: item, groups: groups, optionsByGroup: optionsByGroup,
+        allowSpecialInstructions: false,
+      ),
     );
     if (result == null || !mounted) return;
     setState(() {
       cartLines.add(_BillingCartLine(
-        id: _key(),
-        item: item,
-        quantity: 1,
+        id: _key(), item: item, quantity: 1,
         modifierOptionIds: List<String>.from(result['ids'] as List),
-        instruction: result['instruction'] as String,
+        instruction: '',
         modifierPricePaise: result['price'] as int,
         modifierNames: List<String>.from(result['names'] as List),
       ));
     });
+  }
+
+  Future<void> _editLineInstructions(_BillingCartLine line) async {
+    if (widget.actor.user.role != 'server' || submitting || pendingCheckout != null) return;
+    final controller = TextEditingController(text: line.instruction);
+    try {
+      final result = await showDialog<String?>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Instructions – ${line.item.name}'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 160,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              hintText: 'Less spicy, no onion, well done…',
+              labelText: 'Preparation instructions',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(null),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(''),
+              child: const Text('Clear'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      );
+      if (result != null && mounted) {
+        setState(() => line.instruction = result);
+      }
+    } finally {
+      controller.dispose();
+    }
   }
 
   int get totalPaise => subtotalPaise + (taxMode == 'exclusive' ? taxPaise : 0);
@@ -676,6 +723,15 @@ class _BillingPageState extends State<BillingPage> {
             ],
           )),
           Text(money(unitPrice * line.quantity)),
+          if (widget.actor.user.role == 'server')
+            IconButton(
+              tooltip: line.instruction.isEmpty ? 'Add preparation instructions' : 'Edit preparation instructions',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              onPressed: submitting || pendingCheckout != null
+                  ? null : () => _editLineInstructions(line),
+              icon: Icon(line.instruction.isEmpty ? Icons.note_add_outlined : Icons.edit_note),
+            ),
           IconButton(
             tooltip: 'Remove line',
             onPressed: submitting || pendingCheckout != null
