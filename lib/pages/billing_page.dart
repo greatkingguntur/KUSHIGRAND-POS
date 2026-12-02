@@ -487,7 +487,7 @@ class _BillingPageState extends State<BillingPage> {
               DropdownButtonFormField<String>(
                 initialValue: availableTables.any((table) => table['id'] == selectedTableId) ? selectedTableId : null,
                 decoration: InputDecoration(labelText: 'Select table', border: const OutlineInputBorder(), helperText: availableTables.isEmpty ? 'No available tables' : null),
-                items: availableTables.map((table) => DropdownMenuItem<String>(value: table['id'] as String, child: Text('\${table['name']} • \${table['capacity']} seats'))).toList(),
+                items: availableTables.map((table) => DropdownMenuItem<String>(value: table['id'] as String, child: Text('${table['name']} • ${table['capacity']} seats'))).toList(),
                 onChanged: submitting || pendingCheckout != null || availableTables.isEmpty ? null : (value) => setState(() { selectedTableId = value; error = null; }),
               ),
             ],
