@@ -8,6 +8,18 @@ import 'package:kushigrand_pos/data/order_repository.dart';
 import 'package:kushigrand_pos/data/restaurant_profile_repository.dart';
 
 void main() {
+  late AppDatabase database;
+  late AuthRepository auth;
+  late AuthSession owner;
+  late MenuRepository menu;
+  late OrderRepository orders;
+  late String teaId;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
   test('server cannot update kitchen preparation status', () async {
     final database = AppDatabase(databasePath: inMemoryDatabasePath);
     await database.database;
@@ -29,18 +41,6 @@ void main() {
     await database.close();
   });
 
-
-  late AppDatabase database;
-  late AuthRepository auth;
-  late AuthSession owner;
-  late MenuRepository menu;
-  late OrderRepository orders;
-  late String teaId;
-
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-  });
 
   setUp(() async {
     database = AppDatabase(databasePath: inMemoryDatabasePath);
