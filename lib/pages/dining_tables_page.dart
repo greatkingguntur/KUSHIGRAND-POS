@@ -316,12 +316,14 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
               leading: const CircleAvatar(child: Icon(Icons.event)),
               title: Text('${r['guest_name']} • ${r['party_size']} guests'),
               subtitle: Text('${at.day.toString().padLeft(2,'0')}/${at.month.toString().padLeft(2,'0')} ${at.hour.toString().padLeft(2,'0')}:${at.minute.toString().padLeft(2,'0')} • ${r['table_name'] ?? 'Unassigned'} • ${r['status']}'),
-              trailing: r['status'] == 'booked' && canManage ? PopupMenuButton<String>(
+              trailing: canManage && ['booked', 'seated'].contains(r['status']) ? PopupMenuButton<String>(
                 onSelected: (status) async {
                   try { await repository.updateReservationStatus(actor: widget.actor, reservationId: r['id'] as String, status: status); await refresh(); }
                   catch (e) { _message(e); }
                 },
-                itemBuilder: (_) => const [
+                itemBuilder: (_) => r['status'] == 'seated' ? const [
+                  PopupMenuItem(value: 'completed', child: Text('Mark completed')),
+                ] : const [
                   PopupMenuItem(value: 'seated', child: Text('Mark seated')),
                   PopupMenuItem(value: 'cancelled', child: Text('Cancel')),
                   PopupMenuItem(value: 'no_show', child: Text('Mark no-show')),
