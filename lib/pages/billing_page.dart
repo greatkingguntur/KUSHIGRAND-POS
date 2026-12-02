@@ -71,7 +71,7 @@ class _CustomizeBillingItemDialogState extends State<_CustomizeBillingItemDialog
               final chosen = selected[group.id]!.any((entry) => entry.id == option.id);
               return CheckboxListTile(
                 dense: true, contentPadding: EdgeInsets.zero, title: Text(option.name),
-                subtitle: Text(option.priceDeltaPaise == 0 ? 'No extra charge' : '+${money(option.priceDeltaPaise)}'),
+                subtitle: Text(option.priceDeltaPaise == 0 ? 'No extra charge' : '+${'₹' + (option.priceDeltaPaise / 100).toStringAsFixed(2)}'),
                 value: chosen,
                 onChanged: (value) => setState(() {
                   if (value == true) {
