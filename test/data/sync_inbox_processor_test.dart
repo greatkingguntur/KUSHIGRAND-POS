@@ -1383,16 +1383,16 @@ void main() {
 
 
   test('sync applies merged table groups and removes them after split', () async {
-    await receive(type: 'dining_table_section', id: 'floor-1', key: 'floor-1-event',
-      payload: {'id': 'floor-1', 'name': 'Main Floor'});
+    await receive(type: 'dining_table_section', id: 'default-main-floor', key: 'floor-1-event',
+      payload: {'id': 'default-main-floor', 'name': 'Main Floor'});
     await receive(type: 'dining_table', id: 'table-1', key: 'table-1-event',
       payload: {'id': 'table-1', 'name': 'Table 1', 'capacity': 4,
-        'section_id': 'floor-1', 'is_active': true, 'shape': 'rectangle',
+        'section_id': 'default-main-floor', 'is_active': true, 'shape': 'rectangle',
         'position_x': 0.1, 'position_y': 0.2, 'operational_status': 'ready',
         'merge_group_id': 'group-1', 'primary_table_id': 'table-1'});
     await receive(type: 'dining_table', id: 'table-2', key: 'table-2-event',
       payload: {'id': 'table-2', 'name': 'Table 2', 'capacity': 4,
-        'section_id': 'floor-1', 'is_active': true, 'shape': 'round',
+        'section_id': 'default-main-floor', 'is_active': true, 'shape': 'round',
         'position_x': 0.3, 'position_y': 0.4, 'operational_status': 'ready',
         'merge_group_id': 'group-1', 'primary_table_id': 'table-1'});
     final merged = await processor.processReceived();
