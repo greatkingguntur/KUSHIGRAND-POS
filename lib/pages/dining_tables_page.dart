@@ -65,7 +65,8 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
     try {
       await repository.saveTable(actor: widget.actor, id: table?['id'] as String?,
         name: result.name, capacity: result.capacity, sectionId: result.sectionId,
-        shape: result.shape, positionX: result.x, positionY: result.y);
+        shape: result.shape, positionX: result.x, positionY: result.y,
+        assignedServerUserId: table?['assigned_server_user_id'] as String?);
       await refresh();
     } catch (e) { _message(e); }
   }
@@ -87,7 +88,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
   }
 
   Future<void> addReservation() async {
-    final result = await showDialog<_ReservationForm>(context: context, builder: (_) => _ReservationEditor(sections: tables));
+    final result = await showDialog<_ReservationForm>(context: context, builder: (_) => _ReservationEditor(tables: tables));
     if (!mounted || result == null) return;
     try {
       await repository.createReservation(actor: widget.actor,
@@ -119,7 +120,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
     if (table['active_order_id'] != null) {
       return table['payment_status'] == 'paid' ? 'Payment received • Service pending' : 'Occupied';
     }
-    if (table['reservation_id'] != null) return 'Reserved • ${table['reserved_guest']}';
+    if (table['reservation_id'] != null) return table['reservation_status'] == 'seated' ? 'Seated • ${table['reserved_guest']}' : 'Reserved • ${table['reserved_guest']}';
     switch (table['operational_status']) {
       case 'cleaning': return 'Cleaning';
       case 'blocked': return 'Blocked';
@@ -249,7 +250,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
   Widget _tableCard(BuildContext context, Map<String, Object?> table, {bool compact = false}) {
     final state = _state(table), color = _stateColor(context, state);
     return Card(child: InkWell(
-      onTap: () async { if (_state(table) == 'Available' && widget.actor.can(PosPermission.takeOrders)) { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BillingPage(actor: widget.actor, initialTableId: table['id'] as String))); await refresh(); } else if (canManage) { await editTable(table: table); } },
+      onTap: () async { if ((_state(table) == 'Available' || _state(table).startsWith('Seated')) && widget.actor.can(PosPermission.takeOrders)) { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BillingPage(actor: widget.actor, initialTableId: table['id'] as String))); await refresh(); } else if (canManage) { await editTable(table: table); } },
       borderRadius: BorderRadius.circular(12),
       child: Padding(padding: const EdgeInsets.all(10), child: Column(
         mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start,
@@ -400,8 +401,8 @@ class _ReservationForm {
   final String guest; final String? phone; final int partySize; final DateTime at; final int duration; final String? tableId; final String? notes;
 }
 class _ReservationEditor extends StatefulWidget {
-  const _ReservationEditor({required this.sections});
-  final List<Map<String, Object?>> sections;
+  const _ReservationEditor({required this.tables});
+  final List<Map<String, Object?>> tables;
   @override State<_ReservationEditor> createState() => _ReservationEditorState();
 }
 class _ReservationEditorState extends State<_ReservationEditor> {
@@ -423,7 +424,7 @@ class _ReservationEditorState extends State<_ReservationEditor> {
         })),
       DropdownButtonFormField<String?>(initialValue: tableId, decoration: const InputDecoration(labelText: 'Table (optional)'),
         items: [const DropdownMenuItem<String?>(value: null, child: Text('Assign later')),
-          ...widget.sections.map((t) => DropdownMenuItem<String?>(value: t['id'] as String, child: Text('${t['name']} • ${t['capacity']} seats')))],
+          ...widget.tables.map((t) => DropdownMenuItem<String?>(value: t['id'] as String, child: Text('${t['name']} • ${t['capacity']} seats')))],
         onChanged: (v) => setState(() => tableId = v)),
       TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes')),
     ])),
