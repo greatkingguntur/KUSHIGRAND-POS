@@ -150,4 +150,45 @@ void main() {
       throwsA(isA<AuthException>()),
     );
   });
+
+  test('owner can delete staff while retaining a deletion audit record', () async {
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    final staffId = await auth.createStaff(
+      actor: owner,
+      displayName: 'Temporary Staff',
+      pin: '4321',
+      role: 'server',
+      permissions: {PosPermission.managePricesAndTax},
+    );
+    await auth.deleteStaff(actor: owner, userId: staffId);
+    await expectLater(
+      auth.signIn(displayName: 'Temporary Staff', pin: '4321'),
+      throwsA(isA<AuthException>()),
+    );
+    final db = await database.database;
+    expect(await db.query('users', where: 'id = ?', whereArgs: [staffId]), isEmpty);
+    expect(await db.query('user_permissions', where: 'user_id = ?', whereArgs: [staffId]), isEmpty);
+    expect(await db.query('staff_role_overrides', where: 'user_id = ?', whereArgs: [staffId]), isEmpty);
+    final audit = await db.query('audit_logs',
+      where: "entity_id = ? AND action = 'staff_deleted'",
+      whereArgs: [staffId]);
+    expect(audit, hasLength(1));
+  });
+
+  test('staff deletion is owner-only and cannot delete the owner', () async {
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    final staffId = await auth.createStaff(
+      actor: owner, displayName: 'Cashier', pin: '4321', role: 'cashier');
+    final staff = await auth.signIn(displayName: 'Cashier', pin: '4321');
+    await expectLater(
+      auth.deleteStaff(actor: staff, userId: staffId),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      auth.deleteStaff(actor: owner, userId: owner.user.id),
+      throwsA(isA<StateError>()),
+    );
+  });
 }
