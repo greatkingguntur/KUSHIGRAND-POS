@@ -552,10 +552,11 @@ class _BillingPageState extends State<BillingPage> {
             const Divider(),
             _totalRow('Subtotal', subtotalPaise),
             const SizedBox(height: 5),
-            if (gstSupplyType == 'intra_state') ...[
-              _totalRow('CGST', cgstPaise),
-              _totalRow('SGST', sgstPaise),
-            ] else _totalRow('IGST', igstPaise),
+            if (gstRateBasisPoints > 0 && gstSupplyType == 'intra_state') ...[
+              _totalRow('CGST (${(gstRateBasisPoints / 200).toStringAsFixed(2)}%)', cgstPaise),
+              _totalRow('SGST (${(gstRateBasisPoints / 200).toStringAsFixed(2)}%)', sgstPaise),
+            ] else if (gstRateBasisPoints > 0)
+              _totalRow('IGST (${(gstRateBasisPoints / 100).toStringAsFixed(2)}%)', igstPaise),
             if (canViewBillAmounts) ...[const Divider(), _totalRow('Total', totalPaise, bold: true)],
             if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
             const SizedBox(height: 10),
