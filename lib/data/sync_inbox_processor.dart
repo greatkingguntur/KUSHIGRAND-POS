@@ -78,6 +78,15 @@ class SyncInboxProcessor {
               throw const FormatException('Sync payload must be a JSON object.');
             }
             switch (event['entity_type']) {
+              case 'dining_table_section':
+                await _applyDiningTableSection(txn, event, decoded);
+                break;
+              case 'dining_table':
+                await _applyDiningTable(txn, event, decoded);
+                break;
+              case 'dining_table_reservation':
+                await _applyDiningTableReservation(txn, event, decoded);
+                break;
               case 'order':
                 await _applyOrder(txn, event, decoded);
                 break;
@@ -164,6 +173,105 @@ class SyncInboxProcessor {
       if (!madeProgress) break;
     }
     return InboxProcessResult(processed: processed, rejected: rejected);
+  }
+
+  Future<void> _applyDiningTableSection(Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload) async {
+    final id = payload['id'];
+    final name = payload['name'];
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        name is! String || name.trim().isEmpty || name.length > 80) {
+      throw const FormatException('Dining table section sync payload is invalid.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final active = payload['is_active'] == false ? 0 : 1;
+    final existing = await txn.query('dining_table_sections', where: 'id = ?', whereArgs: [id], limit: 1);
+    final conflict = await txn.query('dining_table_sections', columns: ['id'],
+      where: 'name = ? COLLATE NOCASE AND id != ?', whereArgs: [name.trim(), id], limit: 1);
+    if (conflict.isNotEmpty) throw StateError('Dining floor name conflicts with another master floor.');
+    if (existing.isEmpty) {
+      await txn.insert('dining_table_sections', {'id': id, 'name': name.trim(),
+        'sort_order': payload['sort_order'] is int ? payload['sort_order'] : 0,
+        'is_active': active, 'created_at_utc_ms': payload['created_at_utc_ms'] is int ? payload['created_at_utc_ms'] : now,
+        'updated_at_utc_ms': payload['updated_at_utc_ms'] is int ? payload['updated_at_utc_ms'] : now});
+    } else {
+      await txn.update('dining_table_sections', {'name': name.trim(), 'is_active': active,
+        'updated_at_utc_ms': payload['updated_at_utc_ms'] is int ? payload['updated_at_utc_ms'] : now},
+        where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
+  Future<void> _applyDiningTable(Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload) async {
+    final id = payload['id'], name = payload['name'], capacity = payload['capacity'];
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        name is! String || name.trim().isEmpty || capacity is! int || capacity < 1 || capacity > 50) {
+      throw const FormatException('Dining table sync payload is invalid.');
+    }
+    final sectionId = payload['section_id'];
+    if (sectionId is String) {
+      final section = await txn.query('dining_table_sections', columns: ['id'], where: 'id = ?', whereArgs: [sectionId], limit: 1);
+      if (section.isEmpty) throw const SyncDependencyPending('Waiting for the dining floor before applying its table.');
+    }
+    final serverId = payload['assigned_server_user_id'];
+    if (serverId is String) {
+      final server = await txn.query('users', columns: ['id'], where: 'id = ? AND is_active = 1', whereArgs: [serverId], limit: 1);
+      if (server.isEmpty) throw const SyncDependencyPending('Waiting for the assigned server account before applying its table.');
+    }
+    final existing = await txn.query('dining_tables', where: 'id = ?', whereArgs: [id], limit: 1);
+    final status = payload['operational_status'] is String ? payload['operational_status'] as String : 'ready';
+    if (!['ready', 'cleaning', 'blocked'].contains(status)) throw const FormatException('Dining table operational status is invalid.');
+    final values = <String, Object?>{
+      'name': name.trim(), 'capacity': capacity, 'is_active': payload['is_active'] == false ? 0 : 1,
+      'section_id': sectionId, 'operational_status': status,
+      'shape': ['rectangle', 'round', 'square'].contains(payload['shape']) ? payload['shape'] : 'rectangle',
+      'position_x': payload['position_x'] is num ? (payload['position_x'] as num).toDouble() : 0.0,
+      'position_y': payload['position_y'] is num ? (payload['position_y'] as num).toDouble() : 0.0,
+      'assigned_server_user_id': serverId,
+    };
+    if (existing.isEmpty) {
+      await txn.insert('dining_tables', {'id': id, ...values, 'sort_order': 0});
+    } else {
+      await txn.update('dining_tables', values, where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
+  Future<void> _applyDiningTableReservation(Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload) async {
+    final id = payload['id'];
+    if (id is! String || id.isEmpty || id != event['entity_id']) {
+      throw const FormatException('Dining table reservation sync identity is invalid.');
+    }
+    final existing = await txn.query('dining_table_reservations', where: 'id = ?', whereArgs: [id], limit: 1);
+    final status = payload['status'];
+    if (status is String && existing.isNotEmpty) {
+      if (!['booked', 'seated', 'completed', 'cancelled', 'no_show'].contains(status)) {
+        throw const FormatException('Dining table reservation status is invalid.');
+      }
+      await txn.update('dining_table_reservations', {'status': status,
+        'updated_at_utc_ms': payload['updated_at_utc_ms'] is int ? payload['updated_at_utc_ms'] : DateTime.now().toUtc().millisecondsSinceEpoch},
+        where: 'id = ?', whereArgs: [id]);
+      return;
+    }
+    final guest = payload['guest_name'], party = payload['party_size'], at = payload['reservation_at_utc_ms'];
+    final duration = payload['duration_minutes'], key = payload['idempotency_key'];
+    if (guest is! String || guest.trim().isEmpty || party is! int || party < 1 || party > 50 ||
+        at is! int || duration is! int || duration < 15 || duration > 720 || key is! String || key.isEmpty) {
+      throw const FormatException('Dining table reservation payload is incomplete.');
+    }
+    final tableId = payload['table_id'];
+    if (tableId is String) {
+      final table = await txn.query('dining_tables', columns: ['id'], where: 'id = ?', whereArgs: [tableId], limit: 1);
+      if (table.isEmpty) throw const SyncDependencyPending('Waiting for the reserved dining table before applying its reservation.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    if (existing.isEmpty) {
+      await txn.insert('dining_table_reservations', {
+        'id': id, 'guest_name': guest.trim(), 'guest_phone': payload['guest_phone'],
+        'party_size': party, 'reservation_at_utc_ms': at, 'duration_minutes': duration,
+        'status': status is String ? status : 'booked', 'table_id': tableId,
+        'notes': payload['notes'], 'idempotency_key': key, 'created_by_user_id': null,
+        'created_at_utc_ms': payload['created_at_utc_ms'] is int ? payload['created_at_utc_ms'] : now,
+        'updated_at_utc_ms': payload['updated_at_utc_ms'] is int ? payload['updated_at_utc_ms'] : now,
+      });
+    }
   }
 
   Future<void> _applyKitchenStation(
