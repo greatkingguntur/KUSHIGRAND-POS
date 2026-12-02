@@ -638,8 +638,10 @@ class _OrdersPageState extends State<OrdersPage> {
                 for (final item in items)
                   Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(
                     children: [
-                      Expanded(child: Text('${item['item_name_snapshot']} × ${((item['quantity_milli'] as int) / 1000).toStringAsFixed(3).replaceFirst(RegExp(r'0+
-                if (splitBills.isNotEmpty) ...[
+                      Expanded(child: Text('${item['item_name_snapshot']} × ${(item['quantity_milli'] as int) / 1000}')),
+                      if (canViewBillAmounts) Text(money(item['line_total_paise'])),
+                    ],
+                  )),
                   const Divider(),
                   const Text('SPLIT BILLS', style: TextStyle(fontWeight: FontWeight.bold)),
                   for (final bill in splitBills)
