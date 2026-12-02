@@ -12,6 +12,7 @@ import '../data/menu_repository.dart';
 import '../data/menu_customization_repository.dart';
 import '../data/dining_table_repository.dart';
 import '../data/order_repository.dart';
+import '../data/restaurant_profile_repository.dart';
 
 class BillingPage extends StatefulWidget {
   const BillingPage({super.key, required this.actor, this.initialTableId});
@@ -118,6 +119,10 @@ class _BillingCartLine {
 class _BillingPageState extends State<BillingPage> {
   final menuRepository = MenuRepository(AppDatabase.instance);
   final orderRepository = OrderRepository(AppDatabase.instance);
+  final profileRepository = RestaurantProfileRepository(AppDatabase.instance);
+  String gstTreatment = 'not_registered';
+  String gstSupplyType = 'intra_state';
+  String taxMode = 'exclusive';
   final customizationRepository = MenuCustomizationRepository(AppDatabase.instance);
   final tableRepository = DiningTableRepository(AppDatabase.instance);
   List<Map<String, Object?>> availableTables = [];
@@ -150,6 +155,7 @@ class _BillingPageState extends State<BillingPage> {
     selectedTableId = widget.initialTableId;
     loadMenu();
     loadTables();
+    loadGstSettings();
     searchController.addListener(() {
       if (mounted) setState(() => search = searchController.text.trim().toLowerCase());
     });
@@ -206,6 +212,26 @@ class _BillingPageState extends State<BillingPage> {
     }
   }
 
+  Future<void> loadGstSettings() async {
+    try {
+      final profile = await profileRepository.getProfile();
+      if (!mounted) return;
+      setState(() {
+        gstTreatment = profile['gst_treatment'] as String? ?? 'not_registered';
+        gstSupplyType = profile['gst_supply_type'] as String? ?? 'intra_state';
+        taxMode = profile['tax_mode'] as String? ?? 'exclusive';
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = 'Could not load GST settings: $e');
+    }
+  }
+
+  int get gstRateBasisPoints => switch (gstTreatment) {
+    'restaurant_5' => 500,
+    'specified_premises_18' => 1800,
+    _ => 0,
+  };
+
   Future<void> loadTables() async {
     try {
       final rows = await tableRepository.getAvailableTables();
@@ -224,10 +250,13 @@ class _BillingPageState extends State<BillingPage> {
   int get subtotalPaise => cartLines.fold<int>(
       0, (total, line) => total + (line.item.pricePaise + line.modifierPricePaise) * line.quantity);
 
-  int get taxPaise => cartLines.fold<int>(0, (total, line) {
-    final lineBase = (line.item.pricePaise + line.modifierPricePaise) * line.quantity;
-    return total + ((lineBase * line.item.taxRateBasisPoints) + 5000) ~/ 10000;
-  });
+  int get taxPaise => gstRateBasisPoints == 0 ? 0
+      : (taxMode == 'inclusive'
+          ? (subtotalPaise * gstRateBasisPoints + (10000 + gstRateBasisPoints) ~/ 2) ~/ (10000 + gstRateBasisPoints)
+          : (subtotalPaise * gstRateBasisPoints + 5000) ~/ 10000);
+  int get cgstPaise => gstSupplyType == 'intra_state' ? taxPaise ~/ 2 : 0;
+  int get sgstPaise => gstSupplyType == 'intra_state' ? taxPaise - cgstPaise : 0;
+  int get igstPaise => gstSupplyType == 'inter_state' ? taxPaise : 0;
 
   Future<void> addCustomizedItem(MenuItem item) async {
     final groups = await customizationRepository.getGroups(menuItemId: item.id, activeOnly: true);
@@ -263,7 +292,7 @@ class _BillingPageState extends State<BillingPage> {
     });
   }
 
-  int get totalPaise => subtotalPaise + taxPaise;
+  int get totalPaise => subtotalPaise + (taxMode == 'exclusive' ? taxPaise : 0);
   int get itemCount => cartLines.fold<int>(0, (sum, line) => sum + line.quantity);
   int quantityFor(MenuItem item) => cartLines
       .where((line) => line.item.id == item.id)
@@ -287,6 +316,7 @@ class _BillingPageState extends State<BillingPage> {
       builder: (_) => _CheckoutOptionsDialog(
         subtotalPaise: subtotalPaise,
         taxPaise: taxPaise,
+        taxInclusive: taxMode == 'inclusive',
       ),
     );
   }
@@ -522,7 +552,10 @@ class _BillingPageState extends State<BillingPage> {
             const Divider(),
             _totalRow('Subtotal', subtotalPaise),
             const SizedBox(height: 5),
-            _totalRow('GST', taxPaise),
+            if (gstSupplyType == 'intra_state') ...[
+              _totalRow('CGST', cgstPaise),
+              _totalRow('SGST', sgstPaise),
+            ] else _totalRow('IGST', igstPaise),
             if (canViewBillAmounts) ...[const Divider(), _totalRow('Total', totalPaise, bold: true)],
             if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
             const SizedBox(height: 10),
@@ -664,10 +697,12 @@ class _CheckoutOptionsDialog extends StatefulWidget {
   const _CheckoutOptionsDialog({
     required this.subtotalPaise,
     required this.taxPaise,
+    required this.taxInclusive,
   });
 
   final int subtotalPaise;
   final int taxPaise;
+  final bool taxInclusive;
 
   @override
   State<_CheckoutOptionsDialog> createState() => _CheckoutOptionsDialogState();
@@ -725,11 +760,11 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
             discountValue > widget.subtotalPaise
         ? null
         : widget.subtotalPaise - discountValue +
-            (widget.subtotalPaise == 0
+            (widget.taxInclusive ? 0 : (widget.subtotalPaise == 0
                 ? 0
                 : (widget.taxPaise * (widget.subtotalPaise - discountValue) +
                         widget.subtotalPaise ~/ 2) ~/
-                    widget.subtotalPaise) +
+                    widget.subtotalPaise)) +
             serviceValue;
 
     return AlertDialog(
