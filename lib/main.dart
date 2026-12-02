@@ -20,6 +20,8 @@ import 'pages/backup_management_page.dart';
 import 'pages/settings_hub_page.dart';
 import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
+import 'services/terminal_connection_settings.dart';
+import 'services/lan_sync_transport.dart';
 
 const String posAppMode = String.fromEnvironment('POS_APP', defaultValue: 'main');
 
@@ -75,7 +77,9 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<void> _load() async {
     try {
-      final needsSetup = await auth.needsOwnerSetup();
+      // Dedicated terminals never create or authenticate local staff accounts.
+      // Their staff directory is owned by the paired Master POS.
+      final needsSetup = posAppMode == 'main' ? await auth.needsOwnerSetup() : false;
       if (mounted) setState(() { setup = needsSetup; adminLogin = needsSetup; loading = false; });
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); loading = false; });
@@ -97,19 +101,48 @@ class _AuthGateState extends State<AuthGate> {
     }
     setState(() { submitting = true; error = null; });
     try {
-      if (setup) await auth.bootstrapOwner(displayName: name.text, pin: pin.text);
-      final signedIn = await auth.signIn(displayName: name.text, pin: pin.text);
-      if (posAppMode != 'main' && signedIn.isOwner) {
-        throw const AuthException('Use the KUSHIGRAND Master POS app to sign in as the owner.');
+      AuthSession signedIn;
+      if (posAppMode == 'main') {
+        if (setup) await auth.bootstrapOwner(displayName: name.text, pin: pin.text);
+        signedIn = await auth.signIn(displayName: name.text, pin: pin.text);
+      } else {
+        final config = await TerminalConnectionSettings().read();
+        if (config == null) {
+          throw const AuthException('This POS is not connected to the Master POS. Tap “Connect to Master POS” below, pair this device, then sign in.');
+        }
+        final client = LanSyncClient(
+          masterUri: config.masterUri,
+          deviceId: config.deviceId,
+          pairingToken: config.pairingToken,
+          certificateFingerprint: config.certificateFingerprint,
+        );
+        try {
+          signedIn = await client.authenticateStaff(displayName: name.text, pin: pin.text);
+        } finally {
+          client.close(force: true);
+        }
       }
-      if (posAppMode == 'server' && signedIn.user.role != 'server') {
-        throw const AuthException('This app is for Server accounts. Ask the owner to create or assign your Server account.');
+
+      // A role is bound to exactly one app. Custom permissions never allow a
+      // staff account to cross into another terminal application.
+      final requiredRole = switch (posAppMode) {
+        'billing' => 'cashier',
+        'server' => 'server',
+        'kitchen' => 'kitchen',
+        'main' => null,
+        _ => throw const AuthException('This POS app has an unsupported application role.'),
+      };
+      if (requiredRole != null && signedIn.user.role != requiredRole) {
+        final appLabel = switch (posAppMode) {
+          'billing' => 'Billing POS (Cashier role)',
+          'server' => 'Waiter POS (Server role)',
+          'kitchen' => 'Kitchen POS (Kitchen role)',
+          _ => 'this POS',
+        };
+        throw AuthException('This account has the “${signedIn.user.role}” role and cannot access $appLabel. Sign in with an account assigned the “$requiredRole” role.');
       }
-      if (posAppMode == 'kitchen' && signedIn.user.role != 'kitchen') {
-        throw const AuthException('This app is for Kitchen accounts. Ask the owner to assign your Kitchen role.');
-      }
-      if (posAppMode == 'billing' && !signedIn.user.can(PosPermission.collectPayments)) {
-        throw const AuthException('Billing access requires the Collect Payments permission. Ask the owner to update your staff permissions.');
+      if (posAppMode == 'main' && !signedIn.isOwner && signedIn.user.role != 'manager') {
+        throw const AuthException('Master POS access is restricted to Owner and Manager accounts. Use the POS app assigned to your staff role.');
       }
       if (adminLogin && !signedIn.isOwner) {
         throw const AuthException('This account does not have administrator access. Use Staff Login.');
@@ -120,6 +153,54 @@ class _AuthGateState extends State<AuthGate> {
       if (mounted) setState(() { session = signedIn; submitting = false; });
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); submitting = false; });
+    }
+  }
+
+  Future<void> _connectToMaster() async {
+    final address = TextEditingController();
+    final fingerprint = TextEditingController();
+    final deviceId = TextEditingController();
+    final token = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Connect to Master POS'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Register this device in Master POS → Staff & permissions → Registered POS terminals. Enter the credentials shown there.'),
+              const SizedBox(height: 12),
+              TextField(controller: address, decoration: const InputDecoration(labelText: 'Master HTTPS address', hintText: 'https://192.168.1.10:8765')),
+              TextField(controller: fingerprint, decoration: const InputDecoration(labelText: 'Master SHA-256 fingerprint')),
+              TextField(controller: deviceId, decoration: const InputDecoration(labelText: 'Terminal device ID')),
+              TextField(controller: token, obscureText: true, decoration: const InputDecoration(labelText: 'One-time pairing token')),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Connect')),
+        ],
+      ),
+    );
+    if (accepted != true) {
+      address.dispose(); fingerprint.dispose(); deviceId.dispose(); token.dispose();
+      return;
+    }
+    try {
+      await TerminalConnectionSettings().pair(
+        database: AppDatabase.instance,
+        masterAddress: address.text,
+        certificateFingerprint: fingerprint.text,
+        deviceId: deviceId.text,
+        pairingToken: token.text,
+      );
+      if (mounted) setState(() => error = 'Connected to Master POS. You can now sign in with your Master POS staff account.');
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    } finally {
+      address.dispose(); fingerprint.dispose(); deviceId.dispose(); token.dispose();
     }
   }
 
@@ -275,9 +356,14 @@ class _AuthGateState extends State<AuthGate> {
                   icon: submitting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.login),
                   label: Text(submitting ? 'Please wait…' : 'Sign in'))),
-                Align(alignment: Alignment.center, child: TextButton(
-                  onPressed: () => setState(() { adminLogin = true; error = null; }),
-                  child: const Text('Admin Login'))),
+                if (posAppMode != 'main')
+                  Align(alignment: Alignment.center, child: TextButton(
+                    onPressed: submitting ? null : _connectToMaster,
+                    child: const Text('Connect to Master POS'))),
+                if (posAppMode == 'main')
+                  Align(alignment: Alignment.center, child: TextButton(
+                    onPressed: () => setState(() { adminLogin = true; error = null; }),
+                    child: const Text('Admin Login'))),
               ]),
             ),
           ),
