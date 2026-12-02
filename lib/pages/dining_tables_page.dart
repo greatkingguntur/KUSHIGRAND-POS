@@ -17,7 +17,6 @@ class DiningTablesPage extends StatefulWidget {
 
 class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerProviderStateMixin {
   final repository = DiningTableRepository(AppDatabase.instance);
-  final GlobalKey _floorPlanKey = GlobalKey();
   late final TabController tabs;
   List<Map<String, Object?>> tables = [];
   List<Map<String, Object?>> sections = [];
@@ -257,7 +256,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
       final usableWidth = (constraints.maxWidth - cardWidth - horizontalInset * 2).clamp(0.0, double.infinity);
       final usableHeight = (constraints.maxHeight - cardHeight - verticalInset * 2).clamp(0.0, double.infinity);
       return DragTarget<Map<String, Object?>>(onWillAcceptWithDetails: (_) => true,
-        builder: (context, candidates, rejected) => Stack(key: _floorPlanKey, children: [
+        builder: (context, candidates, rejected) => Stack(children: [
           Positioned.fill(child: Container(
             margin: const EdgeInsets.only(top: 12, bottom: 12),
             decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor),
@@ -279,7 +278,10 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
                   child: SizedBox(width: cardWidth, height: cardHeight, child: _tableCard(context, table, compact: true))),
                 onDragEnd: (details) async {
                   if (!details.wasAccepted || !canManage) return;
-                  final box = _floorPlanKey.currentContext?.findRenderObject() as RenderBox?;
+                  // Use the active layout context rather than retaining a GlobalKey into
+                  // the TabBarView subtree. This keeps drag geometry tied to the
+                  // currently mounted floor-plan layout.
+                  final box = context.findRenderObject() as RenderBox?;
                   if (box == null || usableWidth <= 0 || usableHeight <= 0) return;
                   final local = box.globalToLocal(details.offset + const Offset(cardWidth / 2, cardHeight / 2));
                   if (!box.size.contains(local)) return;
