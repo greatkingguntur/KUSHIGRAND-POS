@@ -96,18 +96,38 @@ jobs:
           print("Verified Android compileSdk = 37")
           PY
 
-      - name: Build Main POS APK
+      - name: Prepare APK output directory
+        run: mkdir -p build/pos-artifacts
+
+      - name: Build Master POS APK
         run: |
           flutter build apk --debug --dart-define=POS_APP=main
-          mkdir -p build/pos-artifacts
-          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-main-pos.apk
+          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-master-pos.apk
 
-      - name: Configure unique Server POS application ID
+      - name: Configure Billing POS application ID
         shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          gradle_file = Path("android/app/build.gradle.kts")
+          lines = gradle_file.read_text().splitlines()
+          matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one applicationId, found {len(matches)}")
+          lines[matches[0]] = '    applicationId = "com.kushigrand.billing"'
+          gradle_file.write_text("\n".join(lines) + "\n")
+          PY
 
+      - name: Build Billing POS APK
+        run: |
+          flutter build apk --debug --dart-define=POS_APP=billing
+          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-billing-pos.apk
+
+      - name: Configure Waiter POS application ID
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
           gradle_file = Path("android/app/build.gradle.kts")
           lines = gradle_file.read_text().splitlines()
           matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
@@ -115,27 +135,47 @@ jobs:
               raise SystemExit(f"Expected one applicationId, found {len(matches)}")
           lines[matches[0]] = '    applicationId = "com.kushigrand.server"'
           gradle_file.write_text("\n".join(lines) + "\n")
-          if 'applicationId = "com.kushigrand.server"' not in gradle_file.read_text():
-              raise SystemExit("Server application ID was not applied")
           PY
 
-      - name: Build Server Waiter APK
+      - name: Build Waiter POS APK
         run: |
           flutter build apk --debug --dart-define=POS_APP=server
-          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-server-pos.apk
+          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-waiter-pos.apk
 
-      - name: Verify APKs exist and report sizes
+      - name: Configure Kitchen POS application ID
         shell: bash
         run: |
-          test -s build/pos-artifacts/kushigrand-main-pos.apk
-          test -s build/pos-artifacts/kushigrand-server-pos.apk
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle_file = Path("android/app/build.gradle.kts")
+          lines = gradle_file.read_text().splitlines()
+          matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one applicationId, found {len(matches)}")
+          lines[matches[0]] = '    applicationId = "com.kushigrand.kitchen"'
+          gradle_file.write_text("\n".join(lines) + "\n")
+          PY
+
+      - name: Build Kitchen POS APK
+        run: |
+          flutter build apk --debug --dart-define=POS_APP=kitchen
+          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-kitchen-pos.apk
+
+      - name: Verify all four APKs exist and report sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for apk in master billing waiter kitchen; do
+            test -s "build/pos-artifacts/kushigrand-${apk}-pos.apk"
+          done
           ls -lh build/pos-artifacts/*.apk
           sha256sum build/pos-artifacts/*.apk
+          test "$(find build/pos-artifacts -maxdepth 1 -name '*.apk' | wc -l)" -eq 4
 
-      - name: Publish Android APK artifact
+      - name: Publish all four Android APKs
         uses: actions/upload-artifact@v4
         with:
-          name: kushigrand-main-and-server-apks-${{ github.sha }}
+          name: kushigrand-all-pos-apks-${{ github.sha }}
           path: build/pos-artifacts/*.apk
           if-no-files-found: error
           retention-days: 14
