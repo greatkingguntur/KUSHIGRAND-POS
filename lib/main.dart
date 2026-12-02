@@ -17,6 +17,7 @@ import 'pages/orders_page.dart' show OrdersPage;
 import 'pages/sales_reports_page.dart';
 import 'pages/inventory_page.dart';
 import 'pages/backup_management_page.dart';
+import 'pages/staff_management_page.dart';
 import 'pages/settings_hub_page.dart';
 import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
@@ -65,6 +66,7 @@ class _AuthGateState extends State<AuthGate> {
   bool setup = false;
   bool showPin = false;
   bool adminLogin = false;
+  bool standaloneBilling = false;
   bool obscurePin = true;
   String? error;
   AuthSession? session;
@@ -77,10 +79,21 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<void> _load() async {
     try {
-      // Dedicated terminals never create or authenticate local staff accounts.
-      // Their staff directory is owned by the paired Master POS.
-      final needsSetup = posAppMode == 'main' ? await auth.needsOwnerSetup() : false;
-      if (mounted) setState(() { setup = needsSetup; adminLogin = needsSetup; loading = false; });
+      // Billing can be sold on its own: in that package it owns a local
+      // staff directory. When paired, all staff authentication comes from Master.
+      final config = posAppMode == 'billing'
+          ? await TerminalConnectionSettings().read()
+          : null;
+      final isStandaloneBilling = posAppMode == 'billing' && config == null;
+      final needsSetup = posAppMode == 'main' || isStandaloneBilling
+          ? await auth.needsOwnerSetup()
+          : false;
+      if (mounted) setState(() {
+        standaloneBilling = isStandaloneBilling;
+        setup = needsSetup;
+        adminLogin = needsSetup;
+        loading = false;
+      });
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); loading = false; });
     }
@@ -102,13 +115,17 @@ class _AuthGateState extends State<AuthGate> {
     setState(() { submitting = true; error = null; });
     try {
       AuthSession signedIn;
-      if (posAppMode == 'main') {
+      final config = posAppMode == 'main'
+          ? null
+          : await TerminalConnectionSettings().read();
+      final useLocalAccounts = posAppMode == 'main' ||
+          (posAppMode == 'billing' && config == null);
+      if (useLocalAccounts) {
         if (setup) await auth.bootstrapOwner(displayName: name.text, pin: pin.text);
         signedIn = await auth.signIn(displayName: name.text, pin: pin.text);
       } else {
-        final config = await TerminalConnectionSettings().read();
         if (config == null) {
-          throw const AuthException('This POS is not connected to the Master POS. Tap “Connect to Master POS” below, pair this device, then sign in.');
+          throw const AuthException('Connect this POS to the Master POS before staff sign-in.');
         }
         final client = LanSyncClient(
           masterUri: config.masterUri,
@@ -132,7 +149,8 @@ class _AuthGateState extends State<AuthGate> {
         'main' => null,
         _ => throw const AuthException('This POS app has an unsupported application role.'),
       };
-      if (requiredRole != null && signedIn.user.role != requiredRole) {
+      final standaloneOwnerSetup = standaloneBilling && config == null && signedIn.isOwner;
+      if (requiredRole != null && signedIn.user.role != requiredRole && !standaloneOwnerSetup) {
         final appLabel = switch (posAppMode) {
           'billing' => 'Billing POS (Cashier role)',
           'server' => 'Waiter POS (Server role)',
@@ -196,7 +214,15 @@ class _AuthGateState extends State<AuthGate> {
         deviceId: deviceId.text,
         pairingToken: token.text,
       );
-      if (mounted) setState(() => error = 'Connected to Master POS. You can now sign in with your Master POS staff account.');
+      await TerminalBackgroundSyncScheduler.instance.ensureScheduledIfPaired();
+      if (mounted) setState(() {
+        standaloneBilling = false;
+        adminLogin = false;
+        setup = false;
+        showPin = false;
+        pin.clear();
+        error = 'Connected to Master POS. Sign in using a staff account created on the Master POS.';
+      });
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
     } finally {
@@ -214,7 +240,7 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     if (session != null) {
-      return PosShell(session: session!, onSignOut: () => setState(() {
+      return PosShell(session: session!, standaloneBilling: standaloneBilling, onSignOut: () => setState(() {
         session = null; showPin = false; pin.clear();
       }));
     }
@@ -360,7 +386,7 @@ class _AuthGateState extends State<AuthGate> {
                   Align(alignment: Alignment.center, child: TextButton(
                     onPressed: submitting ? null : _connectToMaster,
                     child: const Text('Connect to Master POS'))),
-                if (posAppMode == 'main')
+                if (posAppMode == 'main' || standaloneBilling)
                   Align(alignment: Alignment.center, child: TextButton(
                     onPressed: () => setState(() { adminLogin = true; error = null; }),
                     child: const Text('Admin Login'))),
@@ -374,9 +400,10 @@ class _AuthGateState extends State<AuthGate> {
 }
 
 class PosShell extends StatefulWidget {
-  const PosShell({super.key, required this.session, required this.onSignOut});
+  const PosShell({super.key, required this.session, required this.onSignOut, this.standaloneBilling = false});
   final AuthSession session;
   final VoidCallback onSignOut;
+  final bool standaloneBilling;
 
   @override
   State<PosShell> createState() => _PosShellState();
@@ -416,13 +443,19 @@ class _PosShellState extends State<PosShell> {
   Widget build(BuildContext context) {
     if (posAppMode == 'server') return _buildServerShell(context);
     if (posAppMode == 'billing') {
+      final standaloneOwner = widget.standaloneBilling && widget.session.isOwner;
       return _buildRestrictedTerminalShell(
         context,
         title: 'Kushi Billing',
-        pages: [BillingPage(actor: widget.session), OrdersPage(actor: widget.session)],
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.point_of_sale_outlined), selectedIcon: Icon(Icons.point_of_sale), label: 'Billing'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Orders'),
+        pages: [
+          BillingPage(actor: widget.session),
+          OrdersPage(actor: widget.session),
+          if (standaloneOwner) StaffManagementPage(actor: widget.session),
+        ],
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.point_of_sale_outlined), selectedIcon: Icon(Icons.point_of_sale), label: 'Billing'),
+          const NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Orders'),
+          if (standaloneOwner) const NavigationDestination(icon: Icon(Icons.people_alt_outlined), selectedIcon: Icon(Icons.people_alt), label: 'Staff'),
         ],
       );
     }
