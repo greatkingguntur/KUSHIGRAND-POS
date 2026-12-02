@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_interpolation_to_compose_strings
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
