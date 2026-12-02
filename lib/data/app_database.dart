@@ -1,4 +1,4 @@
-import 'package:path/path.dart' as p;
+ckage:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 /// Owns the device-local POS database.
@@ -48,9 +48,6 @@ class AppDatabase {
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
     // Additive migrations preserve existing restaurant data.
-    if (oldVersion < 18) {
-      await _createDiningTableManagementSchema(db);
-    }
     if (oldVersion < 17) {
       await _createRestaurantProfileSchema(db);
     }
@@ -148,6 +145,9 @@ class AppDatabase {
       )''');
       await db.execute('CREATE INDEX idx_user_permissions_user ON user_permissions(user_id)');
     }
+    if (oldVersion < 18) {
+      await _createDiningTableManagementSchema(db);
+    }
   }
 
 
@@ -164,6 +164,8 @@ class AppDatabase {
       created_at_utc_ms INTEGER NOT NULL,
       updated_at_utc_ms INTEGER NOT NULL
     )''');
+    final tableExists = await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'dining_tables'");
+    if (tableExists.isEmpty) return;
     await db.execute('''CREATE TABLE IF NOT EXISTS dining_table_reservations (
       id TEXT PRIMARY KEY,
       guest_name TEXT NOT NULL,
