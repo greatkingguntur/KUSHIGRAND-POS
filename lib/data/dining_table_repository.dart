@@ -13,67 +13,133 @@ class DiningTableRepository {
   static String _id() => List.generate(32, (_) => Random.secure().nextInt(16).toRadixString(16)).join();
   static int _now() => DateTime.now().toUtc().millisecondsSinceEpoch;
 
-  Future<void> _requireOwner(Transaction txn, AuthSession actor) async {
-    final rows = await txn.query('users', columns: ['role', 'is_active'],
-      where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
+  Future<void> _requireActive(Transaction txn, AuthSession actor) async {
+    final rows = await txn.query('users', columns: ['is_active'], where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
     if (rows.isEmpty || rows.single['is_active'] != 1) {
       throw const AuthException('Your account is inactive. Sign in again.');
     }
-    if (rows.single['role'] != 'owner') {
-      throw const AuthException('Only the owner can manage dining tables.');
+  }
+
+  Future<void> _requireManage(Transaction txn, AuthSession actor) async {
+    await _requireActive(txn, actor);
+    if (!actor.can(PosPermission.manageTables)) {
+      throw const AuthException('You do not have permission to manage dining tables.');
     }
   }
 
-  Future<List<Map<String, Object?>>> getTables() async {
+  Future<void> _auditAndQueue(Transaction txn, AuthSession actor, {
+    required String action, required String entityType, required String entityId,
+    required Map<String, Object?> payload, required String key,
+  }) async {
+    final now = _now();
+    await txn.insert('audit_logs', {
+      'id': _id(), 'actor_user_id': actor.user.id, 'action': action,
+      'entity_type': entityType, 'entity_id': entityId,
+      'details_json': jsonEncode(payload), 'created_at_utc_ms': now,
+    });
+    await txn.insert('sync_queue', {
+      'id': _id(), 'entity_type': entityType, 'entity_id': entityId,
+      'operation': 'upsert', 'payload_json': jsonEncode(payload),
+      'idempotency_key': '$key:$entityId:$now', 'status': 'pending',
+      'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getSections() async {
+    final db = await database.database;
+    return db.query('dining_table_sections', where: 'is_active = 1', orderBy: 'sort_order, name');
+  }
+
+  Future<String> saveSection({required AuthSession actor, String? id, required String name}) async {
+    final clean = name.trim();
+    if (clean.isEmpty) throw ArgumentError('Enter a floor or section name.');
+    final db = await database.database;
+    return db.transaction((txn) async {
+      await _requireManage(txn, actor);
+      final sectionId = id ?? _id(), now = _now();
+      await txn.insert('dining_table_sections', {
+        'id': sectionId, 'name': clean, 'sort_order': 0, 'is_active': 1,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      }, conflictAlgorithm: id == null ? ConflictAlgorithm.abort : ConflictAlgorithm.replace);
+      await _auditAndQueue(txn, actor, action: 'dining_section_saved',
+        entityType: 'dining_table_section', entityId: sectionId,
+        payload: {'id': sectionId, 'name': clean, 'is_active': true}, key: 'dining-section');
+      return sectionId;
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getTables({String? sectionId}) async {
     final db = await database.database;
     return db.rawQuery('''
       SELECT t.id, t.name, t.capacity, t.is_active, t.sort_order,
+        t.section_id, s.name AS section_name, t.operational_status, t.shape,
+        t.position_x, t.position_y,
         o.id AS active_order_id, o.order_number AS active_order_number,
-        o.total_paise AS active_order_total
+        o.total_paise AS active_order_total, o.payment_status,
+        r.id AS reservation_id, r.guest_name AS reserved_guest,
+        r.party_size AS reserved_party_size, r.reservation_at_utc_ms
       FROM dining_tables t
+      LEFT JOIN dining_table_sections s ON s.id = t.section_id
       LEFT JOIN orders o ON o.table_id = t.id
         AND o.status NOT IN ('completed', 'cancelled')
-      ORDER BY t.sort_order, t.name
-    ''');
+      LEFT JOIN dining_table_reservations r ON r.table_id = t.id
+        AND r.status = 'booked'
+        AND r.reservation_at_utc_ms BETWEEN ? AND ?
+      WHERE (? IS NULL OR t.section_id = ?)
+      GROUP BY t.id
+      ORDER BY s.sort_order, t.sort_order, t.name
+    ''', [_now() - 30 * 60 * 1000, _now() + 3 * 60 * 60 * 1000, sectionId, sectionId]);
   }
 
   Future<String> saveTable({required AuthSession actor, String? id,
-    required String name, required int capacity}) async {
+    required String name, required int capacity, String? sectionId,
+    String shape = 'rectangle', double positionX = 0, double positionY = 0}) async {
     final cleanName = name.trim();
     if (cleanName.isEmpty) throw ArgumentError('Enter a table name.');
     if (capacity < 1 || capacity > 50) throw ArgumentError('Capacity must be between 1 and 50.');
+    if (!['rectangle', 'round', 'square'].contains(shape)) throw ArgumentError('Invalid table shape.');
+    if (!positionX.isFinite || !positionY.isFinite || positionX < 0 || positionX > 1 || positionY < 0 || positionY > 1) {
+      throw ArgumentError('Floor-plan positions must be between 0 and 1.');
+    }
     final db = await database.database;
     return db.transaction((txn) async {
-      await _requireOwner(txn, actor);
-      final now = _now();
-      final tableId = id ?? _id();
-      final existing = await txn.query('dining_tables', where: 'id = ?', whereArgs: [tableId], limit: 1);
-      if (existing.isEmpty) {
-        await txn.insert('dining_tables', {'id': tableId, 'name': cleanName,
-          'capacity': capacity, 'is_active': 1, 'sort_order': 0});
-      } else {
-        await txn.update('dining_tables', {'name': cleanName, 'capacity': capacity},
-          where: 'id = ?', whereArgs: [tableId]);
+      await _requireManage(txn, actor);
+      if (sectionId != null) {
+        final section = await txn.query('dining_table_sections', columns: ['id'],
+          where: 'id = ? AND is_active = 1', whereArgs: [sectionId], limit: 1);
+        if (section.isEmpty) throw StateError('Selected floor or section is unavailable.');
       }
-      await txn.insert('audit_logs', {'id': _id(), 'actor_user_id': actor.user.id,
-        'action': existing.isEmpty ? 'dining_table_created' : 'dining_table_updated',
-        'entity_type': 'dining_table', 'entity_id': tableId,
-        'details_json': jsonEncode({'name': cleanName, 'capacity': capacity}),
-        'created_at_utc_ms': now});
-      await txn.insert('sync_queue', {'id': _id(), 'entity_type': 'dining_table',
-        'entity_id': tableId, 'operation': 'upsert',
-        'payload_json': jsonEncode({'id': tableId, 'name': cleanName, 'capacity': capacity, 'is_active': 1}),
-        'idempotency_key': 'dining-table:$tableId:$now', 'status': 'pending',
-        'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now});
+      final now = _now(), tableId = id ?? _id();
+      final existing = await txn.query('dining_tables', where: 'id = ?', whereArgs: [tableId], limit: 1);
+      final payload = <String, Object?>{
+        'id': tableId, 'name': cleanName, 'capacity': capacity,
+        'section_id': sectionId ?? 'default-main-floor', 'shape': shape,
+        'position_x': positionX, 'position_y': positionY, 'is_active': true,
+      };
+      if (existing.isEmpty) {
+        await txn.insert('dining_tables', {
+          'id': tableId, 'name': cleanName, 'capacity': capacity, 'is_active': 1,
+          'sort_order': 0, 'section_id': sectionId ?? 'default-main-floor',
+          'shape': shape, 'position_x': positionX, 'position_y': positionY,
+          'operational_status': 'ready',
+        });
+      } else {
+        await txn.update('dining_tables', {
+          'name': cleanName, 'capacity': capacity, 'section_id': sectionId,
+          'shape': shape, 'position_x': positionX, 'position_y': positionY,
+        }, where: 'id = ?', whereArgs: [tableId]);
+      }
+      await _auditAndQueue(txn, actor,
+        action: existing.isEmpty ? 'dining_table_created' : 'dining_table_updated',
+        entityType: 'dining_table', entityId: tableId, payload: payload, key: 'dining-table');
       return tableId;
     });
   }
 
-  Future<void> setTableActive({required AuthSession actor, required String tableId,
-    required bool active}) async {
+  Future<void> setTableActive({required AuthSession actor, required String tableId, required bool active}) async {
     final db = await database.database;
     await db.transaction((txn) async {
-      await _requireOwner(txn, actor);
+      await _requireManage(txn, actor);
       final rows = await txn.query('dining_tables', where: 'id = ?', whereArgs: [tableId], limit: 1);
       if (rows.isEmpty) throw StateError('Dining table not found.');
       if (!active) {
@@ -82,31 +148,132 @@ class DiningTableRepository {
           whereArgs: [tableId], limit: 1);
         if (occupied.isNotEmpty) throw StateError('Complete or cancel the active order before deactivating this table.');
       }
+      await txn.update('dining_tables', {'is_active': active ? 1 : 0}, where: 'id = ?', whereArgs: [tableId]);
+      await _auditAndQueue(txn, actor, action: active ? 'dining_table_activated' : 'dining_table_deactivated',
+        entityType: 'dining_table', entityId: tableId, payload: {'id': tableId, 'is_active': active}, key: 'dining-table');
+    });
+  }
+
+  Future<void> setOperationalStatus({required AuthSession actor, required String tableId, required String status}) async {
+    if (!['ready', 'cleaning', 'blocked'].contains(status)) throw ArgumentError('Invalid table status.');
+    final db = await database.database;
+    await db.transaction((txn) async {
+      await _requireManage(txn, actor);
+      final table = await txn.query('dining_tables', where: 'id = ?', whereArgs: [tableId], limit: 1);
+      if (table.isEmpty) throw StateError('Dining table not found.');
+      if (status != 'ready') {
+        final occupied = await txn.query('orders', columns: ['id'],
+          where: "table_id = ? AND status NOT IN ('completed','cancelled')", whereArgs: [tableId], limit: 1);
+        if (occupied.isNotEmpty) throw StateError('An active order is attached. Complete or transfer it first.');
+      }
+      await txn.update('dining_tables', {'operational_status': status}, where: 'id = ?', whereArgs: [tableId]);
+      await _auditAndQueue(txn, actor, action: 'dining_table_status_changed',
+        entityType: 'dining_table', entityId: tableId, payload: {'id': tableId, 'operational_status': status}, key: 'dining-table-status');
+    });
+  }
+
+  Future<void> transferActiveOrder({required AuthSession actor, required String fromTableId, required String toTableId}) async {
+    if (fromTableId == toTableId) throw ArgumentError('Choose a different destination table.');
+    final db = await database.database;
+    await db.transaction((txn) async {
+      await _requireManage(txn, actor);
+      final destination = await txn.query('dining_tables', where: "id = ? AND is_active = 1 AND operational_status = 'ready'",
+        whereArgs: [toTableId], limit: 1);
+      if (destination.isEmpty) throw StateError('Destination table is not available.');
+      final sourceOrders = await txn.query('orders', where: "table_id = ? AND status NOT IN ('completed','cancelled')",
+        whereArgs: [fromTableId], limit: 2);
+      if (sourceOrders.length != 1) throw StateError(sourceOrders.isEmpty ? 'No active order to transfer.' : 'Multiple active orders found; transfer is blocked for safety.');
+      final occupied = await txn.query('orders', columns: ['id'],
+        where: "table_id = ? AND status NOT IN ('completed','cancelled')", whereArgs: [toTableId], limit: 1);
+      if (occupied.isNotEmpty) throw StateError('Destination table is already occupied.');
+      final now = _now(), orderId = sourceOrders.single['id'] as String;
+      await txn.update('orders', {'table_id': toTableId, 'updated_at_utc_ms': now}, where: 'id = ?', whereArgs: [orderId]);
+      await _auditAndQueue(txn, actor, action: 'dining_order_transferred',
+        entityType: 'order', entityId: orderId,
+        payload: {'id': orderId, 'from_table_id': fromTableId, 'table_id': toTableId, 'updated_at_utc_ms': now},
+        key: 'dining-order-transfer');
+    });
+  }
+
+  Future<String> createReservation({required AuthSession actor, required String idempotencyKey,
+    required String guestName, String? guestPhone, required int partySize,
+    required DateTime reservationAt, int durationMinutes = 90, String? tableId, String? notes}) async {
+    final guest = guestName.trim();
+    if (guest.isEmpty) throw ArgumentError('Guest name is required.');
+    if (partySize < 1 || partySize > 50) throw ArgumentError('Party size must be between 1 and 50.');
+    if (reservationAt.isBefore(DateTime.now().subtract(const Duration(minutes: 5)))) throw ArgumentError('Reservation time must be in the future.');
+    if (durationMinutes < 15 || durationMinutes > 720) throw ArgumentError('Duration must be between 15 and 720 minutes.');
+    if (idempotencyKey.trim().isEmpty) throw ArgumentError('Reservation request key is required.');
+    final db = await database.database;
+    return db.transaction((txn) async {
+      await _requireActive(txn, actor);
+      final prior = await txn.query('dining_table_reservations', where: 'idempotency_key = ?', whereArgs: [idempotencyKey], limit: 1);
+      if (prior.isNotEmpty) return prior.single['id'] as String;
+      if (tableId != null) {
+        final table = await txn.query('dining_tables', where: "id = ? AND is_active = 1 AND operational_status = 'ready'",
+          whereArgs: [tableId], limit: 1);
+        if (table.isEmpty) throw StateError('Selected table is unavailable.');
+        if ((table.single['capacity'] as int) < partySize) throw StateError('Guest count exceeds this table capacity.');
+        final start = reservationAt.millisecondsSinceEpoch;
+        final end = start + durationMinutes * 60000;
+        final overlap = await txn.rawQuery('''
+          SELECT id FROM dining_table_reservations
+          WHERE table_id = ? AND status = 'booked'
+            AND reservation_at_utc_ms < ?
+            AND reservation_at_utc_ms + duration_minutes * 60000 > ?
+          LIMIT 1
+        ''', [tableId, end, start]);
+        if (overlap.isNotEmpty) throw StateError('This table already has a reservation at that time.');
+      }
+      final id = _id(), now = _now(), at = reservationAt.toUtc().millisecondsSinceEpoch;
+      final payload = {'id': id, 'guest_name': guest, 'guest_phone': guestPhone?.trim(),
+        'party_size': partySize, 'reservation_at_utc_ms': at, 'duration_minutes': durationMinutes,
+        'status': 'booked', 'table_id': tableId, 'notes': notes?.trim(), 'idempotency_key': idempotencyKey};
+      await txn.insert('dining_table_reservations', {
+        ...payload, 'created_by_user_id': actor.user.id, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
+      await _auditAndQueue(txn, actor, action: 'table_reservation_created',
+        entityType: 'dining_table_reservation', entityId: id, payload: payload, key: 'table-reservation');
+      return id;
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getReservations({DateTime? from, DateTime? to}) async {
+    final db = await database.database;
+    final start = (from ?? DateTime.now()).toUtc().millisecondsSinceEpoch;
+    final end = (to ?? DateTime.now().add(const Duration(days: 7))).toUtc().millisecondsSinceEpoch;
+    return db.rawQuery('''
+      SELECT r.*, t.name AS table_name FROM dining_table_reservations r
+      LEFT JOIN dining_tables t ON t.id = r.table_id
+      WHERE r.reservation_at_utc_ms BETWEEN ? AND ?
+      ORDER BY r.reservation_at_utc_ms
+    ''', [start, end]);
+  }
+
+  Future<void> updateReservationStatus({required AuthSession actor, required String reservationId, required String status}) async {
+    if (!['seated', 'completed', 'cancelled', 'no_show'].contains(status)) throw ArgumentError('Invalid reservation status.');
+    final db = await database.database;
+    await db.transaction((txn) async {
+      await _requireActive(txn, actor);
+      final rows = await txn.query('dining_table_reservations', where: "id = ? AND status = 'booked'",
+        whereArgs: [reservationId], limit: 1);
+      if (rows.isEmpty) throw StateError('Reservation is no longer active.');
       final now = _now();
-      await txn.update('dining_tables', {'is_active': active ? 1 : 0},
-        where: 'id = ?', whereArgs: [tableId]);
-      await txn.insert('audit_logs', {'id': _id(), 'actor_user_id': actor.user.id,
-        'action': active ? 'dining_table_activated' : 'dining_table_deactivated',
-        'entity_type': 'dining_table', 'entity_id': tableId,
-        'details_json': jsonEncode({'is_active': active}), 'created_at_utc_ms': now});
-      await txn.insert('sync_queue', {'id': _id(), 'entity_type': 'dining_table',
-        'entity_id': tableId, 'operation': 'upsert',
-        'payload_json': jsonEncode({'id': tableId, 'is_active': active}),
-        'idempotency_key': 'dining-table:$tableId:$now', 'status': 'pending',
-        'attempt_count': 0, 'created_at_utc_ms': now, 'updated_at_utc_ms': now});
+      await txn.update('dining_table_reservations', {'status': status, 'updated_at_utc_ms': now},
+        where: 'id = ?', whereArgs: [reservationId]);
+      await _auditAndQueue(txn, actor, action: 'table_reservation_$status',
+        entityType: 'dining_table_reservation', entityId: reservationId,
+        payload: {'id': reservationId, 'status': status, 'updated_at_utc_ms': now}, key: 'table-reservation-status');
     });
   }
 
   Future<List<Map<String, Object?>>> getAvailableTables() async {
     final db = await database.database;
-    return db.rawQuery('''
-      SELECT t.id, t.name, t.capacity
-      FROM dining_tables t
-      WHERE t.is_active = 1 AND NOT EXISTS (
-        SELECT 1 FROM orders o WHERE o.table_id = t.id
-          AND o.status NOT IN ('completed', 'cancelled')
-      )
+    return db.rawQuery("""
+      SELECT t.id, t.name, t.capacity FROM dining_tables t
+      WHERE t.is_active = 1 AND t.operational_status = 'ready'
+        AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.table_id = t.id AND o.status NOT IN ('completed','cancelled'))
       ORDER BY t.sort_order, t.name
-    ''');
+    """);
   }
 }
