@@ -88,12 +88,14 @@ class _AuthGateState extends State<AuthGate> {
       final needsSetup = posAppMode == 'main' || isStandaloneBilling
           ? await auth.needsOwnerSetup()
           : false;
-      if (mounted) setState(() {
-        standaloneBilling = isStandaloneBilling;
-        setup = needsSetup;
-        adminLogin = needsSetup;
-        loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          standaloneBilling = isStandaloneBilling;
+          setup = needsSetup;
+          adminLogin = needsSetup;
+          loading = false;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); loading = false; });
     }
@@ -215,14 +217,16 @@ class _AuthGateState extends State<AuthGate> {
         pairingToken: token.text,
       );
       await TerminalBackgroundSyncScheduler.instance.ensureScheduledIfPaired();
-      if (mounted) setState(() {
-        standaloneBilling = false;
-        adminLogin = false;
-        setup = false;
-        showPin = false;
-        pin.clear();
-        error = 'Connected to Master POS. Sign in using a staff account created on the Master POS.';
-      });
+      if (mounted) {
+        setState(() {
+          standaloneBilling = false;
+          adminLogin = false;
+          setup = false;
+          showPin = false;
+          pin.clear();
+          error = 'Connected to Master POS. Sign in using a staff account created on the Master POS.';
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
     } finally {
