@@ -500,9 +500,6 @@ class _ReservationEditorState extends State<_ReservationEditor> {
       if (selectedTableIds.isEmpty) const Align(alignment: Alignment.centerLeft, child: Text('Select one or more tables to reserve them together.')),
       ...widget.tables.map((table) {
         final id = table['id'] as String;
-        final capacity = widget.tables.where((t) => selectedTableIds.contains(t['id']))
-          .fold<int>(0, (sum, t) => sum + (t['capacity'] as int));
-        final requested = int.tryParse(party.text) ?? 0;
         return CheckboxListTile(
           contentPadding: EdgeInsets.zero, dense: true,
           value: selectedTableIds.contains(id),
