@@ -214,29 +214,13 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   Future<void> _refundOrder(Map<String, Object?> order) async {
-    final reasonController = TextEditingController();
     final reason = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Refund this order?'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('This records a full refund of ${money(order['paid_paise'])}. It does not initiate a bank, UPI or card reversal.'),
-          const SizedBox(height: 12),
-          TextField(controller: reasonController, autofocus: true,
-            maxLength: 200, decoration: const InputDecoration(
-              labelText: 'Reason for refund', border: OutlineInputBorder())),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx),
-            child: const Text('Keep payment')),
-          FilledButton(onPressed: () {
-            final value = reasonController.text.trim();
-            if (value.isNotEmpty) Navigator.pop(ctx, value);
-          }, child: const Text('Confirm refund')),
-        ],
+      useRootNavigator: true,
+      builder: (_) => _RefundReasonDialog(
+        amountLabel: money(order['paid_paise']),
       ),
     );
-    reasonController.dispose();
     if (reason == null || !mounted) return;
     final id = order['id'] as String;
     final messenger = ScaffoldMessenger.of(context);
@@ -928,5 +912,61 @@ class _OrdersPageState extends State<OrdersPage> {
                 ),
               )),
     ]);
+  }
+}
+
+class _RefundReasonDialog extends StatefulWidget {
+  const _RefundReasonDialog({required this.amountLabel});
+
+  final String amountLabel;
+
+  @override
+  State<_RefundReasonDialog> createState() => _RefundReasonDialogState();
+}
+
+class _RefundReasonDialogState extends State<_RefundReasonDialog> {
+  final TextEditingController _reasonController = TextEditingController();
+
+  @override
+  void dispose() {
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reason = _reasonController.text.trim();
+    return Material(
+      type: MaterialType.transparency,
+      child: AlertDialog(
+        title: const Text('Refund this order?'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('This records a full refund of ${widget.amountLabel}. It does not initiate a bank, UPI or card reversal.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _reasonController,
+            autofocus: false,
+            maxLength: 200,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Reason for refund',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ]),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Keep payment'),
+          ),
+          FilledButton(
+            onPressed: reason.isEmpty
+                ? null
+                : () => Navigator.of(context).pop(reason),
+            child: const Text('Confirm refund'),
+          ),
+        ],
+      ),
+    );
   }
 }
