@@ -66,7 +66,7 @@ class _BillingPageState extends State<BillingPage> {
     return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
   }
 
-  bool get canViewBillAmounts => widget.actor.can(PosPermission.viewBillAmounts) || widget.actor.can(PosPermission.viewSalesAmounts);
+  bool get canViewBillAmounts => widget.actor.can(PosPermission.viewBillAmounts) || widget.actor.can(PosPermission.viewSalesAmounts) || widget.actor.can(PosPermission.collectPayments);
 
   static String money(int paise) => '₹${(paise / 100).toStringAsFixed(2)}';
 
