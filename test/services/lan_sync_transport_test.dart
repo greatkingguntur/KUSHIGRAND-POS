@@ -150,6 +150,42 @@ void main() {
     client.close(force: true);
   });
 
+  test('paired terminal authenticates staff against Master POS and respects deactivation', () async {
+    final masterAuth = AuthRepository(masterDb);
+    final owner = await masterAuth.signIn(displayName: 'Owner', pin: '1234');
+    final staffId = await masterAuth.createStaff(
+      actor: owner,
+      displayName: 'Remote Cashier',
+      pin: '4321',
+      role: 'cashier',
+    );
+    final client = LanSyncClient(
+      masterUri: masterUri,
+      deviceId: deviceId,
+      pairingToken: token,
+      certificateFingerprint: certificateFingerprint,
+    );
+    final session = await client.authenticateStaff(
+      displayName: 'Remote Cashier',
+      pin: '4321',
+    );
+    expect(session.user.id, staffId);
+    expect(session.user.role, 'cashier');
+    expect(session.can(PosPermission.collectPayments), isTrue);
+    expect(session.can(PosPermission.viewBillAmounts), isTrue);
+
+    await masterAuth.setStaffActive(
+      actor: owner,
+      userId: staffId,
+      active: false,
+    );
+    await expectLater(
+      client.authenticateStaff(displayName: 'Remote Cashier', pin: '4321'),
+      throwsA(isA<AuthException>()),
+    );
+    client.close(force: true);
+  });
+
   test('health endpoint confirms protocol compatibility', () async {
     final client = LanSyncClient(masterUri: masterUri,
       deviceId: deviceId, pairingToken: token, certificateFingerprint: certificateFingerprint);
