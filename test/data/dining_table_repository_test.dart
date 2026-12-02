@@ -103,6 +103,7 @@ void main() {
       actor: owner, displayName: 'Manager', pin: '5678', role: 'manager',
     );
     final manager = await auth.signIn(displayName: 'Manager', pin: '5678');
+    await auth.setStaffActive(actor: owner, userId: staffId, active: false);
     await expectLater(tables.saveTable(actor: manager, name: 'T3', capacity: 2),
       throwsA(isA<AuthException>()));
     expect(await (await database.database).query('dining_tables'), isEmpty);
