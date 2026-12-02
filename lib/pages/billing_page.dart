@@ -14,8 +14,9 @@ import '../data/dining_table_repository.dart';
 import '../data/order_repository.dart';
 
 class BillingPage extends StatefulWidget {
-  const BillingPage({super.key, required this.actor});
+  const BillingPage({super.key, required this.actor, this.initialTableId});
   final AuthSession actor;
+  final String? initialTableId;
 
   @override
   State<BillingPage> createState() => _BillingPageState();
@@ -73,6 +74,7 @@ class _BillingPageState extends State<BillingPage> {
   @override
   void initState() {
     super.initState();
+    selectedTableId = widget.initialTableId;
     loadMenu();
     loadTables();
     searchController.addListener(() {
