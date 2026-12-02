@@ -612,25 +612,3 @@ class _BulkTableEditorState extends State<_BulkTableEditor> {
     );
   }
 }
-).firstMatch(start.text.trim());
-          final rowCount = int.tryParse(rows.text), colCount = int.tryParse(columns.text);
-          final seats = int.tryParse(capacity.text);
-          final sx = double.tryParse(startX.text), sy = double.tryParse(startY.text);
-          final dx = double.tryParse(spacingX.text), dy = double.tryParse(spacingY.text);
-          String? problem;
-          if (rowCount == null || colCount == null || rowCount < 1 || colCount < 1 || rowCount * colCount > 100) problem = 'Enter 1–100 tables using valid rows and columns.';
-          else if (match == null) problem = 'Starting table must end with a number, for example T01.';
-          else if (seats == null || seats < 1 || seats > 50) problem = 'Seats per table must be between 1 and 50.';
-          else if (sx == null || sy == null || dx == null || dy == null || sx < 0 || sy < 0 || dx <= 0 || dy <= 0 ||
-            sx + (colCount - 1) * dx > 1 || sy + (rowCount - 1) * dy > 1) problem = 'Positions and spacing must keep every table within 0–1.';
-          if (problem != null) { setState(() => error = problem); return; }
-          final digits = match!.group(2)!;
-          Navigator.pop(context, _BulkTableForm(rows: rowCount!, columns: colCount!,
-            prefix: match.group(1)!, startNumber: int.parse(digits), padding: digits.length,
-            capacity: seats!, sectionId: sectionId, shape: shape, startX: sx!, startY: sy!,
-            spacingX: dx!, spacingY: dy!));
-        }, icon: const Icon(Icons.grid_on), label: const Text('Create tables')),
-      ],
-    );
-  }
-}
