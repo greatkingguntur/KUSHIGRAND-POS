@@ -313,6 +313,41 @@ class AuthRepository {
     });
   }
 
+  Future<void> deleteStaff({
+    required AuthSession actor,
+    required String userId,
+  }) async {
+    if (!actor.isOwner) throw const AuthException('Only the owner can manage staff.');
+    if (userId == actor.user.id) {
+      throw StateError('The currently signed-in account cannot be deleted.');
+    }
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      final members = await txn.query(
+        'users',
+        columns: ['id', 'display_name'],
+        where: "id = ? AND role != 'owner'",
+        whereArgs: [userId],
+        limit: 1,
+      );
+      if (members.isEmpty) throw StateError('Staff account not found.');
+      final name = members.first['display_name'] as String;
+      final now = _now();
+      await txn.insert('audit_logs', {
+        'id': _id(),
+        'actor_user_id': actor.user.id,
+        'action': 'staff_deleted',
+        'entity_type': 'user',
+        'entity_id': userId,
+        'details_json': jsonEncode({'display_name': name}),
+        'created_at_utc_ms': now,
+      });
+      // Related operational records retain their history; user references use
+      // ON DELETE SET NULL and permission/role rows cascade.
+      await txn.delete('users', where: 'id = ?', whereArgs: [userId]);
+    });
+  }
+
   static void _validate(String name, String pin) {
     if (name.trim().isEmpty) throw ArgumentError('Name is required.');
     if (!RegExp(r'^\d{4,8}$').hasMatch(pin)) {
