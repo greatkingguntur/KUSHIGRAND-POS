@@ -590,7 +590,7 @@ class _BulkTableEditorState extends State<_BulkTableEditor> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton.icon(onPressed: () {
-          final match = RegExp(r'^(.*?)(\d+).firstMatch(start.text.trim());
+          final match = RegExp(r'^(.*?)(\d+)$').firstMatch(start.text.trim());
           final rowCount = int.tryParse(rows.text), colCount = int.tryParse(columns.text);
           final seats = int.tryParse(capacity.text);
           final sx = double.tryParse(startX.text), sy = double.tryParse(startY.text);
