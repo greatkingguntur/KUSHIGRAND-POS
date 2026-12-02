@@ -126,7 +126,7 @@ class _RestaurantProfilePageState extends State<RestaurantProfilePage> {
           const Text('GST is configured once here and applied to bills automatically. Select only the treatment applicable to your restaurant registration and premises.'),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            value: gstTreatment,
+            initialValue: gstTreatment,
             decoration: const InputDecoration(labelText: 'GST treatment', border: OutlineInputBorder()),
             items: RestaurantProfileRepository.gstTreatments.entries.map((entry) =>
               DropdownMenuItem(value: entry.key, child: Text(entry.value))).toList(),
@@ -134,7 +134,7 @@ class _RestaurantProfilePageState extends State<RestaurantProfilePage> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            value: gstSupplyType,
+            initialValue: gstSupplyType,
             decoration: const InputDecoration(labelText: 'Place of supply', border: OutlineInputBorder()),
             items: const [
               DropdownMenuItem(value: 'intra_state', child: Text('Intra-state – CGST + SGST')),
