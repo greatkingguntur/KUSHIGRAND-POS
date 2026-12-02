@@ -1,4 +1,4 @@
-ckage:path/path.dart' as p;
+import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 /// Owns the device-local POS database.
