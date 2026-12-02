@@ -670,7 +670,7 @@ class _OrdersPageState extends State<OrdersPage> {
                 if (payments.isEmpty) const Text('No payments recorded.'),
                 for (final payment in payments)
                   Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(
-                    '${label(payment['payment_method'] as String)}' + (canViewBillAmounts ? ' • ${money(payment['amount_paise'])}' : '') + ' • ${label(payment['status'] as String)}')),
+                    label(payment['payment_method'] as String) + (canViewBillAmounts ? ' • ${money(payment['amount_paise'])}' : '') + ' • ' + label(payment['status'] as String))),
                 const Divider(),
                 if (canViewBillAmounts) ...[
                   _totalRow('Subtotal', money(order['subtotal_paise'])),
