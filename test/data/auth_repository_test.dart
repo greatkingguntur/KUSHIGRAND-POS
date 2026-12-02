@@ -69,6 +69,30 @@ void main() {
     expect(logs.single['action'], 'staff_created');
   });
 
+  test('owner can create and sign in a server account', () async {
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    final serverId = await auth.createStaff(
+      actor: owner,
+      displayName: 'Server One',
+      pin: '5678',
+      role: 'server',
+    );
+    final server = await auth.signIn(displayName: 'Server One', pin: '5678');
+    expect(server.user.id, serverId);
+    expect(server.user.role, 'server');
+    expect(server.can(PosPermission.takeOrders), isTrue);
+    expect(server.can(PosPermission.viewTables), isTrue);
+    final stored = await (await database.database).query(
+      'users', columns: ['role'], where: 'id = ?', whereArgs: [serverId],
+    );
+    expect(stored.single['role'], 'cashier');
+    final override = await (await database.database).query(
+      'staff_role_overrides', where: 'user_id = ?', whereArgs: [serverId],
+    );
+    expect(override.single['role'], 'server');
+  });
+
   test('owner can update existing staff permissions and changes are audited', () async {
     await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
     final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
