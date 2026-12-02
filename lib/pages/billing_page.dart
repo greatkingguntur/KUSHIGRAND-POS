@@ -24,17 +24,15 @@ class BillingPage extends StatefulWidget {
 }
 
 class _CustomizeBillingItemDialog extends StatefulWidget {
-  const _CustomizeBillingItemDialog({required this.item, required this.groups, required this.optionsByGroup, required this.allowSpecialInstructions});
+  const _CustomizeBillingItemDialog({required this.item, required this.groups, required this.optionsByGroup});
   final MenuItem item;
   final List<MenuModifierGroup> groups;
   final Map<String, List<MenuModifierOption>> optionsByGroup;
-  final bool allowSpecialInstructions;
   @override
   State<_CustomizeBillingItemDialog> createState() => _CustomizeBillingItemDialogState();
 }
 
 class _CustomizeBillingItemDialogState extends State<_CustomizeBillingItemDialog> {
-  final TextEditingController instruction = TextEditingController();
   final Map<String, List<MenuModifierOption>> selected = {};
   String? validation;
   @override
@@ -42,8 +40,6 @@ class _CustomizeBillingItemDialogState extends State<_CustomizeBillingItemDialog
     super.initState();
     for (final group in widget.groups) { selected[group.id] = []; }
   }
-  @override
-  void dispose() { instruction.dispose(); super.dispose(); }
   void _submit() {
     for (final group in widget.groups) {
       final count = selected[group.id]!.length;
@@ -55,7 +51,6 @@ class _CustomizeBillingItemDialogState extends State<_CustomizeBillingItemDialog
     Navigator.of(context).pop({
       'ids': selected.values.expand((values) => values).map((option) => option.id).toList(),
       'names': selected.values.expand((values) => values).map((option) => option.name).toList(),
-      'instruction': instruction.text.trim(),
       'price': selected.values.expand((values) => values).fold<int>(0, (sum, option) => sum + option.priceDeltaPaise),
     });
   }
@@ -286,7 +281,6 @@ class _BillingPageState extends State<BillingPage> {
       context: context,
       builder: (_) => _CustomizeBillingItemDialog(
         item: item, groups: groups, optionsByGroup: optionsByGroup,
-        allowSpecialInstructions: false,
       ),
     );
     if (result == null || !mounted) return;
