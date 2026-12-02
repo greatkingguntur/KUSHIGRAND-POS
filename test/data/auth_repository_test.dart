@@ -93,6 +93,17 @@ void main() {
     expect(override.single['role'], 'server');
   });
 
+  test('cashier role receives billing permissions by default', () async {
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    await auth.createStaff(actor: owner, displayName: 'Cashier One', pin: '4321', role: 'cashier');
+    final cashier = await auth.signIn(displayName: 'Cashier One', pin: '4321');
+    expect(cashier.can(PosPermission.collectPayments), isTrue);
+    expect(cashier.can(PosPermission.viewBillAmounts), isTrue);
+    expect(cashier.can(PosPermission.completeOrders), isTrue);
+    expect(cashier.can(PosPermission.managePricesAndTax), isFalse);
+  });
+
   test('kitchen role can update kitchen status but server role cannot', () async {
     await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
     final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
