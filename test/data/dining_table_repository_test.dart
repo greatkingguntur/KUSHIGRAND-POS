@@ -116,4 +116,51 @@ void main() {
       throwsA(isA<ArgumentError>()));
     expect(await (await database.database).query('dining_tables'), isEmpty);
   });
+
+  test('sections, floor-plan metadata and operational states are persisted', () async {
+    final sectionId = await tables.saveSection(actor: owner, name: 'Patio');
+    final id = await tables.saveTable(actor: owner, name: 'P1', capacity: 4,
+      sectionId: sectionId, shape: 'round', positionX: 0.35, positionY: 0.6);
+    final row = (await tables.getTables(sectionId: sectionId)).single;
+    expect(row['section_name'], 'Patio');
+    expect(row['shape'], 'round');
+    expect((row['position_x'] as num).toDouble(), 0.35);
+    await tables.setOperationalStatus(actor: owner, tableId: id, status: 'cleaning');
+    expect((await tables.getTables(sectionId: sectionId)).single['operational_status'], 'cleaning');
+    await tables.setOperationalStatus(actor: owner, tableId: id, status: 'ready');
+  });
+
+  test('reservation idempotency, capacity and status transitions are enforced', () async {
+    final id = await tables.saveTable(actor: owner, name: 'R1', capacity: 2);
+    final at = DateTime.now().add(const Duration(days: 1));
+    final reservationId = await tables.createReservation(actor: owner,
+      idempotencyKey: 'reservation-test-1', guestName: 'Guest', partySize: 2,
+      reservationAt: at, tableId: id);
+    final repeated = await tables.createReservation(actor: owner,
+      idempotencyKey: 'reservation-test-1', guestName: 'Guest', partySize: 2,
+      reservationAt: at, tableId: id);
+    expect(repeated, reservationId);
+    await expectLater(tables.createReservation(actor: owner,
+      idempotencyKey: 'reservation-test-2', guestName: 'Second', partySize: 2,
+      reservationAt: at.add(const Duration(minutes: 30)), tableId: id),
+      throwsA(isA<StateError>()));
+    await tables.updateReservationStatus(actor: owner, reservationId: reservationId, status: 'seated');
+    expect((await tables.getReservations(from: at.subtract(const Duration(hours: 1)),
+      to: at.add(const Duration(hours: 1)))).single['status'], 'seated');
+  });
+
+  test('active order can be transferred only to an available table', () async {
+    final from = await tables.saveTable(actor: owner, name: 'A1', capacity: 4);
+    final to = await tables.saveTable(actor: owner, name: 'A2', capacity: 4);
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'transfer-order',
+      orderType: 'dine_in', tableId: from,
+      lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]);
+    await tables.transferActiveOrder(actor: owner, fromTableId: from, toTableId: to);
+    final db = await database.database;
+    final moved = await db.query('orders', columns: ['table_id'], where: 'id = ?', whereArgs: [order.id]);
+    expect(moved.single['table_id'], to);
+    await expectLater(tables.transferActiveOrder(actor: owner, fromTableId: from, toTableId: to),
+      throwsA(isA<StateError>()));
+  });
+
 }
