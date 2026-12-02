@@ -279,7 +279,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     PosPermission.viewTables => 'View tables and occupancy',
     PosPermission.manageTables => 'Create, edit and deactivate tables',
     PosPermission.sendKitchenOrders => 'Send orders to kitchen (KOT)',
-    PosPermission.viewBillAmounts => 'View bill amounts and collect payments',
+    PosPermission.viewBillAmounts => 'View bill amounts',
     PosPermission.viewSalesAmounts => 'View business sales totals and financial reports',
     PosPermission.collectPayments => 'Collect payments and record payment methods',
     PosPermission.completeOrders => 'Complete paid orders after service',
