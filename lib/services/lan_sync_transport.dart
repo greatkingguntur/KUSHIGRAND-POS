@@ -35,12 +35,14 @@ bool isTrustedLanAddress(InternetAddress address) {
 /// every event; use a private, isolated Wi-Fi network and do not expose this
 /// listener to the public internet.
 class LanSyncServer {
-  LanSyncServer(this._inbox, {required MasterTlsIdentity tlsIdentity, SyncInboxProcessor? processor})
+  LanSyncServer(this._inbox, {required MasterTlsIdentity tlsIdentity, SyncInboxProcessor? processor, AuthRepository? authRepository})
       : _processor = processor,
+        _authRepository = authRepository ?? AuthRepository(AppDatabase.instance),
         _tlsIdentity = tlsIdentity;
 
   final SyncInboxRepository _inbox;
   final SyncInboxProcessor? _processor;
+  final AuthRepository _authRepository;
   final MasterTlsIdentity _tlsIdentity;
   static const int _maxEventRequestBytes = 1024 * 1024;
   HttpServer? _server;
@@ -337,7 +339,7 @@ class LanSyncServer {
           decoded['display_name'] is! String || decoded['pin'] is! String) {
         throw const FormatException('Staff name and PIN are required.');
       }
-      final session = await AuthRepository(AppDatabase.instance).signIn(
+      final session = await _authRepository.signIn(
         displayName: decoded['display_name'] as String,
         pin: decoded['pin'] as String,
       );
