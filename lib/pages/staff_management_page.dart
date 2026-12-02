@@ -646,12 +646,12 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                             tooltip: 'Staff actions',
                             onSelected: (value) {
                               if (value == 'permissions') editPermissions(member);
-                              if (value == 'status') toggleActive(member);\n                              if (value == 'delete') deleteStaff(member);
+                              if (value == 'status') toggleActive(member);
                               if (value == 'delete') deleteStaff(member);
                             },
                             itemBuilder: (_) => [
                               const PopupMenuItem(value: 'permissions', child: Text('Edit permissions')),
-                              PopupMenuItem(value: 'status', child: Text(active ? 'Deactivate' : 'Reactivate')),\n                              const PopupMenuItem(value: 'delete', child: Text('Delete staff account')),
+                              PopupMenuItem(value: 'status', child: Text(active ? 'Deactivate' : 'Reactivate')),
                               const PopupMenuItem(value: 'delete', child: Text('Delete staff account', style: TextStyle(color: Colors.red))),
                             ],
                           ),
