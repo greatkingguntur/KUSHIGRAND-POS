@@ -60,6 +60,7 @@ class _AuthGateState extends State<AuthGate> {
   bool submitting = false;
   bool setup = false;
   bool showPin = false;
+  bool adminLogin = false;
   bool obscurePin = true;
   String? error;
   AuthSession? session;
@@ -73,7 +74,7 @@ class _AuthGateState extends State<AuthGate> {
   Future<void> _load() async {
     try {
       final needsSetup = await auth.needsOwnerSetup();
-      if (mounted) setState(() { setup = needsSetup; loading = false; });
+      if (mounted) setState(() { setup = needsSetup; adminLogin = needsSetup; loading = false; });
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); loading = false; });
     }
@@ -113,199 +114,155 @@ class _AuthGateState extends State<AuthGate> {
   Widget build(BuildContext context) {
     if (session != null) {
       return PosShell(session: session!, onSignOut: () => setState(() {
-        session = null;
-        showPin = false;
-        pin.clear();
+        session = null; showPin = false; pin.clear();
       }));
     }
-    if (loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
+    if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
 
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 420;
     final theme = Theme.of(context);
     const blue = Color(0xFF2476E8);
-    return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
+
+    if (adminLogin) {
+      return Scaffold(
+        body: Container(
+          decoration: const BoxDecoration(gradient: LinearGradient(
+            begin: Alignment.topCenter, end: Alignment.bottomCenter,
             colors: [Colors.white, Color(0xFFFDFEFF), Color(0xFFE7F0FF)],
             stops: [0, 0.55, 1],
-          ),
-        ),
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
+          )),
+          child: SafeArea(child: LayoutBuilder(builder: (context, constraints) =>
+            SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(compact ? 16 : 28, 28, compact ? 16 : 28, 24),
               child: ConstrainedBox(
                 constraints: BoxConstraints(minHeight: constraints.maxHeight - 52),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 560),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 42),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Container(
-                                width: 58,
-                                height: 58,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFD83B55),
-                                  borderRadius: BorderRadius.circular(17),
-                                  boxShadow: const [BoxShadow(color: Color(0x22333333), blurRadius: 12, offset: Offset(0, 4))],
-                                ),
-                                child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 36),
-                              ),
-                              const SizedBox(width: 12),
-                              const Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('KUSHIGRAND', style: TextStyle(fontSize: 17, height: 1.05, color: Color(0xFF252525), fontWeight: FontWeight.w500, letterSpacing: 0.3)),
-                                  Text('POS', style: TextStyle(fontSize: 32, height: 1.05, color: Colors.black, fontWeight: FontWeight.w900, letterSpacing: -1)),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        Card(
-                          color: Colors.white,
-                          elevation: 5,
-                          shadowColor: const Color(0x18000000),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(horizontal: compact ? 22 : 40, vertical: compact ? 28 : 38),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(setup ? 'Create Account' : 'Sign In',
-                                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.black)),
-                                const SizedBox(height: 12),
-                                Text(setup ? 'Set up your restaurant owner account' : 'to access Account',
-                                  style: const TextStyle(fontSize: 18, color: Color(0xFF242424))),
-                                const SizedBox(height: 28),
-                                TextField(
-                                  controller: name,
-                                  enabled: !showPin,
-                                  textCapitalization: TextCapitalization.words,
-                                  textInputAction: TextInputAction.next,
-                                  autofillHints: const [AutofillHints.username],
-                                  decoration: InputDecoration(
-                                    hintText: 'Staff name',
-                                    filled: true,
-                                    fillColor: Colors.white,
-                                    contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFDADADA))),
-                                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFDADADA))),
-                                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: blue, width: 1.5)),
-                                  ),
-                                ),
-                                if (showPin) ...[
-                                  const SizedBox(height: 14),
-                                  TextField(
-                                    controller: pin,
-                                    obscureText: obscurePin,
-                                    keyboardType: TextInputType.number,
-                                    textInputAction: TextInputAction.done,
-                                    autofillHints: const [AutofillHints.password],
-                                    maxLength: 8,
-                                    autofocus: true,
-                                    onSubmitted: (_) { if (!submitting) _submit(); },
-                                    decoration: InputDecoration(
-                                      hintText: setup ? 'Create 4–8 digit PIN' : 'Enter 4–8 digit PIN',
-                                      counterText: '',
-                                      suffixIcon: IconButton(
-                                        tooltip: obscurePin ? 'Show PIN' : 'Hide PIN',
-                                        onPressed: () => setState(() => obscurePin = !obscurePin),
-                                        icon: Icon(obscurePin ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                                      ),
-                                      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                                    ),
-                                  ),
-                                ],
-                                if (setup && !showPin) ...[
-                                  const SizedBox(height: 10),
-                                  const Text('The first account created on this device becomes the restaurant owner.', style: TextStyle(color: Colors.black54, fontSize: 12)),
-                                ],
-                                if (error != null) ...[
-                                  const SizedBox(height: 12),
-                                  Text(error!, style: TextStyle(color: theme.colorScheme.error)),
-                                ],
-                                const SizedBox(height: 22),
-                                SizedBox(
-                                  height: 52,
-                                  child: FilledButton(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: blue,
-                                      foregroundColor: Colors.white,
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                                    ),
-                                    onPressed: submitting ? null : (showPin ? _submit : _continueToPin),
-                                    child: submitting
-                                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                      : Text(showPin ? (setup ? 'Create account' : 'Sign In') : 'Continue', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                                  ),
-                                ),
-                                if (!showPin) ...[
-                                  const SizedBox(height: 22),
-                                  const Row(children: [
-                                    Expanded(child: Divider(color: Color(0xFFD9E0E8))),
-                                    Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('or', style: TextStyle(color: Color(0xFF9AA9B9), fontSize: 16))),
-                                    Expanded(child: Divider(color: Color(0xFFD9E0E8))),
-                                  ]),
-                                  const SizedBox(height: 22),
-                                  OutlinedButton.icon(
-                                    onPressed: null,
-                                    icon: const Icon(Icons.g_mobiledata, size: 30, color: Color(0xFF4285F4)),
-                                    label: const Text('Sign in with Google'),
-                                    style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size.fromHeight(52),
-                                      foregroundColor: Colors.black54,
-                                      disabledForegroundColor: Colors.black54,
-                                      side: const BorderSide(color: Color(0xFFDADADA)),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 22),
-                                  const Center(child: Text.rich(TextSpan(
-                                    style: TextStyle(fontSize: 15, color: Colors.black87),
-                                    children: [TextSpan(text: 'New to KushiGrand? '), TextSpan(text: 'Contact Us', style: TextStyle(fontWeight: FontWeight.bold))],
-                                  ))),
-                                ] else ...[
-                                  TextButton(
-                                    onPressed: () => setState(() { showPin = false; pin.clear(); error = null; }),
-                                    child: const Text('Change staff name'),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 34),
-                        const Divider(color: blue, thickness: 1.4, indent: 20, endIndent: 20),
-                        const SizedBox(height: 16),
-                        const Text('© 2026 KushiGrand POS', textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.black87)),
-                        const SizedBox(height: 8),
-                        const Text('Privacy     Terms & conditions', textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 14, color: Colors.black87)),
-                      ],
-                    ),
-                  ),
-                ),
+                child: Center(child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+                    Padding(padding: const EdgeInsets.only(bottom: 42), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Container(width: 58, height: 58, decoration: BoxDecoration(
+                        color: const Color(0xFFD83B55), borderRadius: BorderRadius.circular(17)),
+                        child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 36)),
+                      const SizedBox(width: 12),
+                      const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('KUSHIGRAND', style: TextStyle(fontSize: 17, height: 1.05, color: Color(0xFF252525), fontWeight: FontWeight.w500)),
+                        Text('POS', style: TextStyle(fontSize: 32, height: 1.05, color: Colors.black, fontWeight: FontWeight.w900)),
+                      ]),
+                    ])),
+                    Card(color: Colors.white, elevation: 5, shadowColor: const Color(0x18000000),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                      child: Padding(padding: EdgeInsets.symmetric(horizontal: compact ? 22 : 40, vertical: compact ? 28 : 38),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          Text(setup ? 'Create Admin Account' : 'Admin Sign In',
+                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.black)),
+                          const SizedBox(height: 12),
+                          Text(setup ? 'Set up your restaurant owner account' : 'to access Admin Account',
+                            style: const TextStyle(fontSize: 18, color: Color(0xFF242424))),
+                          const SizedBox(height: 28),
+                          TextField(controller: name, enabled: !showPin, textCapitalization: TextCapitalization.words,
+                            textInputAction: TextInputAction.next,
+                            decoration: InputDecoration(hintText: 'Admin name', contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFDADADA))))),
+                          if (showPin) ...[
+                            const SizedBox(height: 14),
+                            TextField(controller: pin, obscureText: obscurePin, keyboardType: TextInputType.number,
+                              maxLength: 8, autofocus: true, textInputAction: TextInputAction.done,
+                              onSubmitted: (_) { if (!submitting) _submit(); },
+                              decoration: InputDecoration(hintText: setup ? 'Create 4–8 digit PIN' : 'Enter 4–8 digit PIN',
+                                counterText: '', contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
+                                suffixIcon: IconButton(onPressed: () => setState(() => obscurePin = !obscurePin),
+                                  icon: Icon(obscurePin ? Icons.visibility_outlined : Icons.visibility_off_outlined)),
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)))),
+                          ],
+                          if (error != null) ...[const SizedBox(height: 12), Text(error!, style: TextStyle(color: theme.colorScheme.error))],
+                          const SizedBox(height: 22),
+                          SizedBox(height: 52, child: FilledButton(
+                            style: FilledButton.styleFrom(backgroundColor: blue, foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9))),
+                            onPressed: submitting ? null : (showPin ? _submit : _continueToPin),
+                            child: submitting ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : Text(showPin ? (setup ? 'Create Admin Account' : 'Sign In') : 'Continue', style: const TextStyle(fontSize: 17)))),
+                          if (!showPin) ...[
+                            const SizedBox(height: 22),
+                            const Row(children: [Expanded(child: Divider(color: Color(0xFFD9E0E8))),
+                              Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('or', style: TextStyle(color: Color(0xFF9AA9B9)))),
+                              Expanded(child: Divider(color: Color(0xFFD9E0E8)))]),
+                            const SizedBox(height: 22),
+                            OutlinedButton.icon(onPressed: null, icon: const Icon(Icons.g_mobiledata, size: 30, color: Color(0xFF4285F4)),
+                              label: const Text('Sign in with Google'),
+                              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), disabledForegroundColor: Colors.black54,
+                                side: const BorderSide(color: Color(0xFFDADADA)))),
+                            const SizedBox(height: 22),
+                            const Center(child: Text('Admin access for KushiGrand', style: TextStyle(fontSize: 15))),
+                          ] else
+                            TextButton(onPressed: () => setState(() { showPin = false; pin.clear(); error = null; }), child: const Text('Change admin name')),
+                          TextButton(onPressed: () => setState(() { adminLogin = false; showPin = false; pin.clear(); error = null; }),
+                            child: const Text('Staff Login')),
+                        ]))),
+                    const SizedBox(height: 34),
+                    const Divider(color: blue, thickness: 1.4, indent: 20, endIndent: 20),
+                    const SizedBox(height: 16),
+                    const Text('© 2026 KushiGrand POS', textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    const Text('Privacy     Terms & conditions', textAlign: TextAlign.center),
+                  ]),
+                )),
               ),
+            ),
+          )),
+        ),
+      );
+    }
+
+    // Staff retain the original single-screen name + PIN login.
+    return Scaffold(
+      body: SafeArea(child: Center(child: SingleChildScrollView(
+        padding: EdgeInsets.all(compact ? 20 : 28),
+        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440),
+          child: Card(elevation: 2, clipBehavior: Clip.antiAlias,
+            child: Padding(padding: EdgeInsets.all(compact ? 22 : 32),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Center(child: Container(width: 76, height: 76,
+                  decoration: BoxDecoration(color: theme.colorScheme.primaryContainer, borderRadius: BorderRadius.circular(22)),
+                  child: Icon(Icons.restaurant_menu_rounded, size: 42, color: theme.colorScheme.primary))),
+                const SizedBox(height: 18),
+                Text('KUSHIGRAND POS', textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+                const SizedBox(height: 6),
+                Text('Staff sign in', textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                const SizedBox(height: 28),
+                TextField(controller: name, textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next, autofillHints: const [AutofillHints.username],
+                  decoration: const InputDecoration(labelText: 'Staff name', hintText: 'Enter your registered name',
+                    prefixIcon: Icon(Icons.person_outline), border: OutlineInputBorder())),
+                const SizedBox(height: 16),
+                TextField(controller: pin, obscureText: obscurePin, keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done, autofillHints: const [AutofillHints.password], maxLength: 8,
+                  onSubmitted: (_) { if (!submitting) _submit(); },
+                  decoration: InputDecoration(labelText: 'PIN', hintText: 'Enter 4–8 digit PIN',
+                    prefixIcon: const Icon(Icons.lock_outline), border: const OutlineInputBorder(), counterText: '',
+                    suffixIcon: IconButton(tooltip: obscurePin ? 'Show PIN' : 'Hide PIN',
+                      onPressed: () => setState(() => obscurePin = !obscurePin),
+                      icon: Icon(obscurePin ? Icons.visibility_outlined : Icons.visibility_off_outlined)))),
+                if (error != null) ...[const SizedBox(height: 16), Text(error!, style: TextStyle(color: theme.colorScheme.error))],
+                const SizedBox(height: 24),
+                SizedBox(height: 52, child: FilledButton.icon(
+                  onPressed: submitting ? null : _submit,
+                  icon: submitting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.login),
+                  label: Text(submitting ? 'Please wait…' : 'Sign in'))),
+                Align(alignment: Alignment.center, child: TextButton(
+                  onPressed: () => setState(() { adminLogin = true; error = null; }),
+                  child: const Text('Admin Login'))),
+              ]),
             ),
           ),
         ),
-      ),
+      ))),
     );
   }
 }
