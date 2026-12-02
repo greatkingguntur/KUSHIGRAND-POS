@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 17;
+  static const int schemaVersion = 18;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -43,10 +43,14 @@ class AppDatabase {
     await _createAdvancedKitchenSchema(db, includeItemColumns: true);
     await _createStaffRoleOverrides(db);
     await _createRestaurantProfileSchema(db);
+    await _createDiningTableManagementSchema(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
     // Additive migrations preserve existing restaurant data.
+    if (oldVersion < 18) {
+      await _createDiningTableManagementSchema(db);
+    }
     if (oldVersion < 17) {
       await _createRestaurantProfileSchema(db);
     }
@@ -147,6 +151,62 @@ class AppDatabase {
   }
 
 
+
+
+  /// Additive table operations schema. Existing tables and active orders are
+  /// retained; default section and operational status are backfilled safely.
+  Future<void> _createDiningTableManagementSchema(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS dining_table_sections (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )''');
+    await db.execute('''CREATE TABLE IF NOT EXISTS dining_table_reservations (
+      id TEXT PRIMARY KEY,
+      guest_name TEXT NOT NULL,
+      guest_phone TEXT,
+      party_size INTEGER NOT NULL CHECK (party_size BETWEEN 1 AND 50),
+      reservation_at_utc_ms INTEGER NOT NULL,
+      duration_minutes INTEGER NOT NULL DEFAULT 90 CHECK (duration_minutes BETWEEN 15 AND 720),
+      status TEXT NOT NULL DEFAULT 'booked'
+        CHECK (status IN ('booked','seated','completed','cancelled','no_show')),
+      table_id TEXT,
+      notes TEXT,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      created_by_user_id TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (table_id) REFERENCES dining_tables(id) ON DELETE SET NULL,
+      FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_table_reservations_time ON dining_table_reservations(status, reservation_at_utc_ms)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_table_reservations_table ON dining_table_reservations(table_id, status)');
+    final columns = await db.rawQuery('PRAGMA table_info(dining_tables)');
+    final names = columns.map((row) => row['name'] as String).toSet();
+    if (!names.contains('section_id')) {
+      await db.execute('ALTER TABLE dining_tables ADD COLUMN section_id TEXT REFERENCES dining_table_sections(id) ON DELETE SET NULL');
+    }
+    if (!names.contains('operational_status')) {
+      await db.execute("ALTER TABLE dining_tables ADD COLUMN operational_status TEXT NOT NULL DEFAULT 'ready' CHECK (operational_status IN ('ready','cleaning','blocked'))");
+    }
+    if (!names.contains('shape')) {
+      await db.execute("ALTER TABLE dining_tables ADD COLUMN shape TEXT NOT NULL DEFAULT 'rectangle' CHECK (shape IN ('rectangle','round','square'))");
+    }
+    if (!names.contains('position_x')) {
+      await db.execute('ALTER TABLE dining_tables ADD COLUMN position_x REAL NOT NULL DEFAULT 0');
+    }
+    if (!names.contains('position_y')) {
+      await db.execute('ALTER TABLE dining_tables ADD COLUMN position_y REAL NOT NULL DEFAULT 0');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await db.insert('dining_table_sections', {
+      'id': 'default-main-floor', 'name': 'Main Floor', 'sort_order': 0,
+      'is_active': 1, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
 
   Future<void> _createRestaurantProfileSchema(Database db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS restaurant_profile (
