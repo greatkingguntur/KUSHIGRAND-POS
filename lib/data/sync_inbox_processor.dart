@@ -219,8 +219,19 @@ class SyncInboxProcessor {
     }
     final serverId = payload.containsKey('assigned_server_user_id') ? payload['assigned_server_user_id'] : old['assigned_server_user_id'];
     if (serverId is String) {
-      final server = await txn.query('users', columns: ['id'], where: 'id = ? AND is_active = 1', whereArgs: [serverId], limit: 1);
-      if (server.isEmpty) throw const SyncDependencyPending('Waiting for the assigned server account before applying its table.');
+      final server = await txn.rawQuery("""
+        SELECT u.id FROM users u LEFT JOIN staff_role_overrides r ON r.user_id = u.id
+        WHERE u.id = ? AND u.is_active = 1 AND (u.role = 'server' OR r.role = 'server')
+      """, [serverId]);
+      if (server.isEmpty) throw const SyncDependencyPending('Waiting for the assigned active server account before applying its table.');
+    }
+    final shape = payload['shape'] ?? old['shape'] ?? 'rectangle';
+    final positionX = payload['position_x'] ?? old['position_x'] ?? 0.0;
+    final positionY = payload['position_y'] ?? old['position_y'] ?? 0.0;
+    if (shape is! String || !['rectangle', 'round', 'square'].contains(shape) ||
+        positionX is! num || !positionX.isFinite || positionX < 0 || positionX > 1 ||
+        positionY is! num || !positionY.isFinite || positionY < 0 || positionY > 1) {
+      throw const FormatException('Dining table floor-plan metadata is invalid.');
     }
     final status = payload['operational_status'] ?? old['operational_status'] ?? 'ready';
     if (status is! String || !['ready', 'cleaning', 'blocked'].contains(status)) {
@@ -230,9 +241,9 @@ class SyncInboxProcessor {
       'name': name.trim(), 'capacity': capacity,
       'is_active': payload['is_active'] == false ? 0 : (payload['is_active'] == true ? 1 : (old['is_active'] ?? 1)),
       'section_id': sectionId, 'operational_status': status,
-      'shape': payload['shape'] ?? old['shape'] ?? 'rectangle',
-      'position_x': payload['position_x'] ?? old['position_x'] ?? 0.0,
-      'position_y': payload['position_y'] ?? old['position_y'] ?? 0.0,
+      'shape': shape,
+      'position_x': positionX.toDouble(),
+      'position_y': positionY.toDouble(),
       'assigned_server_user_id': serverId,
       'merge_group_id': payload.containsKey('merge_group_id') ? payload['merge_group_id'] : old['merge_group_id'],
     };
@@ -240,6 +251,35 @@ class SyncInboxProcessor {
       await txn.insert('dining_tables', {'id': id, ...values, 'sort_order': 0});
     } else {
       await txn.update('dining_tables', values, where: 'id = ?', whereArgs: [id]);
+    }
+
+    final previousGroupId = old['merge_group_id'] as String?;
+    final groupId = values['merge_group_id'] as String?;
+    if (groupId != null) {
+      final primaryId = payload['primary_table_id'];
+      if (primaryId is! String || primaryId.isEmpty) {
+        throw const FormatException('Merged table event is missing its primary table.');
+      }
+      final primary = await txn.query('dining_tables', columns: ['id'],
+        where: 'id = ?', whereArgs: [primaryId], limit: 1);
+      if (primary.isEmpty) {
+        throw const SyncDependencyPending('Waiting for the primary merged table before applying its group.');
+      }
+      final group = await txn.query('dining_table_groups', where: 'id = ?', whereArgs: [groupId], limit: 1);
+      final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+      if (group.isEmpty) {
+        await txn.insert('dining_table_groups', {'id': groupId, 'primary_table_id': primaryId,
+          'name': null, 'created_by_user_id': null, 'created_at_utc_ms': now, 'updated_at_utc_ms': now});
+      } else {
+        await txn.update('dining_table_groups', {'primary_table_id': primaryId, 'updated_at_utc_ms': now},
+          where: 'id = ?', whereArgs: [groupId]);
+      }
+    } else if (previousGroupId != null) {
+      final remaining = await txn.query('dining_tables', columns: ['id'],
+        where: 'merge_group_id = ?', whereArgs: [previousGroupId], limit: 1);
+      if (remaining.isEmpty) {
+        await txn.delete('dining_table_groups', where: 'id = ?', whereArgs: [previousGroupId]);
+      }
     }
   }
 
