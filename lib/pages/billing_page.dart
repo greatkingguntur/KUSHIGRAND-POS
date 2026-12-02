@@ -159,6 +159,19 @@ class _BillingPageState extends State<BillingPage> {
   Future<void> addCustomizedItem(MenuItem item) async {
     final groups = await customizationRepository.getGroups(menuItemId: item.id, activeOnly: true);
     if (!mounted) return;
+
+    // Load modifier options before opening the dialog. Keeping asynchronous
+    // FutureBuilders inside the route caused inherited-widget dependents to
+    // outlive the dialog during the Add to bill pop/rebuild on some devices.
+    final optionsByGroup = <String, List<MenuModifierOption>>{};
+    for (final group in groups) {
+      optionsByGroup[group.id] = await customizationRepository.getOptions(
+        group.id,
+        availableOnly: true,
+      );
+      if (!mounted) return;
+    }
+
     final selected = <String, List<MenuModifierOption>>{};
     for (final group in groups) {
       selected[group.id] = [];
@@ -170,7 +183,7 @@ class _BillingPageState extends State<BillingPage> {
       builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, refresh) =>
         AlertDialog(
           title: Text('Customize ${item.name}'),
-          content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 460), child: SingleChildScrollView(child: Column(
+          content: SizedBox(width: PosResponsive.dialogWidth(dialogContext, maxWidth: 460), child: SingleChildScrollView(child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -179,31 +192,22 @@ class _BillingPageState extends State<BillingPage> {
                 Text(group.selectionMin == group.selectionMax
                   ? 'Select ${group.selectionMin}'
                   : 'Select ${group.selectionMin}–${group.selectionMax}'),
-                FutureBuilder<List<MenuModifierOption>>(
-                  future: customizationRepository.getOptions(group.id, availableOnly: true),
-                  builder: (context, snapshot) {
-                    final options = snapshot.data ?? const <MenuModifierOption>[];
-                    if (snapshot.connectionState != ConnectionState.done) {
-                      return const LinearProgressIndicator();
-                    }
-                    return Column(children: options.map((option) {
-                      final chosen = selected[group.id]!.any((entry) => entry.id == option.id);
-                      return CheckboxListTile(
-                        dense: true, contentPadding: EdgeInsets.zero,
-                        title: Text(option.name),
-                        subtitle: Text(option.priceDeltaPaise == 0 ? 'No extra charge' : '+${money(option.priceDeltaPaise)}'),
-                        value: chosen,
-                        onChanged: (value) => refresh(() {
-                          if (value == true) {
-                            if (selected[group.id]!.length < group.selectionMax) selected[group.id]!.add(option);
-                          } else {
-                            selected[group.id]!.removeWhere((entry) => entry.id == option.id);
-                          }
-                        }),
-                      );
-                    }).toList());
-                  },
-                ),
+                Column(children: (optionsByGroup[group.id] ?? const <MenuModifierOption>[]).map((option) {
+                  final chosen = selected[group.id]!.any((entry) => entry.id == option.id);
+                  return CheckboxListTile(
+                    dense: true, contentPadding: EdgeInsets.zero,
+                    title: Text(option.name),
+                    subtitle: Text(option.priceDeltaPaise == 0 ? 'No extra charge' : '+${money(option.priceDeltaPaise)}'),
+                    value: chosen,
+                    onChanged: (value) => refresh(() {
+                      if (value == true) {
+                        if (selected[group.id]!.length < group.selectionMax) selected[group.id]!.add(option);
+                      } else {
+                        selected[group.id]!.removeWhere((entry) => entry.id == option.id);
+                      }
+                    }),
+                  );
+                }).toList()),
                 const Divider(),
               ],
               TextField(controller: instruction, maxLength: 160,
