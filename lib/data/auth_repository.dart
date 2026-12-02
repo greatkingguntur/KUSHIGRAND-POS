@@ -138,7 +138,7 @@ class AuthRepository {
         : roleOverrides.single['role'] as String;
     final permissionRows = await db.query(
       'user_permissions',
-      columns: ['permission'],
+      columns: ['permission', 'granted'],
       where: 'user_id = ? AND granted = 1',
       whereArgs: [userId],
     );
@@ -168,7 +168,7 @@ class AuthRepository {
     required String displayName,
     required String pin,
     required String role,
-    Set<PosPermission> permissions = const {},
+    Set<PosPermission>? permissions,
   }) async {
     if (!actor.isOwner) throw const AuthException('Only the owner can manage staff.');
     _validate(displayName, pin);
@@ -201,7 +201,7 @@ class AuthRepository {
           'updated_at_utc_ms': now,
         });
       }
-      final effectivePermissions = Set<PosPermission>.of(permissions);
+      final effectivePermissions = Set<PosPermission>.of(permissions ?? _roleDefaults[role] ?? const <PosPermission>{});
       // Store both grants and denials so role defaults cannot silently grant
       // actions that the owner left unchecked during staff creation.
       for (final permission in PosPermission.values) {
