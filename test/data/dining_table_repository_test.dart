@@ -36,6 +36,31 @@ void main() {
 
   tearDown(() async => database.close());
 
+  test('deleted table name can be reused without unique constraint failure', () async {
+    final originalId = await tables.saveTable(actor: owner, name: 'T03', capacity: 2);
+    await tables.deleteTable(actor: owner, tableId: originalId);
+
+    final recreatedId = await tables.saveTable(actor: owner, name: 'T03', capacity: 4);
+    expect(recreatedId, originalId);
+    final active = await tables.getTables();
+    expect(active.where((row) => row['name'] == 'T03'), hasLength(1));
+    expect(active.single['capacity'], 4);
+  });
+
+  test('bulk create reactivates previously deleted table names', () async {
+    final originalId = await tables.saveTable(actor: owner, name: 'T01', capacity: 2);
+    await tables.deleteTable(actor: owner, tableId: originalId);
+
+    final count = await tables.createTablesBulk(actor: owner, tables: [
+      {'name': 'T01', 'capacity': 2, 'shape': 'square', 'position_x': 0.0, 'position_y': 0.0},
+      {'name': 'T02', 'capacity': 2, 'shape': 'square', 'position_x': 0.5, 'position_y': 0.0},
+    ]);
+    expect(count, 2);
+    final active = await tables.getTables();
+    expect(active.map((row) => row['name']).toSet(), {'T01', 'T02'});
+    expect(active.firstWhere((row) => row['name'] == 'T01')['id'], originalId);
+  });
+
   test('owner can create, edit and deactivate a table with audit and sync records', () async {
     final id = await tables.saveTable(actor: owner, name: 'T1', capacity: 4);
     expect((await tables.getTables()).single['name'], 'T1');
