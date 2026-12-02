@@ -117,7 +117,12 @@ class DiningTableRepository {
           where: 'id = ? AND is_active = 1', whereArgs: [sectionId], limit: 1);
         if (section.isEmpty) throw StateError('Selected floor or section is unavailable.');
       }
-      final tableId = id ?? _id();
+      // Names are globally unique, including soft-deleted rows. Reuse the
+      // existing row/ID when a deleted table name is created again.
+      final namedRows = id == null
+          ? await txn.query('dining_tables', where: 'name = ?', whereArgs: [cleanName], limit: 1)
+          : <Map<String, Object?>>[];
+      final tableId = id ?? (namedRows.isNotEmpty ? namedRows.single['id'] as String : _id());
       final existing = await txn.query('dining_tables', where: 'id = ?', whereArgs: [tableId], limit: 1);
       final payload = <String, Object?>{
         'id': tableId, 'name': cleanName, 'capacity': capacity,
@@ -136,6 +141,8 @@ class DiningTableRepository {
           'name': cleanName, 'capacity': capacity, 'section_id': sectionId,
           'shape': shape, 'position_x': positionX, 'position_y': positionY,
           'assigned_server_user_id': assignedServerUserId,
+          'is_active': 1,
+          'operational_status': 'ready',
         }, where: 'id = ?', whereArgs: [tableId]);
       }
       await _auditAndQueue(txn, actor,
@@ -172,8 +179,9 @@ class DiningTableRepository {
         if (section.isEmpty) throw StateError('Selected floor or section is unavailable.');
       }
       for (final table in tables) {
-        final id = _id();
         final name = (table['name'] as String).trim();
+        final prior = await txn.query('dining_tables', where: 'name = ?', whereArgs: [name], limit: 1);
+        final id = prior.isEmpty ? _id() : prior.single['id'] as String;
         final payload = <String, Object?>{
           'id': id, 'name': name, 'capacity': table['capacity'],
           'section_id': sectionId ?? 'default-main-floor',
@@ -181,13 +189,18 @@ class DiningTableRepository {
           'position_y': table['position_y'], 'assigned_server_user_id': null,
           'is_active': true,
         };
-        await txn.insert('dining_tables', {
+        final row = {
           'id': id, 'name': name, 'capacity': table['capacity'], 'is_active': 1,
           'sort_order': 0, 'section_id': sectionId ?? 'default-main-floor',
           'shape': table['shape'], 'position_x': table['position_x'],
           'position_y': table['position_y'], 'assigned_server_user_id': null,
           'operational_status': 'ready',
-        });
+        };
+        if (prior.isEmpty) {
+          await txn.insert('dining_tables', row);
+        } else {
+          await txn.update('dining_tables', row, where: 'id = ?', whereArgs: [id]);
+        }
         await _auditAndQueue(txn, actor, action: 'dining_table_created',
           entityType: 'dining_table', entityId: id, payload: payload, key: 'dining-table');
       }
