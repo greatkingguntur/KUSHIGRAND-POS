@@ -52,7 +52,7 @@ class _OrdersPageState extends State<OrdersPage> {
     }
   }
 
-  bool get canViewBillAmounts => widget.actor.can(PosPermission.viewBillAmounts) || widget.actor.can(PosPermission.viewSalesAmounts);
+  bool get canViewBillAmounts => widget.actor.can(PosPermission.viewBillAmounts) || widget.actor.can(PosPermission.viewSalesAmounts) || widget.actor.can(PosPermission.collectPayments);
   bool get canCollectPayments => widget.actor.can(PosPermission.collectPayments);
 
   String money(Object? value) {
