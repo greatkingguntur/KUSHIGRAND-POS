@@ -16,6 +16,7 @@ class DiningTablesPage extends StatefulWidget {
 
 class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerProviderStateMixin {
   final repository = DiningTableRepository(AppDatabase.instance);
+  final GlobalKey _floorPlanKey = GlobalKey();
   late final TabController tabs;
   List<Map<String, Object?>> tables = [];
   List<Map<String, Object?>> sections = [];
@@ -205,7 +206,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
   Widget _buildFloorPlan(BuildContext context) {
     if (tables.isEmpty) return const Center(child: Text('Add tables to place them on the floor plan.'));
     return LayoutBuilder(builder: (context, constraints) {
-      return Stack(children: [
+      return Stack(key: _floorPlanKey, children: [
         Positioned.fill(child: Container(
           margin: const EdgeInsets.only(top: 12, bottom: 12),
           decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor),
@@ -217,7 +218,28 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
           Positioned(
             left: ((table['position_x'] as num?)?.toDouble() ?? 0) * (constraints.maxWidth - 112),
             top: 56 + ((table['position_y'] as num?)?.toDouble() ?? 0) * 430,
-            child: SizedBox(width: 104, height: 74, child: _tableCard(context, table, compact: true)),
+            child: Draggable<Map<String, Object?>>(
+              data: table,
+              feedback: Material(color: Colors.transparent, child: SizedBox(width: 104, height: 74, child: _tableCard(context, table, compact: true))),
+              childWhenDragging: Opacity(opacity: 0.25, child: SizedBox(width: 104, height: 74, child: _tableCard(context, table, compact: true))),
+              onDragEnd: (details) async {
+                if (!details.wasAccepted || !canManage) return;
+                final box = _floorPlanKey.currentContext?.findRenderObject() as RenderBox?;
+                if (box == null) return;
+                final local = box.globalToLocal(details.offset + const Offset(52, 37));
+                if (!box.size.contains(local)) return;
+                final px = ((local.dx - 52) / (box.size.width - 104).clamp(1.0, double.infinity)).clamp(0.0, 1.0).toDouble();
+                final py = ((local.dy - 56) / 430).clamp(0.0, 1.0).toDouble();
+                try {
+                  await repository.saveTable(actor: widget.actor, id: table['id'] as String,
+                    name: table['name'] as String, capacity: table['capacity'] as int,
+                    sectionId: table['section_id'] as String?, shape: table['shape'] as String? ?? 'rectangle',
+                    positionX: px, positionY: py, assignedServerUserId: table['assigned_server_user_id'] as String?);
+                  await refresh();
+                } catch (e) { _message(e); }
+              },
+              child: SizedBox(width: 104, height: 74, child: _tableCard(context, table, compact: true)),
+            ),
           ),
       ]);
     });
