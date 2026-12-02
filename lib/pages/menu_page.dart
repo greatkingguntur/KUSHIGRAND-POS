@@ -655,7 +655,7 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
     final dialogHeight = (screen.height * 0.62).clamp(240.0, 520.0);
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-      title: Text('Review imported items (\${widget.items.length})'),
+      title: Text('Review imported items (${widget.items.length})'),
       content: SizedBox(
         width: dialogWidth,
         height: dialogHeight,
@@ -677,7 +677,7 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
                     children: [
                       Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleSmall),
-                      Text('Source page: \${item.sourcePage ?? 'Unknown'}'),
+                      Text('Source page: ${item.sourcePage ?? 'Unknown'}'),
                       const SizedBox(height: 6),
                       TextField(
                         controller: prices[item.id],
@@ -706,7 +706,7 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
             for (final item in widget.items) {
               final price = _parsePrice(prices[item.id]!.text);
               if (price == null) {
-                setState(() => validation = 'Enter a valid price for \${item.name}.');
+                setState(() => validation = 'Enter a valid price for ${item.name}.');
                 return;
               }
               approvals.add({'id': item.id, 'price_paise': price});
