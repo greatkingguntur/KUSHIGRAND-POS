@@ -97,6 +97,12 @@ class _AuthGateState extends State<AuthGate> {
     try {
       if (setup) await auth.bootstrapOwner(displayName: name.text, pin: pin.text);
       final signedIn = await auth.signIn(displayName: name.text, pin: pin.text);
+      if (adminLogin && !signedIn.isOwner) {
+        throw const AuthException('This account does not have administrator access. Use Staff Login.');
+      }
+      if (!adminLogin && signedIn.isOwner) {
+        throw const AuthException('Use Admin Login for the owner account.');
+      }
       if (mounted) setState(() { session = signedIn; submitting = false; });
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); submitting = false; });
