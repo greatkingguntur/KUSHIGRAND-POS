@@ -780,7 +780,7 @@ class _OrdersPageState extends State<OrdersPage> {
       if (dateRange != null) {
         final d = DateTime.fromMillisecondsSinceEpoch(o['created_at_utc_ms'] as int).toLocal();
         final from = DateTime(dateRange!.start.year, dateRange!.start.month, dateRange!.start.day);
-        final to = DateTime(dateRange!.end.year, dateRange!.end.month, dateRange!.day, 23, 59, 59, 999);
+        final to = DateTime(dateRange!.end.year, dateRange!.end.month, dateRange!.end.day, 23, 59, 59, 999);
         if (d.isBefore(from) || d.isAfter(to)) return false;
       }
       return true;
