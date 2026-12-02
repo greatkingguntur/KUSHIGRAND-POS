@@ -259,33 +259,6 @@ class AuthRepository {
     });
   }
 
-  Future<void> deleteStaff({
-    required AuthSession actor,
-    required String userId,
-  }) async {
-    if (!actor.isOwner) throw const AuthException('Only the owner can manage staff.');
-    if (userId == actor.user.id) throw StateError('The owner account cannot be deleted.');
-    final db = await _database.database;
-    await db.transaction((txn) async {
-      final members = await txn.query('users',
-        columns: ['id', 'display_name'],
-        where: "id = ? AND role != 'owner'",
-        whereArgs: [userId],
-        limit: 1,
-      );
-      if (members.isEmpty) throw StateError('Staff account not found or cannot be deleted.');
-      await txn.insert('audit_logs', {
-        'id': _id(),
-        'actor_user_id': actor.user.id,
-        'action': 'staff_deleted',
-        'entity_type': 'user',
-        'entity_id': userId,
-        'details_json': jsonEncode({'display_name': members.single['display_name']}),
-        'created_at_utc_ms': _now(),
-      });
-      await txn.delete('users', where: 'id = ?', whereArgs: [userId]);
-    });
-  }
   Future<void> setStaffActive({
     required AuthSession actor,
     required String userId,
