@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 18;
+  static const int schemaVersion = 19;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -148,6 +148,9 @@ class AppDatabase {
     if (oldVersion < 18) {
       await _createDiningTableManagementSchema(db);
     }
+    if (oldVersion < 19) {
+      await _upgradeDiningTableOperationsSchema(db);
+    }
   }
 
 
@@ -208,6 +211,29 @@ class AppDatabase {
       'id': 'default-main-floor', 'name': 'Main Floor', 'sort_order': 0,
       'is_active': 1, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
     }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  /// Adds server assignment and table-group metadata without rewriting existing rows.
+  Future<void> _upgradeDiningTableOperationsSchema(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(dining_tables)');
+    final names = columns.map((row) => row['name'] as String).toSet();
+    if (!names.contains('assigned_server_user_id')) {
+      await db.execute('ALTER TABLE dining_tables ADD COLUMN assigned_server_user_id TEXT REFERENCES users(id) ON DELETE SET NULL');
+    }
+    if (!names.contains('merge_group_id')) {
+      await db.execute('ALTER TABLE dining_tables ADD COLUMN merge_group_id TEXT');
+    }
+    await db.execute('''CREATE TABLE IF NOT EXISTS dining_table_groups (
+      id TEXT PRIMARY KEY,
+      primary_table_id TEXT NOT NULL,
+      name TEXT,
+      created_by_user_id TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (primary_table_id) REFERENCES dining_tables(id) ON DELETE CASCADE,
+      FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_dining_tables_merge_group ON dining_tables(merge_group_id)');
   }
 
   Future<void> _createRestaurantProfileSchema(Database db) async {
