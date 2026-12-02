@@ -292,7 +292,7 @@ class OrderRepository {
           'unit_price_paise': unitPrice,
           'tax_rate_basis_points': taxRate,
           'discount_paise': 0,
-          'line_total_paise': base + tax,
+          'line_total_paise': base + (taxMode == 'exclusive' ? tax : 0),
           'notes': line.notes?.trim().isEmpty ?? true ? null : line.notes!.trim(),
           'created_at_utc_ms': now,
         });
@@ -510,6 +510,8 @@ class OrderRepository {
         'id': orderId, 'order_number': orderNumber, 'order_type': orderType,
         'table_id': tableId, 'subtotal_paise': subtotal, 'discount_paise': discountPaise,
         'service_charge_paise': serviceChargePaise, 'tax_paise': adjustedTax,
+        'cgst_paise': cgst, 'sgst_paise': sgst, 'igst_paise': igst,
+        'gst_rate_basis_points': gstRate, 'gst_treatment': gstTreatment,
         'total_paise': total, 'created_at_utc_ms': now, 'items': snapshots.map((item) => {...item, 'modifiers': modifierSnapshots[item['id']] ?? const []}).toList(),
       });
       await txn.insert('sync_queue', {
