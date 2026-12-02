@@ -1,5 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
+import '../widgets/pos_responsive.dart';
 import '../data/app_database.dart';
 import '../data/menu_repository.dart';
 import '../data/menu_customization_repository.dart';
@@ -101,7 +103,7 @@ class _MenuPageState extends State<MenuPage> {
     final saved = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialog) => AlertDialog(
         title: Text(item == null ? 'Add menu item' : 'Edit menu item'),
-        content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 420), child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: name, decoration: const InputDecoration(labelText: 'Item name')),
           TextField(controller: desc, decoration: const InputDecoration(labelText: 'Description'), maxLines: 2),
           TextField(controller: sku, textCapitalization: TextCapitalization.characters,
@@ -152,7 +154,7 @@ class _MenuPageState extends State<MenuPage> {
     final approved = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialog) => AlertDialog(
         title: const Text('Review imported menu item'),
-        content: SizedBox(width: 380, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 380), child: Column(mainAxisSize: MainAxisSize.min, children: [
           Align(alignment: Alignment.centerLeft, child: Text(item.name, style: Theme.of(ctx).textTheme.titleMedium)),
           const SizedBox(height: 8),
           Text('Source page: ${item.sourcePage ?? 'Unknown'}. Confirm the printed price and applicable GST before approval.'),
@@ -256,7 +258,7 @@ class _MenuPageState extends State<MenuPage> {
           return AlertDialog(
             title: const Text('Menu variations & add-ons'),
             content: SizedBox(
-              width: 520,
+              width: PosResponsive.dialogWidth(context, maxWidth: 520),
               height: 560,
               child: Column(
                 children: [
@@ -411,7 +413,7 @@ class _MenuPageState extends State<MenuPage> {
             final assignedIds = snapshot.data![1].map((g) => g.id).toSet();
             return AlertDialog(
               title: Text('Variants & add-ons • ${item.name}'),
-              content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
+              content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 520), child: SingleChildScrollView(child: Column(
                 mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final group in allGroups) Card(child: ExpansionTile(
@@ -481,7 +483,7 @@ class _MenuPageState extends State<MenuPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return Padding(padding: EdgeInsets.all(PosResponsive.pagePadding(context)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, runSpacing: 8, children: [
         Text('Menu management', style: Theme.of(context).textTheme.headlineSmall),
         Wrap(spacing: 8, children: [
@@ -654,7 +656,7 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
     final dialogWidth = (screen.width - 32).clamp(280.0, 560.0);
     final dialogHeight = (screen.height * 0.62).clamp(240.0, 520.0);
     return AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      insetPadding: PosResponsive.dialogInset(context),
       title: Text('Review imported items (${widget.items.length})'),
       content: SizedBox(
         width: dialogWidth,

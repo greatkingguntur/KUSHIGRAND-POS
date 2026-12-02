@@ -2,6 +2,8 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
+import '../widgets/pos_responsive.dart';
 import 'package:printing/printing.dart';
 
 import '../data/app_database.dart';

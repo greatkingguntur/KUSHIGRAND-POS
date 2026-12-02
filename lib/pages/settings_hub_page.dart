@@ -1,6 +1,8 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../widgets/pos_responsive.dart';
+
 import '../data/auth_repository.dart';
 import 'printer_settings_page.dart';
 import 'kitchen_station_management_page.dart';
@@ -16,7 +18,7 @@ class SettingsHubPage extends StatelessWidget {
     final canManage = ['owner', 'manager'].contains(actor.user.role);
     final canManageStations = actor.can(PosPermission.manageKitchenStations);
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(PosResponsive.pagePadding(context)),
       children: [
         Text('Settings', style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 8),

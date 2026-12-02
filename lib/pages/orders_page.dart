@@ -1,6 +1,8 @@
 // ignore_for_file: prefer_interpolation_to_compose_strings, curly_braces_in_flow_control_structures
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
+import '../widgets/pos_responsive.dart';
 import 'package:printing/printing.dart';
 
 import '../data/app_database.dart';
@@ -324,7 +326,7 @@ class _OrdersPageState extends State<OrdersPage> {
         builder: (context, refreshDialog) => AlertDialog(
           title: const Text('Split order into bills'),
           content: SizedBox(
-            width: 620,
+            width: PosResponsive.dialogWidth(context, maxWidth: 620),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -618,7 +620,7 @@ class _OrdersPageState extends State<OrdersPage> {
         return AlertDialog(
           title: Text('Order ${order['order_number']}'),
           content: SizedBox(
-            width: 520,
+            width: PosResponsive.dialogWidth(context, maxWidth: 520),
             child: SingleChildScrollView(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -777,7 +779,7 @@ class _OrdersPageState extends State<OrdersPage> {
         ]),
       ),
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.symmetric(horizontal: PosResponsive.pagePadding(context)),
         child: DropdownButtonFormField<String>(
           initialValue: filter,
           decoration: const InputDecoration(labelText: 'Show orders', border: OutlineInputBorder(), isDense: true),

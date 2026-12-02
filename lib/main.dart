@@ -343,7 +343,7 @@ class _PosShellState extends State<PosShell> {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 700;
+    final wide = MediaQuery.sizeOf(context).width >= 840;
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [
@@ -418,7 +418,7 @@ class _PosShellState extends State<PosShell> {
               ]);
             },
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: MediaQuery.sizeOf(context).width < 360 ? 4 : 12),
         ],
       ),
       body: Row(children: [

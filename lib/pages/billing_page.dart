@@ -4,6 +4,8 @@ import 'dart:math';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../widgets/pos_responsive.dart';
+
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import '../data/menu_repository.dart';
@@ -165,7 +167,7 @@ class _BillingPageState extends State<BillingPage> {
       builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, refresh) =>
         AlertDialog(
           title: Text('Customize ${item.name}'),
-          content: SizedBox(width: 460, child: SingleChildScrollView(child: Column(
+          content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 460), child: SingleChildScrollView(child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -392,8 +394,9 @@ class _BillingPageState extends State<BillingPage> {
       (selectedCategoryId == null || item.categoryId == selectedCategoryId) &&
       item.name.toLowerCase().contains(search)).toList();
     return LayoutBuilder(builder: (context, constraints) {
-      final tablet = constraints.maxWidth >= 900;
+      final tablet = constraints.maxWidth >= 960;
       final compact = constraints.maxWidth < 600;
+      final narrow = constraints.maxWidth < 380;
       final searchField = TextField(
         controller: searchController,
         decoration: InputDecoration(
@@ -426,9 +429,9 @@ class _BillingPageState extends State<BillingPage> {
           : GridView.builder(
               padding: const EdgeInsets.all(5),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: compact ? 2 : 3,
-                mainAxisSpacing: 9, crossAxisSpacing: 9,
-                childAspectRatio: compact ? 1.28 : 1.45,
+                crossAxisCount: compact ? 2 : constraints.maxWidth >= 700 ? 3 : 2,
+                mainAxisSpacing: 8, crossAxisSpacing: 8,
+                childAspectRatio: narrow ? 1.05 : compact ? 1.18 : 1.38,
               ),
               itemCount: filtered.length,
               itemBuilder: (context, index) {
@@ -516,9 +519,10 @@ class _BillingPageState extends State<BillingPage> {
           const SizedBox(width: 12), SizedBox(width: 360, child: cartPanel),
         ]));
       }
-      return Padding(padding: const EdgeInsets.all(10), child: Column(children: [
+      return Padding(padding: EdgeInsets.all(PosResponsive.pagePadding(context)), child: Column(children: [
         searchField, const SizedBox(height: 8), categoriesStrip(), const SizedBox(height: 8),
-        menuGrid(), const SizedBox(height: 8), SizedBox(height: compact ? 270 : 320, child: cartPanel),
+        menuGrid(), const SizedBox(height: 8),
+        SizedBox(height: (constraints.maxHeight * (compact ? .44 : .48)).clamp(250.0, 380.0).toDouble(), child: cartPanel),
       ]));
     });
   }
@@ -662,7 +666,7 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
     return AlertDialog(
       title: const Text('Billing adjustments & payment'),
       content: SizedBox(
-        width: 440,
+        width: PosResponsive.dialogWidth(context, maxWidth: 440),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
