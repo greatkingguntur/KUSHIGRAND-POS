@@ -415,6 +415,41 @@ class PosShell extends StatefulWidget {
 
 class _PosShellState extends State<PosShell> {
   int selectedIndex = 0;
+  late final List<Widget?> _pageCache;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageCache = List<Widget?>.filled(destinations.length, null);
+    _pageCache[0] = DashboardPage(actor: widget.session);
+    TerminalSyncRuntime.instance.start();
+    // WorkManager persists the schedule beyond this widget/app process.
+    unawaited(TerminalBackgroundSyncScheduler.instance.ensureScheduledIfPaired());
+  }
+
+  Widget _pageAt(int index) {
+    return _pageCache[index] ??= switch (index) {
+      0 => DashboardPage(actor: widget.session),
+      1 => BillingPage(actor: widget.session),
+      2 => MenuPage(actor: widget.session),
+      3 => OrdersPage(actor: widget.session),
+      4 => KitchenPage(actor: widget.session),
+      5 => DiningTablesPage(actor: widget.session),
+      6 => SalesReportsPage(actor: widget.session),
+      7 => InventoryPage(actor: widget.session),
+      8 => SettingsHubPage(actor: widget.session),
+      9 => BackupManagementPage(actor: widget.session),
+      _ => FeaturePlaceholder(title: destinations[index].label),
+    };
+  }
+
+  void _selectPage(int index) {
+    if (index < 0 || index >= destinations.length) return;
+    setState(() {
+      selectedIndex = index;
+      _pageAt(index);
+    });
+  }
 
   @override
   void initState() {
@@ -609,26 +644,17 @@ class _PosShellState extends State<PosShell> {
       body: Row(children: [
         if (wide) NavigationRail(
           selectedIndex: selectedIndex,
-          onDestinationSelected: (value) => setState(() => selectedIndex = value),
+          onDestinationSelected: _selectPage,
           labelType: NavigationRailLabelType.all,
           destinations: destinations.map((item) => NavigationRailDestination(
             icon: item.icon, selectedIcon: item.selectedIcon, label: Text(item.label),
           )).toList(),
         ),
         if (wide) const VerticalDivider(width: 1),
-        Expanded(child: switch (selectedIndex) {
-          0 => DashboardPage(actor: widget.session),
-          1 => BillingPage(actor: widget.session),
-          2 => MenuPage(actor: widget.session),
-          3 => OrdersPage(actor: widget.session),
-          4 => KitchenPage(actor: widget.session),
-          5 => DiningTablesPage(actor: widget.session),
-          6 => SalesReportsPage(actor: widget.session),
-          7 => InventoryPage(actor: widget.session),
-          8 => SettingsHubPage(actor: widget.session),
-          9 => BackupManagementPage(actor: widget.session),
-          _ => FeaturePlaceholder(title: destinations[selectedIndex].label),
-        }),
+        Expanded(child: IndexedStack(
+          index: selectedIndex,
+          children: _pageCache.map((page) => page ?? const SizedBox.shrink()).toList(growable: false),
+        )),
       ]),
       bottomNavigationBar: wide ? null : NavigationBar(
         // Keep the phone navigation to five destinations. The previous ten-item
@@ -638,7 +664,7 @@ class _PosShellState extends State<PosShell> {
           if (value == 4) {
             _showMoreNavigation(context);
           } else {
-            setState(() => selectedIndex = value);
+            _selectPage(value);
           }
         },
         destinations: const [
@@ -789,7 +815,7 @@ class _PosShellState extends State<PosShell> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         onTap: () {
           Navigator.pop(context);
-          setState(() => selectedIndex = index);
+          _selectPage(index);
         },
       ),
     );
@@ -815,7 +841,7 @@ class _PosShellState extends State<PosShell> {
       ),
     );
     if (selected != null && mounted) {
-      setState(() => selectedIndex = selected);
+      _selectPage(selected);
     }
   }
 }
