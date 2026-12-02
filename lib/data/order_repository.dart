@@ -410,7 +410,7 @@ class OrderRepository {
         'discount_paise': discountPaise, 'service_charge_paise': serviceChargePaise,
         'tax_paise': adjustedTax, 'cgst_paise': cgst, 'sgst_paise': sgst,
         'igst_paise': igst, 'gst_rate_basis_points': gstRate,
-        'gst_treatment': gstTreatment, 'total_paise': total,
+        'gst_treatment': gstTreatment, 'gst_tax_mode': taxMode, 'total_paise': total,
         'notes': notes?.trim(), 'idempotency_key': key, 'device_id': deviceId,
         'created_by_user_id': actor.user.id, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
       });
@@ -512,7 +512,7 @@ class OrderRepository {
         'service_charge_paise': serviceChargePaise, 'tax_paise': adjustedTax,
         'cgst_paise': cgst, 'sgst_paise': sgst, 'igst_paise': igst,
         'gst_rate_basis_points': gstRate, 'gst_treatment': gstTreatment,
-        'total_paise': total, 'created_at_utc_ms': now, 'items': snapshots.map((item) => {...item, 'modifiers': modifierSnapshots[item['id']] ?? const []}).toList(),
+        'gst_tax_mode': taxMode, 'total_paise': total, 'created_at_utc_ms': now, 'items': snapshots.map((item) => {...item, 'modifiers': modifierSnapshots[item['id']] ?? const []}).toList(),
       });
       await txn.insert('sync_queue', {
         'id': _id(), 'entity_type': 'order', 'entity_id': orderId, 'operation': 'upsert',
