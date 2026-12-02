@@ -88,6 +88,30 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
     } catch (e) { _message(e); }
   }
 
+  Future<void> bulkCreateTables() async {
+    final result = await showDialog<_BulkTableForm>(context: context,
+      builder: (_) => _BulkTableEditor(sections: sections, initialSectionId: sectionId));
+    if (!mounted || result == null) return;
+    final generated = <Map<String, Object?>>[];
+    for (var row = 0; row < result.rows; row++) {
+      for (var column = 0; column < result.columns; column++) {
+        final number = result.startNumber + row * result.columns + column;
+        generated.add({
+          'name': '${result.prefix}${number.toString().padLeft(result.padding, '0')}',
+          'capacity': result.capacity, 'section_id': result.sectionId,
+          'shape': result.shape,
+          'position_x': result.startX + column * result.spacingX,
+          'position_y': result.startY + row * result.spacingY,
+        });
+      }
+    }
+    try {
+      final count = await repository.createTablesBulk(actor: widget.actor, tables: generated);
+      await refresh();
+      if (mounted) _message('Created $count tables successfully.');
+    } catch (e) { _message(e); }
+  }
+
   Future<void> addSection() async {
     final controller = TextEditingController();
     final name = await showDialog<String>(context: context, builder: (context) => AlertDialog(
@@ -173,6 +197,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
             Row(children: [
               Expanded(child: Text('Table management', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold))),
               IconButton(tooltip: 'Refresh tables', onPressed: refresh, icon: const Icon(Icons.refresh)),
+              if (canManage) IconButton(tooltip: 'Bulk create tables', onPressed: bulkCreateTables, icon: const Icon(Icons.grid_on)),
               if (canManage) IconButton(tooltip: 'Add floor or section', onPressed: addSection, icon: const Icon(Icons.layers_outlined)),
             ]),
             const SizedBox(height: 12),
@@ -489,4 +514,101 @@ class _TransferDialog extends StatelessWidget {
       ])),
     actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
   );
+}
+
+class _BulkTableForm {
+  const _BulkTableForm({required this.rows, required this.columns, required this.prefix,
+    required this.startNumber, required this.padding, required this.capacity,
+    required this.sectionId, required this.shape, required this.startX, required this.startY,
+    required this.spacingX, required this.spacingY});
+  final int rows, columns, startNumber, padding, capacity;
+  final String prefix, shape;
+  final String? sectionId;
+  final double startX, startY, spacingX, spacingY;
+}
+
+class _BulkTableEditor extends StatefulWidget {
+  const _BulkTableEditor({required this.sections, this.initialSectionId});
+  final List<Map<String, Object?>> sections;
+  final String? initialSectionId;
+  @override State<_BulkTableEditor> createState() => _BulkTableEditorState();
+}
+
+class _BulkTableEditorState extends State<_BulkTableEditor> {
+  final rows = TextEditingController(text: '3');
+  final columns = TextEditingController(text: '5');
+  final start = TextEditingController(text: 'T01');
+  final capacity = TextEditingController(text: '2');
+  final startX = TextEditingController(text: '0.10');
+  final startY = TextEditingController(text: '0.15');
+  final spacingX = TextEditingController(text: '0.20');
+  final spacingY = TextEditingController(text: '0.35');
+  String? sectionId;
+  String shape = 'square';
+  String? error;
+  @override void initState() { super.initState(); sectionId = widget.initialSectionId ?? (widget.sections.isEmpty ? null : widget.sections.first['id'] as String); }
+  @override void dispose() {
+    rows.dispose(); columns.dispose(); start.dispose(); capacity.dispose();
+    startX.dispose(); startY.dispose(); spacingX.dispose(); spacingY.dispose(); super.dispose();
+  }
+  @override Widget build(BuildContext context) {
+    final r = int.tryParse(rows.text) ?? 0, c = int.tryParse(columns.text) ?? 0;
+    return AlertDialog(
+      title: const Text('Bulk create tables'),
+      content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          Expanded(child: TextField(controller: rows, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Rows'), onChanged: (_) => setState(() {}))),
+          const SizedBox(width: 10),
+          Expanded(child: TextField(controller: columns, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Columns'), onChanged: (_) => setState(() {}))),
+        ]),
+        TextField(controller: start, decoration: const InputDecoration(labelText: 'Starting table (e.g. T01)')),
+        TextField(controller: capacity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Seats per table')),
+        DropdownButtonFormField<String?>(initialValue: sectionId, decoration: const InputDecoration(labelText: 'Floor / section'),
+          items: [const DropdownMenuItem<String?>(value: null, child: Text('Main floor')),
+            ...widget.sections.map((x) => DropdownMenuItem<String?>(value: x['id'] as String, child: Text(x['name'] as String)))],
+          onChanged: (v) => setState(() => sectionId = v)),
+        DropdownButtonFormField<String>(initialValue: shape, decoration: const InputDecoration(labelText: 'Table shape'),
+          items: const [DropdownMenuItem(value: 'square', child: Text('Square')), DropdownMenuItem(value: 'rectangle', child: Text('Rectangle')), DropdownMenuItem(value: 'round', child: Text('Round'))],
+          onChanged: (v) => setState(() => shape = v ?? 'square')),
+        const SizedBox(height: 8),
+        const Align(alignment: Alignment.centerLeft, child: Text('Floor plan start position')),
+        Row(children: [
+          Expanded(child: TextField(controller: startX, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Start X (0–1)'))),
+          const SizedBox(width: 10),
+          Expanded(child: TextField(controller: startY, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Start Y (0–1)'))),
+        ]),
+        const Align(alignment: Alignment.centerLeft, child: Text('Spacing between table positions')),
+        Row(children: [
+          Expanded(child: TextField(controller: spacingX, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'X spacing'))),
+          const SizedBox(width: 10),
+          Expanded(child: TextField(controller: spacingY, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Y spacing'))),
+        ]),
+        const SizedBox(height: 8),
+        Align(alignment: Alignment.centerLeft, child: Text('Preview: ${r > 0 && c > 0 ? r * c : 0} tables • ${r > 0 && c > 0 ? r : 0} rows × ${c > 0 ? c : 0} columns')),
+        if (error != null) Align(alignment: Alignment.centerLeft, child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+      ]))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton.icon(onPressed: () {
+          final match = RegExp(r'^(.*?)(\\d+)$').firstMatch(start.text.trim());
+          final rowCount = int.tryParse(rows.text), colCount = int.tryParse(columns.text);
+          final seats = int.tryParse(capacity.text);
+          final sx = double.tryParse(startX.text), sy = double.tryParse(startY.text);
+          final dx = double.tryParse(spacingX.text), dy = double.tryParse(spacingY.text);
+          String? problem;
+          if (rowCount == null || colCount == null || rowCount < 1 || colCount < 1 || rowCount * colCount > 100) problem = 'Enter 1–100 tables using valid rows and columns.';
+          else if (match == null) problem = 'Starting table must end with a number, for example T01.';
+          else if (seats == null || seats < 1 || seats > 50) problem = 'Seats per table must be between 1 and 50.';
+          else if (sx == null || sy == null || dx == null || dy == null || sx < 0 || sy < 0 || dx <= 0 || dy <= 0 ||
+            sx + (colCount - 1) * dx > 1 || sy + (rowCount - 1) * dy > 1) problem = 'Positions and spacing must keep every table within 0–1.';
+          if (problem != null) { setState(() => error = problem); return; }
+          final digits = match!.group(2)!;
+          Navigator.pop(context, _BulkTableForm(rows: rowCount!, columns: colCount!,
+            prefix: match.group(1)!, startNumber: int.parse(digits), padding: digits.length,
+            capacity: seats!, sectionId: sectionId, shape: shape, startX: sx!, startY: sy!,
+            spacingX: dx!, spacingY: dy!));
+        }, icon: const Icon(Icons.grid_on), label: const Text('Create tables')),
+      ],
+    );
+  }
 }
