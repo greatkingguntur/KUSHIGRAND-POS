@@ -404,7 +404,6 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     }
     final theme = Theme.of(context);
     return LayoutBuilder(builder: (context, constraints) {
-      final compact = constraints.maxWidth < 600;
       return ListView(
         padding: EdgeInsets.fromLTRB(PosResponsive.pagePadding(context), PosResponsive.pagePadding(context), PosResponsive.pagePadding(context), 32),
         children: [

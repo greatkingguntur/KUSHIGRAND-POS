@@ -106,7 +106,7 @@ class _SalesReportsPageState extends State<SalesReportsPage> {
                 const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
               if (data != null) ...[
                 LayoutBuilder(builder: (context, constraints) {
-                  final columns = constraints.maxWidth >= 760 ? 3 : constraints.maxWidth >= 480 ? 2 : 1;
+                  final columns = PosResponsive.gridColumns(constraints, phone: 1, tablet: 2, wide: 3);
                   return GridView.count(
                     crossAxisCount: columns, shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
