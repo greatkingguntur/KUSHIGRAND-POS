@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 20;
+  static const int schemaVersion = 21;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -156,6 +156,9 @@ class AppDatabase {
     if (oldVersion < 20) {
       await _upgradeGstConfigurationSchema(db);
     }
+    if (oldVersion < 21) {
+      await _upgradeReservationTableAssignmentsSchema(db);
+    }
   }
 
 
@@ -216,6 +219,19 @@ class AppDatabase {
       'id': 'default-main-floor', 'name': 'Main Floor', 'sort_order': 0,
       'is_active': 1, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
     }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  /// Stores every table assigned to a reservation while keeping table_id as
+  /// the legacy primary-table field for older clients and reports.
+  Future<void> _upgradeReservationTableAssignmentsSchema(Database db) async {
+    final exists = await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'dining_table_reservations'");
+    if (exists.isEmpty) return;
+    final columns = await db.rawQuery('PRAGMA table_info(dining_table_reservations)');
+    final names = columns.map((row) => row['name'] as String).toSet();
+    if (!names.contains('table_ids_json')) {
+      await db.execute("ALTER TABLE dining_table_reservations ADD COLUMN table_ids_json TEXT NOT NULL DEFAULT '[]'");
+      await db.execute("UPDATE dining_table_reservations SET table_ids_json = json_array(table_id) WHERE table_id IS NOT NULL AND table_ids_json = '[]'");
+    }
   }
 
   /// Adds server assignment and table-group metadata without rewriting existing rows.
