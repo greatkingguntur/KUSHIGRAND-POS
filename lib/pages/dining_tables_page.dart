@@ -20,6 +20,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
   List<Map<String, Object?>> tables = [];
   List<Map<String, Object?>> sections = [];
   List<Map<String, Object?>> reservations = [];
+  List<Map<String, Object?>> servers = [];
   String? sectionId;
   bool loading = true;
   String? error;
@@ -43,10 +44,11 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
         repository.getSections(),
         repository.getTables(sectionId: sectionId),
         repository.getReservations(),
+        repository.getAssignableServers(),
       ]);
       if (mounted) {
         setState(() {
-          sections = results[0]; tables = results[1]; reservations = results[2]; loading = false;
+          sections = results[0]; tables = results[1]; reservations = results[2]; servers = results[3]; loading = false;
         });
       }
     } catch (e) {
@@ -96,6 +98,18 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
 
   void _message(Object e) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+  }
+
+  Future<String?> _chooseServer(String? current) async {
+    return showDialog<String>(context: context, builder: (context) => SimpleDialog(
+      title: const Text('Assign server'),
+      children: [
+        SimpleDialogOption(onPressed: () => Navigator.pop(context, '__none__'), child: const Text('Unassigned')),
+        for (final server in servers)
+          SimpleDialogOption(onPressed: () => Navigator.pop(context, server['id'] as String),
+            child: Text('\${server['display_name']}\${server['id'] == current ? ' • Current' : ''}')),
+      ],
+    )).then((value) => value ?? '__cancel__');
   }
 
   String _state(Map<String, Object?> table) {
@@ -225,6 +239,9 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
               onSelected: (value) async {
                 try {
                   if (value == 'edit') { await editTable(table: table); return; }
+                  if (value == 'assign_server') { final selected = await _chooseServer(table['assigned_server_user_id'] as String?); if (selected != '__cancel__') await repository.assignServer(actor: widget.actor, tableId: table['id'] as String, serverUserId: selected == '__none__' ? null : selected); await refresh(); return; }
+                  if (value == 'merge') { final target = await showDialog<String>(context: context, builder: (_) => _MergeDialog(tables: tables.where((t) => t['id'] != table['id'] && t['merge_group_id'] == null).toList())); if (target != null) await repository.mergeTables(actor: widget.actor, primaryTableId: table['id'] as String, tableIds: [table['id'] as String, target]); await refresh(); return; }
+                  if (value == 'split') { await repository.splitTableGroup(actor: widget.actor, tableId: table['id'] as String); await refresh(); return; }
                   if (value == 'transfer') {
                     final target = await showDialog<String>(context: context, builder: (_) => _TransferDialog(
                       source: table['id'] as String, available: tables.where((t) => t['id'] != table['id'] && _state(t) == 'Available').toList()));
@@ -237,6 +254,9 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'edit', child: Text('Edit table / position')),
+                const PopupMenuItem(value: 'assign_server', child: Text('Assign server')),
+                if (table['merge_group_id'] == null) const PopupMenuItem(value: 'merge', child: Text('Merge with another table')),
+                if (table['merge_group_id'] != null) const PopupMenuItem(value: 'split', child: Text('Split merged tables')),
                 if (table['active_order_id'] != null) const PopupMenuItem(value: 'transfer', child: Text('Transfer active order')),
                 const PopupMenuItem(value: 'ready', child: Text('Mark available / cleaned')),
                 const PopupMenuItem(value: 'cleaning', child: Text('Mark cleaning')),
@@ -392,6 +412,21 @@ class _ReservationEditorState extends State<_ReservationEditor> {
         Navigator.pop(context, _ReservationForm(guest.text.trim(), phone.text.trim().isEmpty ? null : phone.text.trim(), count, at, duration, tableId, notes.text.trim()));
       }, child: const Text('Save reservation')),
     ],
+  );
+}
+
+class _MergeDialog extends StatelessWidget {
+  const _MergeDialog({required this.tables});
+  final List<Map<String, Object?>> tables;
+  @override Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Merge tables'),
+    content: tables.isEmpty ? const Text('No other unmerged table is available.')
+      : SizedBox(width: 320, child: ListView(shrinkWrap: true, children: [
+        for (final table in tables) ListTile(title: Text(table['name'] as String),
+          subtitle: Text('\${table['capacity']} seats'),
+          onTap: () => Navigator.pop(context, table['id'] as String)),
+      ])),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
   );
 }
 
