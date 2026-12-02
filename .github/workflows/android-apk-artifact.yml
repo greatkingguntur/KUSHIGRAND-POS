@@ -96,15 +96,53 @@ jobs:
           print("Verified Android compileSdk = 37")
           PY
 
-      - name: Build Android debug APK
-        run: flutter build apk --debug
+      - name: Build Main POS APK
+        run: |
+          flutter build apk --debug --dart-define=POS_APP=main
+          mkdir -p build/pos-artifacts
+          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-main-pos.apk
 
-      - name: Verify APK exists and report size
+      - name: Configure unique Server POS application ID
         shell: bash
         run: |
-          test -s build/app/outputs/flutter-apk/app-debug.apk
-          ls -lh build/app/outputs/flutter-apk/app-debug.apk
-          sha256sum build/app/outputs/flutter-apk/app-debug.apk
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          source = gradle_file.read_text()
+          updated, replacements = re.subn(
+              r'(?m)^(\\s*applicationId\\s*=\\s*)"com\\.kushigrand\\.pos"(\\s*)
+      - name: Publish Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kushigrand-main-and-server-apks-${{ github.sha }}
+          path: build/pos-artifacts/*.apk
+          if-no-files-found: error
+          retention-days: 14
+,
+              r'\\g<1>"com.kushigrand.server"\\g<2>',
+              source,
+          )
+          if replacements != 1:
+              raise SystemExit(f"Expected one applicationId, found {replacements}")
+          gradle_file.write_text(updated)
+          if 'applicationId = "com.kushigrand.server"' not in updated:
+              raise SystemExit("Server application ID was not applied")
+          PY
+
+      - name: Build Server Waiter APK
+        run: |
+          flutter build apk --debug --dart-define=POS_APP=server
+          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-server-pos.apk
+
+      - name: Verify APKs exist and report sizes
+        shell: bash
+        run: |
+          test -s build/pos-artifacts/kushigrand-main-pos.apk
+          test -s build/pos-artifacts/kushigrand-server-pos.apk
+          ls -lh build/pos-artifacts/*.apk
+          sha256sum build/pos-artifacts/*.apk
 
       - name: Publish Android APK artifact
         uses: actions/upload-artifact@v4
