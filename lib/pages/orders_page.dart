@@ -620,7 +620,7 @@ class _OrdersPageState extends State<OrdersPage> {
       final splitBills = await advancedBilling.getSplitBills(id);
       final receiptHistory = await advancedBilling.getReceiptPrintHistory(id);
       if (!mounted) return;
-      await showDialog<void>(context: context, builder: (dialogContext) {
+      final detailsAction = await showDialog<String>(context: context, builder: (dialogContext) {
         return AlertDialog(
           title: Text('Order ${order['order_number']}'),
           content: SizedBox(
@@ -748,10 +748,7 @@ class _OrdersPageState extends State<OrdersPage> {
             if (['owner', 'manager'].contains(widget.actor.user.role) &&
                 order['payment_status'] == 'paid')
               TextButton.icon(
-                onPressed: () async {
-                  Navigator.pop(dialogContext);
-                  await _refundOrder(order);
-                },
+                onPressed: () => Navigator.pop(dialogContext, 'refund'),
                 icon: const Icon(Icons.currency_exchange),
                 label: const Text('Refund full amount'),
               ),
@@ -760,6 +757,12 @@ class _OrdersPageState extends State<OrdersPage> {
           ],
         );
       });
+      // Wait until the order-details route is fully removed before opening
+      // the refund dialog. Stacking dialogs during the same route transition
+      // can trigger Flutter's inherited-element deactivation assertion.
+      if (detailsAction == 'refund' && mounted) {
+        await _refundOrder(order);
+      }
     } catch (e) {
       if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.toString())));
     }
