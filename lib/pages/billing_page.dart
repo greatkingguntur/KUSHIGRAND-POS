@@ -714,18 +714,25 @@ class _BillingPageState extends State<BillingPage> {
                 style: Theme.of(context).textTheme.bodySmall),
               if (details.isNotEmpty) Text(details,
                 style: Theme.of(context).textTheme.bodySmall),
+              if (widget.actor.user.role == 'server')
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: submitting || pendingCheckout != null
+                        ? null : () => _editLineInstructions(line),
+                    icon: Icon(line.instruction.isEmpty ? Icons.note_add_outlined : Icons.edit_note, size: 18),
+                    label: Text(line.instruction.isEmpty ? 'Add instructions' : 'Edit instructions'),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      visualDensity: VisualDensity.compact,
+                      minimumSize: const Size(0, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
+                ),
             ],
           )),
           Text(money(unitPrice * line.quantity)),
-          if (widget.actor.user.role == 'server')
-            IconButton(
-              tooltip: line.instruction.isEmpty ? 'Add preparation instructions' : 'Edit preparation instructions',
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              onPressed: submitting || pendingCheckout != null
-                  ? null : () => _editLineInstructions(line),
-              icon: Icon(line.instruction.isEmpty ? Icons.note_add_outlined : Icons.edit_note),
-            ),
           IconButton(
             tooltip: 'Remove line',
             onPressed: submitting || pendingCheckout != null
