@@ -23,6 +23,7 @@ enum PosPermission {
   viewSalesAmounts,
   collectPayments,
   completeOrders,
+  updateKitchenStatus,
 }
 
 class AuthenticatedUser {
@@ -68,7 +69,7 @@ class AuthRepository {
     'manager': {PosPermission.manageMenu, PosPermission.takeOrders, PosPermission.viewOrders, PosPermission.viewTables, PosPermission.manageTables, PosPermission.sendKitchenOrders},
     'cashier': {PosPermission.takeOrders, PosPermission.viewOrders, PosPermission.viewTables, PosPermission.sendKitchenOrders},
     'server': {PosPermission.takeOrders, PosPermission.viewOrders, PosPermission.viewTables, PosPermission.sendKitchenOrders},
-    'kitchen': {PosPermission.viewOrders, PosPermission.sendKitchenOrders},
+    'kitchen': {PosPermission.viewOrders, PosPermission.sendKitchenOrders, PosPermission.updateKitchenStatus},
   };
 
   static String _id() {
