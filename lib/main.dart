@@ -452,14 +452,6 @@ class _PosShellState extends State<PosShell> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    TerminalSyncRuntime.instance.start();
-    // WorkManager persists the schedule beyond this widget/app process.
-    unawaited(TerminalBackgroundSyncScheduler.instance.ensureScheduledIfPaired());
-  }
-
-  @override
   void dispose() {
     TerminalSyncRuntime.instance.stop();
     super.dispose();
