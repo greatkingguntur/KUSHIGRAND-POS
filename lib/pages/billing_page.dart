@@ -488,7 +488,7 @@ class _BillingPageState extends State<BillingPage> {
     final filtered = menuItems.where((item) =>
       (selectedCategoryId == null || item.categoryId == selectedCategoryId) &&
       item.name.toLowerCase().contains(search)).toList();
-    return LayoutBuilder(builder: (context, constraints) {
+    return Material(color: Theme.of(context).scaffoldBackgroundColor, child: LayoutBuilder(builder: (context, constraints) {
       final tablet = constraints.maxWidth >= 960;
       final compact = constraints.maxWidth < 600;
       final narrow = constraints.maxWidth < 380;
@@ -673,7 +673,7 @@ class _BillingPageState extends State<BillingPage> {
             : cartPanel),
         ]),
       );
-    });
+    }));
   }
 
   Widget _categoryTile(String label, String? id) {
