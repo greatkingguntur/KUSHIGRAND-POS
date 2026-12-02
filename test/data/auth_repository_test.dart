@@ -104,6 +104,24 @@ void main() {
     expect(cashier.can(PosPermission.managePricesAndTax), isFalse);
   });
 
+  test('custom permissions are added to the selected role defaults', () async {
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    await auth.createStaff(
+      actor: owner,
+      displayName: 'Custom Cashier',
+      pin: '4321',
+      role: 'cashier',
+      permissions: {PosPermission.managePricesAndTax},
+    );
+    final cashier = await auth.signIn(displayName: 'Custom Cashier', pin: '4321');
+    expect(cashier.user.role, 'cashier');
+    expect(cashier.can(PosPermission.collectPayments), isTrue);
+    expect(cashier.can(PosPermission.viewBillAmounts), isTrue);
+    expect(cashier.can(PosPermission.completeOrders), isTrue);
+    expect(cashier.can(PosPermission.managePricesAndTax), isTrue);
+  });
+
   test('kitchen role can update kitchen status but server role cannot', () async {
     await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
     final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
