@@ -198,6 +198,27 @@ void main() {
       tableIds: [first, second]), throwsA(isA<StateError>()));
   });
 
+  test('merged seating is treated as one occupied unit and transfers as a group', () async {
+    final first = await tables.saveTable(actor: owner, name: 'Group-A', capacity: 4);
+    final second = await tables.saveTable(actor: owner, name: 'Group-B', capacity: 4);
+    final destination = await tables.saveTable(actor: owner, name: 'Group-C', capacity: 4);
+    await tables.mergeTables(actor: owner, primaryTableId: first, tableIds: [first, second]);
+    await orders.createOrder(actor: owner, idempotencyKey: 'merged-order-1',
+      orderType: 'dine_in', tableId: first,
+      lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]);
+    await expectLater(orders.createOrder(actor: owner, idempotencyKey: 'merged-order-2',
+      orderType: 'dine_in', tableId: second,
+      lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]),
+      throwsA(isA<StateError>()));
+    expect((await tables.getAvailableTables()).map((row) => row['id']), isNot(contains(second)));
+    await tables.transferActiveOrder(actor: owner, fromTableId: second, toTableId: destination);
+    final db = await database.database;
+    final active = await db.query('orders', columns: ['table_id'], where: "status NOT IN ('completed','cancelled')");
+    expect(active.single['table_id'], destination);
+    expect((await tables.getAvailableTables()).map((row) => row['id']), contains(first));
+    expect((await tables.getAvailableTables()).map((row) => row['id']), contains(second));
+  });
+
   test('seated reservation remains attached to its table until completed', () async {
     final id = await tables.saveTable(actor: owner, name: 'Seated-R1', capacity: 4);
     final at = DateTime.now().add(const Duration(hours: 1));
