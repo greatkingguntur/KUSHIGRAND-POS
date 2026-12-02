@@ -139,7 +139,7 @@ class AuthRepository {
     final permissionRows = await db.query(
       'user_permissions',
       columns: ['permission', 'granted'],
-      where: 'user_id = ? AND granted = 1',
+      where: 'user_id = ?',
       whereArgs: [userId],
     );
     // A complete permission snapshot (including explicit denials) overrides role defaults.
