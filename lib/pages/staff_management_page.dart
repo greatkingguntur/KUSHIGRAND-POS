@@ -368,6 +368,49 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
+  Future<void> deleteStaff(Map<String, Object?> member) async {
+    final userId = member['id'] as String;
+    final name = member['display_name'] as String;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete staff account?'),
+        content: Text(
+          'Permanently delete $name? This removes their login and permissions. '
+          'Historical orders and payments are retained.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete permanently'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await auth.deleteStaff(actor: widget.actor, userId: userId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$name was deleted.')),
+      );
+      await load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+    }
+  }
+
   Future<void> toggleActive(Map<String, Object?> member) async {
     final active = member['is_active'] == 1;
     try {
@@ -630,12 +673,12 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                             tooltip: 'Staff actions',
                             onSelected: (value) {
                               if (value == 'permissions') editPermissions(member);
-                              if (value == 'status') toggleActive(member);
+                              if (value == 'status') toggleActive(member);\n                              if (value == 'delete') deleteStaff(member);
                               if (value == 'delete') deleteStaff(member);
                             },
                             itemBuilder: (_) => [
                               const PopupMenuItem(value: 'permissions', child: Text('Edit permissions')),
-                              PopupMenuItem(value: 'status', child: Text(active ? 'Deactivate' : 'Reactivate')),
+                              PopupMenuItem(value: 'status', child: Text(active ? 'Deactivate' : 'Reactivate')),\n                              const PopupMenuItem(value: 'delete', child: Text('Delete staff account')),
                               const PopupMenuItem(value: 'delete', child: Text('Delete staff account', style: TextStyle(color: Colors.red))),
                             ],
                           ),
