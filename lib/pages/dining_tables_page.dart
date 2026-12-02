@@ -35,7 +35,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
   void dispose() { tabs.dispose(); super.dispose(); }
 
   Future<void> refresh() async {
-    if (mounted) setState(() { loading = true; error = null; });
+    if (mounted) { setState(() { loading = true; error = null; }); }
     try {
       final results = await Future.wait([
         repository.getSections(),
@@ -146,7 +146,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
             ]),
             const SizedBox(height: 12),
             DropdownButtonFormField<String?>(
-              value: sectionId,
+              initialValue: sectionId,
               decoration: const InputDecoration(labelText: 'Floor / section', border: OutlineInputBorder()),
               items: [
                 const DropdownMenuItem<String?>(value: null, child: Text('All floors')),
@@ -323,10 +323,10 @@ class _TableEditorState extends State<_TableEditor> {
     content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
       TextField(controller: name, decoration: const InputDecoration(labelText: 'Table name')),
       TextField(controller: capacity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Seating capacity')),
-      DropdownButtonFormField<String>(value: section, decoration: const InputDecoration(labelText: 'Floor / section'),
+      DropdownButtonFormField<String>(initialValue: section, decoration: const InputDecoration(labelText: 'Floor / section'),
         items: widget.sections.map((s) => DropdownMenuItem(value: s['id'] as String, child: Text(s['name'] as String))).toList(),
         onChanged: (v) => setState(() => section = v)),
-      DropdownButtonFormField<String>(value: shape, decoration: const InputDecoration(labelText: 'Shape'),
+      DropdownButtonFormField<String>(initialValue: shape, decoration: const InputDecoration(labelText: 'Shape'),
         items: const [DropdownMenuItem(value: 'rectangle', child: Text('Rectangle')), DropdownMenuItem(value: 'round', child: Text('Round')), DropdownMenuItem(value: 'square', child: Text('Square'))],
         onChanged: (v) => setState(() => shape = v ?? 'rectangle')),
       Row(children: [
@@ -368,11 +368,11 @@ class _ReservationEditorState extends State<_ReservationEditor> {
       ListTile(contentPadding: EdgeInsets.zero, title: const Text('Reservation time'), subtitle: Text(at.toLocal().toString()),
         trailing: IconButton(icon: const Icon(Icons.edit_calendar), onPressed: () async {
           final date = await showDatePicker(context: context, initialDate: at, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 365)));
-          if (date == null || !mounted) return;
+          if (date == null || !context.mounted) return;
           final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(at));
           if (time != null) setState(() => at = DateTime(date.year, date.month, date.day, time.hour, time.minute));
         })),
-      DropdownButtonFormField<String?>(value: tableId, decoration: const InputDecoration(labelText: 'Table (optional)'),
+      DropdownButtonFormField<String?>(initialValue: tableId, decoration: const InputDecoration(labelText: 'Table (optional)'),
         items: [const DropdownMenuItem<String?>(value: null, child: Text('Assign later')),
           ...widget.sections.map((t) => DropdownMenuItem<String?>(value: t['id'] as String, child: Text('${t['name']} • ${t['capacity']} seats')))],
         onChanged: (v) => setState(() => tableId = v)),
