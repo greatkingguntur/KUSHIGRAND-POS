@@ -281,6 +281,8 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     PosPermission.sendKitchenOrders => 'Send orders to kitchen (KOT)',
     PosPermission.viewBillAmounts => 'View bill amounts and collect payments',
     PosPermission.viewSalesAmounts => 'View business sales totals and financial reports',
+    PosPermission.collectPayments => 'Collect payments and record payment methods',
+    PosPermission.completeOrders => 'Complete paid orders after service',
   };
 
   Future<void> editPermissions(Map<String, Object?> member) async {
