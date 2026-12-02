@@ -546,9 +546,9 @@ class _PosShellState extends State<PosShell> {
           ),
         ],
       ),
-      body: IndexedStack(index: selectedIndex.clamp(0, 1), children: pages),
+      body: IndexedStack(index: selectedIndex.clamp(0, 1).toInt(), children: pages),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedIndex.clamp(0, 1),
+        selectedIndex: selectedIndex.clamp(0, 1).toInt(),
         onDestinationSelected: (index) => setState(() => selectedIndex = index),
         destinations: const [
           NavigationDestination(
