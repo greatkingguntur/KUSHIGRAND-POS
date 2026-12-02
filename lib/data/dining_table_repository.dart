@@ -82,15 +82,15 @@ class DiningTableRepository {
         o.id AS active_order_id, o.order_number AS active_order_number,
         o.total_paise AS active_order_total, o.payment_status,
         r.id AS reservation_id, r.guest_name AS reserved_guest,
-        r.party_size AS reserved_party_size, r.reservation_at_utc_ms
+        r.party_size AS reserved_party_size, r.reservation_at_utc_ms, r.status AS reservation_status
       FROM dining_tables t
       LEFT JOIN dining_table_sections s ON s.id = t.section_id
       LEFT JOIN users server ON server.id = t.assigned_server_user_id
       LEFT JOIN orders o ON o.table_id = t.id
         AND o.status NOT IN ('completed', 'cancelled')
       LEFT JOIN dining_table_reservations r ON r.table_id = t.id
-        AND r.status = 'booked'
-        AND r.reservation_at_utc_ms BETWEEN ? AND ?
+        AND (r.status = 'seated' OR
+          (r.status = 'booked' AND r.reservation_at_utc_ms BETWEEN ? AND ?))
       WHERE (? IS NULL OR t.section_id = ?)
       GROUP BY t.id
       ORDER BY s.sort_order, t.sort_order, t.name
@@ -169,6 +169,17 @@ class DiningTableRepository {
       if (rows.length != ids.length || rows.any((r) => r['is_active'] != 1)) throw StateError('All selected tables must exist and be active.');
       final existing = await txn.rawQuery('SELECT DISTINCT merge_group_id FROM dining_tables WHERE id IN ($placeholders) AND merge_group_id IS NOT NULL', ids.toList());
       if (existing.isNotEmpty) throw StateError('Split the existing table group before merging these tables.');
+      final notReady = await txn.query('dining_tables', columns: ['id'],
+        where: "id IN ($placeholders) AND operational_status != 'ready'", whereArgs: ids.toList(), limit: 1);
+      if (notReady.isNotEmpty) throw StateError('Only clean, available tables can be merged.');
+      final activeOrders = await txn.query('orders', columns: ['id'],
+        where: "table_id IN ($placeholders) AND status NOT IN ('completed','cancelled')",
+        whereArgs: ids.toList(), limit: 1);
+      if (activeOrders.isNotEmpty) throw StateError('Complete or transfer active orders before merging tables.');
+      final reservations = await txn.query('dining_table_reservations', columns: ['id'],
+        where: "table_id IN ($placeholders) AND status IN ('booked','seated')",
+        whereArgs: ids.toList(), limit: 1);
+      if (reservations.isNotEmpty) throw StateError('Cancel, complete or reassign reservations before merging tables.');
       final groupId = _id(), now = _now();
       await txn.insert('dining_table_groups', {'id': groupId, 'primary_table_id': primaryTableId, 'name': null, 'created_by_user_id': actor.user.id, 'created_at_utc_ms': now, 'updated_at_utc_ms': now});
       await txn.update('dining_tables', {'merge_group_id': groupId}, where: 'id IN ($placeholders)', whereArgs: ids.toList());
