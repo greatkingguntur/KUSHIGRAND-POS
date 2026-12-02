@@ -108,7 +108,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
         SimpleDialogOption(onPressed: () => Navigator.pop(context, '__none__'), child: const Text('Unassigned')),
         for (final server in servers)
           SimpleDialogOption(onPressed: () => Navigator.pop(context, server['id'] as String),
-            child: Text('\${server['display_name']}\${server['id'] == current ? ' • Current' : ''}')),
+            child: Text(server['display_name'] as String)),
       ],
     )).then((value) => value ?? '__cancel__');
   }
@@ -445,7 +445,7 @@ class _MergeDialog extends StatelessWidget {
     content: tables.isEmpty ? const Text('No other unmerged table is available.')
       : SizedBox(width: 320, child: ListView(shrinkWrap: true, children: [
         for (final table in tables) ListTile(title: Text(table['name'] as String),
-          subtitle: Text('\${table['capacity']} seats'),
+          subtitle: Text(table['capacity'].toString() + ' seats'),
           onTap: () => Navigator.pop(context, table['id'] as String)),
       ])),
     actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
@@ -460,7 +460,7 @@ class _TransferDialog extends StatelessWidget {
     content: available.isEmpty ? const Text('No available destination tables.')
       : SizedBox(width: 360, child: ListView(shrinkWrap: true, children: [
         for (final table in available) ListTile(
-          title: Text(table['name'] as String), subtitle: Text('${table['capacity']} seats'),
+          subtitle: Text(table['capacity'].toString() + ' seats'),
           onTap: () => Navigator.pop(context, table['id'] as String),
         ),
       ])),
