@@ -565,8 +565,9 @@ class _BillingPageState extends State<BillingPage> {
         margin: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: SingleChildScrollView(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // Keep the order action and bill summary anchored while the item
+          // list takes all remaining space and can scroll independently.
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Expanded(child: Text(pendingCheckout == null ? 'Current order' : 'Saved order • retry', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
               Text('$itemCount items', style: Theme.of(context).textTheme.bodySmall),
@@ -591,10 +592,7 @@ class _BillingPageState extends State<BillingPage> {
               ),
             ],
             const Divider(height: 22),
-            SizedBox(
-              height: compact ? 76 : 120,
-              child: _buildCartLines(scrollable: true),
-            ),
+            Expanded(child: _buildCartLines(scrollable: true)),
             const Divider(),
             _totalRow('Subtotal', subtotalPaise),
             const SizedBox(height: 5),
@@ -606,14 +604,16 @@ class _BillingPageState extends State<BillingPage> {
             if (canViewBillAmounts) ...[const Divider(), _totalRow('Total', totalPaise, bold: true)],
             if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
             const SizedBox(height: 10),
-            FilledButton.icon(
-              onPressed: itemCount == 0 || submitting ? null : checkout,
-              icon: submitting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(orderType == 'dine_in' ? Icons.restaurant : Icons.payment),
-              label: Text(submitting ? 'Processing…' : pendingCheckout != null ? 'Retry saved order' : orderType == 'dine_in' ? 'Place Order • Send KOT' : 'Place Order & Collect Payment'),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: itemCount == 0 || submitting ? null : checkout,
+                icon: submitting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(orderType == 'dine_in' ? Icons.restaurant : Icons.payment),
+                label: Text(submitting ? 'Processing…' : pendingCheckout != null ? 'Retry saved order' : orderType == 'dine_in' ? 'Place Order • Send KOT' : 'Place Order & Collect Payment'),
+              ),
             ),
             if (orderType == 'dine_in') Padding(padding: const EdgeInsets.only(top: 4), child: Text('Payment can be collected after the meal.', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall)),
-            ]),
-          ),
+          ]),
         ),
       );
       if (tablet) {
