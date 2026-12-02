@@ -24,10 +24,11 @@ class BillingPage extends StatefulWidget {
 }
 
 class _CustomizeBillingItemDialog extends StatefulWidget {
-  const _CustomizeBillingItemDialog({required this.item, required this.groups, required this.optionsByGroup});
+  const _CustomizeBillingItemDialog({required this.item, required this.groups, required this.optionsByGroup, required this.allowSpecialInstructions});
   final MenuItem item;
   final List<MenuModifierGroup> groups;
   final Map<String, List<MenuModifierOption>> optionsByGroup;
+  final bool allowSpecialInstructions;
   @override
   State<_CustomizeBillingItemDialog> createState() => _CustomizeBillingItemDialogState();
 }
@@ -83,9 +84,12 @@ class _CustomizeBillingItemDialogState extends State<_CustomizeBillingItemDialog
             }).toList()),
             const Divider(),
           ],
-          TextField(controller: instruction, maxLength: 160,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Special instructions', hintText: 'Less spicy, no onion, well done…')),
+          if (widget.allowSpecialInstructions)
+            TextField(controller: instruction, maxLength: 160,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Server instructions', hintText: 'Less spicy, no onion, well done…'))
+          else
+            const Text('Item options can be selected here. Ask your server to add preparation instructions when taking the order.'),
           if (validation != null) Text(validation!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ],
       ))),
@@ -276,7 +280,8 @@ class _BillingPageState extends State<BillingPage> {
 
     final result = await showDialog<Map<String, Object?>?>(
       context: context,
-      builder: (_) => _CustomizeBillingItemDialog(item: item, groups: groups, optionsByGroup: optionsByGroup),
+      builder: (_) => _CustomizeBillingItemDialog(item: item, groups: groups, optionsByGroup: optionsByGroup,
+        allowSpecialInstructions: widget.actor.user.role == 'server'),
     );
     if (result == null || !mounted) return;
     setState(() {
