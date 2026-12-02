@@ -1,7 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
-import '../widgets/pos_responsive.dart';
 
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
