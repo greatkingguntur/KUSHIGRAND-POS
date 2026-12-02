@@ -609,7 +609,6 @@ class _MenuPageState extends State<MenuPage> {
 class _BulkMenuReviewDialog extends StatefulWidget {
   const _BulkMenuReviewDialog({required this.items});
   final List<MenuItem> items;
-
   @override
   State<_BulkMenuReviewDialog> createState() => _BulkMenuReviewDialogState();
 }
@@ -639,15 +638,13 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
 
   int? _parsePrice(String input) {
     final value = input.trim();
-    if (!RegExp(r'^\d+(\.\d{1,2})?
+    if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(value)) {
       return null;
     }
     final parts = value.split('.');
     final rupees = int.tryParse(parts[0]);
     if (rupees == null || rupees < 0) return null;
-    final paise = parts.length == 1
-        ? 0
-        : int.parse(parts[1].padRight(2, '0'));
+    final paise = parts.length == 1 ? 0 : int.parse(parts[1].padRight(2, '0'));
     return rupees * 100 + paise;
   }
 
@@ -658,7 +655,7 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
     final dialogHeight = (screen.height * 0.62).clamp(240.0, 520.0);
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-      title: Text('Review imported items (${widget.items.length})'),
+      title: Text('Review imported items (\${widget.items.length})'),
       content: SizedBox(
         width: dialogWidth,
         height: dialogHeight,
@@ -678,22 +675,14 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        item.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      Text('Source page: ${item.sourcePage ?? 'Unknown'}'),
+                      Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall),
+                      Text('Source page: \${item.sourcePage ?? 'Unknown'}'),
                       const SizedBox(height: 6),
                       TextField(
                         controller: prices[item.id],
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Verified price (₹)',
-                        ),
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Verified price (₹)'),
                       ),
                     ],
                   );
@@ -703,126 +692,21 @@ class _BulkMenuReviewDialogState extends State<_BulkMenuReviewDialog> {
             if (validation != null)
               Align(
                 alignment: Alignment.centerLeft,
-                child: Text(
-                  validation!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+                child: Text(validation!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
               ),
           ],
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton(
           onPressed: () {
             final approvals = <Map<String, Object?>>[];
             for (final item in widget.items) {
               final price = _parsePrice(prices[item.id]!.text);
               if (price == null) {
-                setState(() {
-                  validation = 'Enter a valid price for ${item.name}.';
-                });
-                return;
-              }
-              approvals.add({'id': item.id, 'price_paise': price});
-            }
-            Navigator.pop(context, approvals);
-          },
-          child: const Text('Approve all'),
-        ),
-      ],
-    );
-  }
-}
-).hasMatch(value)) {
-      return null;
-    }
-    final parts = value.split('.');
-    final rupees = int.tryParse(parts[0]);
-    if (rupees == null || rupees < 0) return null;
-    final paise = parts.length == 1
-        ? 0
-        : int.parse(parts[1].padRight(2, '0'));
-    return rupees * 100 + paise;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final screen = MediaQuery.sizeOf(context);
-    final dialogWidth = (screen.width - 32).clamp(280.0, 560.0);
-    final dialogHeight = (screen.height * 0.62).clamp(240.0, 520.0);
-    return AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-      title: Text('Review imported items (${widget.items.length})'),
-      content: SizedBox(
-        width: dialogWidth,
-        height: dialogHeight,
-        child: Column(
-          children: [
-            const Text(
-              'Verify each menu price below. Tax settings are managed separately. Nothing is approved until you tap Approve all.',
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: ListView.separated(
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                itemCount: widget.items.length,
-                separatorBuilder: (_, __) => const Divider(height: 16),
-                itemBuilder: (context, index) {
-                  final item = widget.items[index];
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      Text('Source page: ${item.sourcePage ?? 'Unknown'}'),
-                      const SizedBox(height: 6),
-                      TextField(
-                        controller: prices[item.id],
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Verified price (₹)',
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-            if (validation != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  validation!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () {
-            final approvals = <Map<String, Object?>>[];
-            for (final item in widget.items) {
-              final price = _parsePrice(prices[item.id]!.text);
-              if (price == null) {
-                setState(() {
-                  validation = 'Enter a valid price for ${item.name}.';
-                });
+                setState(() => validation = 'Enter a valid price for \${item.name}.');
                 return;
               }
               approvals.add({'id': item.id, 'price_paise': price});
