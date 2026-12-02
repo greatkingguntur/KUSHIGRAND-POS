@@ -642,6 +642,7 @@ class _OrdersPageState extends State<OrdersPage> {
                       if (canViewBillAmounts) Text(money(item['line_total_paise'])),
                     ],
                   )),
+                if (splitBills.isNotEmpty) ...[
                   const Divider(),
                   const Text('SPLIT BILLS', style: TextStyle(fontWeight: FontWeight.bold)),
                   for (final bill in splitBills)
