@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../widgets/pos_responsive.dart';
@@ -42,9 +43,11 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
         repository.getTables(sectionId: sectionId),
         repository.getReservations(),
       ]);
-      if (mounted) setState(() {
-        sections = results[0]; tables = results[1]; reservations = results[2]; loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          sections = results[0]; tables = results[1]; reservations = results[2]; loading = false;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); loading = false; });
     }
