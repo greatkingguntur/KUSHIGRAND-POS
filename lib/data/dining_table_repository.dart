@@ -211,10 +211,19 @@ class DiningTableRepository {
       final rows = await txn.query('dining_tables', where: 'id = ?', whereArgs: [tableId], limit: 1);
       if (rows.isEmpty) throw StateError('Dining table not found.');
       if (!active) {
-        final occupied = await txn.query('orders', columns: ['id'],
-          where: "table_id = ? AND status NOT IN ('completed', 'cancelled')",
-          whereArgs: [tableId], limit: 1);
-        if (occupied.isNotEmpty) throw StateError('Complete or cancel the active order before deactivating this table.');
+        final groupId = rows.single['merge_group_id'] as String?;
+        final occupied = await txn.rawQuery("""
+          SELECT id FROM orders WHERE status NOT IN ('completed','cancelled')
+            AND table_id IN (SELECT id FROM dining_tables WHERE id = ? OR (? IS NOT NULL AND merge_group_id = ?))
+          LIMIT 1
+        """, [tableId, groupId, groupId]);
+        if (occupied.isNotEmpty) throw StateError('Complete or transfer the merged group order before deactivating this table.');
+        final reserved = await txn.rawQuery("""
+          SELECT id FROM dining_table_reservations WHERE status IN ('booked','seated')
+            AND table_id IN (SELECT id FROM dining_tables WHERE id = ? OR (? IS NOT NULL AND merge_group_id = ?))
+          LIMIT 1
+        """, [tableId, groupId, groupId]);
+        if (reserved.isNotEmpty) throw StateError('Cancel or complete the merged group reservation before deactivating this table.');
       }
       await txn.update('dining_tables', {'is_active': active ? 1 : 0}, where: 'id = ?', whereArgs: [tableId]);
       await _auditAndQueue(txn, actor, action: active ? 'dining_table_activated' : 'dining_table_deactivated',
@@ -230,9 +239,19 @@ class DiningTableRepository {
       final table = await txn.query('dining_tables', where: 'id = ?', whereArgs: [tableId], limit: 1);
       if (table.isEmpty) throw StateError('Dining table not found.');
       if (status != 'ready') {
-        final occupied = await txn.query('orders', columns: ['id'],
-          where: "table_id = ? AND status NOT IN ('completed','cancelled')", whereArgs: [tableId], limit: 1);
-        if (occupied.isNotEmpty) throw StateError('An active order is attached. Complete or transfer it first.');
+        final groupId = table.single['merge_group_id'] as String?;
+        final occupied = await txn.rawQuery("""
+          SELECT id FROM orders WHERE status NOT IN ('completed','cancelled')
+            AND table_id IN (SELECT id FROM dining_tables WHERE id = ? OR (? IS NOT NULL AND merge_group_id = ?))
+          LIMIT 1
+        """, [tableId, groupId, groupId]);
+        if (occupied.isNotEmpty) throw StateError('An active order is attached to this table group. Complete or transfer it first.');
+        final reserved = await txn.rawQuery("""
+          SELECT id FROM dining_table_reservations WHERE status IN ('booked','seated')
+            AND table_id IN (SELECT id FROM dining_tables WHERE id = ? OR (? IS NOT NULL AND merge_group_id = ?))
+          LIMIT 1
+        """, [tableId, groupId, groupId]);
+        if (reserved.isNotEmpty) throw StateError('A reservation is attached to this table group. Complete or reassign it first.');
       }
       await txn.update('dining_tables', {'operational_status': status}, where: 'id = ?', whereArgs: [tableId]);
       await _auditAndQueue(txn, actor, action: 'dining_table_status_changed',
@@ -251,6 +270,12 @@ class DiningTableRepository {
       if (sourceTable.isEmpty || destination.isEmpty) throw StateError('Source or destination table is unavailable.');
       final sourceGroup = sourceTable.single['merge_group_id'] as String?;
       final destinationGroup = destination.single['merge_group_id'] as String?;
+      if (destinationGroup != null) {
+        final unavailableMember = await txn.query('dining_tables', columns: ['id'],
+          where: "merge_group_id = ? AND (is_active != 1 OR operational_status != 'ready')",
+          whereArgs: [destinationGroup], limit: 1);
+        if (unavailableMember.isNotEmpty) throw StateError('Every table in the destination group must be active and ready.');
+      }
       final sourceOrders = await txn.rawQuery("""
         SELECT o.* FROM orders o WHERE o.status NOT IN ('completed','cancelled')
           AND o.table_id IN (SELECT id FROM dining_tables WHERE id = ? OR (? IS NOT NULL AND merge_group_id = ?))
