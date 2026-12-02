@@ -761,12 +761,15 @@ class _CreateStaffDialogState extends State<_CreateStaffDialog> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: role,
-                decoration: const InputDecoration(labelText: 'Role'),
+                decoration: const InputDecoration(
+                  labelText: 'Role',
+                  helperText: 'Manager → Master POS • Cashier → Billing POS • Server → Waiter POS • Kitchen → Kitchen POS',
+                ),
                 items: const [
-                  DropdownMenuItem(value: 'manager', child: Text('Manager')),
-                  DropdownMenuItem(value: 'cashier', child: Text('Cashier')),
-                  DropdownMenuItem(value: 'server', child: Text('Server')),
-                  DropdownMenuItem(value: 'kitchen', child: Text('Kitchen')),
+                  DropdownMenuItem(value: 'manager', child: Text('Manager — Master POS')),
+                  DropdownMenuItem(value: 'cashier', child: Text('Cashier — Billing POS')),
+                  DropdownMenuItem(value: 'server', child: Text('Server / Waiter — Waiter POS')),
+                  DropdownMenuItem(value: 'kitchen', child: Text('Kitchen — Kitchen POS')),
                 ],
                 onChanged: saving ? null : (value) {
                   if (value != null) setState(() => role = value);
