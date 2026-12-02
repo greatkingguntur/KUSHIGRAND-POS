@@ -517,6 +517,9 @@ class OrderRepository {
     final db = await _database.database;
     return db.transaction((txn) async {
       await _requireActiveActor(txn, actor);
+      if (!actor.can(PosPermission.collectPayments)) {
+        throw const AuthException('You do not have permission to collect payments.');
+      }
       final prior = await txn.query('payments', where: 'idempotency_key = ?', whereArgs: [key], limit: 1);
       if (prior.isNotEmpty) {
         final row = prior.single;
@@ -1024,6 +1027,9 @@ class OrderRepository {
     final db = await _database.database;
     return db.transaction((txn) async {
       await _requireActiveActor(txn, actor);
+      if (!actor.can(PosPermission.completeOrders)) {
+        throw const AuthException('You do not have permission to complete orders.');
+      }
       final rows = await txn.query('orders', where: 'id = ?', whereArgs: [orderId], limit: 1);
       if (rows.isEmpty) throw StateError('Order not found.');
       final order = rows.single;
