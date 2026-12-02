@@ -316,7 +316,62 @@ class _PosShellState extends State<PosShell> {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 840;
     return Scaffold(
+      drawer: wide ? null : Drawer(
+        width: (MediaQuery.sizeOf(context).width * .82).clamp(280.0, 360.0).toDouble(),
+        child: SafeArea(
+          child: Column(children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(20, 22, 16, 18),
+              color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: .45),
+              child: Row(children: [
+                CircleAvatar(
+                  radius: 23,
+                  backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                  child: Icon(Icons.restaurant, color: Theme.of(context).colorScheme.primary),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('KushiGrand POS', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                  Text(widget.session.user.displayName, style: Theme.of(context).textTheme.bodySmall),
+                ])),
+                IconButton(tooltip: 'Close menu', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+              ]),
+            ),
+            Expanded(child: ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
+              _drawerItem(context, 0),
+              const Divider(height: 18),
+              Padding(padding: const EdgeInsets.fromLTRB(18, 4, 18, 6),
+                child: Text('DAILY OPERATIONS', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold))),
+              _drawerItem(context, 1),
+              _drawerItem(context, 3),
+              _drawerItem(context, 4),
+              _drawerItem(context, 5),
+              const Divider(height: 18),
+              _drawerItem(context, 2),
+              _drawerItem(context, 7),
+              _drawerItem(context, 6),
+              const Divider(height: 18),
+              Padding(padding: const EdgeInsets.fromLTRB(18, 4, 18, 6),
+                child: Text('MANAGEMENT', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold))),
+              _drawerItem(context, 8),
+              _drawerItem(context, 9),
+            ])),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: const Text('Sign out'),
+              onTap: () { Navigator.pop(context); widget.onSignOut(); },
+            ),
+          ]),
+        ),
+      ),
       appBar: AppBar(
+        leading: wide ? null : Builder(builder: (context) => IconButton(
+          tooltip: 'Open navigation menu',
+          icon: const Icon(Icons.menu),
+          onPressed: () => Scaffold.of(context).openDrawer(),
+        )),
         title: Row(children: [
           const Icon(Icons.restaurant, size: 25),
           const SizedBox(width: 8),
@@ -438,6 +493,28 @@ class _PosShellState extends State<PosShell> {
     );
   }
   
+  Widget _drawerItem(BuildContext context, int index) {
+    final destination = destinations[index];
+    final selected = selectedIndex == index;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: ListTile(
+        leading: destination.icon,
+        title: Text(destination.label, style: TextStyle(
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          color: selected ? Theme.of(context).colorScheme.primary : null,
+        )),
+        selected: selected,
+        selectedTileColor: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: .65),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        onTap: () {
+          Navigator.pop(context);
+          setState(() => selectedIndex = index);
+        },
+      ),
+    );
+  }
+
   Future<void> _showMoreNavigation(BuildContext context) async {
     final selected = await showModalBottomSheet<int>(
       context: context,
