@@ -359,9 +359,12 @@ class DiningTableRepository {
     final db = await database.database;
     await db.transaction((txn) async {
       await _requireManage(txn, actor);
-      final rows = await txn.query('dining_table_reservations', where: "id = ? AND status = 'booked'",
-        whereArgs: [reservationId], limit: 1);
-      if (rows.isEmpty) throw StateError('Reservation is no longer active.');
+      final allowedCurrentStatuses = status == 'seated'
+          ? ['booked'] : (status == 'completed' ? ['seated'] : ['booked']);
+      final rows = await txn.query('dining_table_reservations',
+        where: "id = ? AND status IN (${List.filled(allowedCurrentStatuses.length, '?').join(',')})",
+        whereArgs: [reservationId, ...allowedCurrentStatuses], limit: 1);
+      if (rows.isEmpty) throw StateError('Reservation cannot transition to $status from its current status.');
       final now = _now();
       await txn.update('dining_table_reservations', {'status': status, 'updated_at_utc_ms': now},
         where: 'id = ?', whereArgs: [reservationId]);
