@@ -275,6 +275,7 @@ class AppDatabase {
     if (!orderNames.contains('igst_paise')) await db.execute('ALTER TABLE orders ADD COLUMN igst_paise INTEGER NOT NULL DEFAULT 0');
     if (!orderNames.contains('gst_rate_basis_points')) await db.execute('ALTER TABLE orders ADD COLUMN gst_rate_basis_points INTEGER NOT NULL DEFAULT 0');
     if (!orderNames.contains('gst_treatment')) await db.execute("ALTER TABLE orders ADD COLUMN gst_treatment TEXT NOT NULL DEFAULT 'not_registered'");
+    if (!orderNames.contains('gst_tax_mode')) await db.execute("ALTER TABLE orders ADD COLUMN gst_tax_mode TEXT NOT NULL DEFAULT 'exclusive'");
   }
 
   /// Additive schema for station routing, item timing and immutable kitchen
