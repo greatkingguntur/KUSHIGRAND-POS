@@ -12,7 +12,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 19;
+  static const int schemaVersion = 20;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -43,6 +43,7 @@ class AppDatabase {
     await _createAdvancedKitchenSchema(db, includeItemColumns: true);
     await _createStaffRoleOverrides(db);
     await _createRestaurantProfileSchema(db);
+    await _upgradeGstConfigurationSchema(db);
     await _createDiningTableManagementSchema(db);
     await _upgradeDiningTableOperationsSchema(db);
   }
@@ -152,6 +153,9 @@ class AppDatabase {
     if (oldVersion < 19) {
       await _upgradeDiningTableOperationsSchema(db);
     }
+    if (oldVersion < 20) {
+      await _upgradeGstConfigurationSchema(db);
+    }
   }
 
 
@@ -253,6 +257,24 @@ class AppDatabase {
       created_at_utc_ms INTEGER NOT NULL,
       updated_at_utc_ms INTEGER NOT NULL
     )''');
+  }
+
+  Future<void> _upgradeGstConfigurationSchema(Database db) async {
+    final profileColumns = await db.rawQuery('PRAGMA table_info(restaurant_profile)');
+    final profileNames = profileColumns.map((row) => row['name'] as String).toSet();
+    if (!profileNames.contains('gst_treatment')) {
+      await db.execute("ALTER TABLE restaurant_profile ADD COLUMN gst_treatment TEXT NOT NULL DEFAULT 'not_registered' CHECK (gst_treatment IN ('not_registered','restaurant_5','specified_premises_18','exempt'))");
+    }
+    if (!profileNames.contains('gst_supply_type')) {
+      await db.execute("ALTER TABLE restaurant_profile ADD COLUMN gst_supply_type TEXT NOT NULL DEFAULT 'intra_state' CHECK (gst_supply_type IN ('intra_state','inter_state'))");
+    }
+    final orderColumns = await db.rawQuery('PRAGMA table_info(orders)');
+    final orderNames = orderColumns.map((row) => row['name'] as String).toSet();
+    if (!orderNames.contains('cgst_paise')) await db.execute('ALTER TABLE orders ADD COLUMN cgst_paise INTEGER NOT NULL DEFAULT 0');
+    if (!orderNames.contains('sgst_paise')) await db.execute('ALTER TABLE orders ADD COLUMN sgst_paise INTEGER NOT NULL DEFAULT 0');
+    if (!orderNames.contains('igst_paise')) await db.execute('ALTER TABLE orders ADD COLUMN igst_paise INTEGER NOT NULL DEFAULT 0');
+    if (!orderNames.contains('gst_rate_basis_points')) await db.execute('ALTER TABLE orders ADD COLUMN gst_rate_basis_points INTEGER NOT NULL DEFAULT 0');
+    if (!orderNames.contains('gst_treatment')) await db.execute("ALTER TABLE orders ADD COLUMN gst_treatment TEXT NOT NULL DEFAULT 'not_registered'");
   }
 
   /// Additive schema for station routing, item timing and immutable kitchen
