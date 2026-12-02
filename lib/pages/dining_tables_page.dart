@@ -206,13 +206,13 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
   Widget _buildFloorPlan(BuildContext context) {
     if (tables.isEmpty) return const Center(child: Text('Add tables to place them on the floor plan.'));
     return LayoutBuilder(builder: (context, constraints) {
-      return Stack(key: _floorPlanKey, children: [
+      return DragTarget<Map<String, Object?>>(onWillAcceptWithDetails: (_) => true, builder: (context, candidates, rejected) => Stack(key: _floorPlanKey, children: [
         Positioned.fill(child: Container(
           margin: const EdgeInsets.only(top: 12, bottom: 12),
           decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor),
             borderRadius: BorderRadius.circular(14),
             color: Theme.of(context).colorScheme.surfaceContainerLow),
-          child: const Center(child: Text('Floor plan • Edit a table to set its position')),
+          child: const Center(child: Text('Floor plan • Drag tables to reposition them')),
         )),
         for (final table in tables)
           Positioned(
@@ -241,7 +241,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
               child: SizedBox(width: 104, height: 74, child: _tableCard(context, table, compact: true)),
             ),
           ),
-      ]);
+      ]),);
     });
   }
 
