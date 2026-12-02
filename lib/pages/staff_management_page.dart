@@ -663,7 +663,7 @@ class _CreateStaffDialogState extends State<_CreateStaffDialog> {
   Future<void> create() async {
     final name = nameController.text.trim();
     final pin = pinController.text;
-    if (name.isEmpty || !RegExp(r'^\d{4,8}.hasMatch(pin)) {
+    if (name.isEmpty || !RegExp(r'^\\d{4,8}$').hasMatch(pin)) {
       setState(() => validation = 'Enter a name and a 4–8 digit PIN.');
       return;
     }
