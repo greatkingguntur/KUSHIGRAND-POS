@@ -210,7 +210,10 @@ class AuthRepository {
           'updated_at_utc_ms': now,
         });
       }
-      final effectivePermissions = Set<PosPermission>.of(permissions ?? _roleDefaults[role] ?? const <PosPermission>{});
+      final effectivePermissions = <PosPermission>{
+        ...(_roleDefaults[role] ?? const <PosPermission>{}),
+        ...?permissions,
+      };
       // Store both grants and denials so role defaults cannot silently grant
       // actions that the owner left unchecked during staff creation.
       for (final permission in PosPermission.values) {
