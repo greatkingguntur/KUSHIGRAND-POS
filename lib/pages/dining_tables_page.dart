@@ -134,7 +134,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
       await repository.createReservation(actor: widget.actor,
         idempotencyKey: 'reservation-ui-${DateTime.now().microsecondsSinceEpoch}',
         guestName: result.guest, guestPhone: result.phone, partySize: result.partySize,
-        reservationAt: result.at, durationMinutes: result.duration, tableId: result.tableId, notes: result.notes);
+        reservationAt: result.at, durationMinutes: result.duration, tableIds: result.tableIds, notes: result.notes);
       await refresh();
     } catch (e) { _message(e); }
   }
@@ -373,7 +373,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
             return ListTile(
               leading: const CircleAvatar(child: Icon(Icons.event)),
               title: Text('${r['guest_name']} • ${r['party_size']} guests'),
-              subtitle: Text('${at.day.toString().padLeft(2,'0')}/${at.month.toString().padLeft(2,'0')} ${at.hour.toString().padLeft(2,'0')}:${at.minute.toString().padLeft(2,'0')} • ${r['table_name'] ?? 'Unassigned'} • ${r['status']}'),
+              subtitle: Text('${at.day.toString().padLeft(2,'0')}/${at.month.toString().padLeft(2,'0')} ${at.hour.toString().padLeft(2,'0')}:${at.minute.toString().padLeft(2,'0')} • ${(r['table_name'] as String?)?.isNotEmpty == true ? r['table_name'] : 'Unassigned'} • ${r['status']}'),
               trailing: canManage && ['booked', 'seated'].contains(r['status']) ? PopupMenuButton<String>(
                 onSelected: (status) async {
                   try { await repository.updateReservationStatus(actor: widget.actor, reservationId: r['id'] as String, status: status); await refresh(); }
@@ -457,8 +457,8 @@ class _TableEditorState extends State<_TableEditor> {
 }
 
 class _ReservationForm {
-  const _ReservationForm(this.guest, this.phone, this.partySize, this.at, this.duration, this.tableId, this.notes);
-  final String guest; final String? phone; final int partySize; final DateTime at; final int duration; final String? tableId; final String? notes;
+  const _ReservationForm(this.guest, this.phone, this.partySize, this.at, this.duration, this.tableIds, this.notes);
+  final String guest; final String? phone; final int partySize; final DateTime at; final int duration; final List<String> tableIds; final String? notes;
 }
 class _ReservationEditor extends StatefulWidget {
   const _ReservationEditor({required this.tables});
@@ -467,14 +467,14 @@ class _ReservationEditor extends StatefulWidget {
 }
 class _ReservationEditorState extends State<_ReservationEditor> {
   final guest = TextEditingController(), phone = TextEditingController(), party = TextEditingController(text: '2'), notes = TextEditingController();
-  DateTime at = DateTime.now().add(const Duration(hours: 1)); String? tableId; int duration = 90;
+  DateTime at = DateTime.now().add(const Duration(hours: 1)); final Set<String> selectedTableIds = {}; int duration = 90;
   @override void dispose() { guest.dispose(); phone.dispose(); party.dispose(); notes.dispose(); super.dispose(); }
   @override Widget build(BuildContext context) => AlertDialog(
     title: const Text('New reservation'),
     content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
       TextField(controller: guest, decoration: const InputDecoration(labelText: 'Guest name')),
       TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone')),
-      TextField(controller: party, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Party size')),
+      TextField(controller: party, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Party size'), onChanged: (_) => setState(() {})),
       ListTile(contentPadding: EdgeInsets.zero, title: const Text('Reservation time'), subtitle: Text(at.toLocal().toString()),
         trailing: IconButton(icon: const Icon(Icons.edit_calendar), onPressed: () async {
           final date = await showDatePicker(context: context, initialDate: at, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 365)));
@@ -482,10 +482,31 @@ class _ReservationEditorState extends State<_ReservationEditor> {
           final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(at));
           if (time != null) setState(() => at = DateTime(date.year, date.month, date.day, time.hour, time.minute));
         })),
-      DropdownButtonFormField<String?>(initialValue: tableId, decoration: const InputDecoration(labelText: 'Table (optional)'),
-        items: [const DropdownMenuItem<String?>(value: null, child: Text('Assign later')),
-          ...widget.tables.map((t) => DropdownMenuItem<String?>(value: t['id'] as String, child: Text('${t['name']} • ${t['capacity']} seats')))],
-        onChanged: (v) => setState(() => tableId = v)),
+      Align(alignment: Alignment.centerLeft, child: Text(
+        selectedTableIds.isEmpty ? 'Tables (optional — assign later)' :
+          'Selected capacity: ${widget.tables.where((t) => selectedTableIds.contains(t['id'])).fold<int>(0, (sum, t) => sum + (t['capacity'] as int))} seats',
+        style: Theme.of(context).textTheme.titleSmall)),
+      const SizedBox(height: 4),
+      if (selectedTableIds.isEmpty) const Align(alignment: Alignment.centerLeft, child: Text('Select one or more tables to reserve them together.')),
+      ...widget.tables.map((table) {
+        final id = table['id'] as String;
+        final capacity = widget.tables.where((t) => selectedTableIds.contains(t['id']))
+          .fold<int>(0, (sum, t) => sum + (t['capacity'] as int));
+        final requested = int.tryParse(party.text) ?? 0;
+        return CheckboxListTile(
+          contentPadding: EdgeInsets.zero, dense: true,
+          value: selectedTableIds.contains(id),
+          title: Text(table['name'] as String),
+          subtitle: Text('${table['capacity']} seats'),
+          onChanged: (checked) => setState(() {
+            if (checked == true) { selectedTableIds.add(id); } else { selectedTableIds.remove(id); }
+          }),
+        );
+      }),
+      if (selectedTableIds.isNotEmpty) Align(alignment: Alignment.centerLeft, child: Text(
+        'Remaining capacity: ${widget.tables.where((t) => selectedTableIds.contains(t['id'])).fold<int>(0, (sum, t) => sum + (t['capacity'] as int)) - (int.tryParse(party.text) ?? 0)} seats',
+        style: TextStyle(color: widget.tables.where((t) => selectedTableIds.contains(t['id'])).fold<int>(0, (sum, t) => sum + (t['capacity'] as int)) >= (int.tryParse(party.text) ?? 0) ? Colors.green : Colors.orange))),
+
       TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes')),
     ])),
     actions: [
@@ -493,7 +514,7 @@ class _ReservationEditorState extends State<_ReservationEditor> {
       FilledButton(onPressed: () {
         final count = int.tryParse(party.text);
         if (guest.text.trim().isEmpty || count == null || count < 1) return;
-        Navigator.pop(context, _ReservationForm(guest.text.trim(), phone.text.trim().isEmpty ? null : phone.text.trim(), count, at, duration, tableId, notes.text.trim()));
+        Navigator.pop(context, _ReservationForm(guest.text.trim(), phone.text.trim().isEmpty ? null : phone.text.trim(), count, at, duration, selectedTableIds.toList(), notes.text.trim()));
       }, child: const Text('Save reservation')),
     ],
   );
