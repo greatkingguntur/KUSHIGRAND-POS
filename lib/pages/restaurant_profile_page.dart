@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+// Flutter 3.50 deprecates the umbrella import; Material UI migration is tracked separately.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../data/app_database.dart';
@@ -93,7 +95,7 @@ class _RestaurantProfilePageState extends State<RestaurantProfilePage> {
             decoration: const InputDecoration(labelText: 'Restaurant name', border: OutlineInputBorder())),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            value: businessType,
+            initialValue: businessType,
             decoration: const InputDecoration(labelText: 'Restaurant type', border: OutlineInputBorder()),
             items: RestaurantProfileRepository.businessTypes.entries.map((e) =>
               DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
@@ -101,7 +103,7 @@ class _RestaurantProfilePageState extends State<RestaurantProfilePage> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            value: taxMode,
+            initialValue: taxMode,
             decoration: const InputDecoration(labelText: 'Menu price tax display', border: OutlineInputBorder()),
             items: const [
               DropdownMenuItem(value: 'exclusive', child: Text('Prices exclude tax')),
