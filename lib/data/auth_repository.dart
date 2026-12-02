@@ -21,6 +21,8 @@ enum PosPermission {
   sendKitchenOrders,
   viewBillAmounts,
   viewSalesAmounts,
+  collectPayments,
+  completeOrders,
 }
 
 class AuthenticatedUser {
@@ -140,11 +142,16 @@ class AuthRepository {
       where: 'user_id = ? AND granted = 1',
       whereArgs: [userId],
     );
-    final permissions = <PosPermission>{...(_roleDefaults[effectiveRole] ?? const <PosPermission>{})};
-    for (final permissionRow in permissionRows) {
-      for (final permission in PosPermission.values) {
-        if (permission.name == permissionRow['permission']) {
-          permissions.add(permission);
+    // A complete permission snapshot (including explicit denials) overrides role defaults.
+    // Legacy accounts without permission rows continue to receive their role defaults.
+    final permissions = <PosPermission>{};
+    if (permissionRows.isEmpty) {
+      permissions.addAll(_roleDefaults[effectiveRole] ?? const <PosPermission>{});
+    } else {
+      for (final permissionRow in permissionRows) {
+        if (permissionRow['granted'] != 1) continue;
+        for (final permission in PosPermission.values) {
+          if (permission.name == permissionRow['permission']) permissions.add(permission);
         }
       }
     }
@@ -194,12 +201,14 @@ class AuthRepository {
           'updated_at_utc_ms': now,
         });
       }
-      final effectivePermissions = <PosPermission>{...(_roleDefaults[role] ?? const <PosPermission>{}), ...permissions};
-      for (final permission in effectivePermissions) {
+      final effectivePermissions = Set<PosPermission>.of(permissions);
+      // Store both grants and denials so role defaults cannot silently grant
+      // actions that the owner left unchecked during staff creation.
+      for (final permission in PosPermission.values) {
         await txn.insert('user_permissions', {
           'user_id': id,
           'permission': permission.name,
-          'granted': 1,
+          'granted': effectivePermissions.contains(permission) ? 1 : 0,
           'updated_at_utc_ms': now,
         });
       }
@@ -239,11 +248,11 @@ class AuthRepository {
       final updated = permissions.map((permission) => permission.name).toList()..sort();
       await txn.delete('user_permissions', where: 'user_id = ?', whereArgs: [userId]);
       final now = _now();
-      for (final permission in permissions) {
+      for (final permission in PosPermission.values) {
         await txn.insert('user_permissions', {
           'user_id': userId,
           'permission': permission.name,
-          'granted': 1,
+          'granted': permissions.contains(permission) ? 1 : 0,
           'updated_at_utc_ms': now,
         });
       }
