@@ -53,6 +53,7 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   bool get canViewBillAmounts => widget.actor.can(PosPermission.viewBillAmounts) || widget.actor.can(PosPermission.viewSalesAmounts);
+  bool get canCollectPayments => widget.actor.can(PosPermission.collectPayments);
 
   String money(Object? value) {
     final paise = value is int ? value : 0;
@@ -69,6 +70,7 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   bool canComplete(Map<String, Object?> order) {
+    if (!widget.actor.can(PosPermission.completeOrders)) return false;
     if (order['payment_status'] != 'paid') return false;
     final status = order['status'] as String;
     if (order['order_type'] == 'dine_in') return status == 'served';
@@ -889,7 +891,7 @@ class _OrdersPageState extends State<OrdersPage> {
                         Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.end, children: [
                           OutlinedButton.icon(onPressed: () => _showDetails(order),
                             icon: const Icon(Icons.receipt_long), label: const Text('Details')),
-                          if (widget.actor.can(PosPermission.viewBillAmounts) &&
+                          if (canCollectPayments &&
                               (order['payment_status'] == 'unpaid' || order['payment_status'] == 'partial'))
                             FilledButton.tonalIcon(
                               onPressed: busy ? null : () => _collectOrderPayment(order),
