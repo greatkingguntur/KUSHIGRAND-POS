@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 // Flutter 3.50 deprecates the umbrella import; keep it until the stable
 // Material UI package migration is complete for this app.
@@ -59,6 +62,8 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> {
   final auth = AuthRepository(AppDatabase.instance);
+  static const _sessionKey = 'kushigrand.auth.session.v1';
+  static const _secureStorage = FlutterSecureStorage();
   final name = TextEditingController();
   final pin = TextEditingController();
   // Keep pairing form state with AuthGate, not the temporary dialog route.
@@ -100,12 +105,42 @@ class _AuthGateState extends State<AuthGate> {
           pairingToken.text = draft['pairing_token'] ?? '';
         }
       }
-      final isStandaloneBilling = posAppMode == 'billing' && config == null;
+final isStandaloneBilling = posAppMode == 'billing' && config == null;
+      // Restore an existing login before showing the login screen. Local Master
+      // accounts are revalidated against SQLite and current permissions; paired
+      // terminals restore the encrypted identity snapshot (never a PIN).
+      final savedRaw = await _secureStorage.read(key: _sessionKey);
+      AuthSession? restoredSession;
+      if (savedRaw != null) {
+        try {
+          final saved = jsonDecode(savedRaw) as Map<String, dynamic>;
+          if (saved['app_mode'] == posAppMode) {
+            final userId = saved['user_id'] as String?;
+            if (userId != null && (posAppMode == 'main' || isStandaloneBilling)) {
+              restoredSession = await auth.restoreSession(userId);
+            } else if (userId != null && config != null) {
+              final permissionNames = (saved['permissions'] as List<dynamic>? ?? const []).cast<String>();
+              restoredSession = AuthSession(AuthenticatedUser(
+                id: userId,
+                displayName: saved['display_name'] as String,
+                role: saved['role'] as String,
+                permissions: PosPermission.values.where((p) => permissionNames.contains(p.name)).toSet(),
+              ));
+            }
+          }
+        } catch (_) {
+          restoredSession = null;
+        }
+        if (restoredSession == null) {
+          await _secureStorage.delete(key: _sessionKey);
+        }
+      }
       final needsSetup = posAppMode == 'main' || isStandaloneBilling
           ? await auth.needsOwnerSetup()
           : false;
       if (mounted) {
         setState(() {
+          session = restoredSession;
           standaloneBilling = isStandaloneBilling;
           setup = needsSetup;
           adminLogin = needsSetup;
@@ -186,6 +221,13 @@ class _AuthGateState extends State<AuthGate> {
       if (!adminLogin && signedIn.isOwner) {
         throw const AuthException('Use Admin Login for the owner account.');
       }
+      await _secureStorage.write(key: _sessionKey, value: jsonEncode({
+        'app_mode': posAppMode,
+        'user_id': signedIn.user.id,
+        'display_name': signedIn.user.displayName,
+        'role': signedIn.user.role,
+        'permissions': signedIn.user.permissions.map((p) => p.name).toList(),
+      }));
       if (mounted) setState(() { session = signedIn; submitting = false; });
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); submitting = false; });
@@ -297,9 +339,12 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     if (session != null) {
-      return PosShell(session: session!, standaloneBilling: standaloneBilling, onSignOut: () => setState(() {
-        session = null; showPin = false; pin.clear();
-      }));
+      return PosShell(session: session!, standaloneBilling: standaloneBilling, onSignOut: () async {
+        await _secureStorage.delete(key: _sessionKey);
+        if (mounted) setState(() {
+          session = null; showPin = false; pin.clear();
+        });
+      });
     }
     if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
 
