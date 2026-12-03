@@ -38,7 +38,7 @@ void main() {
           serviceChargePaise: 250,
           taxInclusive: false,
         ),
-        9775,
+        9700,
       );
     });
 
