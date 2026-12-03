@@ -422,4 +422,76 @@ void main() {
     );
   });
 
+
+  test('inclusive GST discount and paise rounding match the persisted bill total', () async {
+    await RestaurantProfileRepository(database).saveProfile(
+      restaurantName: 'KushiGrand', businessType: 'full_service',
+      taxMode: 'inclusive', gstin: '29ABCDE1234F1Z5',
+      gstTreatment: 'restaurant_5', gstSupplyType: 'intra_state',
+      enabledOrderTypes: {'dine_in', 'pickup', 'delivery'},
+      enabledModules: {'billing', 'menu', 'orders'},
+    );
+    final created = await orders.createOrder(
+      actor: owner, idempotencyKey: 'inclusive-discount-rounding',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+      discountPaise: 1000,
+    );
+    final row = (await orders.getOrders()).single;
+    expect(row['subtotal_paise'], 10000);
+    expect(row['discount_paise'], 1000);
+    expect(row['tax_paise'], 429);
+    expect(row['cgst_paise'], 214);
+    expect(row['sgst_paise'], 215);
+    expect(row['igst_paise'], 0);
+    expect(row['total_paise'], 9000);
+    expect(created.totalPaise, 9000);
+  });
+
+  test('payment validation failure can be retried without duplicate order or payment', () async {
+    final attempt = <String, Object?>{
+      'order_key': 'retry-after-payment-failure-order',
+      'payment_key': 'retry-after-payment-failure-payment',
+      'order_type': 'takeaway',
+      'table_id': null,
+      'lines': [{'menu_item_id': teaId, 'quantity_milli': 1000}],
+    };
+    await orders.saveCheckoutAttempt(attempt);
+    final created = await orders.createOrder(
+      actor: owner,
+      idempotencyKey: attempt['order_key']! as String,
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    await expectLater(
+      orders.recordPayment(
+        actor: owner, orderId: created.id,
+        idempotencyKey: attempt['payment_key']! as String,
+        method: 'unsupported', amountPaise: created.totalPaise,
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(await orders.getCheckoutAttempt(), attempt);
+    expect(await (await database.database).query('orders'), hasLength(1));
+    expect(await orders.getOrderPayments(created.id), isEmpty);
+
+    final paymentId = await orders.recordPayment(
+      actor: owner, orderId: created.id,
+      idempotencyKey: attempt['payment_key']! as String,
+      method: 'cash', amountPaise: created.totalPaise,
+    );
+    final retryPaymentId = await orders.recordPayment(
+      actor: owner, orderId: created.id,
+      idempotencyKey: attempt['payment_key']! as String,
+      method: 'cash', amountPaise: created.totalPaise,
+    );
+    expect(retryPaymentId, paymentId);
+    expect(await orders.getOrderPayments(created.id), hasLength(1));
+    expect((await orders.getOrders()).single['payment_status'], 'paid');
+    expect(await (await database.database).query('kot_tickets'), hasLength(1));
+    expect(await (await database.database).query('payments'), hasLength(1));
+    await orders.completeCheckoutAttempt();
+    expect(await orders.getCheckoutAttempt(), isNull);
+  });
+
 }
