@@ -270,9 +270,53 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
       const cardHeight = 112.0;
       const horizontalInset = 12.0;
       const verticalInset = 24.0;
-      final usableWidth = (constraints.maxWidth - cardWidth - horizontalInset * 2).clamp(0.0, double.infinity);
-      final usableHeight = (constraints.maxHeight - cardHeight - verticalInset * 2).clamp(0.0, double.infinity);
-      return DragTarget<Map<String, Object?>>(onWillAcceptWithDetails: (_) => true,
+      // Floor-plan coordinates are normalized (0..1). On a narrow device,
+      // applying those coordinates directly to the viewport compresses the
+      // spacing until 120px table cards overlap. Expand the scrollable canvas
+      // to preserve a minimum physical gap between every distinct grid column
+      // and row, regardless of the device width.
+      double minimumPositiveGap(String axis) {
+        final positions = tables
+            .map((table) => ((table[axis] as num?)?.toDouble() ?? 0).clamp(0.0, 1.0))
+            .toSet()
+            .toList()
+          ..sort();
+        var gap = double.infinity;
+        for (var i = 1; i < positions.length; i++) {
+          final difference = positions[i] - positions[i - 1];
+          if (difference > 0) gap = gap < difference ? gap : difference;
+        }
+        return gap;
+      }
+
+      const minimumGap = 16.0;
+      final gapX = minimumPositiveGap('position_x');
+      final gapY = minimumPositiveGap('position_y');
+      final requiredUsableWidth = gapX.isFinite ? (cardWidth + minimumGap) / gapX : 0.0;
+      final requiredUsableHeight = gapY.isFinite ? (cardHeight + minimumGap) / gapY : 0.0;
+      final canvasWidth = (constraints.maxWidth).clamp(
+        cardWidth + horizontalInset * 2,
+        double.infinity,
+      ).toDouble();
+      final canvasHeight = (constraints.maxHeight).clamp(
+        cardHeight + verticalInset * 2,
+        double.infinity,
+      ).toDouble();
+      final contentWidth = canvasWidth > requiredUsableWidth + cardWidth + horizontalInset * 2
+          ? canvasWidth
+          : requiredUsableWidth + cardWidth + horizontalInset * 2;
+      final contentHeight = canvasHeight > requiredUsableHeight + cardHeight + verticalInset * 2
+          ? canvasHeight
+          : requiredUsableHeight + cardHeight + verticalInset * 2;
+      final usableWidth = contentWidth - cardWidth - horizontalInset * 2;
+      final usableHeight = contentHeight - cardHeight - verticalInset * 2;
+      return SingleChildScrollView(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: contentWidth,
+            height: contentHeight,
+            child: DragTarget<Map<String, Object?>>(onWillAcceptWithDetails: (_) => true,
         builder: (context, candidates, rejected) => Stack(children: [
           Positioned.fill(child: Container(
             margin: const EdgeInsets.only(top: 12, bottom: 12),
@@ -316,6 +360,9 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
               ),
             ),
         ]),
+            ),
+          ),
+        ),
       );
     });
   }
