@@ -415,6 +415,7 @@ class PosShell extends StatefulWidget {
 
 class _PosShellState extends State<PosShell> {
   int selectedIndex = 0;
+  int _billingPageRevision = 0;
   late final List<Widget?> _pageCache;
 
   @override
@@ -430,7 +431,10 @@ class _PosShellState extends State<PosShell> {
   Widget _pageAt(int index) {
     return _pageCache[index] ??= switch (index) {
       0 => DashboardPage(actor: widget.session),
-      1 => BillingPage(actor: widget.session),
+      1 => BillingPage(
+        key: ValueKey('master-billing-$_billingPageRevision'),
+        actor: widget.session,
+      ),
       2 => MenuPage(actor: widget.session),
       3 => OrdersPage(actor: widget.session),
       4 => KitchenPage(actor: widget.session),
@@ -447,6 +451,15 @@ class _PosShellState extends State<PosShell> {
     if (index < 0 || index >= destinations.length) return;
     setState(() {
       selectedIndex = index;
+      if (index == 1) {
+        // Billing lives in an IndexedStack; recreate it on each visit so menu,
+        // table and checkout state are re-read after changes elsewhere.
+        _billingPageRevision++;
+        _pageCache[1] = BillingPage(
+          key: ValueKey('master-billing-$_billingPageRevision'),
+          actor: widget.session,
+        );
+      }
       _pageAt(index);
     });
   }
@@ -479,7 +492,10 @@ class _PosShellState extends State<PosShell> {
         context,
         title: 'Kushi Billing',
         pages: [
-          BillingPage(actor: widget.session),
+          BillingPage(
+            key: ValueKey('terminal-billing-$_billingPageRevision'),
+            actor: widget.session,
+          ),
           OrdersPage(actor: widget.session),
           if (standaloneOwner) StaffManagementPage(actor: widget.session),
         ],
@@ -785,7 +801,10 @@ class _PosShellState extends State<PosShell> {
           ? null
           : NavigationBar(
               selectedIndex: pageIndex,
-              onDestinationSelected: (index) => setState(() => selectedIndex = index),
+              onDestinationSelected: (index) => setState(() {
+                if (index == 0) _billingPageRevision++;
+                selectedIndex = index;
+              }),
               destinations: destinations,
             ),
     );

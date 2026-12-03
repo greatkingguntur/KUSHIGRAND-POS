@@ -13,6 +13,7 @@ import '../data/menu_customization_repository.dart';
 import '../data/dining_table_repository.dart';
 import '../data/order_repository.dart';
 import '../data/restaurant_profile_repository.dart';
+import '../services/terminal_sync_runtime.dart';
 
 /// Computes the amount due in the checkout dialog using the same inclusive
 /// versus exclusive tax treatment as order creation.
@@ -155,6 +156,16 @@ class _BillingPageState extends State<BillingPage> {
   int mobilePane = 0; // 0 = menu/order entry, 1 = current order/payment
   String? error;
   Map<String, Object?>? pendingCheckout;
+  bool _syncWasBusy = false;
+
+  void _onTerminalSyncChanged() {
+    final sync = TerminalSyncRuntime.instance;
+    if (_syncWasBusy && !sync.isBusy && sync.isPaired) {
+      // Apply the just-downloaded catalogue without blanking the active bill.
+      loadMenu(showLoading: false, restoreCheckout: false);
+    }
+    _syncWasBusy = sync.isBusy;
+  }
 
   static String _key() {
     final random = Random.secure();
@@ -169,6 +180,8 @@ class _BillingPageState extends State<BillingPage> {
   void initState() {
     super.initState();
     selectedTableId = widget.initialTableId;
+    _syncWasBusy = TerminalSyncRuntime.instance.isBusy;
+    TerminalSyncRuntime.instance.addListener(_onTerminalSyncChanged);
     loadMenu();
     loadTables();
     loadGstSettings();
@@ -179,18 +192,26 @@ class _BillingPageState extends State<BillingPage> {
 
   @override
   void dispose() {
+    TerminalSyncRuntime.instance.removeListener(_onTerminalSyncChanged);
     searchController.dispose();
     super.dispose();
   }
 
-  Future<void> loadMenu() async {
-    setState(() { loading = true; error = null; });
+  Future<void> loadMenu({
+    bool showLoading = true,
+    bool restoreCheckout = true,
+  }) async {
+    if (showLoading && mounted) {
+      setState(() { loading = true; error = null; });
+    }
     try {
       final items = await menuRepository.getMenuItems(availableOnly: true);
       final loadedCategories = await menuRepository.getCategories(activeOnly: true);
-      final attempt = await orderRepository.getCheckoutAttempt();
+      final attempt = restoreCheckout
+          ? await orderRepository.getCheckoutAttempt()
+          : pendingCheckout;
       final restoredLines = <_BillingCartLine>[];
-      if (attempt != null) {
+      if (restoreCheckout && attempt != null) {
         for (final raw in (attempt['lines'] as List<dynamic>? ?? const [])) {
           final saved = Map<String, dynamic>.from(raw as Map);
           final item = items.where((entry) => entry.id == saved['menu_item_id']).firstOrNull;
@@ -212,11 +233,13 @@ class _BillingPageState extends State<BillingPage> {
         menuItems = items;
         categories = loadedCategories;
         if (selectedCategoryId != null && !loadedCategories.any((category) => category.id == selectedCategoryId)) selectedCategoryId = null;
-        pendingCheckout = attempt;
-        cartLines
-          ..clear()
-          ..addAll(restoredLines);
-        if (attempt != null) {
+        if (restoreCheckout) {
+          pendingCheckout = attempt;
+          cartLines
+            ..clear()
+            ..addAll(restoredLines);
+        }
+        if (restoreCheckout && attempt != null) {
           orderType = attempt['order_type'] as String;
           selectedTableId = attempt['table_id'] as String?;
         }

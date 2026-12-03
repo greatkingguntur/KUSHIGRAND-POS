@@ -199,6 +199,23 @@ class SyncInboxRepository {
     };
   }
 
+  /// Full master-owned menu catalogue for paired billing/server terminals.
+  /// IDs are retained across devices; inventory balances are deliberately excluded.
+  Future<Map<String, Object?>> getMenuCatalogueSnapshot() async {
+    final db = await _database.database;
+    final categories = await db.query('categories',
+      columns: ['id', 'name', 'sort_order', 'is_active', 'created_at_utc_ms', 'updated_at_utc_ms'],
+      orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
+    final items = await db.query('menu_items',
+      columns: [
+        'id', 'category_id', 'name', 'description', 'sku', 'price_paise',
+        'tax_rate_basis_points', 'is_vegetarian', 'is_available', 'sort_order',
+        'source_page', 'needs_review', 'created_at_utc_ms', 'updated_at_utc_ms',
+      ],
+      orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
+    return {'categories': categories, 'items': items};
+  }
+
   Future<Map<String, int>> getStats() async {
     final rows = await (await _database.database).rawQuery(
       'SELECT status, COUNT(*) AS count FROM sync_inbox GROUP BY status');
