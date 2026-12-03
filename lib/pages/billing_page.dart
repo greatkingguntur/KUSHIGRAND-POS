@@ -13,6 +13,7 @@ import '../data/menu_customization_repository.dart';
 import '../data/dining_table_repository.dart';
 import '../data/order_repository.dart';
 import '../data/restaurant_profile_repository.dart';
+import '../services/terminal_sync_runtime.dart';
 
 /// Computes the amount due in the checkout dialog using the same inclusive
 /// versus exclusive tax treatment as order creation.
@@ -132,7 +133,7 @@ class _BillingCartLine {
   final List<String> modifierNames;
 }
 
-class _BillingPageState extends State<BillingPage> {
+class _BillingPageState extends State<BillingPage> with WidgetsBindingObserver {
   final menuRepository = MenuRepository(AppDatabase.instance);
   final orderRepository = OrderRepository(AppDatabase.instance);
   final profileRepository = RestaurantProfileRepository(AppDatabase.instance);
@@ -155,6 +156,8 @@ class _BillingPageState extends State<BillingPage> {
   int mobilePane = 0; // 0 = menu/order entry, 1 = current order/payment
   String? error;
   Map<String, Object?>? pendingCheckout;
+  DateTime? _observedSyncAttempt;
+  bool _refreshingFromSync = false;
 
   static String _key() {
     final random = Random.secure();
@@ -168,6 +171,9 @@ class _BillingPageState extends State<BillingPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    TerminalSyncRuntime.instance.addListener(_onSyncRuntimeChanged);
+    _observedSyncAttempt = TerminalSyncRuntime.instance.lastAttemptAt;
     selectedTableId = widget.initialTableId;
     loadMenu();
     loadTables();
@@ -177,8 +183,30 @@ class _BillingPageState extends State<BillingPage> {
     });
   }
 
+  void _onSyncRuntimeChanged() {
+    final runtime = TerminalSyncRuntime.instance;
+    if (runtime.isBusy || runtime.lastAttemptAt == null ||
+        runtime.lastAttemptAt == _observedSyncAttempt) return;
+    _observedSyncAttempt = runtime.lastAttemptAt;
+    if (!mounted || _refreshingFromSync) return;
+    // Never discard an in-progress unsaved cart while background sync runs.
+    if (cartLines.isNotEmpty && pendingCheckout == null) return;
+    _refreshingFromSync = true;
+    loadMenu().whenComplete(() => _refreshingFromSync = false);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted &&
+        (cartLines.isEmpty || pendingCheckout != null)) {
+      loadMenu();
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    TerminalSyncRuntime.instance.removeListener(_onSyncRuntimeChanged);
     searchController.dispose();
     super.dispose();
   }
