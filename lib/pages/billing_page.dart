@@ -37,9 +37,11 @@ int? calculateBillingCheckoutDuePaise({
 }
 
 class BillingPage extends StatefulWidget {
-  const BillingPage({super.key, required this.actor, this.initialTableId});
+  const BillingPage({super.key, required this.actor, this.initialTableId, this.refreshToken = 0});
   final AuthSession actor;
   final String? initialTableId;
+  /// Incremented by the Master POS when the Billing tab becomes active.
+  final int refreshToken;
 
   @override
   State<BillingPage> createState() => _BillingPageState();
@@ -178,6 +180,16 @@ class _BillingPageState extends State<BillingPage> {
   }
 
   @override
+  void didUpdateWidget(covariant BillingPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshToken != widget.refreshToken) {
+      // Menu Management may have changed the catalogue while this page was
+      // kept alive in the Master's IndexedStack.
+      loadMenu();
+    }
+  }
+
+  @override
   void dispose() {
     searchController.dispose();
     super.dispose();
@@ -213,9 +225,14 @@ class _BillingPageState extends State<BillingPage> {
         categories = loadedCategories;
         if (selectedCategoryId != null && !loadedCategories.any((category) => category.id == selectedCategoryId)) selectedCategoryId = null;
         pendingCheckout = attempt;
-        cartLines
-          ..clear()
-          ..addAll(restoredLines);
+        // A saved checkout attempt is authoritative and must be restored.
+        // Otherwise preserve the unsent in-memory cart when merely refreshing
+        // the catalogue after returning from another tab.
+        if (attempt != null) {
+          cartLines
+            ..clear()
+            ..addAll(restoredLines);
+        }
         if (attempt != null) {
           orderType = attempt['order_type'] as String;
           selectedTableId = attempt['table_id'] as String?;
