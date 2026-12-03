@@ -167,7 +167,7 @@ jobs:
         run: |
           set -euo pipefail
           for apk in master billing waiter kitchen; do
-            test -s "build/pos-artifacts/kushigrand-${apk}-pos.apk"
+            test -s "build/pos-artifacts/funtastik-${apk}-pos.apk"
           done
           ls -lh build/pos-artifacts/*.apk
           sha256sum build/pos-artifacts/*.apk
