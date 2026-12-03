@@ -36,6 +36,7 @@ void main() {
       'categories',
       'menu_items',
       'dining_tables',
+      'dining_table_reservations',
       'orders',
       'order_items',
       'payments',
@@ -55,6 +56,46 @@ void main() {
     expect(paymentColumns.map((row) => row['name']), contains('bill_id'));
     final splitBillColumns = await db.rawQuery('PRAGMA table_info(split_bills)');
     expect(splitBillColumns.map((row) => row['name']), contains('tax_adjustment_paise'));
+    final reservationColumns = await db.rawQuery('PRAGMA table_info(dining_table_reservations)');
+    expect(reservationColumns.map((row) => row['name']), contains('table_ids_json'));
+  });
+
+  test('upgrades v20 reservations with legacy table assignments intact', () async {
+    final directory = await Directory.systemTemp.createTemp('kushigrand-v20-');
+    final path = '${directory.path}/pos-v20.db';
+    final legacyDb = await databaseFactory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 20,
+        onCreate: (db, version) async {
+          await db.execute('''CREATE TABLE dining_table_reservations (
+            id TEXT PRIMARY KEY,
+            table_id TEXT
+          )''');
+          await db.insert('dining_table_reservations', {
+            'id': 'reservation-v20',
+            'table_id': 'table-legacy',
+          });
+        },
+      ),
+    );
+    await legacyDb.close();
+
+    final upgraded = AppDatabase(databasePath: path);
+    final upgradedDb = await upgraded.database;
+    expect(await upgradedDb.getVersion(), AppDatabase.schemaVersion);
+    final columns = await upgradedDb.rawQuery('PRAGMA table_info(dining_table_reservations)');
+    expect(columns.map((row) => row['name']), contains('table_ids_json'));
+    final reservation = (await upgradedDb.query(
+      'dining_table_reservations',
+      where: 'id = ?',
+      whereArgs: ['reservation-v20'],
+    )).single;
+    expect(reservation['table_id'], 'table-legacy');
+    expect(reservation['table_ids_json'], '["table-legacy"]');
+
+    await upgraded.close();
+    await directory.delete(recursive: true);
   });
 
   test('stores prices as integer paise and enforces unique payment keys', () async {
