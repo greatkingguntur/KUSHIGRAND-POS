@@ -194,7 +194,7 @@ class _AuthGateState extends State<AuthGate> {
               TextField(controller: address, decoration: const InputDecoration(labelText: 'Master HTTPS address', hintText: 'https://192.168.1.10:8765')),
               TextField(controller: fingerprint, decoration: const InputDecoration(labelText: 'Master SHA-256 fingerprint')),
               TextField(controller: deviceId, decoration: const InputDecoration(labelText: 'Terminal device ID')),
-              TextField(controller: token, obscureText: true, decoration: const InputDecoration(labelText: 'One-time pairing token')),
+              TextField(controller: token, obscureText: true, decoration: const InputDecoration(labelText: '7-character pairing code')),
             ]),
           ),
         ),
