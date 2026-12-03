@@ -213,7 +213,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
             const Text('Device ID', style: TextStyle(fontWeight: FontWeight.bold)),
             SelectableText(result.deviceId),
             const SizedBox(height: 8),
-            const Text('Pairing token', style: TextStyle(fontWeight: FontWeight.bold)),
+            const Text('7-character pairing code', style: TextStyle(fontWeight: FontWeight.bold)),
             SelectableText(result.pairingToken),
             const SizedBox(height: 12),
             OutlinedButton.icon(
@@ -529,7 +529,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                       TextField(
                         controller: pairingTokenController,
                         obscureText: true,
-                        decoration: const InputDecoration(labelText: 'One-time pairing token'),
+                        decoration: const InputDecoration(labelText: '7-character pairing code (letters and numbers)'),
                       ),
                       const SizedBox(height: 12),
                       Wrap(
