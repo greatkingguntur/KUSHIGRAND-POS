@@ -23,6 +23,7 @@ enum PosPermission {
   viewSalesAmounts,
   collectPayments,
   completeOrders,
+  updateKitchenStatus,
 }
 
 class AuthenticatedUser {
@@ -66,9 +67,17 @@ class AuthRepository {
   PosPermission.manageInventory,
     },
     'manager': {PosPermission.manageMenu, PosPermission.takeOrders, PosPermission.viewOrders, PosPermission.viewTables, PosPermission.manageTables, PosPermission.sendKitchenOrders},
-    'cashier': {PosPermission.takeOrders, PosPermission.viewOrders, PosPermission.viewTables, PosPermission.sendKitchenOrders},
+    'cashier': {
+      PosPermission.takeOrders,
+      PosPermission.viewOrders,
+      PosPermission.viewTables,
+      PosPermission.sendKitchenOrders,
+      PosPermission.viewBillAmounts,
+      PosPermission.collectPayments,
+      PosPermission.completeOrders,
+    },
     'server': {PosPermission.takeOrders, PosPermission.viewOrders, PosPermission.viewTables, PosPermission.sendKitchenOrders},
-    'kitchen': {PosPermission.viewOrders, PosPermission.sendKitchenOrders},
+    'kitchen': {PosPermission.viewOrders, PosPermission.sendKitchenOrders, PosPermission.updateKitchenStatus},
   };
 
   static String _id() {
@@ -201,7 +210,10 @@ class AuthRepository {
           'updated_at_utc_ms': now,
         });
       }
-      final effectivePermissions = Set<PosPermission>.of(permissions ?? _roleDefaults[role] ?? const <PosPermission>{});
+      final effectivePermissions = <PosPermission>{
+        ...(_roleDefaults[role] ?? const <PosPermission>{}),
+        ...?permissions,
+      };
       // Store both grants and denials so role defaults cannot silently grant
       // actions that the owner left unchecked during staff creation.
       for (final permission in PosPermission.values) {

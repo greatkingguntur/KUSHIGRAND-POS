@@ -28,8 +28,13 @@ class _MenuPageState extends State<MenuPage> {
   @override
   void initState() { super.initState(); load(); }
 
-  Future<void> load() async {
-    setState(() { loading = true; error = null; });
+  Future<void> load({bool showLoading = true}) async {
+    // Do not unmount category chips while their selection gesture is settling.
+    if (mounted && showLoading) {
+      setState(() { loading = true; error = null; });
+    } else if (mounted) {
+      setState(() => error = null);
+    }
     try {
       final c = await repo.getCategories();
       final m = await repo.getMenuItems(categoryId: filter);
@@ -498,8 +503,8 @@ class _MenuPageState extends State<MenuPage> {
       ]),
       const SizedBox(height: 12),
       if (categories.isNotEmpty) SizedBox(height: 44, child: ListView(scrollDirection: Axis.horizontal, children: [
-        ChoiceChip(label: const Text('All'), selected: filter == null, onSelected: (_) { setState(() => filter = null); load(); }),
-        ...categories.where((c) => c.isActive).map((c) => Padding(padding: const EdgeInsets.only(left: 6), child: ChoiceChip(label: Text(c.name), selected: filter == c.id, onSelected: (_) { setState(() => filter = c.id); load(); }))),
+        ChoiceChip(label: const Text('All'), selected: filter == null, onSelected: (_) { setState(() => filter = null); load(showLoading: false); }),
+        ...categories.where((c) => c.isActive).map((c) => Padding(padding: const EdgeInsets.only(left: 6), child: ChoiceChip(label: Text(c.name), selected: filter == c.id, onSelected: (_) { setState(() => filter = c.id); load(showLoading: false); }))),
       ])),
       const SizedBox(height: 8),
       if (reviewItems.isNotEmpty) Card(

@@ -14,6 +14,28 @@ import '../data/dining_table_repository.dart';
 import '../data/order_repository.dart';
 import '../data/restaurant_profile_repository.dart';
 
+/// Computes the amount due in the checkout dialog using the same inclusive
+/// versus exclusive tax treatment as order creation.
+int? calculateBillingCheckoutDuePaise({
+  required int subtotalPaise,
+  required int taxPaise,
+  required int discountPaise,
+  required int serviceChargePaise,
+  required bool taxInclusive,
+}) {
+  if (subtotalPaise < 0 || taxPaise < 0 || discountPaise < 0 ||
+      serviceChargePaise < 0 || discountPaise > subtotalPaise) {
+    return null;
+  }
+  final adjustedTax = subtotalPaise == 0
+      ? 0
+      : (taxPaise * (subtotalPaise - discountPaise) +
+              subtotalPaise ~/ 2) ~/
+          subtotalPaise;
+  return subtotalPaise - discountPaise +
+      (taxInclusive ? 0 : adjustedTax) + serviceChargePaise;
+}
+
 class BillingPage extends StatefulWidget {
   const BillingPage({super.key, required this.actor, this.initialTableId});
   final AuthSession actor;
@@ -175,7 +197,7 @@ class _BillingPageState extends State<BillingPage> {
           if (item == null) continue;
           final optionIds = List<String>.from(saved['modifier_option_ids'] as List? ?? const []);
           final modifierPrice = await customizationRepository.getOptionPriceTotal(optionIds);
-          restoredLines.add(_BillingCartLine(
+          _addOrIncrementCartLine(restoredLines, _BillingCartLine(
             id: _key(),
             item: item,
             quantity: ((saved['quantity_milli'] as int) / 1000).ceil(),
@@ -252,6 +274,25 @@ class _BillingPageState extends State<BillingPage> {
   int get sgstPaise => gstSupplyType == 'intra_state' ? taxPaise - cgstPaise : 0;
   int get igstPaise => gstSupplyType == 'inter_state' ? taxPaise : 0;
 
+  // Keep identical menu selections on one cart line. Different modifier
+  // selections or preparation instructions remain separate lines so the
+  // kitchen receives the correct preparation details.
+  void _addOrIncrementCartLine(List<_BillingCartLine> lines, _BillingCartLine incoming) {
+    final incomingOptions = incoming.modifierOptionIds.toSet();
+    final existing = lines.where((line) =>
+      line.item.id == incoming.item.id &&
+      line.modifierPricePaise == incoming.modifierPricePaise &&
+      line.instruction.trim() == incoming.instruction.trim() &&
+      line.modifierOptionIds.length == incoming.modifierOptionIds.length &&
+      line.modifierOptionIds.toSet().containsAll(incomingOptions)
+    ).firstOrNull;
+    if (existing == null) {
+      lines.add(incoming);
+    } else {
+      existing.quantity += incoming.quantity;
+    }
+  }
+
   Future<void> addCustomizedItem(MenuItem item) async {
     final groups = await customizationRepository.getGroups(menuItemId: item.id, activeOnly: true);
     if (!mounted) return;
@@ -260,7 +301,7 @@ class _BillingPageState extends State<BillingPage> {
     // can add preparation notes later from the small note button on the cart line.
     if (groups.isEmpty) {
       setState(() {
-        cartLines.add(_BillingCartLine(
+        _addOrIncrementCartLine(cartLines, _BillingCartLine(
           id: _key(), item: item, quantity: 1,
           modifierOptionIds: const [], instruction: '',
           modifierPricePaise: 0, modifierNames: const [],
@@ -285,7 +326,7 @@ class _BillingPageState extends State<BillingPage> {
     );
     if (result == null || !mounted) return;
     setState(() {
-      cartLines.add(_BillingCartLine(
+      _addOrIncrementCartLine(cartLines, _BillingCartLine(
         id: _key(), item: item, quantity: 1,
         modifierOptionIds: List<String>.from(result['ids'] as List),
         instruction: '',
@@ -819,16 +860,15 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
   Widget build(BuildContext context) {
     final discountValue = _parseRupees(discount.text);
     final serviceValue = _parseRupees(service.text);
-    final int? due = discountValue == null || serviceValue == null ||
-            discountValue > widget.subtotalPaise
+    final int? due = discountValue == null || serviceValue == null
         ? null
-        : widget.subtotalPaise - discountValue +
-            (widget.taxInclusive ? 0 : (widget.subtotalPaise == 0
-                ? 0
-                : (widget.taxPaise * (widget.subtotalPaise - discountValue) +
-                        widget.subtotalPaise ~/ 2) ~/
-                    widget.subtotalPaise)) +
-            serviceValue;
+        : calculateBillingCheckoutDuePaise(
+            subtotalPaise: widget.subtotalPaise,
+            taxPaise: widget.taxPaise,
+            discountPaise: discountValue,
+            serviceChargePaise: serviceValue,
+            taxInclusive: widget.taxInclusive,
+          );
 
     return AlertDialog(
       title: const Text('Billing adjustments & payment'),
@@ -907,14 +947,13 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
               setState(() => validation = 'Discount cannot exceed subtotal.');
               return;
             }
-            final adjustedTax = widget.subtotalPaise == 0
-                ? 0
-                : (widget.taxPaise *
-                            (widget.subtotalPaise - discountAmount) +
-                        widget.subtotalPaise ~/ 2) ~/
-                    widget.subtotalPaise;
-            final dueAmount = widget.subtotalPaise -
-                discountAmount + adjustedTax + serviceAmount;
+            final dueAmount = calculateBillingCheckoutDuePaise(
+              subtotalPaise: widget.subtotalPaise,
+              taxPaise: widget.taxPaise,
+              discountPaise: discountAmount,
+              serviceChargePaise: serviceAmount,
+              taxInclusive: widget.taxInclusive,
+            )!;
             final received = cashAmount + upiAmount + cardAmount;
             if (received <= 0) {
               setState(() => validation =

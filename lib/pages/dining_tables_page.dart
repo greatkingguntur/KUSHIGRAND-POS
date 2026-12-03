@@ -9,15 +9,21 @@ import '../data/dining_table_repository.dart';
 import 'billing_page.dart';
 
 class DiningTablesPage extends StatefulWidget {
-  const DiningTablesPage({super.key, required this.actor});
+  DiningTablesPage({
+    super.key,
+    required this.actor,
+    DiningTableRepository? repository,
+  }) : repository = repository ?? DiningTableRepository(AppDatabase.instance);
+
   final AuthSession actor;
+  final DiningTableRepository repository;
+
   @override
   State<DiningTablesPage> createState() => _DiningTablesPageState();
 }
 
 class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerProviderStateMixin {
-  final repository = DiningTableRepository(AppDatabase.instance);
-  final GlobalKey _floorPlanKey = GlobalKey();
+  DiningTableRepository get repository => widget.repository;
   late final TabController tabs;
   List<Map<String, Object?>> tables = [];
   List<Map<String, Object?>> sections = [];
@@ -39,8 +45,15 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
   @override
   void dispose() { tabs.dispose(); super.dispose(); }
 
-  Future<void> refresh() async {
-    if (mounted) { setState(() { loading = true; error = null; }); }
+  Future<void> refresh({bool showLoading = true}) async {
+    // Keep the current controls mounted during filter changes. Removing the
+    // DropdownButtonFormField while its popup route is closing can leave
+    // inherited-widget dependents attached to a deactivated element.
+    if (mounted && showLoading) {
+      setState(() { loading = true; error = null; });
+    } else if (mounted) {
+      setState(() { error = null; });
+    }
     try {
       final results = await Future.wait([
         repository.getSections(),
@@ -135,7 +148,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
       await repository.createReservation(actor: widget.actor,
         idempotencyKey: 'reservation-ui-${DateTime.now().microsecondsSinceEpoch}',
         guestName: result.guest, guestPhone: result.phone, partySize: result.partySize,
-        reservationAt: result.at, durationMinutes: result.duration, tableId: result.tableId, notes: result.notes);
+        reservationAt: result.at, durationMinutes: result.duration, tableIds: result.tableIds, notes: result.notes);
       await refresh();
     } catch (e) { _message(e); }
   }
@@ -215,7 +228,10 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
                 const DropdownMenuItem<String?>(value: null, child: Text('All floors')),
                 ...sections.map((s) => DropdownMenuItem<String?>(value: s['id'] as String, child: Text(s['name'] as String))),
               ],
-              onChanged: (value) { setState(() => sectionId = value); refresh(); },
+              onChanged: (value) {
+                setState(() => sectionId = value);
+                refresh(showLoading: false);
+              },
             ),
             const SizedBox(height: 12),
             TabBar(controller: tabs, tabs: const [
@@ -254,10 +270,54 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
       const cardHeight = 112.0;
       const horizontalInset = 12.0;
       const verticalInset = 24.0;
-      final usableWidth = (constraints.maxWidth - cardWidth - horizontalInset * 2).clamp(0.0, double.infinity);
-      final usableHeight = (constraints.maxHeight - cardHeight - verticalInset * 2).clamp(0.0, double.infinity);
-      return DragTarget<Map<String, Object?>>(onWillAcceptWithDetails: (_) => true,
-        builder: (context, candidates, rejected) => Stack(key: _floorPlanKey, children: [
+      // Floor-plan coordinates are normalized (0..1). On a narrow device,
+      // applying those coordinates directly to the viewport compresses the
+      // spacing until 120px table cards overlap. Expand the scrollable canvas
+      // to preserve a minimum physical gap between every distinct grid column
+      // and row, regardless of the device width.
+      double minimumPositiveGap(String axis) {
+        final positions = tables
+            .map((table) => ((table[axis] as num?)?.toDouble() ?? 0).clamp(0.0, 1.0))
+            .toSet()
+            .toList()
+          ..sort();
+        var gap = double.infinity;
+        for (var i = 1; i < positions.length; i++) {
+          final difference = positions[i] - positions[i - 1];
+          if (difference > 0) gap = gap < difference ? gap : difference;
+        }
+        return gap;
+      }
+
+      const minimumGap = 16.0;
+      final gapX = minimumPositiveGap('position_x');
+      final gapY = minimumPositiveGap('position_y');
+      final requiredUsableWidth = gapX.isFinite ? (cardWidth + minimumGap) / gapX : 0.0;
+      final requiredUsableHeight = gapY.isFinite ? (cardHeight + minimumGap) / gapY : 0.0;
+      final canvasWidth = (constraints.maxWidth).clamp(
+        cardWidth + horizontalInset * 2,
+        double.infinity,
+      ).toDouble();
+      final canvasHeight = (constraints.maxHeight).clamp(
+        cardHeight + verticalInset * 2,
+        double.infinity,
+      ).toDouble();
+      final contentWidth = canvasWidth > requiredUsableWidth + cardWidth + horizontalInset * 2
+          ? canvasWidth
+          : requiredUsableWidth + cardWidth + horizontalInset * 2;
+      final contentHeight = canvasHeight > requiredUsableHeight + cardHeight + verticalInset * 2
+          ? canvasHeight
+          : requiredUsableHeight + cardHeight + verticalInset * 2;
+      final usableWidth = contentWidth - cardWidth - horizontalInset * 2;
+      final usableHeight = contentHeight - cardHeight - verticalInset * 2;
+      return SingleChildScrollView(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: contentWidth,
+            height: contentHeight,
+            child: DragTarget<Map<String, Object?>>(onWillAcceptWithDetails: (_) => true,
+        builder: (context, candidates, rejected) => Stack(children: [
           Positioned.fill(child: Container(
             margin: const EdgeInsets.only(top: 12, bottom: 12),
             decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor),
@@ -279,7 +339,10 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
                   child: SizedBox(width: cardWidth, height: cardHeight, child: _tableCard(context, table, compact: true))),
                 onDragEnd: (details) async {
                   if (!details.wasAccepted || !canManage) return;
-                  final box = _floorPlanKey.currentContext?.findRenderObject() as RenderBox?;
+                  // Use the active layout context rather than retaining a GlobalKey into
+                  // the TabBarView subtree. This keeps drag geometry tied to the
+                  // currently mounted floor-plan layout.
+                  final box = context.findRenderObject() as RenderBox?;
                   if (box == null || usableWidth <= 0 || usableHeight <= 0) return;
                   final local = box.globalToLocal(details.offset + const Offset(cardWidth / 2, cardHeight / 2));
                   if (!box.size.contains(local)) return;
@@ -297,6 +360,9 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
               ),
             ),
         ]),
+            ),
+          ),
+        ),
       );
     });
   }
@@ -371,7 +437,7 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
             return ListTile(
               leading: const CircleAvatar(child: Icon(Icons.event)),
               title: Text('${r['guest_name']} • ${r['party_size']} guests'),
-              subtitle: Text('${at.day.toString().padLeft(2,'0')}/${at.month.toString().padLeft(2,'0')} ${at.hour.toString().padLeft(2,'0')}:${at.minute.toString().padLeft(2,'0')} • ${r['table_name'] ?? 'Unassigned'} • ${r['status']}'),
+              subtitle: Text('${at.day.toString().padLeft(2,'0')}/${at.month.toString().padLeft(2,'0')} ${at.hour.toString().padLeft(2,'0')}:${at.minute.toString().padLeft(2,'0')} • ${(r['table_name'] as String?)?.isNotEmpty == true ? r['table_name'] : 'Unassigned'} • ${r['status']}'),
               trailing: canManage && ['booked', 'seated'].contains(r['status']) ? PopupMenuButton<String>(
                 onSelected: (status) async {
                   try { await repository.updateReservationStatus(actor: widget.actor, reservationId: r['id'] as String, status: status); await refresh(); }
@@ -455,8 +521,8 @@ class _TableEditorState extends State<_TableEditor> {
 }
 
 class _ReservationForm {
-  const _ReservationForm(this.guest, this.phone, this.partySize, this.at, this.duration, this.tableId, this.notes);
-  final String guest; final String? phone; final int partySize; final DateTime at; final int duration; final String? tableId; final String? notes;
+  const _ReservationForm(this.guest, this.phone, this.partySize, this.at, this.duration, this.tableIds, this.notes);
+  final String guest; final String? phone; final int partySize; final DateTime at; final int duration; final List<String> tableIds; final String? notes;
 }
 class _ReservationEditor extends StatefulWidget {
   const _ReservationEditor({required this.tables});
@@ -465,25 +531,45 @@ class _ReservationEditor extends StatefulWidget {
 }
 class _ReservationEditorState extends State<_ReservationEditor> {
   final guest = TextEditingController(), phone = TextEditingController(), party = TextEditingController(text: '2'), notes = TextEditingController();
-  DateTime at = DateTime.now().add(const Duration(hours: 1)); String? tableId; int duration = 90;
+  DateTime at = DateTime.now().add(const Duration(hours: 1)); final Set<String> selectedTableIds = {}; int duration = 90;
   @override void dispose() { guest.dispose(); phone.dispose(); party.dispose(); notes.dispose(); super.dispose(); }
   @override Widget build(BuildContext context) => AlertDialog(
     title: const Text('New reservation'),
     content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
       TextField(controller: guest, decoration: const InputDecoration(labelText: 'Guest name')),
       TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone')),
-      TextField(controller: party, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Party size')),
+      TextField(controller: party, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Party size'), onChanged: (_) => setState(() {})),
       ListTile(contentPadding: EdgeInsets.zero, title: const Text('Reservation time'), subtitle: Text(at.toLocal().toString()),
         trailing: IconButton(icon: const Icon(Icons.edit_calendar), onPressed: () async {
           final date = await showDatePicker(context: context, initialDate: at, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 365)));
           if (date == null || !context.mounted) return;
           final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(at));
-          if (time != null) setState(() => at = DateTime(date.year, date.month, date.day, time.hour, time.minute));
+          if (time != null && mounted) {
+            setState(() => at = DateTime(date.year, date.month, date.day, time.hour, time.minute));
+          }
         })),
-      DropdownButtonFormField<String?>(initialValue: tableId, decoration: const InputDecoration(labelText: 'Table (optional)'),
-        items: [const DropdownMenuItem<String?>(value: null, child: Text('Assign later')),
-          ...widget.tables.map((t) => DropdownMenuItem<String?>(value: t['id'] as String, child: Text('${t['name']} • ${t['capacity']} seats')))],
-        onChanged: (v) => setState(() => tableId = v)),
+      Align(alignment: Alignment.centerLeft, child: Text(
+        selectedTableIds.isEmpty ? 'Tables (optional — assign later)' :
+          'Selected capacity: ${widget.tables.where((t) => selectedTableIds.contains(t['id'])).fold<int>(0, (sum, t) => sum + (t['capacity'] as int))} seats',
+        style: Theme.of(context).textTheme.titleSmall)),
+      const SizedBox(height: 4),
+      if (selectedTableIds.isEmpty) const Align(alignment: Alignment.centerLeft, child: Text('Select one or more tables to reserve them together.')),
+      ...widget.tables.map((table) {
+        final id = table['id'] as String;
+        return CheckboxListTile(
+          contentPadding: EdgeInsets.zero, dense: true,
+          value: selectedTableIds.contains(id),
+          title: Text(table['name'] as String),
+          subtitle: Text('${table['capacity']} seats'),
+          onChanged: (checked) => setState(() {
+            if (checked == true) { selectedTableIds.add(id); } else { selectedTableIds.remove(id); }
+          }),
+        );
+      }),
+      if (selectedTableIds.isNotEmpty) Align(alignment: Alignment.centerLeft, child: Text(
+        'Remaining capacity: ${widget.tables.where((t) => selectedTableIds.contains(t['id'])).fold<int>(0, (sum, t) => sum + (t['capacity'] as int)) - (int.tryParse(party.text) ?? 0)} seats',
+        style: TextStyle(color: widget.tables.where((t) => selectedTableIds.contains(t['id'])).fold<int>(0, (sum, t) => sum + (t['capacity'] as int)) >= (int.tryParse(party.text) ?? 0) ? Colors.green : Colors.orange))),
+
       TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes')),
     ])),
     actions: [
@@ -491,7 +577,7 @@ class _ReservationEditorState extends State<_ReservationEditor> {
       FilledButton(onPressed: () {
         final count = int.tryParse(party.text);
         if (guest.text.trim().isEmpty || count == null || count < 1) return;
-        Navigator.pop(context, _ReservationForm(guest.text.trim(), phone.text.trim().isEmpty ? null : phone.text.trim(), count, at, duration, tableId, notes.text.trim()));
+        Navigator.pop(context, _ReservationForm(guest.text.trim(), phone.text.trim().isEmpty ? null : phone.text.trim(), count, at, duration, selectedTableIds.toList(), notes.text.trim()));
       }, child: const Text('Save reservation')),
     ],
   );

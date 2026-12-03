@@ -301,7 +301,7 @@ class _KitchenPageState extends State<KitchenPage> with WidgetsBindingObserver {
               ],
               onChanged: (value) {
                 setState(() => _stationId = value);
-                refresh();
+                refresh(showLoading: false);
               },
             )),
           ]),

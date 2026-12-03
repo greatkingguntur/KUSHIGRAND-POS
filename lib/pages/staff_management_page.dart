@@ -283,6 +283,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     PosPermission.viewSalesAmounts => 'View business sales totals and financial reports',
     PosPermission.collectPayments => 'Collect payments and record payment methods',
     PosPermission.completeOrders => 'Complete paid orders after service',
+    PosPermission.updateKitchenStatus => 'Update kitchen preparation and served status',
   };
 
   Future<void> editPermissions(Map<String, Object?> member) async {
@@ -439,6 +440,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                   clipBehavior: Clip.antiAlias,
                   child: ExpansionTile(
                     initiallyExpanded: false,
+                    maintainState: true,
                     leading: const Icon(Icons.lan_outlined),
                     title: const Text('Master LAN sync'),
                     subtitle: Text(MasterSyncRuntime.instance.isRunning
@@ -494,6 +496,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                 Card(
                   clipBehavior: Clip.antiAlias,
                   child: ExpansionTile(
+                    maintainState: true,
                     leading: const Icon(Icons.phonelink_setup),
                     title: const Text('Connect this device to a master'),
                     subtitle: Text(terminalConfig == null ? 'Pair this tablet as a terminal' : 'This device is paired'),
@@ -563,6 +566,7 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                 Card(
                   clipBehavior: Clip.antiAlias,
                   child: ExpansionTile(
+                    maintainState: true,
                     leading: const Icon(Icons.devices_other),
                     title: const Text('Registered POS terminals'),
                     subtitle: Text('${terminals.where((device) => device.isActive).length} active • ${terminals.length} total'),
@@ -760,12 +764,15 @@ class _CreateStaffDialogState extends State<_CreateStaffDialog> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: role,
-                decoration: const InputDecoration(labelText: 'Role'),
+                decoration: const InputDecoration(
+                  labelText: 'Role',
+                  helperText: 'Manager → Master POS • Cashier → Billing POS • Server → Waiter POS • Kitchen → Kitchen POS',
+                ),
                 items: const [
-                  DropdownMenuItem(value: 'manager', child: Text('Manager')),
-                  DropdownMenuItem(value: 'cashier', child: Text('Cashier')),
-                  DropdownMenuItem(value: 'server', child: Text('Server')),
-                  DropdownMenuItem(value: 'kitchen', child: Text('Kitchen')),
+                  DropdownMenuItem(value: 'manager', child: Text('Manager — Master POS')),
+                  DropdownMenuItem(value: 'cashier', child: Text('Cashier — Billing POS')),
+                  DropdownMenuItem(value: 'server', child: Text('Server / Waiter — Waiter POS')),
+                  DropdownMenuItem(value: 'kitchen', child: Text('Kitchen — Kitchen POS')),
                 ],
                 onChanged: saving ? null : (value) {
                   if (value != null) setState(() => role = value);

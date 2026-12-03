@@ -1,4 +1,5 @@
 name: Android APK Artifact
+# Four-terminal APK release verification for Master, Billing, Waiter and Kitchen.
 
 on:
   push:
@@ -96,20 +97,86 @@ jobs:
           print("Verified Android compileSdk = 37")
           PY
 
-      - name: Build Android debug APK
-        run: flutter build apk --debug
+      - name: Prepare APK output directory
+        run: mkdir -p build/pos-artifacts
 
-      - name: Verify APK exists and report size
+      - name: Build Master POS APK
+        run: |
+          flutter build apk --debug --dart-define=POS_APP=main
+          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-master-pos.apk
+
+      - name: Configure Billing POS application ID
         shell: bash
         run: |
-          test -s build/app/outputs/flutter-apk/app-debug.apk
-          ls -lh build/app/outputs/flutter-apk/app-debug.apk
-          sha256sum build/app/outputs/flutter-apk/app-debug.apk
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle_file = Path("android/app/build.gradle.kts")
+          lines = gradle_file.read_text().splitlines()
+          matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one applicationId, found {len(matches)}")
+          lines[matches[0]] = '    applicationId = "com.kushigrand.billing"'
+          gradle_file.write_text("\n".join(lines) + "\n")
+          PY
 
-      - name: Publish Android APK artifact
+      - name: Build Billing POS APK
+        run: |
+          flutter build apk --debug --dart-define=POS_APP=billing
+          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-billing-pos.apk
+
+      - name: Configure Waiter POS application ID
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle_file = Path("android/app/build.gradle.kts")
+          lines = gradle_file.read_text().splitlines()
+          matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one applicationId, found {len(matches)}")
+          lines[matches[0]] = '    applicationId = "com.kushigrand.server"'
+          gradle_file.write_text("\n".join(lines) + "\n")
+          PY
+
+      - name: Build Waiter POS APK
+        run: |
+          flutter build apk --debug --dart-define=POS_APP=server
+          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-waiter-pos.apk
+
+      - name: Configure Kitchen POS application ID
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle_file = Path("android/app/build.gradle.kts")
+          lines = gradle_file.read_text().splitlines()
+          matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one applicationId, found {len(matches)}")
+          lines[matches[0]] = '    applicationId = "com.kushigrand.kitchen"'
+          gradle_file.write_text("\n".join(lines) + "\n")
+          PY
+
+      - name: Build Kitchen POS APK
+        run: |
+          flutter build apk --debug --dart-define=POS_APP=kitchen
+          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-kitchen-pos.apk
+
+      - name: Verify all four APKs exist and report sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for apk in master billing waiter kitchen; do
+            test -s "build/pos-artifacts/kushigrand-${apk}-pos.apk"
+          done
+          ls -lh build/pos-artifacts/*.apk
+          sha256sum build/pos-artifacts/*.apk
+          test "$(find build/pos-artifacts -maxdepth 1 -name '*.apk' | wc -l)" -eq 4
+
+      - name: Publish all four Android APKs
         uses: actions/upload-artifact@v4
         with:
-          name: kushigrand-pos-android-debug-${{ github.sha }}
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: kushigrand-all-pos-apks-${{ github.sha }}
+          path: build/pos-artifacts/*.apk
           if-no-files-found: error
           retention-days: 14

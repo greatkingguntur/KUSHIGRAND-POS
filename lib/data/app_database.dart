@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -12,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 20;
+  static const int schemaVersion = 21;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -46,6 +48,7 @@ class AppDatabase {
     await _upgradeGstConfigurationSchema(db);
     await _createDiningTableManagementSchema(db);
     await _upgradeDiningTableOperationsSchema(db);
+    await _upgradeReservationTableAssignmentsSchema(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -156,6 +159,9 @@ class AppDatabase {
     if (oldVersion < 20) {
       await _upgradeGstConfigurationSchema(db);
     }
+    if (oldVersion < 21) {
+      await _upgradeReservationTableAssignmentsSchema(db);
+    }
   }
 
 
@@ -216,6 +222,33 @@ class AppDatabase {
       'id': 'default-main-floor', 'name': 'Main Floor', 'sort_order': 0,
       'is_active': 1, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
     }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  /// Stores every table assigned to a reservation while keeping table_id as
+  /// the legacy primary-table field for older clients and reports.
+  Future<void> _upgradeReservationTableAssignmentsSchema(Database db) async {
+    final exists = await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'dining_table_reservations'");
+    if (exists.isEmpty) return;
+    final columns = await db.rawQuery('PRAGMA table_info(dining_table_reservations)');
+    final names = columns.map((row) => row['name'] as String).toSet();
+    if (!names.contains('table_ids_json')) {
+      await db.execute("ALTER TABLE dining_table_reservations ADD COLUMN table_ids_json TEXT NOT NULL DEFAULT '[]'");
+      // Avoid SQLite JSON1 here: some Android system SQLite builds do not
+      // include that optional extension. Encode legacy assignments in Dart.
+      final legacyReservations = await db.query(
+        'dining_table_reservations',
+        columns: ['id', 'table_id'],
+        where: "table_id IS NOT NULL AND table_ids_json = '[]'",
+      );
+      for (final reservation in legacyReservations) {
+        await db.update(
+          'dining_table_reservations',
+          {'table_ids_json': jsonEncode([reservation['table_id']])},
+          where: 'id = ?',
+          whereArgs: [reservation['id']],
+        );
+      }
+    }
   }
 
   /// Adds server assignment and table-group metadata without rewriting existing rows.

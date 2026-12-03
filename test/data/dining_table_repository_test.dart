@@ -248,6 +248,32 @@ void main() {
     expect((await tables.getAvailableTables()).map((row) => row['id']), contains(second));
   });
 
+  test('reservation supports multiple tables and validates combined capacity and conflicts', () async {
+    final first = await tables.saveTable(actor: owner, name: 'R-M1', capacity: 4);
+    final second = await tables.saveTable(actor: owner, name: 'R-M2', capacity: 4);
+    final third = await tables.saveTable(actor: owner, name: 'R-M3', capacity: 2);
+    final at = DateTime.now().add(const Duration(days: 2));
+    final reservationId = await tables.createReservation(actor: owner,
+      idempotencyKey: 'multi-table-reservation', guestName: 'Large Party', partySize: 7,
+      reservationAt: at, tableIds: [first, second]);
+    final reservation = (await tables.getReservations(from: at.subtract(const Duration(hours: 1)),
+      to: at.add(const Duration(hours: 1)))).single;
+    expect(reservation['id'], reservationId);
+    expect(reservation['table_ids'], containsAll([first, second]));
+    expect(reservation['table_names'], containsAll(['R-M1', 'R-M2']));
+    await expectLater(tables.createReservation(actor: owner,
+      idempotencyKey: 'multi-table-too-small', guestName: 'Too Large', partySize: 9,
+      reservationAt: at, tableIds: [first, second]), throwsA(isA<StateError>()));
+    await expectLater(tables.createReservation(actor: owner,
+      idempotencyKey: 'multi-table-conflict', guestName: 'Conflict', partySize: 2,
+      reservationAt: at.add(const Duration(minutes: 30)), tableIds: [second, third]),
+      throwsA(isA<StateError>()));
+    final separate = await tables.createReservation(actor: owner,
+      idempotencyKey: 'multi-table-no-conflict', guestName: 'Separate', partySize: 2,
+      reservationAt: at, tableIds: [third]);
+    expect(separate, isNot(reservationId));
+  });
+
   test('seated reservation remains attached to its table until completed', () async {
     final id = await tables.saveTable(actor: owner, name: 'Seated-R1', capacity: 4);
     final at = DateTime.now().add(const Duration(hours: 1));

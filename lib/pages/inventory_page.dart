@@ -29,8 +29,13 @@ class _InventoryPageState extends State<InventoryPage> {
   @override
   void initState() { super.initState(); load(); }
 
-  Future<void> load() async {
-    setState(() { loading = true; error = null; });
+  Future<void> load({bool showLoading = true}) async {
+    // Preserve the filter widget tree while its switch callback is running.
+    if (mounted && showLoading) {
+      setState(() { loading = true; error = null; });
+    } else if (mounted) {
+      setState(() => error = null);
+    }
     try {
       final results = await Future.wait([
         stock.getInventory(lowStockOnly: lowOnly),
@@ -153,7 +158,7 @@ class _InventoryPageState extends State<InventoryPage> {
         ]),
         SwitchListTile(
           contentPadding: EdgeInsets.zero, title: const Text('Show low-stock items only'),
-          value: lowOnly, onChanged: (value) { setState(() => lowOnly = value); load(); },
+          value: lowOnly, onChanged: (value) { setState(() => lowOnly = value); load(showLoading: false); },
         ),
         if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         if (loading) const Center(child: CircularProgressIndicator()),

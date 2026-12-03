@@ -20,6 +20,28 @@ void main() {
     databaseFactory = databaseFactoryFfi;
   });
 
+  test('server cannot update kitchen preparation status', () async {
+    final database = AppDatabase(databasePath: inMemoryDatabasePath);
+    await database.database;
+    final repository = OrderRepository(database);
+    final server = AuthSession(const AuthenticatedUser(
+      id: 'server-1',
+      displayName: 'Server One',
+      role: 'server',
+      permissions: {PosPermission.takeOrders, PosPermission.sendKitchenOrders},
+    ));
+    await expectLater(
+      repository.updateKitchenItemStatus(
+        actor: server,
+        kotItemId: 'missing-kot-item',
+        status: 'preparing',
+      ),
+      throwsA(isA<AuthException>()),
+    );
+    await database.close();
+  });
+
+
   setUp(() async {
     database = AppDatabase(databasePath: inMemoryDatabasePath);
     await database.database;

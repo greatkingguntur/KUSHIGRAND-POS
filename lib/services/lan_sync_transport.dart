@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import '../data/app_database.dart';
+import '../data/auth_repository.dart';
 import '../data/sync_inbox_repository.dart';
 import '../data/sync_inbox_processor.dart';
 import '../data/sync_queue_repository.dart';
@@ -34,12 +35,14 @@ bool isTrustedLanAddress(InternetAddress address) {
 /// every event; use a private, isolated Wi-Fi network and do not expose this
 /// listener to the public internet.
 class LanSyncServer {
-  LanSyncServer(this._inbox, {required MasterTlsIdentity tlsIdentity, SyncInboxProcessor? processor})
+  LanSyncServer(this._inbox, {required MasterTlsIdentity tlsIdentity, SyncInboxProcessor? processor, AuthRepository? authRepository})
       : _processor = processor,
+        _authRepository = authRepository ?? AuthRepository(AppDatabase.instance),
         _tlsIdentity = tlsIdentity;
 
   final SyncInboxRepository _inbox;
   final SyncInboxProcessor? _processor;
+  final AuthRepository _authRepository;
   final MasterTlsIdentity _tlsIdentity;
   static const int _maxEventRequestBytes = 1024 * 1024;
   HttpServer? _server;
@@ -128,6 +131,10 @@ class LanSyncServer {
         'paired': valid,
         'protocol': 1,
       });
+      return;
+    }
+    if (request.method == 'POST' && request.uri.path == '/v1/auth/sign-in') {
+      await _handleStaffSignIn(request);
       return;
     }
     if (request.method == 'GET' && request.uri.path == '/v1/ingredient-recipes') {
@@ -301,6 +308,63 @@ class LanSyncServer {
     }
   }
 
+  Future<void> _handleStaffSignIn(HttpRequest request) async {
+    final deviceId = request.headers.value('x-device-id') ?? '';
+    final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
+    if (!authorization.startsWith('Bearer ') || authorization.length <= 7 ||
+        !await _inbox.validatePairing(
+          sourceDeviceId: deviceId,
+          pairingToken: authorization.substring(7),
+        )) {
+      request.response.statusCode = HttpStatus.unauthorized;
+      await _writeJson(request.response, {'error': 'This POS device is not paired with the Master POS.'});
+      return;
+    }
+    try {
+      if (request.contentLength > 4096) {
+        throw const FormatException('Sign-in request is too large.');
+      }
+      final bytes = BytesBuilder(copy: false);
+      var oversized = false;
+      await for (final chunk in request) {
+        if (bytes.length + chunk.length > 4096) {
+          oversized = true;
+        } else if (!oversized) {
+          bytes.add(chunk);
+        }
+      }
+      if (oversized) throw const FormatException('Sign-in request is too large.');
+      final decoded = jsonDecode(utf8.decode(bytes.takeBytes()));
+      if (decoded is! Map<String, dynamic> ||
+          decoded['display_name'] is! String || decoded['pin'] is! String) {
+        throw const FormatException('Staff name and PIN are required.');
+      }
+      final session = await _authRepository.signIn(
+        displayName: decoded['display_name'] as String,
+        pin: decoded['pin'] as String,
+      );
+      request.response.statusCode = HttpStatus.ok;
+      await _writeJson(request.response, {
+        'authenticated': true,
+        'user': {
+          'id': session.user.id,
+          'display_name': session.user.displayName,
+          'role': session.user.role,
+          'permissions': session.user.permissions.map((permission) => permission.name).toList(),
+        },
+      });
+    } on AuthException {
+      request.response.statusCode = HttpStatus.unauthorized;
+      await _writeJson(request.response, {'error': 'Invalid staff name or PIN, or the account is inactive.'});
+    } on FormatException catch (error) {
+      request.response.statusCode = HttpStatus.badRequest;
+      await _writeJson(request.response, {'error': error.message});
+    } catch (_) {
+      request.response.statusCode = HttpStatus.internalServerError;
+      await _writeJson(request.response, {'error': 'Master POS could not authenticate this staff account.'});
+    }
+  }
+
   Future<void> _writeJson(HttpResponse response, Map<String, Object?> value) async {
     response.headers.contentType = ContentType.json;
     response.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
@@ -375,6 +439,48 @@ class LanSyncClient implements TerminalSyncClient {
     final decoded = jsonDecode(body);
     return decoded is Map<String, dynamic> &&
         decoded['paired'] == true && decoded['protocol'] == 1;
+  }
+
+  /// Authenticates staff against the authoritative users table on the paired Master POS.
+  /// The PIN is sent only over certificate-pinned HTTPS and is never stored on this terminal.
+  Future<AuthSession> authenticateStaff({
+    required String displayName,
+    required String pin,
+  }) async {
+    final request = await _httpClient.postUrl(masterUri.resolve('/v1/auth/sign-in'));
+    request.followRedirects = false;
+    request.headers.contentType = ContentType.json;
+    request.headers.set('x-device-id', deviceId);
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $pairingToken');
+    request.write(jsonEncode({'display_name': displayName.trim(), 'pin': pin}));
+    final response = await request.close();
+    final body = await utf8.decoder.bind(response).join();
+    final decoded = body.isEmpty ? null : jsonDecode(body);
+    if (response.statusCode != HttpStatus.ok ||
+        decoded is! Map<String, dynamic> || decoded['authenticated'] != true ||
+        decoded['user'] is! Map<String, dynamic>) {
+      final message = decoded is Map<String, dynamic> && decoded['error'] is String
+          ? decoded['error'] as String
+          : 'Master POS sign-in failed (HTTP ${response.statusCode}).';
+      throw AuthException(message);
+    }
+    final user = decoded['user'] as Map<String, dynamic>;
+    final rawPermissions = user['permissions'];
+    if (user['id'] is! String || user['display_name'] is! String ||
+        user['role'] is! String || rawPermissions is! List ||
+        rawPermissions.any((value) => value is! String)) {
+      throw const FormatException('Master POS returned an invalid staff session.');
+    }
+    final granted = rawPermissions.cast<String>().toSet();
+    final permissions = PosPermission.values
+        .where((permission) => granted.contains(permission.name))
+        .toSet();
+    return AuthSession(AuthenticatedUser(
+      id: user['id'] as String,
+      displayName: user['display_name'] as String,
+      role: user['role'] as String,
+      permissions: permissions,
+    ));
   }
 
   /// Pulls the master-owned ingredient definitions and recipe components.

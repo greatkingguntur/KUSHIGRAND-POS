@@ -17,9 +17,14 @@ import 'pages/orders_page.dart' show OrdersPage;
 import 'pages/sales_reports_page.dart';
 import 'pages/inventory_page.dart';
 import 'pages/backup_management_page.dart';
+import 'pages/staff_management_page.dart';
 import 'pages/settings_hub_page.dart';
 import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
+import 'services/terminal_connection_settings.dart';
+import 'services/lan_sync_transport.dart';
+
+const String posAppMode = String.fromEnvironment('POS_APP', defaultValue: 'main');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -61,6 +66,7 @@ class _AuthGateState extends State<AuthGate> {
   bool setup = false;
   bool showPin = false;
   bool adminLogin = false;
+  bool standaloneBilling = false;
   bool obscurePin = true;
   String? error;
   AuthSession? session;
@@ -73,8 +79,23 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<void> _load() async {
     try {
-      final needsSetup = await auth.needsOwnerSetup();
-      if (mounted) setState(() { setup = needsSetup; adminLogin = needsSetup; loading = false; });
+      // Billing can be sold on its own: in that package it owns a local
+      // staff directory. When paired, all staff authentication comes from Master.
+      final config = posAppMode == 'billing'
+          ? await TerminalConnectionSettings().read()
+          : null;
+      final isStandaloneBilling = posAppMode == 'billing' && config == null;
+      final needsSetup = posAppMode == 'main' || isStandaloneBilling
+          ? await auth.needsOwnerSetup()
+          : false;
+      if (mounted) {
+        setState(() {
+          standaloneBilling = isStandaloneBilling;
+          setup = needsSetup;
+          adminLogin = needsSetup;
+          loading = false;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); loading = false; });
     }
@@ -95,8 +116,54 @@ class _AuthGateState extends State<AuthGate> {
     }
     setState(() { submitting = true; error = null; });
     try {
-      if (setup) await auth.bootstrapOwner(displayName: name.text, pin: pin.text);
-      final signedIn = await auth.signIn(displayName: name.text, pin: pin.text);
+      AuthSession signedIn;
+      final config = posAppMode == 'main'
+          ? null
+          : await TerminalConnectionSettings().read();
+      final useLocalAccounts = posAppMode == 'main' ||
+          (posAppMode == 'billing' && config == null);
+      if (useLocalAccounts) {
+        if (setup) await auth.bootstrapOwner(displayName: name.text, pin: pin.text);
+        signedIn = await auth.signIn(displayName: name.text, pin: pin.text);
+      } else {
+        if (config == null) {
+          throw const AuthException('Connect this POS to the Master POS before staff sign-in.');
+        }
+        final client = LanSyncClient(
+          masterUri: config.masterUri,
+          deviceId: config.deviceId,
+          pairingToken: config.pairingToken,
+          certificateFingerprint: config.certificateFingerprint,
+        );
+        try {
+          signedIn = await client.authenticateStaff(displayName: name.text, pin: pin.text);
+        } finally {
+          client.close(force: true);
+        }
+      }
+
+      // A role is bound to exactly one app. Custom permissions never allow a
+      // staff account to cross into another terminal application.
+      final requiredRole = switch (posAppMode) {
+        'billing' => 'cashier',
+        'server' => 'server',
+        'kitchen' => 'kitchen',
+        'main' => null,
+        _ => throw const AuthException('This POS app has an unsupported application role.'),
+      };
+      final standaloneOwnerSetup = standaloneBilling && config == null && signedIn.isOwner;
+      if (requiredRole != null && signedIn.user.role != requiredRole && !standaloneOwnerSetup) {
+        final appLabel = switch (posAppMode) {
+          'billing' => 'Billing POS (Cashier role)',
+          'server' => 'Waiter POS (Server role)',
+          'kitchen' => 'Kitchen POS (Kitchen role)',
+          _ => 'this POS',
+        };
+        throw AuthException('This account has the “${signedIn.user.role}” role and cannot access $appLabel. Sign in with an account assigned the “$requiredRole” role.');
+      }
+      if (posAppMode == 'main' && !signedIn.isOwner && signedIn.user.role != 'manager') {
+        throw const AuthException('Master POS access is restricted to Owner and Manager accounts. Use the POS app assigned to your staff role.');
+      }
       if (adminLogin && !signedIn.isOwner) {
         throw const AuthException('This account does not have administrator access. Use Staff Login.');
       }
@@ -106,6 +173,64 @@ class _AuthGateState extends State<AuthGate> {
       if (mounted) setState(() { session = signedIn; submitting = false; });
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); submitting = false; });
+    }
+  }
+
+  Future<void> _connectToMaster() async {
+    final address = TextEditingController();
+    final fingerprint = TextEditingController();
+    final deviceId = TextEditingController();
+    final token = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Connect to Master POS'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Register this device in Master POS → Staff & permissions → Registered POS terminals. Enter the credentials shown there.'),
+              const SizedBox(height: 12),
+              TextField(controller: address, decoration: const InputDecoration(labelText: 'Master HTTPS address', hintText: 'https://192.168.1.10:8765')),
+              TextField(controller: fingerprint, decoration: const InputDecoration(labelText: 'Master SHA-256 fingerprint')),
+              TextField(controller: deviceId, decoration: const InputDecoration(labelText: 'Terminal device ID')),
+              TextField(controller: token, obscureText: true, decoration: const InputDecoration(labelText: 'One-time pairing token')),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Connect')),
+        ],
+      ),
+    );
+    if (accepted != true) {
+      address.dispose(); fingerprint.dispose(); deviceId.dispose(); token.dispose();
+      return;
+    }
+    try {
+      await TerminalConnectionSettings().pair(
+        database: AppDatabase.instance,
+        masterAddress: address.text,
+        certificateFingerprint: fingerprint.text,
+        deviceId: deviceId.text,
+        pairingToken: token.text,
+      );
+      await TerminalBackgroundSyncScheduler.instance.ensureScheduledIfPaired();
+      if (mounted) {
+        setState(() {
+          standaloneBilling = false;
+          adminLogin = false;
+          setup = false;
+          showPin = false;
+          pin.clear();
+          error = 'Connected to Master POS. Sign in using a staff account created on the Master POS.';
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    } finally {
+      address.dispose(); fingerprint.dispose(); deviceId.dispose(); token.dispose();
     }
   }
 
@@ -119,7 +244,7 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     if (session != null) {
-      return PosShell(session: session!, onSignOut: () => setState(() {
+      return PosShell(session: session!, standaloneBilling: standaloneBilling, onSignOut: () => setState(() {
         session = null; showPin = false; pin.clear();
       }));
     }
@@ -261,9 +386,14 @@ class _AuthGateState extends State<AuthGate> {
                   icon: submitting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.login),
                   label: Text(submitting ? 'Please wait…' : 'Sign in'))),
-                Align(alignment: Alignment.center, child: TextButton(
-                  onPressed: () => setState(() { adminLogin = true; error = null; }),
-                  child: const Text('Admin Login'))),
+                if (posAppMode != 'main')
+                  Align(alignment: Alignment.center, child: TextButton(
+                    onPressed: submitting ? null : _connectToMaster,
+                    child: const Text('Connect to Master POS'))),
+                if (posAppMode == 'main' || standaloneBilling)
+                  Align(alignment: Alignment.center, child: TextButton(
+                    onPressed: () => setState(() { adminLogin = true; error = null; }),
+                    child: const Text('Admin Login'))),
               ]),
             ),
           ),
@@ -274,9 +404,10 @@ class _AuthGateState extends State<AuthGate> {
 }
 
 class PosShell extends StatefulWidget {
-  const PosShell({super.key, required this.session, required this.onSignOut});
+  const PosShell({super.key, required this.session, required this.onSignOut, this.standaloneBilling = false});
   final AuthSession session;
   final VoidCallback onSignOut;
+  final bool standaloneBilling;
 
   @override
   State<PosShell> createState() => _PosShellState();
@@ -284,13 +415,40 @@ class PosShell extends StatefulWidget {
 
 class _PosShellState extends State<PosShell> {
   int selectedIndex = 0;
+  late final List<Widget?> _pageCache;
 
   @override
   void initState() {
     super.initState();
+    _pageCache = List<Widget?>.filled(destinations.length, null);
+    _pageCache[0] = DashboardPage(actor: widget.session);
     TerminalSyncRuntime.instance.start();
     // WorkManager persists the schedule beyond this widget/app process.
     unawaited(TerminalBackgroundSyncScheduler.instance.ensureScheduledIfPaired());
+  }
+
+  Widget _pageAt(int index) {
+    return _pageCache[index] ??= switch (index) {
+      0 => DashboardPage(actor: widget.session),
+      1 => BillingPage(actor: widget.session),
+      2 => MenuPage(actor: widget.session),
+      3 => OrdersPage(actor: widget.session),
+      4 => KitchenPage(actor: widget.session),
+      5 => DiningTablesPage(actor: widget.session),
+      6 => SalesReportsPage(actor: widget.session),
+      7 => InventoryPage(actor: widget.session),
+      8 => SettingsHubPage(actor: widget.session),
+      9 => BackupManagementPage(actor: widget.session),
+      _ => FeaturePlaceholder(title: destinations[index].label),
+    };
+  }
+
+  void _selectPage(int index) {
+    if (index < 0 || index >= destinations.length) return;
+    setState(() {
+      selectedIndex = index;
+      _pageAt(index);
+    });
   }
 
   @override
@@ -314,6 +472,34 @@ class _PosShellState extends State<PosShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (posAppMode == 'server') return _buildServerShell(context);
+    if (posAppMode == 'billing') {
+      final standaloneOwner = widget.standaloneBilling && widget.session.isOwner;
+      return _buildRestrictedTerminalShell(
+        context,
+        title: 'Kushi Billing',
+        pages: [
+          BillingPage(actor: widget.session),
+          OrdersPage(actor: widget.session),
+          if (standaloneOwner) StaffManagementPage(actor: widget.session),
+        ],
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.point_of_sale_outlined), selectedIcon: Icon(Icons.point_of_sale), label: 'Billing'),
+          const NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Orders'),
+          if (standaloneOwner) const NavigationDestination(icon: Icon(Icons.people_alt_outlined), selectedIcon: Icon(Icons.people_alt), label: 'Staff'),
+        ],
+      );
+    }
+    if (posAppMode == 'kitchen') {
+      return _buildRestrictedTerminalShell(
+        context,
+        title: 'Kushi Kitchen',
+        pages: [KitchenPage(actor: widget.session)],
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.soup_kitchen_outlined), selectedIcon: Icon(Icons.soup_kitchen), label: 'Kitchen'),
+        ],
+      );
+    }
     final wide = MediaQuery.sizeOf(context).width >= 840;
     return Scaffold(
       drawer: wide ? null : Drawer(
@@ -450,26 +636,17 @@ class _PosShellState extends State<PosShell> {
       body: Row(children: [
         if (wide) NavigationRail(
           selectedIndex: selectedIndex,
-          onDestinationSelected: (value) => setState(() => selectedIndex = value),
+          onDestinationSelected: _selectPage,
           labelType: NavigationRailLabelType.all,
           destinations: destinations.map((item) => NavigationRailDestination(
             icon: item.icon, selectedIcon: item.selectedIcon, label: Text(item.label),
           )).toList(),
         ),
         if (wide) const VerticalDivider(width: 1),
-        Expanded(child: switch (selectedIndex) {
-          0 => DashboardPage(actor: widget.session),
-          1 => BillingPage(actor: widget.session),
-          2 => MenuPage(actor: widget.session),
-          3 => OrdersPage(actor: widget.session),
-          4 => KitchenPage(actor: widget.session),
-          5 => DiningTablesPage(actor: widget.session),
-          6 => SalesReportsPage(actor: widget.session),
-          7 => InventoryPage(actor: widget.session),
-          8 => SettingsHubPage(actor: widget.session),
-          9 => BackupManagementPage(actor: widget.session),
-          _ => FeaturePlaceholder(title: destinations[selectedIndex].label),
-        }),
+        Expanded(child: IndexedStack(
+          index: selectedIndex,
+          children: _pageCache.map((page) => page ?? const SizedBox.shrink()).toList(growable: false),
+        )),
       ]),
       bottomNavigationBar: wide ? null : NavigationBar(
         // Keep the phone navigation to five destinations. The previous ten-item
@@ -479,7 +656,7 @@ class _PosShellState extends State<PosShell> {
           if (value == 4) {
             _showMoreNavigation(context);
           } else {
-            setState(() => selectedIndex = value);
+            _selectPage(value);
           }
         },
         destinations: const [
@@ -493,6 +670,127 @@ class _PosShellState extends State<PosShell> {
     );
   }
   
+  Widget _buildServerShell(BuildContext context) {
+    final pages = <Widget>[
+      DiningTablesPage(actor: widget.session),
+      OrdersPage(actor: widget.session),
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: const Row(children: [
+          Icon(Icons.room_service_outlined),
+          SizedBox(width: 10),
+          Text('Kushi Server', style: TextStyle(fontWeight: FontWeight.w800)),
+        ]),
+        actions: [
+          AnimatedBuilder(
+            animation: TerminalSyncRuntime.instance,
+            builder: (context, _) {
+              final sync = TerminalSyncRuntime.instance;
+              final pending = sync.queueStats['pending']! + sync.queueStats['in_progress']!;
+              return Tooltip(
+                message: !sync.isPaired
+                    ? 'Local mode'
+                    : !sync.masterReachable
+                        ? 'Offline • $pending pending'
+                        : pending > 0
+                            ? '$pending changes waiting to sync'
+                            : 'Synced',
+                child: IconButton(
+                  onPressed: sync.isPaired && !sync.isBusy ? sync.syncNow : null,
+                  icon: Icon(
+                    !sync.isPaired || !sync.masterReachable
+                        ? Icons.cloud_off
+                        : pending > 0
+                            ? Icons.sync
+                            : Icons.cloud_done,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: widget.onSignOut,
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
+      body: IndexedStack(index: selectedIndex.clamp(0, 1).toInt(), children: pages),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selectedIndex.clamp(0, 1).toInt(),
+        onDestinationSelected: (index) => setState(() => selectedIndex = index),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.table_restaurant_outlined),
+            selectedIcon: Icon(Icons.table_restaurant),
+            label: 'Tables & Orders',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: 'Order Status',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRestrictedTerminalShell(
+    BuildContext context, {
+    required String title,
+    required List<Widget> pages,
+    required List<NavigationDestination> destinations,
+  }) {
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final pageIndex = selectedIndex.clamp(0, pages.length - 1).toInt();
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+        actions: [
+          AnimatedBuilder(
+            animation: TerminalSyncRuntime.instance,
+            builder: (context, _) {
+              final sync = TerminalSyncRuntime.instance;
+              final pending = sync.queueStats['pending']! + sync.queueStats['in_progress']!;
+              final unavailable = !sync.isPaired || !sync.masterReachable;
+              final label = unavailable
+                  ? 'Offline • $pending pending'
+                  : pending > 0
+                      ? '$pending pending'
+                      : 'Synced';
+              return Tooltip(
+                message: label,
+                child: IconButton(
+                  onPressed: sync.isPaired && !sync.isBusy ? sync.syncNow : null,
+                  icon: Icon(
+                    unavailable ? Icons.cloud_off : pending > 0 ? Icons.sync : Icons.cloud_done,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: widget.onSignOut,
+            icon: const Icon(Icons.logout),
+          ),
+          SizedBox(width: compact ? 4 : 12),
+        ],
+      ),
+      body: IndexedStack(index: pageIndex, children: pages),
+      bottomNavigationBar: destinations.length < 2
+          ? null
+          : NavigationBar(
+              selectedIndex: pageIndex,
+              onDestinationSelected: (index) => setState(() => selectedIndex = index),
+              destinations: destinations,
+            ),
+    );
+  }
+
   Widget _drawerItem(BuildContext context, int index) {
     final destination = destinations[index];
     final selected = selectedIndex == index;
@@ -509,7 +807,7 @@ class _PosShellState extends State<PosShell> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         onTap: () {
           Navigator.pop(context);
-          setState(() => selectedIndex = index);
+          _selectPage(index);
         },
       ),
     );
@@ -535,7 +833,7 @@ class _PosShellState extends State<PosShell> {
       ),
     );
     if (selected != null && mounted) {
-      setState(() => selectedIndex = selected);
+      _selectPage(selected);
     }
   }
 }
