@@ -155,8 +155,9 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
   }
 
   Future<void> addTerminal() async {
-    final name = TextEditingController();
+    String deviceName = '';
     String? validation;
+    bool registering = false;
     final result = await showDialog<({String deviceId, String pairingToken})?>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -167,10 +168,10 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Text('Give this device a unique name, such as Counter 1 or Billing 2.'),
               const SizedBox(height: 12),
-              TextField(
-                controller: name,
+              TextFormField(
                 autofocus: true,
                 textCapitalization: TextCapitalization.words,
+                onChanged: (value) => deviceName = value,
                 decoration: const InputDecoration(labelText: 'Device name'),
               ),
               if (validation != null)
@@ -181,23 +182,30 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            TextButton(
+              onPressed: registering ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
             FilledButton(
-              onPressed: () async {
+              onPressed: registering ? null : () async {
+                setDialog(() { registering = true; validation = null; });
                 try {
-                  final paired = await devices.registerTerminal(actor: widget.actor, deviceName: name.text);
+                  final paired = await devices.registerTerminal(actor: widget.actor, deviceName: deviceName);
                   if (dialogContext.mounted) Navigator.pop(dialogContext, paired);
                 } catch (e) {
-                  setDialog(() => validation = e.toString());
+                  if (dialogContext.mounted) {
+                    setDialog(() { validation = e.toString(); registering = false; });
+                  }
                 }
               },
-              child: const Text('Register device'),
+              child: registering
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Register device'),
             ),
           ],
         ),
       ),
     );
-    name.dispose();
     if (result == null || !mounted) return;
     await load();
     if (!mounted) return;
@@ -244,6 +252,33 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     try {
       await devices.revokeTerminal(actor: widget.actor, deviceId: device.id);
       await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Future<void> deleteRevokedTerminal(RegisteredDevice device) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete terminal record?'),
+        content: Text('Permanently remove the revoked terminal “${device.name}” from this restaurant? This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(dialogContext).colorScheme.error),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete permanently'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await devices.deleteRevokedTerminal(actor: widget.actor, deviceId: device.id);
+      await load();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${device.name} was deleted.')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
     }
@@ -594,7 +629,19 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
                           subtitle: Text(device.isActive ? 'Active • ID: ${device.id.substring(0, 8)}…' : 'Revoked'),
                           trailing: device.isActive
                               ? TextButton(onPressed: () => revokeTerminal(device), child: const Text('Revoke'))
-                              : const Chip(label: Text('Revoked')),
+                              : Wrap(
+                                  spacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    const Chip(label: Text('Revoked')),
+                                    IconButton(
+                                      tooltip: 'Delete terminal record',
+                                      color: Theme.of(context).colorScheme.error,
+                                      onPressed: () => deleteRevokedTerminal(device),
+                                      icon: const Icon(Icons.delete_outline),
+                                    ),
+                                  ],
+                                ),
                         )),
                     ],
                   ),
