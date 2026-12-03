@@ -171,6 +171,23 @@ class LanSyncServer {
       await _writeJson(request.response, {'protocol': 1, 'catalogue': snapshot});
       return;
     }
+    if (request.method == 'GET' && request.uri.path == '/v1/menu-catalogue') {
+      final deviceId = request.headers.value('x-device-id') ?? '';
+      final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
+      if (!authorization.startsWith('Bearer ') || authorization.length <= 7 ||
+          !await _inbox.validatePairing(
+            sourceDeviceId: deviceId,
+            pairingToken: authorization.substring(7),
+          )) {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await _writeJson(request.response, {'error': 'Valid terminal pairing is required.'});
+        return;
+      }
+      final snapshot = await _inbox.getMenuCatalogueSnapshot();
+      request.response.statusCode = HttpStatus.ok;
+      await _writeJson(request.response, {'protocol': 1, 'catalogue': snapshot});
+      return;
+    }
     if (request.method == 'GET' && request.uri.path == '/v1/menu-customizations') {
       final deviceId = request.headers.value('x-device-id') ?? '';
       final authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
@@ -686,6 +703,164 @@ class LanSyncClient implements TerminalSyncClient {
       await txn.delete('menu_item_kitchen_stations');
       for (final assignment in resolved) {
         await txn.insert('menu_item_kitchen_stations', assignment);
+      }
+    });
+  }
+
+  /// Pulls the authoritative categories and menu items from Master POS.
+  /// Reconciles by shared SKU where possible and preserves terminal-local stock
+  /// balances/history so a catalogue refresh cannot overwrite local inventory.
+  Future<void> syncMenuCatalogueSnapshot({AppDatabase? database}) async {
+    final request = await _httpClient.getUrl(
+      masterUri.resolve('/v1/menu-catalogue'),
+    );
+    request.followRedirects = false;
+    request.headers.set('x-device-id', deviceId);
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $pairingToken');
+    final response = await request.close();
+    final body = await utf8.decoder.bind(response).join();
+    if (response.statusCode != HttpStatus.ok) {
+      throw HttpException('Master menu catalogue request failed (HTTP ${response.statusCode}).');
+    }
+    final decoded = jsonDecode(body);
+    if (decoded is! Map<String, dynamic> || decoded['protocol'] != 1 ||
+        decoded['catalogue'] is! Map<String, dynamic>) {
+      throw const FormatException('Master returned an invalid menu catalogue.');
+    }
+    final catalogue = decoded['catalogue'] as Map<String, dynamic>;
+    final rawCategories = catalogue['categories'];
+    final rawItems = catalogue['items'];
+    if (rawCategories is! List || rawItems is! List ||
+        rawCategories.length > 10000 || rawItems.length > 50000) {
+      throw const FormatException('Master menu catalogue exceeds supported limits.');
+    }
+
+    final categories = <Map<String, Object?>>[];
+    final categoryIds = <String>{};
+    for (final value in rawCategories) {
+      if (value is! Map<String, dynamic>) {
+        throw const FormatException('Master menu category is invalid.');
+      }
+      final row = Map<String, Object?>.from(value);
+      final id = row['id'];
+      final name = row['name'];
+      if (id is! String || id.trim().isEmpty || !categoryIds.add(id) ||
+          name is! String || name.trim().isEmpty ||
+          row['sort_order'] is! int || row['is_active'] is! int ||
+          ![0, 1].contains(row['is_active']) ||
+          row['created_at_utc_ms'] is! int || row['updated_at_utc_ms'] is! int) {
+        throw const FormatException('Master menu category fields are invalid.');
+      }
+      categories.add(row);
+    }
+
+    final items = <Map<String, Object?>>[];
+    final itemIds = <String>{};
+    final skus = <String>{};
+    for (final value in rawItems) {
+      if (value is! Map<String, dynamic>) {
+        throw const FormatException('Master menu item is invalid.');
+      }
+      final row = Map<String, Object?>.from(value);
+      final id = row['id'];
+      final name = row['name'];
+      final sku = row['sku'];
+      final categoryId = row['category_id'];
+      if (id is! String || id.trim().isEmpty || !itemIds.add(id) ||
+          name is! String || name.trim().isEmpty ||
+          (categoryId != null && (categoryId is! String || !categoryIds.contains(categoryId))) ||
+          (sku != null && (sku is! String || sku.trim().isEmpty || !skus.add(sku))) ||
+          row['price_paise'] is! int || (row['price_paise'] as int) < 0 ||
+          row['tax_rate_basis_points'] is! int ||
+          row['is_vegetarian'] is! int || ![0, 1].contains(row['is_vegetarian']) ||
+          row['is_available'] is! int || ![0, 1].contains(row['is_available']) ||
+          row['sort_order'] is! int || row['needs_review'] is! int ||
+          ![0, 1].contains(row['needs_review']) ||
+          row['inventory_enabled'] is! int || ![0, 1].contains(row['inventory_enabled']) ||
+          row['low_stock_threshold_milli'] is! int ||
+          row['created_at_utc_ms'] is! int || row['updated_at_utc_ms'] is! int) {
+        throw const FormatException('Master menu item fields are invalid or duplicated.');
+      }
+      items.add(row);
+    }
+
+    final db = await (database ?? AppDatabase.instance).database;
+    await db.transaction((txn) async {
+      for (final category in categories) {
+        final id = category['id'] as String;
+        final existing = await txn.query('categories',
+          columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
+        if (existing.isEmpty) {
+          await txn.insert('categories', category);
+        } else {
+          await txn.update('categories', {
+            'name': category['name'],
+            'sort_order': category['sort_order'],
+            'is_active': category['is_active'],
+            'updated_at_utc_ms': category['updated_at_utc_ms'],
+          }, where: 'id = ?', whereArgs: [id]);
+        }
+      }
+
+      final syncedLocalIds = <String>{};
+      for (final item in items) {
+        final masterId = item['id'] as String;
+        final sku = item['sku'] as String?;
+        final existing = sku == null
+            ? await txn.query('menu_items', columns: ['id'],
+                where: 'id = ?', whereArgs: [masterId], limit: 1)
+            : await txn.query('menu_items', columns: ['id'],
+                where: 'sku = ?', whereArgs: [sku], limit: 2);
+        if (existing.length > 1) {
+          throw StateError('Terminal has duplicate local menu SKU $sku; resolve the duplicate before syncing.');
+        }
+        final localId = existing.isEmpty ? masterId : existing.single['id'] as String;
+        final values = <String, Object?>{
+          'category_id': item['category_id'],
+          'name': item['name'],
+          'description': item['description'],
+          'sku': item['sku'],
+          'price_paise': item['price_paise'],
+          'tax_rate_basis_points': item['tax_rate_basis_points'],
+          'is_vegetarian': item['is_vegetarian'],
+          'is_available': item['is_available'],
+          'sort_order': item['sort_order'],
+          'source_page': item['source_page'],
+          'needs_review': item['needs_review'],
+          'inventory_enabled': item['inventory_enabled'],
+          'low_stock_threshold_milli': item['low_stock_threshold_milli'],
+          'updated_at_utc_ms': item['updated_at_utc_ms'],
+        };
+        if (existing.isEmpty) {
+          await txn.insert('menu_items', {
+            'id': localId,
+            ...values,
+            'stock_quantity_milli': 0,
+            'created_at_utc_ms': item['created_at_utc_ms'],
+          });
+        } else {
+          await txn.update('menu_items', values,
+            where: 'id = ?', whereArgs: [localId]);
+        }
+        syncedLocalIds.add(localId);
+      }
+
+      // Retired master items remain in local history but are no longer billable.
+      final localRows = await txn.query('menu_items', columns: ['id']);
+      for (final local in localRows) {
+        final id = local['id'] as String;
+        if (!syncedLocalIds.contains(id)) {
+          await txn.update('menu_items', {'is_available': 0},
+            where: 'id = ?', whereArgs: [id]);
+        }
+      }
+      final localCategories = await txn.query('categories', columns: ['id']);
+      for (final local in localCategories) {
+        final id = local['id'] as String;
+        if (!categoryIds.contains(id)) {
+          await txn.update('categories', {'is_active': 0},
+            where: 'id = ?', whereArgs: [id]);
+        }
       }
     });
   }
