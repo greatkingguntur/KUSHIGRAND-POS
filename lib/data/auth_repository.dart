@@ -172,6 +172,36 @@ class AuthRepository {
     ));
   }
 
+
+  /// Restores a previously authenticated local account without storing its PIN.
+  /// The account must still exist and be active; permissions are reloaded from DB.
+  Future<AuthSession?> restoreSession(String userId) async {
+    final db = await _database.database;
+    final rows = await db.query('users',
+      where: 'id = ? AND is_active = 1', whereArgs: [userId], limit: 1);
+    if (rows.isEmpty) return null;
+    final row = rows.single;
+    final roleRows = await db.query('staff_role_overrides',
+      columns: ['role'], where: 'user_id = ?', whereArgs: [userId], limit: 1);
+    final role = roleRows.isEmpty ? row['role'] as String : roleRows.single['role'] as String;
+    final permissionRows = await db.query('user_permissions',
+      columns: ['permission', 'granted'], where: 'user_id = ?', whereArgs: [userId]);
+    final permissions = <PosPermission>{};
+    if (permissionRows.isEmpty) {
+      permissions.addAll(_roleDefaults[role] ?? const <PosPermission>{});
+    } else {
+      for (final permissionRow in permissionRows) {
+        if (permissionRow['granted'] != 1) continue;
+        for (final permission in PosPermission.values) {
+          if (permission.name == permissionRow['permission']) permissions.add(permission);
+        }
+      }
+    }
+    return AuthSession(AuthenticatedUser(
+      id: userId, displayName: row['display_name'] as String,
+      role: role, permissions: permissions));
+  }
+
   Future<String> createStaff({
     required AuthSession actor,
     required String displayName,
