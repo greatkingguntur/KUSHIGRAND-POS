@@ -9,14 +9,21 @@ import '../data/dining_table_repository.dart';
 import 'billing_page.dart';
 
 class DiningTablesPage extends StatefulWidget {
-  const DiningTablesPage({super.key, required this.actor});
+  const DiningTablesPage({
+    super.key,
+    required this.actor,
+    DiningTableRepository? repository,
+  }) : repository = repository ?? DiningTableRepository(AppDatabase.instance);
+
   final AuthSession actor;
+  final DiningTableRepository repository;
+
   @override
   State<DiningTablesPage> createState() => _DiningTablesPageState();
 }
 
 class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerProviderStateMixin {
-  final repository = DiningTableRepository(AppDatabase.instance);
+  DiningTableRepository get repository => widget.repository;
   late final TabController tabs;
   List<Map<String, Object?>> tables = [];
   List<Map<String, Object?>> sections = [];
