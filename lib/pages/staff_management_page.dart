@@ -248,7 +248,9 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true) {
+      return;
+    }
     try {
       await devices.revokeTerminal(actor: widget.actor, deviceId: device.id);
       await load();
