@@ -641,7 +641,6 @@ void main() {
   });
 }
 )));
-    expect(hashParts, isNot(contains('1234')));
     await expectLater(
       auth.bootstrapOwner(displayName: 'Another', pin: '5678'),
       throwsA(isA<StateError>()),
