@@ -945,20 +945,34 @@ class _RefundReasonDialogState extends State<_RefundReasonDialog> {
       type: MaterialType.transparency,
       child: AlertDialog(
         title: const Text('Refund this order?'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('This records a full refund of ${widget.amountLabel}. It does not initiate a bank, UPI or card reversal.'),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _reasonController,
-            autofocus: false,
-            maxLength: 200,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Reason for refund',
-              border: OutlineInputBorder(),
+        content: SizedBox(
+          width: PosResponsive.dialogWidth(context, maxWidth: 420),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.55,
+            ),
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('This records a full refund of ${widget.amountLabel}. It does not initiate a bank, UPI or card reversal.'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _reasonController,
+                  autofocus: false,
+                  maxLength: 200,
+                  maxLines: 3,
+                  minLines: 1,
+                  textCapitalization: TextCapitalization.sentences,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Reason for refund',
+                    border: OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                  ),
+                ),
+              ]),
             ),
           ),
-        ]),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
