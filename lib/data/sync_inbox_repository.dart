@@ -149,6 +149,27 @@ class SyncInboxRepository {
     return {'stations': stations, 'assignments': assignments};
   }
 
+  /// Complete master-owned menu catalogue for paired billing/kitchen terminals.
+  /// Device-local stock balances and movement history are deliberately excluded.
+  Future<Map<String, Object?>> getMenuCatalogueSnapshot() async {
+    final db = await _database.database;
+    final categories = await db.query(
+      'categories',
+      orderBy: 'sort_order ASC, name COLLATE NOCASE ASC',
+    );
+    final items = await db.query(
+      'menu_items',
+      columns: [
+        'id', 'category_id', 'name', 'description', 'sku', 'price_paise',
+        'tax_rate_basis_points', 'is_vegetarian', 'is_available',
+        'sort_order', 'source_page', 'needs_review', 'inventory_enabled',
+        'low_stock_threshold_milli', 'created_at_utc_ms', 'updated_at_utc_ms',
+      ],
+      orderBy: 'sort_order ASC, name COLLATE NOCASE ASC',
+    );
+    return {'categories': categories, 'items': items};
+  }
+
   /// Returns the master-owned menu modifier catalogue for paired terminals.
   /// Menu item links are exported by SKU because local menu row IDs are device-local.
   Future<Map<String, Object?>> getMenuCustomizationSnapshot() async {
