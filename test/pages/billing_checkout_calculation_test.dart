@@ -1,0 +1,68 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kushigrand_pos/pages/billing_page.dart';
+
+void main() {
+  group('calculateBillingCheckoutDuePaise', () {
+    test('does not add GST again when menu prices are tax-inclusive', () {
+      expect(
+        calculateBillingCheckoutDuePaise(
+          subtotalPaise: 10500,
+          taxPaise: 500,
+          discountPaise: 0,
+          serviceChargePaise: 0,
+          taxInclusive: true,
+        ),
+        10500,
+      );
+    });
+
+    test('applies discount and service charge to tax-inclusive total', () {
+      expect(
+        calculateBillingCheckoutDuePaise(
+          subtotalPaise: 10500,
+          taxPaise: 500,
+          discountPaise: 1000,
+          serviceChargePaise: 250,
+          taxInclusive: true,
+        ),
+        9750,
+      );
+    });
+
+    test('adds proportionally adjusted GST for tax-exclusive prices', () {
+      expect(
+        calculateBillingCheckoutDuePaise(
+          subtotalPaise: 10000,
+          taxPaise: 500,
+          discountPaise: 1000,
+          serviceChargePaise: 250,
+          taxInclusive: false,
+        ),
+        9775,
+      );
+    });
+
+    test('rejects negative values and discounts greater than subtotal', () {
+      expect(
+        calculateBillingCheckoutDuePaise(
+          subtotalPaise: 10000,
+          taxPaise: 500,
+          discountPaise: 10001,
+          serviceChargePaise: 0,
+          taxInclusive: false,
+        ),
+        isNull,
+      );
+      expect(
+        calculateBillingCheckoutDuePaise(
+          subtotalPaise: 10000,
+          taxPaise: 500,
+          discountPaise: 0,
+          serviceChargePaise: -1,
+          taxInclusive: false,
+        ),
+        isNull,
+      );
+    });
+  });
+}
