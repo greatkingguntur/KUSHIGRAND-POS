@@ -88,7 +88,11 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Terminal paired. Orders created on this device will use the registered terminal ID.')));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
     } finally {
       if (mounted) setState(() => terminalSetupBusy = false);
     }
@@ -281,8 +285,11 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     try {
       await devices.deleteRevokedTerminal(actor: widget.actor, deviceId: device.id);
       await load();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${device.name} was deleted.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${device.name} was deleted.')),
+        );
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
     }
