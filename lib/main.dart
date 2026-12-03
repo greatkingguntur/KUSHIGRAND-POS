@@ -152,7 +152,12 @@ class _AuthGateState extends State<AuthGate> {
         _ => throw const AuthException('This POS app has an unsupported application role.'),
       };
       final standaloneOwnerSetup = standaloneBilling && config == null && signedIn.isOwner;
-      if (requiredRole != null && signedIn.user.role != requiredRole && !standaloneOwnerSetup) {
+      // The owner account is the restaurant-wide administrator. It can enter
+      // any terminal app through Admin Login; staff remain restricted to the
+      // POS role assigned to them by the Master POS.
+      final ownerAdminLogin = adminLogin && signedIn.isOwner;
+      if (requiredRole != null && signedIn.user.role != requiredRole &&
+          !standaloneOwnerSetup && !ownerAdminLogin) {
         final appLabel = switch (posAppMode) {
           'billing' => 'Billing POS (Cashier role)',
           'server' => 'Waiter POS (Server role)',
@@ -390,10 +395,14 @@ class _AuthGateState extends State<AuthGate> {
                   Align(alignment: Alignment.center, child: TextButton(
                     onPressed: submitting ? null : _connectToMaster,
                     child: const Text('Connect to Master POS'))),
-                if (posAppMode == 'main' || standaloneBilling)
-                  Align(alignment: Alignment.center, child: TextButton(
-                    onPressed: () => setState(() { adminLogin = true; error = null; }),
-                    child: const Text('Admin Login'))),
+                Align(alignment: Alignment.center, child: TextButton(
+                  onPressed: submitting ? null : () => setState(() {
+                    adminLogin = true;
+                    showPin = false;
+                    pin.clear();
+                    error = null;
+                  }),
+                  child: const Text('Admin Login'))),
               ]),
             ),
           ),
