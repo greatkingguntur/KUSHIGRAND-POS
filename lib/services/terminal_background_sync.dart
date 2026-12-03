@@ -62,6 +62,7 @@ class TerminalBackgroundSyncRunner {
         // outbox. The periodic worker is safe to repeat after process death.
         await client.syncPending(queue: createQueue(), batchSize: 20);
         if (client is LanSyncClient) {
+          await client.syncMenuCatalogueSnapshot(database: AppDatabase.instance);
           await client.syncMenuCustomizationSnapshot(database: AppDatabase.instance);
           await client.syncIngredientRecipeSnapshot(database: AppDatabase.instance);
         }
