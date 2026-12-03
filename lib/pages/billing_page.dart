@@ -773,6 +773,29 @@ class _BillingPageState extends State<BillingPage> {
                 ),
             ],
           )),
+          IconButton(
+            tooltip: 'Decrease quantity',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+            padding: EdgeInsets.zero,
+            onPressed: submitting || pendingCheckout != null
+                ? null
+                : () => setState(() {
+                    line.quantity -= 1;
+                    if (line.quantity <= 0) cartLines.remove(line);
+                  }),
+            icon: const Icon(Icons.remove_circle_outline, size: 19),
+          ),
+          Text('${line.quantity}', style: Theme.of(context).textTheme.bodyMedium),
+          IconButton(
+            tooltip: 'Increase quantity',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+            padding: EdgeInsets.zero,
+            onPressed: submitting || pendingCheckout != null
+                ? null : () => setState(() => line.quantity += 1),
+            icon: const Icon(Icons.add_circle_outline, size: 19),
+          ),
           Text(money(unitPrice * line.quantity)),
           IconButton(
             tooltip: 'Remove line',
