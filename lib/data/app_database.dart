@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -231,7 +233,21 @@ class AppDatabase {
     final names = columns.map((row) => row['name'] as String).toSet();
     if (!names.contains('table_ids_json')) {
       await db.execute("ALTER TABLE dining_table_reservations ADD COLUMN table_ids_json TEXT NOT NULL DEFAULT '[]'");
-      await db.execute("UPDATE dining_table_reservations SET table_ids_json = json_array(table_id) WHERE table_id IS NOT NULL AND table_ids_json = '[]'");
+      // Avoid SQLite JSON1 here: some Android system SQLite builds do not
+      // include that optional extension. Encode legacy assignments in Dart.
+      final legacyReservations = await db.query(
+        'dining_table_reservations',
+        columns: ['id', 'table_id'],
+        where: "table_id IS NOT NULL AND table_ids_json = '[]'",
+      );
+      for (final reservation in legacyReservations) {
+        await db.update(
+          'dining_table_reservations',
+          {'table_ids_json': jsonEncode([reservation['table_id']])},
+          where: 'id = ?',
+          whereArgs: [reservation['id']],
+        );
+      }
     }
   }
 
