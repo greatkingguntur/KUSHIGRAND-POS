@@ -98,6 +98,36 @@ class DeviceRepository {
     });
   }
 
+
+  /// Permanently removes a revoked terminal. Active terminals must be revoked
+  /// first so their credential is invalidated before the record is deleted.
+  Future<void> deleteRevokedTerminal({
+    required AuthSession actor,
+    required String deviceId,
+  }) async {
+    final db = await _database.database;
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await db.transaction((txn) async {
+      await _requireOwner(txn, actor);
+      final rows = await txn.query('devices',
+        columns: ['device_name', 'is_active'],
+        where: "id = ? AND device_role = 'terminal'",
+        whereArgs: [deviceId], limit: 1);
+      if (rows.isEmpty) throw StateError('Terminal device not found.');
+      if (rows.single['is_active'] == 1) {
+        throw StateError('Revoke the terminal before deleting its record.');
+      }
+      await txn.insert('audit_logs', {
+        'id': _id(), 'actor_user_id': actor.user.id,
+        'action': 'terminal_device_deleted', 'entity_type': 'device',
+        'entity_id': deviceId,
+        'details_json': jsonEncode({'device_name': rows.single['device_name']}),
+        'created_at_utc_ms': now,
+      });
+      await txn.delete('devices', where: 'id = ?', whereArgs: [deviceId]);
+    });
+  }
+
   Future<List<RegisteredDevice>> getTerminals({required AuthSession actor}) async {
     final db = await _database.database;
     return db.transaction((txn) async {
