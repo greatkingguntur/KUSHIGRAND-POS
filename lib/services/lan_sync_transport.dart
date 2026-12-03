@@ -806,11 +806,15 @@ class LanSyncClient implements TerminalSyncClient {
       for (final item in items) {
         final masterId = item['id'] as String;
         final sku = item['sku'] as String?;
-        final existing = sku == null
-            ? await txn.query('menu_items', columns: ['id'],
-                where: 'id = ?', whereArgs: [masterId], limit: 1)
+        List<Map<String, Object?>> existing = sku == null
+            ? <Map<String, Object?>>[]
             : await txn.query('menu_items', columns: ['id'],
                 where: 'sku = ?', whereArgs: [sku], limit: 2);
+        // Fall back to the stable master ID when a SKU was added or changed.
+        if (existing.isEmpty) {
+          existing = await txn.query('menu_items', columns: ['id'],
+            where: 'id = ?', whereArgs: [masterId], limit: 1);
+        }
         if (existing.length > 1) {
           throw StateError('Terminal has duplicate local menu SKU $sku; resolve the duplicate before syncing.');
         }
