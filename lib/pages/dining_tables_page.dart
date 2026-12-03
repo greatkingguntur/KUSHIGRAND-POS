@@ -490,7 +490,9 @@ class _ReservationEditorState extends State<_ReservationEditor> {
           final date = await showDatePicker(context: context, initialDate: at, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 365)));
           if (date == null || !context.mounted) return;
           final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(at));
-          if (time != null) setState(() => at = DateTime(date.year, date.month, date.day, time.hour, time.minute));
+          if (time != null && mounted) {
+            setState(() => at = DateTime(date.year, date.month, date.day, time.hour, time.minute));
+          }
         })),
       Align(alignment: Alignment.centerLeft, child: Text(
         selectedTableIds.isEmpty ? 'Tables (optional — assign later)' :
