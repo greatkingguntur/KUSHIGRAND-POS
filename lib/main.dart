@@ -341,9 +341,11 @@ final isStandaloneBilling = posAppMode == 'billing' && config == null;
     if (session != null) {
       return PosShell(session: session!, standaloneBilling: standaloneBilling, onSignOut: () async {
         await _secureStorage.delete(key: _sessionKey);
-        if (mounted) setState(() {
-          session = null; showPin = false; pin.clear();
-        });
+        if (mounted) {
+          setState(() {
+            session = null; showPin = false; pin.clear();
+          });
+        }
       });
     }
     if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
