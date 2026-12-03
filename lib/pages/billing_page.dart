@@ -162,7 +162,7 @@ class _BillingPageState extends State<BillingPage> {
     final sync = TerminalSyncRuntime.instance;
     if (_syncWasBusy && !sync.isBusy && sync.isPaired) {
       // Apply the just-downloaded catalogue without blanking the active bill.
-      loadMenu(showLoading: false);
+      loadMenu(showLoading: false, restoreCheckout: false);
     }
     _syncWasBusy = sync.isBusy;
   }
@@ -197,16 +197,21 @@ class _BillingPageState extends State<BillingPage> {
     super.dispose();
   }
 
-  Future<void> loadMenu({bool showLoading = true}) async {
+  Future<void> loadMenu({
+    bool showLoading = true,
+    bool restoreCheckout = true,
+  }) async {
     if (showLoading && mounted) {
       setState(() { loading = true; error = null; });
     }
     try {
       final items = await menuRepository.getMenuItems(availableOnly: true);
       final loadedCategories = await menuRepository.getCategories(activeOnly: true);
-      final attempt = await orderRepository.getCheckoutAttempt();
+      final attempt = restoreCheckout
+          ? await orderRepository.getCheckoutAttempt()
+          : pendingCheckout;
       final restoredLines = <_BillingCartLine>[];
-      if (attempt != null) {
+      if (restoreCheckout && attempt != null) {
         for (final raw in (attempt['lines'] as List<dynamic>? ?? const [])) {
           final saved = Map<String, dynamic>.from(raw as Map);
           final item = items.where((entry) => entry.id == saved['menu_item_id']).firstOrNull;
@@ -228,11 +233,13 @@ class _BillingPageState extends State<BillingPage> {
         menuItems = items;
         categories = loadedCategories;
         if (selectedCategoryId != null && !loadedCategories.any((category) => category.id == selectedCategoryId)) selectedCategoryId = null;
-        pendingCheckout = attempt;
-        cartLines
-          ..clear()
-          ..addAll(restoredLines);
-        if (attempt != null) {
+        if (restoreCheckout) {
+          pendingCheckout = attempt;
+          cartLines
+            ..clear()
+            ..addAll(restoredLines);
+        }
+        if (restoreCheckout && attempt != null) {
           orderType = attempt['order_type'] as String;
           selectedTableId = attempt['table_id'] as String?;
         }
