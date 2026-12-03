@@ -39,8 +39,10 @@ class _OrdersPageState extends State<OrdersPage> {
     refresh();
   }
 
-  Future<void> refresh() async {
-    if (mounted) setState(() { loading = true; error = null; });
+  Future<void> refresh({bool showLoading = true}) async {
+    // Keep filter controls mounted while a DropdownButton popup is closing.
+    if (mounted && showLoading) setState(() { loading = true; error = null; });
+    else if (mounted) setState(() => error = null);
     try {
       final rows = await repository.getOrders(
         status: filter == 'all' ? null : filter);
@@ -814,7 +816,10 @@ class _OrdersPageState extends State<OrdersPage> {
             DropdownMenuItem(value: 'completed', child: Text('Completed')),
             DropdownMenuItem(value: 'cancelled', child: Text('Cancelled')),
           ],
-          onChanged: (value) { if (value != null) setState(() { filter = value; }); refresh(); },
+          onChanged: (value) {
+            if (value != null) setState(() { filter = value; });
+            refresh(showLoading: false);
+          },
         )),
         const SizedBox(width: 8),
         OutlinedButton.icon(
