@@ -31,8 +31,11 @@ class _InventoryPageState extends State<InventoryPage> {
 
   Future<void> load({bool showLoading = true}) async {
     // Preserve the filter widget tree while its switch callback is running.
-    if (mounted && showLoading) setState(() { loading = true; error = null; });
-    else if (mounted) setState(() => error = null);
+    if (mounted && showLoading) {
+      setState(() { loading = true; error = null; });
+    } else if (mounted) {
+      setState(() => error = null);
+    }
     try {
       final results = await Future.wait([
         stock.getInventory(lowStockOnly: lowOnly),
