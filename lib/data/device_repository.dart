@@ -27,10 +27,28 @@ class DeviceRepository {
     return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
   }
 
+  /// Short, one-time setup code. The code is displayed only at registration.
+  /// Terminals retain it in encrypted storage for the current LAN pairing.
   static String _token() {
+    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const digits = '23456789';
+    const alphabet = '$letters$digits';
     final random = Random.secure();
-    final bytes = List<int>.generate(32, (_) => random.nextInt(256));
-    return base64Url.encode(bytes).replaceAll('=', '');
+    final characters = <String>[
+      letters[random.nextInt(letters.length)],
+      digits[random.nextInt(digits.length)],
+      ...List.generate(
+        5,
+        (_) => alphabet[random.nextInt(alphabet.length)],
+      ),
+    ];
+    for (var i = characters.length - 1; i > 0; i--) {
+      final j = random.nextInt(i + 1);
+      final value = characters[i];
+      characters[i] = characters[j];
+      characters[j] = value;
+    }
+    return characters.join();
   }
 
   static String tokenDigest(String token) => sha256.convert(utf8.encode(token)).toString();
