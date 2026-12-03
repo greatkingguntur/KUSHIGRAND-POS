@@ -14,6 +14,28 @@ import '../data/dining_table_repository.dart';
 import '../data/order_repository.dart';
 import '../data/restaurant_profile_repository.dart';
 
+/// Computes the amount due in the checkout dialog using the same inclusive
+/// versus exclusive tax treatment as order creation.
+int? calculateBillingCheckoutDuePaise({
+  required int subtotalPaise,
+  required int taxPaise,
+  required int discountPaise,
+  required int serviceChargePaise,
+  required bool taxInclusive,
+}) {
+  if (subtotalPaise < 0 || taxPaise < 0 || discountPaise < 0 ||
+      serviceChargePaise < 0 || discountPaise > subtotalPaise) {
+    return null;
+  }
+  final adjustedTax = subtotalPaise == 0
+      ? 0
+      : (taxPaise * (subtotalPaise - discountPaise) +
+              subtotalPaise ~/ 2) ~/
+          subtotalPaise;
+  return subtotalPaise - discountPaise +
+      (taxInclusive ? 0 : adjustedTax) + serviceChargePaise;
+}
+
 class BillingPage extends StatefulWidget {
   const BillingPage({super.key, required this.actor, this.initialTableId});
   final AuthSession actor;
@@ -819,16 +841,15 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
   Widget build(BuildContext context) {
     final discountValue = _parseRupees(discount.text);
     final serviceValue = _parseRupees(service.text);
-    final int? due = discountValue == null || serviceValue == null ||
-            discountValue > widget.subtotalPaise
+    final int? due = discountValue == null || serviceValue == null
         ? null
-        : widget.subtotalPaise - discountValue +
-            (widget.taxInclusive ? 0 : (widget.subtotalPaise == 0
-                ? 0
-                : (widget.taxPaise * (widget.subtotalPaise - discountValue) +
-                        widget.subtotalPaise ~/ 2) ~/
-                    widget.subtotalPaise)) +
-            serviceValue;
+        : calculateBillingCheckoutDuePaise(
+            subtotalPaise: widget.subtotalPaise,
+            taxPaise: widget.taxPaise,
+            discountPaise: discountValue,
+            serviceChargePaise: serviceValue,
+            taxInclusive: widget.taxInclusive,
+          );
 
     return AlertDialog(
       title: const Text('Billing adjustments & payment'),
@@ -907,14 +928,13 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
               setState(() => validation = 'Discount cannot exceed subtotal.');
               return;
             }
-            final adjustedTax = widget.subtotalPaise == 0
-                ? 0
-                : (widget.taxPaise *
-                            (widget.subtotalPaise - discountAmount) +
-                        widget.subtotalPaise ~/ 2) ~/
-                    widget.subtotalPaise;
-            final dueAmount = widget.subtotalPaise -
-                discountAmount + adjustedTax + serviceAmount;
+            final dueAmount = calculateBillingCheckoutDuePaise(
+              subtotalPaise: widget.subtotalPaise,
+              taxPaise: widget.taxPaise,
+              discountPaise: discountAmount,
+              serviceChargePaise: serviceAmount,
+              taxInclusive: widget.taxInclusive,
+            )!;
             final received = cashAmount + upiAmount + cardAmount;
             if (received <= 0) {
               setState(() => validation =
