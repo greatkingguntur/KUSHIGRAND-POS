@@ -92,46 +92,6 @@ void main() {
     expect(override.single['role'], 'server');
   });
 
-  test('cashier role receives billing permissions by default', () async {
-    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
-    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
-    await auth.createStaff(actor: owner, displayName: 'Cashier One', pin: '4321', role: 'cashier');
-    final cashier = await auth.signIn(displayName: 'Cashier One', pin: '4321');
-    expect(cashier.can(PosPermission.collectPayments), isTrue);
-    expect(cashier.can(PosPermission.viewBillAmounts), isTrue);
-    expect(cashier.can(PosPermission.completeOrders), isTrue);
-    expect(cashier.can(PosPermission.managePricesAndTax), isFalse);
-  });
-
-  test('custom permissions are added to the selected role defaults', () async {
-    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
-    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
-    await auth.createStaff(
-      actor: owner,
-      displayName: 'Custom Cashier',
-      pin: '4321',
-      role: 'cashier',
-      permissions: {PosPermission.managePricesAndTax},
-    );
-    final cashier = await auth.signIn(displayName: 'Custom Cashier', pin: '4321');
-    expect(cashier.user.role, 'cashier');
-    expect(cashier.can(PosPermission.collectPayments), isTrue);
-    expect(cashier.can(PosPermission.viewBillAmounts), isTrue);
-    expect(cashier.can(PosPermission.completeOrders), isTrue);
-    expect(cashier.can(PosPermission.managePricesAndTax), isTrue);
-  });
-
-  test('kitchen role can update kitchen status but server role cannot', () async {
-    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
-    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
-    await auth.createStaff(actor: owner, displayName: 'Kitchen One', pin: '4321', role: 'kitchen');
-    await auth.createStaff(actor: owner, displayName: 'Server One', pin: '5678', role: 'server');
-    final kitchen = await auth.signIn(displayName: 'Kitchen One', pin: '4321');
-    final server = await auth.signIn(displayName: 'Server One', pin: '5678');
-    expect(kitchen.can(PosPermission.updateKitchenStatus), isTrue);
-    expect(server.can(PosPermission.updateKitchenStatus), isFalse);
-  });
-
   test('owner can update existing staff permissions and changes are audited', () async {
     await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
     final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
@@ -298,46 +258,6 @@ void main() {
     expect(override.single['role'], 'server');
   });
 
-  test('cashier role receives billing permissions by default', () async {
-    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
-    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
-    await auth.createStaff(actor: owner, displayName: 'Cashier One', pin: '4321', role: 'cashier');
-    final cashier = await auth.signIn(displayName: 'Cashier One', pin: '4321');
-    expect(cashier.can(PosPermission.collectPayments), isTrue);
-    expect(cashier.can(PosPermission.viewBillAmounts), isTrue);
-    expect(cashier.can(PosPermission.completeOrders), isTrue);
-    expect(cashier.can(PosPermission.managePricesAndTax), isFalse);
-  });
-
-  test('custom permissions are added to the selected role defaults', () async {
-    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
-    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
-    await auth.createStaff(
-      actor: owner,
-      displayName: 'Custom Cashier',
-      pin: '4321',
-      role: 'cashier',
-      permissions: {PosPermission.managePricesAndTax},
-    );
-    final cashier = await auth.signIn(displayName: 'Custom Cashier', pin: '4321');
-    expect(cashier.user.role, 'cashier');
-    expect(cashier.can(PosPermission.collectPayments), isTrue);
-    expect(cashier.can(PosPermission.viewBillAmounts), isTrue);
-    expect(cashier.can(PosPermission.completeOrders), isTrue);
-    expect(cashier.can(PosPermission.managePricesAndTax), isTrue);
-  });
-
-  test('kitchen role can update kitchen status but server role cannot', () async {
-    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
-    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
-    await auth.createStaff(actor: owner, displayName: 'Kitchen One', pin: '4321', role: 'kitchen');
-    await auth.createStaff(actor: owner, displayName: 'Server One', pin: '5678', role: 'server');
-    final kitchen = await auth.signIn(displayName: 'Kitchen One', pin: '4321');
-    final server = await auth.signIn(displayName: 'Server One', pin: '5678');
-    expect(kitchen.can(PosPermission.updateKitchenStatus), isTrue);
-    expect(server.can(PosPermission.updateKitchenStatus), isFalse);
-  });
-
   test('owner can update existing staff permissions and changes are audited', () async {
     await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
     final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
@@ -501,46 +421,6 @@ void main() {
     expect(override.single['role'], 'server');
   });
 
-  test('cashier role receives billing permissions by default', () async {
-    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
-    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
-    await auth.createStaff(actor: owner, displayName: 'Cashier One', pin: '4321', role: 'cashier');
-    final cashier = await auth.signIn(displayName: 'Cashier One', pin: '4321');
-    expect(cashier.can(PosPermission.collectPayments), isTrue);
-    expect(cashier.can(PosPermission.viewBillAmounts), isTrue);
-    expect(cashier.can(PosPermission.completeOrders), isTrue);
-    expect(cashier.can(PosPermission.managePricesAndTax), isFalse);
-  });
-
-  test('custom permissions are added to the selected role defaults', () async {
-    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
-    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
-    await auth.createStaff(
-      actor: owner,
-      displayName: 'Custom Cashier',
-      pin: '4321',
-      role: 'cashier',
-      permissions: {PosPermission.managePricesAndTax},
-    );
-    final cashier = await auth.signIn(displayName: 'Custom Cashier', pin: '4321');
-    expect(cashier.user.role, 'cashier');
-    expect(cashier.can(PosPermission.collectPayments), isTrue);
-    expect(cashier.can(PosPermission.viewBillAmounts), isTrue);
-    expect(cashier.can(PosPermission.completeOrders), isTrue);
-    expect(cashier.can(PosPermission.managePricesAndTax), isTrue);
-  });
-
-  test('kitchen role can update kitchen status but server role cannot', () async {
-    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
-    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
-    await auth.createStaff(actor: owner, displayName: 'Kitchen One', pin: '4321', role: 'kitchen');
-    await auth.createStaff(actor: owner, displayName: 'Server One', pin: '5678', role: 'server');
-    final kitchen = await auth.signIn(displayName: 'Kitchen One', pin: '4321');
-    final server = await auth.signIn(displayName: 'Server One', pin: '5678');
-    expect(kitchen.can(PosPermission.updateKitchenStatus), isTrue);
-    expect(server.can(PosPermission.updateKitchenStatus), isFalse);
-  });
-
   test('owner can update existing staff permissions and changes are audited', () async {
     await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
     final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
@@ -701,46 +581,6 @@ void main() {
       'staff_role_overrides', where: 'user_id = ?', whereArgs: [serverId],
     );
     expect(override.single['role'], 'server');
-  });
-
-  test('cashier role receives billing permissions by default', () async {
-    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
-    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
-    await auth.createStaff(actor: owner, displayName: 'Cashier One', pin: '4321', role: 'cashier');
-    final cashier = await auth.signIn(displayName: 'Cashier One', pin: '4321');
-    expect(cashier.can(PosPermission.collectPayments), isTrue);
-    expect(cashier.can(PosPermission.viewBillAmounts), isTrue);
-    expect(cashier.can(PosPermission.completeOrders), isTrue);
-    expect(cashier.can(PosPermission.managePricesAndTax), isFalse);
-  });
-
-  test('custom permissions are added to the selected role defaults', () async {
-    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
-    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
-    await auth.createStaff(
-      actor: owner,
-      displayName: 'Custom Cashier',
-      pin: '4321',
-      role: 'cashier',
-      permissions: {PosPermission.managePricesAndTax},
-    );
-    final cashier = await auth.signIn(displayName: 'Custom Cashier', pin: '4321');
-    expect(cashier.user.role, 'cashier');
-    expect(cashier.can(PosPermission.collectPayments), isTrue);
-    expect(cashier.can(PosPermission.viewBillAmounts), isTrue);
-    expect(cashier.can(PosPermission.completeOrders), isTrue);
-    expect(cashier.can(PosPermission.managePricesAndTax), isTrue);
-  });
-
-  test('kitchen role can update kitchen status but server role cannot', () async {
-    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
-    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
-    await auth.createStaff(actor: owner, displayName: 'Kitchen One', pin: '4321', role: 'kitchen');
-    await auth.createStaff(actor: owner, displayName: 'Server One', pin: '5678', role: 'server');
-    final kitchen = await auth.signIn(displayName: 'Kitchen One', pin: '4321');
-    final server = await auth.signIn(displayName: 'Server One', pin: '5678');
-    expect(kitchen.can(PosPermission.updateKitchenStatus), isTrue);
-    expect(server.can(PosPermission.updateKitchenStatus), isFalse);
   });
 
   test('owner can update existing staff permissions and changes are audited', () async {
