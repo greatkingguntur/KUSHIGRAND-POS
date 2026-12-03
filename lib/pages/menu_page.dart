@@ -23,6 +23,7 @@ class _MenuPageState extends State<MenuPage> {
   List<MenuItem> reviewItems = [];
   String? filter;
   bool loading = true;
+  bool importingMenu = false;
   String? error;
 
   @override
@@ -224,23 +225,55 @@ class _MenuPageState extends State<MenuPage> {
   }
 
   Future<void> importPrintedMenu() async {
+    if (importingMenu) return;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Import Kushi Grand menu?'),
-        content: Text('Import ${kushiGrandCatalog.length} clearly transcribed items. Existing imported items will be skipped. Imported entries require owner review before production use.'),
+        insetPadding: PosResponsive.dialogInset(ctx),
+        title: const Text('Import restaurant menu'),
+        content: SizedBox(
+          width: PosResponsive.dialogWidth(ctx, maxWidth: 440),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.45,
+            ),
+            child: SingleChildScrollView(
+              child: Text(
+                'Import ${kushiGrandCatalog.length} transcribed menu items. '
+                'Items already imported will be skipped. Newly imported items '
+                'will remain unavailable for billing until an authorised owner '
+                'reviews and approves their prices and GST.',
+              ),
+            ),
+          ),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Import')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Import menu'),
+          ),
         ],
       ),
     );
     if (confirm != true || !mounted) return;
+
+    setState(() => importingMenu = true);
     try {
-      final inserted = await MenuCatalogImporter(AppDatabase.instance).importReadableItems(actor: widget.actor);
+      final inserted = await MenuCatalogImporter(AppDatabase.instance)
+          .importReadableItems(actor: widget.actor);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Imported $inserted new items. Existing items were left unchanged.')),
+        SnackBar(
+          content: Text(
+            inserted == 0
+                ? 'No new items to import. Existing menu items were left unchanged.'
+                : 'Imported $inserted new items. Owner review is required before billing.',
+          ),
+        ),
       );
       await load();
     } catch (e) {
@@ -248,6 +281,8 @@ class _MenuPageState extends State<MenuPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Menu import failed: $e')),
       );
+    } finally {
+      if (mounted) setState(() => importingMenu = false);
     }
   }
 
@@ -494,7 +529,17 @@ class _MenuPageState extends State<MenuPage> {
         Wrap(spacing: 8, children: [
           if (widget.actor.can(PosPermission.manageMenu)) ...[
             OutlinedButton.icon(onPressed: openMenuCustomization, icon: const Icon(Icons.tune), label: const Text('Variations & add-ons')),
-            OutlinedButton.icon(onPressed: importPrintedMenu, icon: const Icon(Icons.download_outlined), label: const Text('Import printed menu')),
+            OutlinedButton.icon(
+              onPressed: importingMenu ? null : importPrintedMenu,
+              icon: importingMenu
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.download_outlined),
+              label: Text(importingMenu ? 'Importing menu…' : 'Import printed menu'),
+            ),
             OutlinedButton.icon(onPressed: () => editCategory(), icon: const Icon(Icons.category_outlined), label: const Text('Add category')),
           ],
           if (widget.actor.can(PosPermission.manageMenu) && widget.actor.can(PosPermission.managePricesAndTax))
