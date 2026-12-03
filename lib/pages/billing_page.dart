@@ -14,6 +14,7 @@ import '../data/dining_table_repository.dart';
 import '../data/order_repository.dart';
 import '../data/restaurant_profile_repository.dart';
 import '../services/terminal_sync_runtime.dart';
+import '../services/menu_catalogue_refresh_signal.dart';
 
 /// Computes the amount due in the checkout dialog using the same inclusive
 /// versus exclusive tax treatment as order creation.
@@ -173,6 +174,7 @@ class _BillingPageState extends State<BillingPage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     TerminalSyncRuntime.instance.addListener(_onSyncRuntimeChanged);
+    MenuCatalogueRefreshSignal.instance.addListener(_onLocalMenuChanged);
     _observedSyncAttempt = TerminalSyncRuntime.instance.lastAttemptAt;
     selectedTableId = widget.initialTableId;
     loadMenu();
@@ -181,6 +183,11 @@ class _BillingPageState extends State<BillingPage> with WidgetsBindingObserver {
     searchController.addListener(() {
       if (mounted) setState(() => search = searchController.text.trim().toLowerCase());
     });
+  }
+
+  void _onLocalMenuChanged() {
+    if (!mounted || (cartLines.isNotEmpty && pendingCheckout == null)) return;
+    loadMenu();
   }
 
   void _onSyncRuntimeChanged() {
@@ -207,6 +214,7 @@ class _BillingPageState extends State<BillingPage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     TerminalSyncRuntime.instance.removeListener(_onSyncRuntimeChanged);
+    MenuCatalogueRefreshSignal.instance.removeListener(_onLocalMenuChanged);
     searchController.dispose();
     super.dispose();
   }
