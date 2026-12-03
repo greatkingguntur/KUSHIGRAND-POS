@@ -164,7 +164,7 @@ void main() {
     );
   });
 
-  test('upgrades an existing v11 database through v13 without losing restaurant data', () async {
+  test('upgrades an existing v11 database to the current schema without losing restaurant data', () async {
     final directory = await Directory.systemTemp.createTemp('kushigrand-v11-');
     final path = '${directory.path}/pos-v11.db';
     final now = DateTime.now().millisecondsSinceEpoch;
