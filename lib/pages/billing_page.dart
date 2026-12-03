@@ -197,7 +197,7 @@ class _BillingPageState extends State<BillingPage> {
           if (item == null) continue;
           final optionIds = List<String>.from(saved['modifier_option_ids'] as List? ?? const []);
           final modifierPrice = await customizationRepository.getOptionPriceTotal(optionIds);
-          restoredLines.add(_BillingCartLine(
+          _addOrIncrementCartLine(restoredLines, _BillingCartLine(
             id: _key(),
             item: item,
             quantity: ((saved['quantity_milli'] as int) / 1000).ceil(),
@@ -274,6 +274,25 @@ class _BillingPageState extends State<BillingPage> {
   int get sgstPaise => gstSupplyType == 'intra_state' ? taxPaise - cgstPaise : 0;
   int get igstPaise => gstSupplyType == 'inter_state' ? taxPaise : 0;
 
+  // Keep identical menu selections on one cart line. Different modifier
+  // selections or preparation instructions remain separate lines so the
+  // kitchen receives the correct preparation details.
+  void _addOrIncrementCartLine(List<_BillingCartLine> lines, _BillingCartLine incoming) {
+    final incomingOptions = incoming.modifierOptionIds.toSet();
+    final existing = lines.where((line) =>
+      line.item.id == incoming.item.id &&
+      line.modifierPricePaise == incoming.modifierPricePaise &&
+      line.instruction.trim() == incoming.instruction.trim() &&
+      line.modifierOptionIds.length == incoming.modifierOptionIds.length &&
+      line.modifierOptionIds.toSet().containsAll(incomingOptions)
+    ).firstOrNull;
+    if (existing == null) {
+      lines.add(incoming);
+    } else {
+      existing.quantity += incoming.quantity;
+    }
+  }
+
   Future<void> addCustomizedItem(MenuItem item) async {
     final groups = await customizationRepository.getGroups(menuItemId: item.id, activeOnly: true);
     if (!mounted) return;
@@ -282,7 +301,7 @@ class _BillingPageState extends State<BillingPage> {
     // can add preparation notes later from the small note button on the cart line.
     if (groups.isEmpty) {
       setState(() {
-        cartLines.add(_BillingCartLine(
+        _addOrIncrementCartLine(cartLines, _BillingCartLine(
           id: _key(), item: item, quantity: 1,
           modifierOptionIds: const [], instruction: '',
           modifierPricePaise: 0, modifierNames: const [],
@@ -307,7 +326,7 @@ class _BillingPageState extends State<BillingPage> {
     );
     if (result == null || !mounted) return;
     setState(() {
-      cartLines.add(_BillingCartLine(
+      _addOrIncrementCartLine(cartLines, _BillingCartLine(
         id: _key(), item: item, quantity: 1,
         modifierOptionIds: List<String>.from(result['ids'] as List),
         instruction: '',
