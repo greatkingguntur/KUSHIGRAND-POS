@@ -13,6 +13,7 @@ import '../data/menu_customization_repository.dart';
 import '../data/dining_table_repository.dart';
 import '../data/order_repository.dart';
 import '../data/restaurant_profile_repository.dart';
+import '../services/terminal_sync_runtime.dart';
 
 /// Computes the amount due in the checkout dialog using the same inclusive
 /// versus exclusive tax treatment as order creation.
@@ -155,6 +156,16 @@ class _BillingPageState extends State<BillingPage> {
   int mobilePane = 0; // 0 = menu/order entry, 1 = current order/payment
   String? error;
   Map<String, Object?>? pendingCheckout;
+  bool _syncWasBusy = false;
+
+  void _onTerminalSyncChanged() {
+    final sync = TerminalSyncRuntime.instance;
+    if (_syncWasBusy && !sync.isBusy && sync.isPaired) {
+      // Apply the just-downloaded catalogue without blanking the active bill.
+      loadMenu(showLoading: false);
+    }
+    _syncWasBusy = sync.isBusy;
+  }
 
   static String _key() {
     final random = Random.secure();
@@ -169,6 +180,8 @@ class _BillingPageState extends State<BillingPage> {
   void initState() {
     super.initState();
     selectedTableId = widget.initialTableId;
+    _syncWasBusy = TerminalSyncRuntime.instance.isBusy;
+    TerminalSyncRuntime.instance.addListener(_onTerminalSyncChanged);
     loadMenu();
     loadTables();
     loadGstSettings();
@@ -179,12 +192,15 @@ class _BillingPageState extends State<BillingPage> {
 
   @override
   void dispose() {
+    TerminalSyncRuntime.instance.removeListener(_onTerminalSyncChanged);
     searchController.dispose();
     super.dispose();
   }
 
-  Future<void> loadMenu() async {
-    setState(() { loading = true; error = null; });
+  Future<void> loadMenu({bool showLoading = true}) async {
+    if (showLoading && mounted) {
+      setState(() { loading = true; error = null; });
+    }
     try {
       final items = await menuRepository.getMenuItems(availableOnly: true);
       final loadedCategories = await menuRepository.getCategories(activeOnly: true);
