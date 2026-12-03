@@ -9,7 +9,7 @@ import '../data/dining_table_repository.dart';
 import 'billing_page.dart';
 
 class DiningTablesPage extends StatefulWidget {
-  const DiningTablesPage({
+  DiningTablesPage({
     super.key,
     required this.actor,
     DiningTableRepository? repository,
