@@ -30,8 +30,11 @@ class _MenuPageState extends State<MenuPage> {
 
   Future<void> load({bool showLoading = true}) async {
     // Do not unmount category chips while their selection gesture is settling.
-    if (mounted && showLoading) setState(() { loading = true; error = null; });
-    else if (mounted) setState(() => error = null);
+    if (mounted && showLoading) {
+      setState(() { loading = true; error = null; });
+    } else if (mounted) {
+      setState(() => error = null);
+    }
     try {
       final c = await repo.getCategories();
       final m = await repo.getMenuItems(categoryId: filter);
