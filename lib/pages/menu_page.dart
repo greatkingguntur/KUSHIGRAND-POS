@@ -7,6 +7,7 @@ import '../data/menu_repository.dart';
 import '../data/menu_customization_repository.dart';
 import '../data/auth_repository.dart';
 import '../data/menu_catalog_importer.dart';
+import '../services/menu_catalogue_refresh_signal.dart';
 
 class MenuPage extends StatefulWidget {
   const MenuPage({super.key, required this.actor});
@@ -42,6 +43,7 @@ class _MenuPageState extends State<MenuPage> {
           ? await repo.getItemsNeedingReview() : <MenuItem>[];
       if (!mounted) return;
       setState(() { categories = c; items = m; reviewItems = review; loading = false; });
+      MenuCatalogueRefreshSignal.notifyChanged();
     } catch (e) {
       if (!mounted) return;
       setState(() { error = e.toString(); loading = false; });
