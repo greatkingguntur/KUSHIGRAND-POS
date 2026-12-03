@@ -1,6 +1,6 @@
-# KUSHIGRAND POS
+# Funtastik POS™
 
-# KUSHIGRAND-POS
+# Funtastik POS™
 KUSHI GRAND SKML BRANCH
 
 Offline-first restaurant point-of-sale application for Android phones and tablets.
