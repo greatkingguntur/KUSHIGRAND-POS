@@ -501,7 +501,7 @@ class _MenuPageState extends State<MenuPage> {
       const SizedBox(height: 12),
       if (categories.isNotEmpty) SizedBox(height: 44, child: ListView(scrollDirection: Axis.horizontal, children: [
         ChoiceChip(label: const Text('All'), selected: filter == null, onSelected: (_) { setState(() => filter = null); load(showLoading: false); }),
-        ...categories.where((c) => c.isActive).map((c) => Padding(padding: const EdgeInsets.only(left: 6), child: ChoiceChip(label: Text(c.name), selected: filter == c.id, onSelected: (_) { setState(() => filter = c.id); load(); }))),
+        ...categories.where((c) => c.isActive).map((c) => Padding(padding: const EdgeInsets.only(left: 6), child: ChoiceChip(label: Text(c.name), selected: filter == c.id, onSelected: (_) { setState(() => filter = c.id); load(showLoading: false); }))),
       ])),
       const SizedBox(height: 8),
       if (reviewItems.isNotEmpty) Card(
