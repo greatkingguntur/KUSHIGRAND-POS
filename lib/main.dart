@@ -39,7 +39,7 @@ class KushiGrandPosApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'KUSHIGRAND POS',
+      title: 'Funtastik POS™',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
@@ -277,8 +277,8 @@ class _AuthGateState extends State<AuthGate> {
                         child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 36)),
                       const SizedBox(width: 12),
                       const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('KUSHIGRAND', style: TextStyle(fontSize: 17, height: 1.05, color: Color(0xFF252525), fontWeight: FontWeight.w500)),
-                        Text('POS', style: TextStyle(fontSize: 32, height: 1.05, color: Colors.black, fontWeight: FontWeight.w900)),
+                        Text('FUNTASTIK', style: TextStyle(fontSize: 17, height: 1.05, color: Color(0xFF252525), fontWeight: FontWeight.w500)),
+                        Text('POS™', style: TextStyle(fontSize: 32, height: 1.05, color: Colors.black, fontWeight: FontWeight.w900)),
                       ]),
                     ])),
                     Card(color: Colors.white, elevation: 5, shadowColor: const Color(0x18000000),
@@ -326,7 +326,7 @@ class _AuthGateState extends State<AuthGate> {
                               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), disabledForegroundColor: Colors.black54,
                                 side: const BorderSide(color: Color(0xFFDADADA)))),
                             const SizedBox(height: 22),
-                            const Center(child: Text('Admin access for KushiGrand', style: TextStyle(fontSize: 15))),
+                            const Center(child: Text('Admin access for Funtastik POS™', style: TextStyle(fontSize: 15))),
                           ] else
                             TextButton(onPressed: () => setState(() { showPin = false; pin.clear(); error = null; }), child: const Text('Change admin name')),
                           TextButton(onPressed: () => setState(() { adminLogin = false; showPin = false; pin.clear(); error = null; }),
@@ -335,7 +335,7 @@ class _AuthGateState extends State<AuthGate> {
                     const SizedBox(height: 34),
                     const Divider(color: blue, thickness: 1.4, indent: 20, endIndent: 20),
                     const SizedBox(height: 16),
-                    const Text('© 2026 KushiGrand POS', textAlign: TextAlign.center,
+                    const Text('© 2026 Funtastik POS™', textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
                     const Text('Privacy     Terms & conditions', textAlign: TextAlign.center),
@@ -360,7 +360,7 @@ class _AuthGateState extends State<AuthGate> {
                   decoration: BoxDecoration(color: theme.colorScheme.primaryContainer, borderRadius: BorderRadius.circular(22)),
                   child: Icon(Icons.restaurant_menu_rounded, size: 42, color: theme.colorScheme.primary))),
                 const SizedBox(height: 18),
-                Text('KUSHIGRAND POS', textAlign: TextAlign.center,
+                Text('Funtastik POS™', textAlign: TextAlign.center,
                   style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 1.1)),
                 const SizedBox(height: 6),
                 Text('Staff sign in', textAlign: TextAlign.center,
@@ -490,7 +490,7 @@ class _PosShellState extends State<PosShell> {
       final standaloneOwner = widget.standaloneBilling && widget.session.isOwner;
       return _buildRestrictedTerminalShell(
         context,
-        title: 'Kushi Billing',
+        title: 'Funtastik POS™ · Billing',
         pages: [
           BillingPage(
             key: ValueKey('terminal-billing-$_billingPageRevision'),
@@ -509,7 +509,7 @@ class _PosShellState extends State<PosShell> {
     if (posAppMode == 'kitchen') {
       return _buildRestrictedTerminalShell(
         context,
-        title: 'Kushi Kitchen',
+        title: 'Funtastik POS™ · Kitchen',
         pages: [KitchenPage(actor: widget.session)],
         destinations: const [
           NavigationDestination(icon: Icon(Icons.soup_kitchen_outlined), selectedIcon: Icon(Icons.soup_kitchen), label: 'Kitchen'),
@@ -534,7 +534,7 @@ class _PosShellState extends State<PosShell> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('KushiGrand POS', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                  Text('Funtastik POS™', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                   Text(widget.session.user.displayName, style: Theme.of(context).textTheme.bodySmall),
                 ])),
                 IconButton(tooltip: 'Close menu', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
@@ -578,7 +578,7 @@ class _PosShellState extends State<PosShell> {
           const Icon(Icons.restaurant, size: 25),
           const SizedBox(width: 8),
           Flexible(child: Text(
-            MediaQuery.sizeOf(context).width < 600 ? 'Kushi POS' : 'KUSHIGRAND POS',
+            MediaQuery.sizeOf(context).width < 600 ? 'Funtastik POS™' : 'Funtastik POS™',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w800),
@@ -696,7 +696,7 @@ class _PosShellState extends State<PosShell> {
         title: const Row(children: [
           Icon(Icons.room_service_outlined),
           SizedBox(width: 10),
-          Text('Kushi Server', style: TextStyle(fontWeight: FontWeight.w800)),
+          Text('Funtastik POS™ · Waiter', style: TextStyle(fontWeight: FontWeight.w800)),
         ]),
         actions: [
           AnimatedBuilder(
