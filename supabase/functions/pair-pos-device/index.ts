@@ -98,6 +98,7 @@ Deno.serve(async (request: Request) => {
     if (masterError || !master) return reply(409, { error: "active_master_pos_required" });
 
     const code = newPairingCode();
+    const codeHash = await digest(code);
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
     const { data: pairingId, error } = await admin.rpc("create_pos_device_pairing", {
       p_restaurant_id: restaurantId,
@@ -130,25 +131,19 @@ Deno.serve(async (request: Request) => {
       return reply(400, { error: "invalid_pairing_code_or_role" });
     }
     const codeHash = await digest(code);
-    const { data: pairing, error: pairingError } = await admin
-      .from("pos_device_pairing_codes")
-      .select("app_role,expires_at,claimed_at,failed_attempts")
-      .eq("code_hash", codeHash)
-      .maybeSingle();
-    if (pairingError || !pairing || pairing.app_role !== expectedRole ||
-        pairing.claimed_at !== null || new Date(pairing.expires_at).getTime() <= Date.now() ||
-        pairing.failed_attempts >= 10) {
-      return reply(409, { error: "pairing_code_invalid_expired_or_wrong_terminal" });
-    }
     const token = randomHex(32);
     const { data, error } = await admin.rpc("claim_pos_device_pairing", {
-      p_code_hash: await digest(code),
+      p_code_hash: codeHash,
       p_token_hash: await digest(token),
+      p_expected_app_role: expectedRole,
     });
     if (error || !data || typeof data !== "object") {
       return reply(400, { error: "pairing_claim_failed", message: "The code may be invalid, expired, already used, or no longer eligible." });
     }
     const result = data as Record<string, unknown>;
+    if (result.error === "wrong_terminal") {
+      return reply(409, { error: "pairing_code_invalid_expired_or_wrong_terminal" });
+    }
     if (!isUuid(result.restaurant_id) || !isUuid(result.device_id) ||
         typeof result.token_version !== "number" || typeof result.app_role !== "string") {
       return reply(500, { error: "pairing_response_invalid" });
