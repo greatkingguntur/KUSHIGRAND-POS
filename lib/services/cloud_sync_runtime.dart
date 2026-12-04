@@ -15,8 +15,8 @@ const _cloudSyncKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 ///
 /// Cloud delivery is additive: the existing LAN sync runtime remains intact.
 /// A missing cloud credential or missing build configuration is a no-op.
-/// Inbound change-feed application is intentionally not performed here; it
-/// requires the separate domain reconciliation milestone.
+/// Outbound delivery and inbound durable-inbox reconciliation run alongside
+/// the existing LAN runtime; conflicts remain visible in the local inbox.
 class CloudSyncRuntime with WidgetsBindingObserver {
   CloudSyncRuntime._();
 
