@@ -48,6 +48,7 @@ declare
   v_receipt_id uuid;
   v_change_id uuid;
   v_sequence_id bigint;
+  v_app_role text;
 begin
   if p_actor_user_id is null or p_restaurant_id is null or p_device_id is null then
     raise exception 'Actor, restaurant and device are required' using errcode = '22023';
@@ -63,13 +64,16 @@ begin
   ) then
     raise exception 'Active restaurant membership required' using errcode = '42501';
   end if;
-  if not exists (
-    select 1 from public.pos_devices d
-     where d.id = p_device_id
-       and d.restaurant_id = p_restaurant_id
-       and d.status = 'active'
-  ) then
+  select d.app_role into v_app_role
+    from public.pos_devices d
+   where d.id = p_device_id
+     and d.restaurant_id = p_restaurant_id
+     and d.status = 'active';
+  if not found then
     raise exception 'Active POS device required' using errcode = '42501';
+  end if;
+  if not public.restaurant_has_app_entitlement(p_restaurant_id, v_app_role) then
+    raise exception 'An active subscription with this POS app entitlement is required' using errcode = '42501';
   end if;
   if p_idempotency_key is null or char_length(p_idempotency_key) not between 8 and 160 then
     raise exception 'Invalid idempotency key' using errcode = '22023';
@@ -166,6 +170,7 @@ declare
   v_changes jsonb;
   v_next_cursor bigint;
   v_count integer;
+  v_app_role text;
 begin
   if p_actor_user_id is null or p_restaurant_id is null or p_device_id is null then
     raise exception 'Actor, restaurant and device are required' using errcode = '22023';
@@ -189,13 +194,16 @@ begin
     raise exception 'Active restaurant membership required' using errcode = '42501';
   end if;
 
-  if not exists (
-    select 1 from public.pos_devices d
-     where d.id = p_device_id
-       and d.restaurant_id = p_restaurant_id
-       and d.status = 'active'
-  ) then
+  select d.app_role into v_app_role
+    from public.pos_devices d
+   where d.id = p_device_id
+     and d.restaurant_id = p_restaurant_id
+     and d.status = 'active';
+  if not found then
     raise exception 'Active POS device required' using errcode = '42501';
+  end if;
+  if not public.restaurant_has_app_entitlement(p_restaurant_id, v_app_role) then
+    raise exception 'An active subscription with this POS app entitlement is required' using errcode = '42501';
   end if;
 
   with page as (
