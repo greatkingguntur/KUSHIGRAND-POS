@@ -181,6 +181,11 @@ Deno.serve(async (request: Request) => {
   }
 
   if (action === "list_refunds") {
+    const { data: device } = await admin.from("pos_devices").select("app_role")
+      .eq("id", deviceId).eq("restaurant_id", restaurantId).maybeSingle();
+    if (!device || !["master", "billing"].includes(device.app_role)) {
+      return json(403, { error: "billing_terminal_required" });
+    }
     const intentId = body.intent_id;
     if (typeof intentId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(intentId)) {
       return json(400, { error: "invalid_payment_intent" });
@@ -198,6 +203,11 @@ Deno.serve(async (request: Request) => {
   }
 
   if (action === "refund_payment") {
+    const { data: device } = await admin.from("pos_devices").select("app_role")
+      .eq("id", deviceId).eq("restaurant_id", restaurantId).maybeSingle();
+    if (!device || !["master", "billing"].includes(device.app_role)) {
+      return json(403, { error: "billing_terminal_required" });
+    }
     const intentId = body.intent_id;
     const amount = body.amount_paise;
     const idempotencyKey = body.idempotency_key;
