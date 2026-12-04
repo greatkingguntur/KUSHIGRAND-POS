@@ -23,6 +23,7 @@ import 'pages/backup_management_page.dart';
 import 'pages/staff_management_page.dart';
 import 'pages/settings_hub_page.dart';
 import 'pages/cloud_terminal_pairing_page.dart';
+import 'services/cloud_sync_runtime.dart';
 import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
 import 'services/terminal_connection_settings.dart';
@@ -37,6 +38,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppDatabase.instance.database;
   await TerminalBackgroundSyncScheduler.instance.initialize();
+  CloudSyncRuntime.instance.start();
   runApp(const KushiGrandPosApp());
 }
 
