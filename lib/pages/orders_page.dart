@@ -294,7 +294,13 @@ class _OrdersPageState extends State<OrdersPage> {
       // A pending refund must be checked against the webhook-reconciled
       // ledger. Do not POST another refund merely to refresh its status.
       final remoteRefunds = await refundGateway.listRefunds(intentId: intentId);
-      final remote = remoteRefunds.where((row) => row['idempotency_key'] == key).firstOrNull;
+      Map<String, dynamic>? remote;
+      for (final row in remoteRefunds) {
+        if (row['idempotency_key'] == key) {
+          remote = row;
+          break;
+        }
+      }
       if (remote == null) {
         if (mounted) messenger.showSnackBar(const SnackBar(
           content: Text('Refund is still awaiting provider confirmation.'),
