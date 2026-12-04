@@ -1,5 +1,5 @@
 begin;
-select plan(11);
+select plan(14);
 
 select has_function('public','restaurant_has_app_entitlement',array['uuid','text'],'app entitlement helper exists');
 select ok(
@@ -41,6 +41,19 @@ select ok(
 select ok(
   has_function_privilege('authenticated','public.register_pos_device(uuid,text,text,text,text)','EXECUTE'),
   'authenticated owners use guarded device registration'
+);
+
+select ok(
+  position('restaurant_has_app_entitlement(p_restaurant_id, v_app_role)' in pg_get_functiondef('public.ingest_sync_operation(uuid,uuid,uuid,text,text,text,text,integer,jsonb)'::regprocedure)) > 0,
+  'cloud sync ingestion rechecks the active device app entitlement'
+);
+select ok(
+  position('restaurant_has_app_entitlement(p_restaurant_id, v_app_role)' in pg_get_functiondef('public.read_cloud_changes(uuid,uuid,uuid,bigint,integer)'::regprocedure)) > 0,
+  'cloud change feed rechecks the active device app entitlement'
+);
+select ok(
+  not has_function_privilege('authenticated','public.ingest_sync_operation(uuid,uuid,uuid,text,text,text,text,integer,jsonb)','EXECUTE'),
+  'authenticated clients cannot bypass trusted sync ingestion'
 );
 
 select * from finish();
