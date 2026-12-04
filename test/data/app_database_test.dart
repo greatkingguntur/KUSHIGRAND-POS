@@ -47,6 +47,7 @@ void main() {
       'orders',
       'order_items',
       'payments',
+      'payment_refund_records',
       'split_bills',
       'split_bill_items',
       'receipt_prints',
@@ -61,7 +62,7 @@ void main() {
     final orderColumns = await db.rawQuery('PRAGMA table_info(orders)');
     expect(orderColumns.map((row) => row['name']), contains('service_charge_paise'));
     final paymentColumns = await db.rawQuery('PRAGMA table_info(payments)');
-    expect(paymentColumns.map((row) => row['name']), contains('bill_id'));
+    expect(paymentColumns.map((row) => row['name']), containsAll(['bill_id', 'provider_intent_id']));
     final splitBillColumns = await db.rawQuery('PRAGMA table_info(split_bills)');
     expect(splitBillColumns.map((row) => row['name']), contains('tax_adjustment_paise'));
     final reservationColumns = await db.rawQuery('PRAGMA table_info(dining_table_reservations)');
