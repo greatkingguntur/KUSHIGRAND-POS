@@ -8,11 +8,13 @@ import 'printer_settings_page.dart';
 import 'kitchen_station_management_page.dart';
 import 'staff_management_page.dart';
 import 'restaurant_profile_page.dart';
+import 'cloud_terminal_setup_page.dart';
 
 class SettingsHubPage extends StatelessWidget {
-  const SettingsHubPage({super.key, required this.actor});
+  const SettingsHubPage({super.key, required this.actor, this.appRole = 'main'});
 
   final AuthSession actor;
+  final String appRole;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +42,20 @@ class SettingsHubPage extends StatelessWidget {
             onTap: actor.isOwner
                 ? () => Navigator.of(context).push(MaterialPageRoute<void>(
                       builder: (_) => RestaurantProfilePage(actor: actor),
+                    ))
+                : null,
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.cloud_sync_outlined),
+            title: const Text('Cloud POS setup'),
+            subtitle: const Text('Connect this terminal to a cloud restaurant and securely enroll this installation.'),
+            trailing: const Icon(Icons.chevron_right),
+            enabled: canManage,
+            onTap: canManage
+                ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => CloudTerminalSetupPage(actor: actor, appRole: appRole),
                     ))
                 : null,
           ),
