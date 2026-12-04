@@ -48,12 +48,35 @@ class _CloudTerminalPairingPageState extends State<CloudTerminalPairingPage> {
       if (claimed.appRole != _role) {
         throw const FormatException('The pairing code was created for a different terminal role.');
       }
-      await _store.saveDeviceCredential(
-        restaurantId: claimed.restaurantId,
-        deviceId: claimed.deviceId,
-        token: claimed.token,
-        tokenVersion: claimed.tokenVersion,
-      );
+      try {
+        await _store.saveDeviceCredential(
+          restaurantId: claimed.restaurantId,
+          deviceId: claimed.deviceId,
+          token: claimed.token,
+          tokenVersion: claimed.tokenVersion,
+        );
+      } catch (storageError) {
+        // A failed secure-store write must not leave an active credential
+        // whose one-time token was never persisted on this terminal.
+        try {
+          await _store.clearDeviceCredential();
+        } catch (_) {
+          // Continue with server-side revocation even if local cleanup fails.
+        }
+        try {
+          await api.abandonClaimedDevice(
+            deviceId: claimed.deviceId,
+            token: claimed.token,
+          );
+          throw StateError('Secure storage failed; the newly issued cloud credential was revoked. Please retry pairing.');
+        } catch (cleanupError) {
+          if (cleanupError is StateError &&
+              cleanupError.message.toString().contains('credential was revoked')) {
+            rethrow;
+          }
+          throw StateError('Secure storage failed and automatic credential revocation could not be confirmed. Ask the Master POS owner to revoke this device before retrying. Details: $storageError');
+        }
+      }
       if (mounted) {
         setState(() => _message = 'Cloud ${_role.toUpperCase()} terminal paired. Its credential is stored in encrypted device storage. LAN connection remains a separate setting.');
       }
