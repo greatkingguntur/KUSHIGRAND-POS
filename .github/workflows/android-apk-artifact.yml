@@ -1,11 +1,8 @@
 name: Android APK Artifact
 # Four-terminal APK release verification for Master, Billing, Waiter and Kitchen.
 
+# Run only when the owner explicitly requests APK publication.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
