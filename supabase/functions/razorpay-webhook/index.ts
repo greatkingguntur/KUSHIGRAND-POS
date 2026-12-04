@@ -29,10 +29,11 @@ Deno.serve(async (request: Request) => {
   const { error } = await admin.from("razorpay_webhook_events").insert({
     event_id: eventId, event_type: event.event, payload: event,
   });
-  if (error) {
-    if (error.code === "23505") return new Response("duplicate", { status: 200 });
+  if (error && error.code !== "23505") {
     return new Response("persist_failed", { status: 500 });
   }
+  // A duplicate delivery is reprocessed below as well. If a prior attempt
+  // persisted the event but failed during reconciliation, retry can recover it.
   // Only a signature-verified payment.captured event can mark an intent
   // captured. Match the provider order, payment amount and INR currency.
   if (event.event === "payment.captured") {
@@ -61,8 +62,9 @@ Deno.serve(async (request: Request) => {
       }).eq("razorpay_order_id", payment.order_id).eq("status", "created");
     }
   }
-  await admin.from("razorpay_webhook_events").update({
-    processed_at: new Date().toISOString(),
+  const { error: markError } = await admin.from("razorpay_webhook_events").update({
+    processed_at: new Date().toISOString(), processing_error: null,
   }).eq("event_id", eventId);
+  if (markError) return new Response("processing_failed", { status: 500 });
   return new Response("accepted", { status: 200 });
 });
