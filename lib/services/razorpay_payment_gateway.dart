@@ -80,6 +80,20 @@ class RazorpayPaymentGateway {
       throw const FormatException('Payment gateway returned an invalid order.');
     }
 
+    // A prior checkout may already be captured remotely while the app failed
+    // before writing its local ledger entry. Reuse the server-verified result
+    // instead of opening Checkout and charging the customer a second time.
+    if (created['status'] == 'captured' && created['payment_id'] is String &&
+        created['local_order_id'] is String) {
+      return RazorpayVerifiedPayment(
+        paymentId: created['payment_id'] as String,
+        orderId: orderId,
+        amountPaise: amountPaise,
+        localOrderId: created['local_order_id'] as String,
+        localBillId: created['local_bill_id'] as String?,
+      );
+    }
+
     final completer = Completer<RazorpayVerifiedPayment>();
     _pending = completer;
     _intentId = intentId;
