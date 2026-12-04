@@ -9,8 +9,8 @@ select ok((select relrowsecurity from pg_class where oid='public.subscription_pl
 select ok((select relrowsecurity from pg_class where oid='public.restaurant_subscriptions'::regclass),'subscriptions have RLS enabled');
 select ok(not has_table_privilege('authenticated','public.platform_admins','SELECT'),'clients cannot enumerate platform admins');
 select ok(not has_table_privilege('authenticated','public.restaurant_subscriptions','SELECT'),'clients cannot enumerate all subscriptions');
-select ok(not has_function_privilege('authenticated','public.start_restaurant_trial(uuid,uuid,integer)','EXECUTE'),'clients cannot start trials directly');
-select ok(has_function_privilege('service_role','public.start_restaurant_trial(uuid,uuid,integer)','EXECUTE'),'trusted backend can start trials');
+select ok(not has_function_privilege('authenticated','public.start_paid_restaurant_trial(uuid,uuid,uuid,text,integer)','EXECUTE'),'clients cannot activate paid trials directly');
+select ok(has_function_privilege('service_role','public.start_paid_restaurant_trial(uuid,uuid,uuid,text,integer)','EXECUTE'),'trusted backend can activate paid trials');
 select ok(has_function_privilege('authenticated','public.is_platform_admin()','EXECUTE'),'authenticated session can check its platform-admin status');
 select * from finish();
 rollback;

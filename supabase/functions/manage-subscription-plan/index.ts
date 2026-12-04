@@ -41,7 +41,7 @@ Deno.serve(async (request: Request) => {
   const allowedApps = new Set(["master", "billing", "waiter", "kitchen"]);
   if (!p || typeof p.code!=="string" || typeof p.name!=="string" ||
       !Number.isInteger(p.monthly_price_paise) || !Number.isInteger(p.annual_price_paise) ||
-      !Number.isInteger(p.trial_days) || !Number.isInteger(p.max_devices) ||
+      !Number.isInteger(p.trial_days) || !Number.isInteger(p.trial_price_paise) || !Number.isInteger(p.max_devices) ||
       !Number.isInteger(p.max_staff) || !features || typeof features!=="object" ||
       Array.isArray(features) || !Array.isArray(enabledApps) || enabledApps.length===0 ||
       enabledApps.some((app) => typeof app!=="string" || !allowedApps.has(app)) ||
@@ -51,7 +51,7 @@ Deno.serve(async (request: Request) => {
     p_actor_user_id:auth.actorId,p_plan_id:typeof p.id==="string"?p.id:null,
     p_code:p.code,p_name:p.name,p_description:typeof p.description==="string"?p.description:"",
     p_monthly_price_paise:p.monthly_price_paise,p_annual_price_paise:p.annual_price_paise,
-    p_trial_days:p.trial_days,p_max_devices:p.max_devices,p_max_staff:p.max_staff,
+    p_trial_days:p.trial_days,p_trial_price_paise:p.trial_price_paise,p_max_devices:p.max_devices,p_max_staff:p.max_staff,
     p_features:p.features ?? {},p_is_active:p.is_active!==false,
   });
   if (error) return json(error.code==="P0002"?404:400,{error:"plan_save_failed"});
