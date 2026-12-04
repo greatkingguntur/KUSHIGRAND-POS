@@ -46,6 +46,7 @@ void main() {
       'kot_tickets',
       'kot_items',
       'sync_queue',
+      'cloud_sync_cursors',
       'audit_logs',
     ]));
 
