@@ -27,7 +27,7 @@ No hosted Supabase project or paid plan is required for local development. Check
 Never commit `.env`, access tokens, database passwords, service-role keys or payment secrets. Do not place service-role keys in any POS app.
 
 ## Current security boundaries
-- New restaurants are created in `pending` status. Only a platform administrator can approve them; approval is audited and unlocks the owner membership for Master POS onboarding.\n- Restaurant members access only their active tenant through guarded policies/RPCs.\n- Billing, Waiter and Kitchen terminals cannot be registered or activated until an active Master POS exists for that restaurant.
+- New restaurants are created in `pending` status. Only a platform administrator can approve them; approval is audited and unlocks the owner membership for Master POS onboarding.\n- Restaurant members access only their active tenant through guarded policies/RPCs.\n- Billing can be enrolled as a standalone terminal; Waiter and Kitchen require an active Master POS.
 - Only owner/manager members can activate POS devices.
 - Trusted Edge Functions validate user, restaurant and device before sync ingestion or change-feed reads.
 - Cloud sync is not yet wired into Flutter; SQLite and LAN sync remain operational.
