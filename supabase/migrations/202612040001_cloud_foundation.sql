@@ -309,10 +309,14 @@ create policy cloud_changes_member_read
 
 -- No direct authenticated writes are granted for sync receipts or cloud events.
 -- Trusted backend functions will validate each command and write these rows.
+-- Explicitly deny client-side mutations even if project-level default grants change.
+revoke insert, update, delete, truncate, references, trigger
+  on public.restaurants, public.restaurant_memberships, public.pos_devices,
+     public.audit_events, public.sync_operation_receipts, public.cloud_change_events
+  from anon, authenticated;
+
 grant select on public.restaurants, public.restaurant_memberships,
   public.pos_devices, public.audit_events, public.sync_operation_receipts,
   public.cloud_change_events to authenticated;
-
-grant usage, select on sequence public.cloud_change_events_sequence_id_seq to authenticated;
 
 commit;
