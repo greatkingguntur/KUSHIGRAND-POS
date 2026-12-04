@@ -27,12 +27,16 @@ async function authenticate(request: Request, admin: ReturnType<typeof createCli
     p_restaurant_id: restaurantId, p_device_id: deviceId, p_token_hash: hash,
   });
   if (error || data !== true) return false;
-  const { data: device } = await admin.from("pos_devices").select("id,status,registered_by")
+  const { data: device } = await admin.from("pos_devices").select("id,status,registered_by,app_role")
     .eq("id", deviceId).eq("restaurant_id", restaurantId).eq("status", "active").maybeSingle();
   if (!device?.registered_by) return false;
   const { data: member } = await admin.from("restaurant_memberships").select("id")
     .eq("restaurant_id", restaurantId).eq("user_id", device.registered_by).eq("status", "active").maybeSingle();
-  return !!member;
+  if (!member) return false;
+  const { data: entitled, error: entitlementError } = await admin.rpc("restaurant_has_app_entitlement", {
+    p_restaurant_id: restaurantId, p_app_role: device.app_role,
+  });
+  return !entitlementError && entitled === true;
 }
 
 Deno.serve(async (request: Request) => {
