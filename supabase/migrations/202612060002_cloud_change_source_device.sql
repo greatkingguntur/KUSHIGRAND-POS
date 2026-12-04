@@ -12,13 +12,7 @@ update public.cloud_change_events c
    and r.restaurant_id = c.restaurant_id
    and r.response ->> 'change_id' = c.id::text;
 
-DO $
-BEGIN
-  IF EXISTS (SELECT 1 FROM public.cloud_change_events WHERE source_device_id IS NULL) THEN
-    RAISE EXCEPTION 'Cloud change feed contains events without a source device; resolve these before enabling inbound sync';
-  END IF;
-END $;
-
+-- Fail safely if historical events cannot be attributed to a terminal.
 ALTER TABLE public.cloud_change_events ALTER COLUMN source_device_id SET NOT NULL;
 
 DO $$
