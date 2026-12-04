@@ -1,5 +1,5 @@
 begin;
-select plan(4);
+select plan(6);
 
 select ok(
   has_function_privilege(
@@ -32,6 +32,21 @@ select ok(
     'EXECUTE'
   ),
   'anonymous clients cannot call privileged sync ingestion'
+);
+
+select ok(
+  position(
+    'if p_actor_user_id is null then'
+    in pg_get_functiondef('public.ingest_sync_operation(uuid,uuid,uuid,text,text,text,text,integer,jsonb)'::regprocedure)
+  ) > 0,
+  'device-authenticated ingestion supports a null user actor after device-token verification'
+);
+select ok(
+  position(
+    'if p_actor_user_id is null then'
+    in pg_get_functiondef('public.read_cloud_changes(uuid,uuid,uuid,bigint,integer)'::regprocedure)
+  ) > 0,
+  'device-authenticated change-feed reads support a null user actor after device-token verification'
 );
 
 select * from finish();
