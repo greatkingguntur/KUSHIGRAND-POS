@@ -12,44 +12,6 @@ if [[ ! -d android ]]; then
     .
 fi
 
-# Add a small native bridge for Android's system boot counter. The counter
-# changes after a device reboot but remains stable when the app is merely
-# closed or its process is reclaimed by Android.
-python3 - <<'PY'
-from pathlib import Path
-
-activity = Path("android/app/src/main/kotlin/com/kushigrand/pos/MainActivity.kt")
-activity.parent.mkdir(parents=True, exist_ok=True)
-activity.write_text("""package com.kushigrand.pos
-
-import android.provider.Settings
-import io.flutter.embedding.android.FlutterActivity
-import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.plugin.common.MethodChannel
-
-class MainActivity : FlutterActivity() {
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "funtastik/device")
-            .setMethodCallHandler { call, result ->
-                if (call.method == "getBootCount") {
-                    result.success(
-                        Settings.Global.getInt(
-                            contentResolver,
-                            Settings.Global.BOOT_COUNT,
-                            -1
-                        )
-                    )
-                } else {
-                    result.notImplemented()
-                }
-            }
-    }
-}
-""")
-print(f"Installed Android boot-counter bridge: {activity}")
-PY
-
 # Keep the launcher label identical across Master, Billing, Waiter and Kitchen APKs.
 python3 - <<'PY'
 from pathlib import Path
