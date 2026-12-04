@@ -21,8 +21,11 @@ Deno.serve(async (request: Request) => {
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json(400, { error: "invalid_json" }); }
   const restaurantId = body.restaurant_id, action = body.action, reason = body.reason;
-  if (typeof restaurantId !== "string" || !["suspend", "reactivate"].includes(String(action)) ||
-      (reason !== undefined && (typeof reason !== "string" || reason.length > 500))) return json(400, { error: "invalid_request" });
+  if (typeof restaurantId !== "string" ||
+      !["approve", "suspend", "reactivate"].includes(String(action)) ||
+      (reason !== undefined && (typeof reason !== "string" || reason.length > 500))) {
+    return json(400, { error: "invalid_request" });
+  }
 
   const nextStatus = action === "suspend" ? "suspended" : "active";
   const { data: restaurant, error } = await admin.rpc("set_restaurant_platform_status", {
@@ -36,5 +39,5 @@ Deno.serve(async (request: Request) => {
       error: error.code === "P0002" ? "restaurant_not_found" : "restaurant_update_failed",
     });
   }
-  return json(200, { restaurant });
+  return json(200, { restaurant, master_pos_authorized: nextStatus === "active" });
 });

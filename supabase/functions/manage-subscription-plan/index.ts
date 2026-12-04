@@ -34,11 +34,19 @@ Deno.serve(async (request: Request) => {
   }
   if (action !== "save") return json(400,{error:"invalid_action"});
   const p = body.plan as Record<string, unknown> | undefined;
+  const features = p?.features;
+  const enabledApps = features && typeof features === "object" && !Array.isArray(features)
+    ? (features as Record<string, unknown>).enabled_apps
+    : undefined;
+  const allowedApps = new Set(["master", "billing", "waiter", "kitchen"]);
   if (!p || typeof p.code!=="string" || typeof p.name!=="string" ||
       !Number.isInteger(p.monthly_price_paise) || !Number.isInteger(p.annual_price_paise) ||
       !Number.isInteger(p.trial_days) || !Number.isInteger(p.max_devices) ||
-      !Number.isInteger(p.max_staff) || (p.features!==undefined && (!p.features || typeof p.features!=="object" || Array.isArray(p.features))))
-    return json(400,{error:"invalid_plan"});
+      !Number.isInteger(p.max_staff) || !features || typeof features!=="object" ||
+      Array.isArray(features) || !Array.isArray(enabledApps) || enabledApps.length===0 ||
+      enabledApps.some((app) => typeof app!=="string" || !allowedApps.has(app)) ||
+      new Set(enabledApps).size!==enabledApps.length)
+    return json(400,{error:"invalid_plan_or_app_entitlements"});
   const { data, error } = await auth.admin.rpc("save_subscription_plan",{
     p_actor_user_id:auth.actorId,p_plan_id:typeof p.id==="string"?p.id:null,
     p_code:p.code,p_name:p.name,p_description:typeof p.description==="string"?p.description:"",
