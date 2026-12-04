@@ -18,6 +18,7 @@ declare
   v_changes jsonb;
   v_next_cursor bigint;
   v_count integer;
+  v_has_more boolean;
 begin
   if p_actor_user_id is null or p_restaurant_id is null or p_device_id is null then
     raise exception 'Actor, restaurant and device are required' using errcode = '22023';
@@ -50,19 +51,24 @@ begin
     raise exception 'Active POS device required' using errcode = '42501';
   end if;
 
-  with page as (
+  with candidates as (
     select c.sequence_id, c.id, c.entity_type, c.entity_id,
-           c.operation, c.schema_version, c.payload, c.created_at
+           c.operation, c.schema_version, c.payload, c.created_at,
+           row_number() over (order by c.sequence_id) as page_row
       from public.cloud_change_events c
      where c.restaurant_id = p_restaurant_id
        and c.sequence_id > p_after_sequence_id
      order by c.sequence_id
-     limit p_limit
+     limit p_limit + 1
+  ),
+  page as (
+    select * from candidates where page_row <= p_limit
   )
   select coalesce(jsonb_agg(to_jsonb(page) order by page.sequence_id), '[]'::jsonb),
          max(page.sequence_id),
-         count(*)::integer
-    into v_changes, v_next_cursor, v_count
+         count(*)::integer,
+         (select count(*) > p_limit from candidates)
+    into v_changes, v_next_cursor, v_count, v_has_more
     from page;
 
   update public.pos_devices
@@ -72,7 +78,7 @@ begin
   return jsonb_build_object(
     'changes', v_changes,
     'next_cursor', coalesce(v_next_cursor, p_after_sequence_id),
-    'has_more', v_count = p_limit,
+    'has_more', coalesce(v_has_more, false),
     'count', v_count
   );
 end;
