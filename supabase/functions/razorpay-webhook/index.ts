@@ -45,21 +45,39 @@ Deno.serve(async (request: Request) => {
         payment.currency === "INR" && payment.status === "captured") {
       const { data: intent } = await admin.from("razorpay_payment_intents").select("id,amount_paise,status")
         .eq("razorpay_order_id", payment.order_id).maybeSingle();
-      if (intent && intent.amount_paise === payment.amount &&
-          ["created", "authorized", "captured"].includes(intent.status)) {
-        await admin.from("razorpay_payment_intents").update({
-          razorpay_payment_id: payment.id, status: "captured", updated_at: new Date().toISOString(),
-        }).eq("id", intent.id);
+      if (!intent || intent.amount_paise !== payment.amount ||
+          !["created", "authorized", "captured"].includes(intent.status)) {
+        await admin.from("razorpay_webhook_events").update({
+          processing_error: "matching_payment_intent_not_ready_or_amount_mismatch",
+        }).eq("event_id", eventId);
+        return new Response("payment_intent_reconciliation_failed", { status: 500 });
+      }
+      const { error: reconcileError } = await admin.from("razorpay_payment_intents").update({
+        razorpay_payment_id: payment.id, status: "captured", updated_at: new Date().toISOString(),
+      }).eq("id", intent.id);
+      if (reconcileError) {
+        await admin.from("razorpay_webhook_events").update({
+          processing_error: "payment_intent_update_failed",
+        }).eq("event_id", eventId);
+        return new Response("payment_intent_reconciliation_failed", { status: 500 });
       }
     }
   } else if (event.event === "payment.failed") {
     const payload = event.payload as Record<string, unknown> | undefined;
     const paymentBox = payload?.payment as Record<string, unknown> | undefined;
     const payment = paymentBox?.entity as Record<string, unknown> | undefined;
-    if (payment && typeof payment.order_id === "string") {
-      await admin.from("razorpay_payment_intents").update({
+    if (payment && typeof payment.order_id === "string" &&
+        payment.status === "failed" && Number.isSafeInteger(payment.amount) &&
+        payment.currency === "INR") {
+      const { error: failedUpdateError } = await admin.from("razorpay_payment_intents").update({
         status: "failed", failure_code: "razorpay_payment_failed", updated_at: new Date().toISOString(),
-      }).eq("razorpay_order_id", payment.order_id).eq("status", "created");
+      }).eq("razorpay_order_id", payment.order_id).eq("amount_paise", payment.amount).eq("status", "created");
+      if (failedUpdateError) {
+        await admin.from("razorpay_webhook_events").update({
+          processing_error: "failed_payment_reconciliation_update_failed",
+        }).eq("event_id", eventId);
+        return new Response("payment_intent_reconciliation_failed", { status: 500 });
+      }
     }
   }
   const { error: markError } = await admin.from("razorpay_webhook_events").update({
