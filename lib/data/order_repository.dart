@@ -536,10 +536,15 @@ class OrderRepository {
     required String method,
     required int amountPaise,
     String? referenceNumber,
+    String paymentProvider = 'manual',
   }) async {
     final key = idempotencyKey.trim();
     if (key.isEmpty) throw ArgumentError('An idempotency key is required.');
     if (!['cash', 'upi', 'card', 'other'].contains(method)) throw ArgumentError('Invalid payment method.');
+    if (!['manual', 'razorpay'].contains(paymentProvider) ||
+        (paymentProvider == 'razorpay' && method != 'other')) {
+      throw ArgumentError('Invalid payment provider for this payment method.');
+    }
     if (amountPaise <= 0) throw ArgumentError('Payment amount must be greater than zero.');
     final db = await _database.database;
     return db.transaction((txn) async {
@@ -557,6 +562,7 @@ class OrderRepository {
 
         if (row['order_id'] != orderId || row['bill_id'] != null ||
             row['payment_method'] != method ||
+            row['payment_provider'] != paymentProvider ||
             row['amount_paise'] != amountPaise ||
             normalizedReference(row['reference_number'] as String?) !=
                 normalizedReference(referenceNumber)) {
@@ -585,6 +591,7 @@ class OrderRepository {
       final paymentId = _id();
       await txn.insert('payments', {
         'id': paymentId, 'order_id': orderId, 'payment_method': method,
+        'payment_provider': paymentProvider,
         'amount_paise': amountPaise, 'reference_number': referenceNumber?.trim(),
         'status': 'captured', 'idempotency_key': key, 'device_id': deviceId,
         'created_at_utc_ms': now,
@@ -597,14 +604,16 @@ class OrderRepository {
       await txn.insert('sync_queue', {
         'id': _id(), 'entity_type': 'payment', 'entity_id': paymentId, 'operation': 'upsert',
         'payload_json': jsonEncode({'id': paymentId, 'order_id': orderId, 'method': method,
-          'amount_paise': amountPaise, 'reference_number': referenceNumber, 'created_at_utc_ms': now}),
+          'provider': paymentProvider, 'amount_paise': amountPaise,
+          'reference_number': referenceNumber, 'created_at_utc_ms': now}),
         'idempotency_key': 'payment:$key', 'status': 'pending', 'attempt_count': 0,
         'created_at_utc_ms': now, 'updated_at_utc_ms': now,
       });
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id, 'action': 'payment_captured',
         'entity_type': 'payment', 'entity_id': paymentId,
-        'details_json': jsonEncode({'order_id': orderId, 'amount_paise': amountPaise, 'method': method}),
+        'details_json': jsonEncode({'order_id': orderId, 'amount_paise': amountPaise,
+          'method': method, 'provider': paymentProvider}),
         'created_at_utc_ms': now,
       });
       return paymentId;
