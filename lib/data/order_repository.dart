@@ -1201,6 +1201,17 @@ class OrderRepository {
         await txn.update('payments', {'status': 'refunded'},
           where: 'id = ?', whereArgs: [paymentId]);
       }
+      final orderPayments = await txn.rawQuery(
+        "SELECT COALESCE(SUM(amount_paise),0) AS n FROM payments WHERE order_id = ? AND status IN ('captured','refunded')",
+        [payment['order_id']]);
+      final orderRefunds = await txn.rawQuery(
+        "SELECT COALESCE(SUM(amount_paise),0) AS n FROM payment_refund_records WHERE order_id = ? AND status = 'processed'",
+        [payment['order_id']]);
+      if ((orderPayments.single['n'] as int) > 0 &&
+          (orderRefunds.single['n'] as int) >= (orderPayments.single['n'] as int)) {
+        await txn.update('orders', {'payment_status': 'refunded', 'updated_at_utc_ms': now},
+          where: 'id = ?', whereArgs: [payment['order_id']]);
+      }
       await txn.insert('sync_queue', {
         'id': _id(), 'entity_type': 'payment_refund', 'entity_id': paymentId,
         'operation': 'upsert',
