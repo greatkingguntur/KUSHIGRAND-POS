@@ -14,14 +14,12 @@ class CloudPosApiClient {
   CloudPosApiClient({
     required Uri supabaseUrl,
     required String publishableKey,
-    required String accessToken,
     required String deviceToken,
     required String restaurantId,
     required String deviceId,
     HttpClient? httpClient,
   }) : _baseUri = _validateBaseUri(supabaseUrl),
        _publishableKey = _requiredSecret(publishableKey, 'publishableKey'),
-       _accessToken = _requiredSecret(accessToken, 'accessToken'),
        _deviceToken = _requiredSecret(deviceToken, 'deviceToken'),
        _restaurantId = _requiredId(restaurantId, 'restaurantId'),
        _deviceId = _requiredId(deviceId, 'deviceId'),
@@ -34,7 +32,6 @@ class CloudPosApiClient {
 
   final Uri _baseUri;
   final String _publishableKey;
-  final String _accessToken;
   final String _deviceToken;
   final String _restaurantId;
   final String _deviceId;
@@ -85,7 +82,7 @@ class CloudPosApiClient {
     request.headers
       ..set(HttpHeaders.acceptHeader, 'application/json')
       ..set(HttpHeaders.contentTypeHeader, 'application/json')
-      ..set(HttpHeaders.authorizationHeader, 'Bearer $_accessToken')
+      ..set(HttpHeaders.authorizationHeader, 'Bearer $_publishableKey')
       ..set('apikey', _publishableKey)
       ..set('x-pos-device-token', _deviceToken);
     request.write(jsonEncode(body));
