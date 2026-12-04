@@ -495,7 +495,7 @@ class PosShell extends StatefulWidget {
 
 class _PosShellState extends State<PosShell> {
   int selectedIndex = 0;
-  int _billingPageRevision = 0;
+  int _billingRefreshToken = 0;
   late final List<Widget?> _pageCache;
 
   @override
@@ -511,10 +511,7 @@ class _PosShellState extends State<PosShell> {
   Widget _pageAt(int index) {
     return _pageCache[index] ??= switch (index) {
       0 => DashboardPage(actor: widget.session),
-      1 => BillingPage(
-        key: ValueKey('master-billing-$_billingPageRevision'),
-        actor: widget.session,
-      ),
+      1 => BillingPage(actor: widget.session, refreshToken: _billingRefreshToken),
       2 => MenuPage(actor: widget.session),
       3 => OrdersPage(actor: widget.session),
       4 => KitchenPage(actor: widget.session),
@@ -532,12 +529,12 @@ class _PosShellState extends State<PosShell> {
     setState(() {
       selectedIndex = index;
       if (index == 1) {
-        // Billing lives in an IndexedStack; recreate it on each visit so menu,
-        // table and checkout state are re-read after changes elsewhere.
-        _billingPageRevision++;
+        // Update the existing BillingPage State so its unsent cart survives,
+        // while didUpdateWidget reloads the current menu catalogue.
+        _billingRefreshToken++;
         _pageCache[1] = BillingPage(
-          key: ValueKey('master-billing-$_billingPageRevision'),
           actor: widget.session,
+          refreshToken: _billingRefreshToken,
         );
       }
       _pageAt(index);
