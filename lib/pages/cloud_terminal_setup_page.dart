@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../data/auth_repository.dart';
 import '../services/cloud_owner_onboarding_service.dart';
 import '../services/cloud_pos_device_enrollment_service.dart';
+import '../services/cloud_pos_pairing_service.dart';
 import '../services/cloud_terminal_secure_store.dart';
 
 const _cloudUrl = String.fromEnvironment('SUPABASE_URL');
@@ -28,6 +29,8 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
   List<CloudRestaurant> _restaurants = const [];
   String? _restaurantId;
   StoredCloudDeviceCredential? _device;
+  String _pairingRole = 'billing';
+  CloudPosPairingCode? _pairingCode;
   bool _busy = false;
   bool _loading = true;
   String? _message;
@@ -140,6 +143,43 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
           _message = 'Restaurant created. Platform approval and subscription activation are required before terminal enrollment.';
         });
       }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      api.close();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _createPairingCode() async {
+    final session = _session;
+    final restaurantId = _restaurantId;
+    if (session == null || restaurantId == null) return;
+    if (_role != 'master') {
+      setState(() => _error = 'Only the Master POS can create companion pairing codes.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; _message = null; _pairingCode = null; });
+    final api = CloudPosPairingService(
+      supabaseUrl: Uri.parse(_cloudUrl),
+      publishableKey: _cloudKey,
+    );
+    try {
+      final pairing = await api.createPairingCode(
+        session: session,
+        restaurantId: restaurantId,
+        appRole: _pairingRole,
+        displayName: switch (_pairingRole) {
+          'billing' => 'Billing POS',
+          'waiter' => 'Waiter POS',
+          _ => 'Kitchen POS',
+        },
+        platform: 'android',
+      );
+      if (mounted) setState(() {
+        _pairingCode = pairing;
+        _message = 'Share this code only with the intended terminal. It expires in five minutes and can be used once.';
+      });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -261,6 +301,42 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
               TextField(controller: _deviceName, maxLength: 80,
                 decoration: const InputDecoration(labelText: 'Terminal name')),
               Text('This installation role: ${_role.toUpperCase()}'),
+              if (_role == 'master') ...[
+                const Divider(height: 28),
+                Text('Pair a separate terminal', style: Theme.of(context).textTheme.titleMedium),
+                DropdownButtonFormField<String>(
+                  initialValue: _pairingRole,
+                  decoration: const InputDecoration(labelText: 'Companion terminal'),
+                  items: const [
+                    DropdownMenuItem(value: 'billing', child: Text('Billing POS')),
+                    DropdownMenuItem(value: 'waiter', child: Text('Waiter POS')),
+                    DropdownMenuItem(value: 'kitchen', child: Text('Kitchen POS')),
+                  ],
+                  onChanged: _busy ? null : (value) {
+                    if (value != null) setState(() { _pairingRole = value; _pairingCode = null; });
+                  },
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _createPairingCode,
+                  icon: const Icon(Icons.qr_code_2),
+                  label: const Text('Generate one-time pairing code'),
+                ),
+                if (_pairingCode != null)
+                  Card(child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('One-time pairing code'),
+                      const SizedBox(height: 8),
+                      SelectableText(_pairingCode!.code,
+                        style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                          letterSpacing: 3, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 6),
+                      Text('For ${_pairingCode!.appRole.toUpperCase()} • Expires ${_pairingCode!.expiresAt.toLocal()}'),
+                      const Text('This code is shown once. Do not share it with another restaurant or terminal.'),
+                    ]),
+                  )),
+              ],
               FilledButton.icon(
                 onPressed: _busy || _device != null ? null : _enroll,
                 icon: const Icon(Icons.phonelink_setup),
