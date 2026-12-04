@@ -496,6 +496,8 @@ class PosShell extends StatefulWidget {
 class _PosShellState extends State<PosShell> {
   int selectedIndex = 0;
   int _billingRefreshToken = 0;
+  // Retained for Billing terminal tab lifecycle in restricted shells.
+  int _billingPageRevision = 0;
   late final List<Widget?> _pageCache;
 
   @override
