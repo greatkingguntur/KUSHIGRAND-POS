@@ -52,17 +52,30 @@ void main() {
     );
     await orders.refundOrder(actor: owner, orderId: second.id, reason: 'Customer request');
 
+    final third = await orders.createOrder(
+      actor: owner, idempotencyKey: 'report-razorpay-order', orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)],
+    );
+    await orders.recordPayment(
+      actor: owner, orderId: third.id, idempotencyKey: 'report-razorpay-payment',
+      method: 'other', paymentProvider: 'razorpay',
+      amountPaise: third.totalPaise, referenceNumber: 'pay_test_report',
+    );
+
     final today = DateTime.now();
     final report = await SalesReportRepository(database).getReport(
       startDate: today, endDate: today,
     );
-    expect(report['captured_paise'], first.totalPaise + second.totalPaise);
+    expect(report['captured_paise'], first.totalPaise + second.totalPaise + third.totalPaise);
     expect(report['refunded_paise'], second.totalPaise);
-    expect(report['net_paise'], first.totalPaise);
-    expect(report['order_count'], 2);
+    expect(report['net_paise'], first.totalPaise + third.totalPaise);
+    expect(report['order_count'], 3);
     expect(report['cancelled_count'], 0);
     final methods = report['payment_methods'] as List<Map<String, Object?>>;
-    expect(methods.map((row) => row['payment_method']), containsAll(['cash', 'upi']));
+    expect(methods.map((row) => row['payment_method']), containsAll(['cash', 'upi', 'razorpay']));
+    final razorpay = methods.singleWhere((row) => row['payment_method'] == 'razorpay');
+    expect(razorpay['captured_paise'], third.totalPaise);
+    expect(razorpay['net_paise'], third.totalPaise);
     final upi = methods.singleWhere((row) => row['payment_method'] == 'upi');
     expect(upi['refunded_paise'], second.totalPaise);
     expect(upi['net_paise'], 0);

@@ -35,11 +35,13 @@ class SalesReportRepository {
       SELECT payment_method, SUM(captured_paise) AS captured_paise,
         SUM(refunded_paise) AS refunded_paise
       FROM (
-        SELECT payment_method, amount_paise AS captured_paise, 0 AS refunded_paise
+        SELECT CASE WHEN payment_provider = 'razorpay' THEN 'razorpay' ELSE payment_method END AS payment_method,
+          amount_paise AS captured_paise, 0 AS refunded_paise
         FROM payments
         WHERE status IN ('captured', 'refunded') AND created_at_utc_ms >= ? AND created_at_utc_ms < ?
         UNION ALL
-        SELECT p.payment_method, 0 AS captured_paise, r.amount_paise AS refunded_paise
+        SELECT CASE WHEN p.payment_provider = 'razorpay' THEN 'razorpay' ELSE p.payment_method END AS payment_method,
+          0 AS captured_paise, r.amount_paise AS refunded_paise
         FROM refunds r JOIN payments p ON p.id = r.payment_id
         WHERE r.created_at_utc_ms >= ? AND r.created_at_utc_ms < ?
       )

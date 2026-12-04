@@ -36,6 +36,20 @@ class RazorpayPaymentGateway {
   String? _expectedOrderId;
   bool _disposed = false;
 
+  Future<void> ensureReady() async {
+    if (_disposed) throw StateError('Razorpay gateway is disposed.');
+    if (_supabaseUrl.isEmpty || _supabasePublishableKey.isEmpty) {
+      throw StateError('Cloud payment configuration is missing.');
+    }
+    final credential = await _secureStore.readDeviceCredential();
+    if (credential == null) {
+      throw StateError('Pair this terminal with Master POS before accepting online payments.');
+    }
+    if (await _secureStore.isDeviceCredentialBlocked()) {
+      throw StateError('Cloud terminal access is blocked. Re-enroll this terminal.');
+    }
+  }
+
   Future<RazorpayVerifiedPayment> pay({
     required int amountPaise,
     required String localOrderId,
@@ -53,16 +67,9 @@ class RazorpayPaymentGateway {
         idempotencyKey.trim().length < 16 || businessName.trim().isEmpty) {
       throw ArgumentError('Valid bill amount, order, idempotency key and business name are required.');
     }
-    if (_supabaseUrl.isEmpty || _supabasePublishableKey.isEmpty) {
-      throw StateError('Cloud payment configuration is missing.');
-    }
+    await ensureReady();
     final credential = await _secureStore.readDeviceCredential();
-    if (credential == null) {
-      throw StateError('Pair this terminal with Master POS before accepting online payments.');
-    }
-    if (await _secureStore.isDeviceCredentialBlocked()) {
-      throw StateError('Cloud terminal access is blocked. Re-enroll this terminal.');
-    }
+    if (credential == null) throw StateError('Terminal credential is unavailable.');
     final created = await _request({
       'action': 'create_order',
       'restaurant_id': credential.restaurantId,

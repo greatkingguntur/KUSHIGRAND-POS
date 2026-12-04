@@ -270,7 +270,7 @@ class ThermalPrintService {
     bytes.addAll(generator.hr());
     for (final payment in payments.where((p) => p['status'] == 'captured')) {
       bytes.addAll(generator.text(
-        '${(payment['payment_method'] as String? ?? '').toUpperCase()}: '
+        '${payment['payment_provider'] == 'razorpay' ? 'RAZORPAY' : (payment['payment_method'] as String? ?? '').toUpperCase()}: '
         'Rs ${_money(payment['amount_paise'])}',
       ));
     }
@@ -354,7 +354,7 @@ class ThermalPrintService {
     bytes.addAll(generator.hr());
     for (final payment in payments.where((p) => p['status'] == 'captured')) {
       bytes.addAll(generator.text(
-        '${(payment['payment_method'] as String? ?? '').toUpperCase()}: Rs ${_money(payment['amount_paise'])}',
+        '${payment['payment_provider'] == 'razorpay' ? 'RAZORPAY' : (payment['payment_method'] as String? ?? '').toUpperCase()}: Rs ${_money(payment['amount_paise'])}',
       ));
     }
     bytes.addAll(generator.text('PAID: Rs ${_money(paid)}'));

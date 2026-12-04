@@ -105,6 +105,7 @@ class ReceiptService {
             if (payment['status'] == 'captured')
               pw.Row(children: [
                 pw.Expanded(child: pw.Text(
+                    payment['payment_provider'] == 'razorpay' ? 'RAZORPAY' :
                     (payment['payment_method'] as String? ?? '').toUpperCase(),
                     style: const pw.TextStyle(fontSize: 8))),
                 pw.Text(money(payment['amount_paise']),

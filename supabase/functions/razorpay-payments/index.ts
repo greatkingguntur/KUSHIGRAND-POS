@@ -47,6 +47,7 @@ Deno.serve(async (request: Request) => {
   const keyId = Deno.env.get("RAZORPAY_KEY_ID");
   const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET");
   if (!url || !service || !keyId || !keySecret) return json(503, { error: "razorpay_not_configured" });
+  if (!keyId.startsWith("rzp_test_")) return json(503, { error: "razorpay_test_mode_required" });
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json(400, { error: "invalid_json" }); }
@@ -83,6 +84,43 @@ Deno.serve(async (request: Request) => {
           currency: "INR", key_id: keyId, intent_id: prior.id });
       }
       if (prior.razorpay_order_id && prior.status !== "creating") {
+        // The app may have been closed after a successful charge but before
+        // its callback was verified/persisted locally. Check the remote order
+        // before reopening Checkout so a retry cannot charge the customer twice.
+        const paymentLookup = await fetch("https://api.razorpay.com/v1/orders/" +
+          encodeURIComponent(prior.razorpay_order_id) + "/payments?count=100", {
+            headers: { "Authorization": "Basic " + btoa(keyId + ":" + keySecret) },
+          });
+        const paymentCollection = await paymentLookup.json().catch(() => ({}));
+        if (!paymentLookup.ok) return json(502, { error: "payment_recovery_unavailable" });
+        if (!Array.isArray(paymentCollection.items) ||
+            (typeof paymentCollection.count === "number" &&
+              paymentCollection.count > paymentCollection.items.length)) {
+          return json(409, { error: "payment_recovery_requires_manual_review" });
+        }
+        const remotePayments = paymentCollection.items as Record<string, unknown>[];
+        const captured = remotePayments.filter((payment) => payment.status === "captured");
+        if (captured.length > 1) return json(409, { error: "multiple_captured_payments_require_reconciliation" });
+        if (captured.length === 1) {
+          const recoveredPayment = captured[0];
+          if (recoveredPayment.order_id !== prior.razorpay_order_id ||
+              recoveredPayment.amount !== prior.amount_paise || recoveredPayment.currency !== "INR" ||
+              typeof recoveredPayment.id !== "string") {
+            return json(409, { error: "captured_payment_mismatch_requires_reconciliation" });
+          }
+          const { error: capturedPersistError } = await admin.from("razorpay_payment_intents").update({
+            razorpay_payment_id: recoveredPayment.id, status: "captured",
+            updated_at: new Date().toISOString(),
+          }).eq("id", prior.id).neq("status", "captured");
+          if (capturedPersistError) return json(500, { error: "captured_payment_recovery_persistence_failed" });
+          return json(200, { status: "captured", payment_id: recoveredPayment.id,
+            razorpay_order_id: prior.razorpay_order_id, amount_paise: prior.amount_paise,
+            local_order_id: prior.local_order_id, local_bill_id: prior.local_bill_id,
+            currency: "INR", key_id: keyId, intent_id: prior.id });
+        }
+        if (remotePayments.some((payment) => payment.status === "authorized")) {
+          return json(409, { error: "payment_authorization_pending" });
+        }
         return json(200, { razorpay_order_id: prior.razorpay_order_id, amount_paise: prior.amount_paise,
           currency: "INR", key_id: keyId, intent_id: prior.id });
       }
