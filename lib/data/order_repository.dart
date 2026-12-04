@@ -1173,6 +1173,11 @@ class OrderRepository {
             saved['reason'] != reason.trim()) {
           throw StateError('Refund idempotency key was reused with different details.');
         }
+        // Webhook delivery can be duplicated or out of order. Never let a
+        // stale pending/failed response downgrade an already terminal result.
+        if (['processed', 'failed'].contains(saved['status']) && saved['status'] != status) {
+          return;
+        }
         await txn.update('payment_refund_records', {
           'status': status,
           if (providerRefundId != null) 'provider_refund_id': providerRefundId,
