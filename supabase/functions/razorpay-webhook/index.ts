@@ -118,12 +118,6 @@ Deno.serve(async (request: Request) => {
           return new Response("refund_reconciliation_failed", { status: 500 });
         }
       }
-      if (refundUpdateError) {
-        await admin.from("razorpay_webhook_events").update({
-          processing_error: "refund_record_update_failed",
-        }).eq("event_id", eventId);
-        return new Response("refund_reconciliation_failed", { status: 500 });
-      }
       const { data: totals, error: totalsError } = await admin.from("razorpay_refunds")
         .select("amount_paise").eq("payment_intent_id", refundRecord.payment_intent_id)
         .eq("status", "processed");
