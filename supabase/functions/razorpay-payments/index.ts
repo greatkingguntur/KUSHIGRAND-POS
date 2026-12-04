@@ -1,0 +1,141 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-pos-device-token",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (status: number, body: Record<string, unknown>) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
+const hmac = async (secret: string, message: string) => {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message)));
+};
+const safeEqual = (a: string, b: string) => {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+};
+
+async function authenticate(request: Request, admin: ReturnType<typeof createClient>, restaurantId: string, deviceId: string) {
+  const token = request.headers.get("x-pos-device-token") ?? "";
+  if (token.length < 32 || token.length > 256) return false;
+  const hash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+  const { data, error } = await admin.rpc("verify_pos_device_credential", {
+    p_restaurant_id: restaurantId, p_device_id: deviceId, p_token_hash: hash,
+  });
+  if (error || data !== true) return false;
+  const { data: device } = await admin.from("pos_devices").select("id,status,registered_by")
+    .eq("id", deviceId).eq("restaurant_id", restaurantId).eq("status", "active").maybeSingle();
+  if (!device?.registered_by) return false;
+  const { data: member } = await admin.from("restaurant_memberships").select("id")
+    .eq("restaurant_id", restaurantId).eq("user_id", device.registered_by).eq("status", "active").maybeSingle();
+  return !!member;
+}
+
+Deno.serve(async (request: Request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
+  const url = Deno.env.get("SUPABASE_URL");
+  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const keyId = Deno.env.get("RAZORPAY_KEY_ID");
+  const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET");
+  if (!url || !service || !keyId || !keySecret) return json(503, { error: "razorpay_not_configured" });
+  const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+  let body: Record<string, unknown>;
+  try { body = await request.json(); } catch { return json(400, { error: "invalid_json" }); }
+
+  const restaurantId = body.restaurant_id;
+  const deviceId = body.device_id;
+  if (typeof restaurantId !== "string" || typeof deviceId !== "string" ||
+      !await authenticate(request, admin, restaurantId, deviceId)) {
+    return json(401, { error: "active_device_credential_required" });
+  }
+
+  const action = body.action;
+  if (action === "create_order") {
+    const amount = body.amount_paise;
+    const localOrderId = body.local_order_id;
+    const localBillId = body.local_bill_id;
+    const idempotencyKey = body.idempotency_key;
+    if (!Number.isSafeInteger(amount) || (amount as number) < 100 ||
+        typeof localOrderId !== "string" || localOrderId.trim().length < 1 ||
+        (localBillId !== undefined && localBillId !== null && typeof localBillId !== "string") ||
+        typeof idempotencyKey !== "string" || !/^[A-Za-z0-9:_-]{16,128}$/.test(idempotencyKey)) {
+      return json(400, { error: "invalid_payment_order" });
+    }
+    const { data: prior } = await admin.from("razorpay_payment_intents").select("*")
+      .eq("restaurant_id", restaurantId).eq("device_id", deviceId)
+      .eq("idempotency_key", idempotencyKey).maybeSingle();
+    if (prior) {
+      if (prior.amount_paise !== amount || prior.local_order_id !== localOrderId ||
+          prior.local_bill_id !== (localBillId ?? null)) return json(409, { error: "idempotency_conflict" });
+      if (prior.razorpay_order_id && prior.status !== "creating") {
+        return json(200, { razorpay_order_id: prior.razorpay_order_id, amount_paise: prior.amount_paise,
+          currency: "INR", key_id: keyId, intent_id: prior.id });
+      }
+      return json(409, { error: "payment_order_creation_in_progress" });
+    }
+    const { data: intent, error: insertError } = await admin.from("razorpay_payment_intents").insert({
+      restaurant_id: restaurantId, device_id: deviceId, local_order_id: localOrderId,
+      local_bill_id: localBillId ?? null, idempotency_key: idempotencyKey, amount_paise: amount,
+    }).select("id").single();
+    if (insertError || !intent) return json(500, { error: "payment_intent_reservation_failed" });
+
+    const response = await fetch("https://api.razorpay.com/v1/orders", {
+      method: "POST",
+      headers: {
+        "Authorization": "Basic " + btoa(keyId + ":" + keySecret),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ amount, currency: "INR", receipt: intent.id, notes: {
+        restaurant_id: restaurantId, local_order_id: localOrderId, local_bill_id: localBillId ?? "",
+      }}),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || typeof result.id !== "string") {
+      await admin.from("razorpay_payment_intents").update({ status: "failed", failure_code: "razorpay_order_create_failed" }).eq("id", intent.id);
+      return json(502, { error: "razorpay_order_creation_failed" });
+    }
+    await admin.from("razorpay_payment_intents").update({
+      razorpay_order_id: result.id, status: "created", updated_at: new Date().toISOString(),
+    }).eq("id", intent.id);
+    return json(200, { intent_id: intent.id, razorpay_order_id: result.id,
+      amount_paise: amount, currency: "INR", key_id: keyId });
+  }
+
+  if (action === "verify_payment") {
+    const intentId = body.intent_id, paymentId = body.razorpay_payment_id, signature = body.razorpay_signature;
+    if (typeof intentId !== "string" || typeof paymentId !== "string" ||
+        typeof signature !== "string" || !/^[a-f0-9]{64}$/i.test(signature)) {
+      return json(400, { error: "invalid_payment_verification" });
+    }
+    const { data: intent } = await admin.from("razorpay_payment_intents").select("*")
+      .eq("id", intentId).eq("restaurant_id", restaurantId).eq("device_id", deviceId).maybeSingle();
+    if (!intent?.razorpay_order_id) return json(404, { error: "payment_intent_not_found" });
+    if (intent.status === "captured" && intent.razorpay_payment_id === paymentId) {
+      return json(200, { status: "captured", payment_id: paymentId, amount_paise: intent.amount_paise });
+    }
+    const expected = await hmac(keySecret, intent.razorpay_order_id + "|" + paymentId);
+    if (!safeEqual(expected, signature.toLowerCase())) return json(400, { error: "invalid_payment_signature" });
+    const response = await fetch("https://api.razorpay.com/v1/payments/" + encodeURIComponent(paymentId), {
+      headers: { "Authorization": "Basic " + btoa(keyId + ":" + keySecret) },
+    });
+    const payment = await response.json().catch(() => ({}));
+    if (!response.ok || payment.order_id !== intent.razorpay_order_id ||
+        payment.amount !== intent.amount_paise || payment.currency !== "INR" ||
+        payment.status !== "captured") {
+      return json(409, { error: "payment_not_captured_or_amount_mismatch", payment_status: payment.status ?? "unknown" });
+    }
+    const { error: updateError } = await admin.from("razorpay_payment_intents").update({
+      razorpay_payment_id: paymentId, status: "captured", updated_at: new Date().toISOString(),
+    }).eq("id", intent.id).in("status", ["created", "authorized", "captured"]);
+    if (updateError) return json(500, { error: "payment_confirmation_persistence_failed" });
+    return json(200, { status: "captured", payment_id: paymentId, amount_paise: intent.amount_paise,
+      local_order_id: intent.local_order_id, local_bill_id: intent.local_bill_id });
+  }
+
+  return json(400, { error: "unsupported_action" });
+});
