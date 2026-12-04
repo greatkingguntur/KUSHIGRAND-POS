@@ -134,7 +134,7 @@ class _AuthGateState extends State<AuthGate> {
               _ => 'unsupported',
             };
             if ((requiredRole != null && restored?.user.role != requiredRole &&
-                    !(isStandaloneBilling && restored?.isOwner)) ||
+                    !(isStandaloneBilling && restored?.isOwner == true)) ||
                 (posAppMode == 'main' && restored != null &&
                     !restored.isOwner && restored.user.role != 'manager')) {
               restored = null;
