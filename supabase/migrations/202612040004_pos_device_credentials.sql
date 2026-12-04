@@ -73,7 +73,7 @@ create or replace function public.verify_pos_device_credential(
 returns boolean
 language plpgsql security definer set search_path = ''
 as $$
-declare v_valid boolean;
+declare v_count integer;
 begin
   if auth.role() <> 'service_role' then
     raise exception 'Trusted service required' using errcode = '42501';
@@ -84,8 +84,8 @@ begin
      and (c.expires_at is null or c.expires_at>now())
      and exists(select 1 from public.pos_devices d where d.id=c.device_id
        and d.restaurant_id=c.restaurant_id and d.status='active');
-  get diagnostics v_valid = row_count;
-  return v_valid;
+  get diagnostics v_count = row_count;
+  return v_count = 1;
 end;
 $$;
 
