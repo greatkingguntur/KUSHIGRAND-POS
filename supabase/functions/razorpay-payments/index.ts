@@ -103,9 +103,12 @@ Deno.serve(async (request: Request) => {
       await admin.from("razorpay_payment_intents").update({ status: "failed", failure_code: "razorpay_order_create_failed" }).eq("id", intent.id);
       return json(502, { error: "razorpay_order_creation_failed" });
     }
-    await admin.from("razorpay_payment_intents").update({
+    const { error: orderPersistError } = await admin.from("razorpay_payment_intents").update({
       razorpay_order_id: result.id, status: "created", updated_at: new Date().toISOString(),
     }).eq("id", intent.id);
+    if (orderPersistError) {
+      return json(500, { error: "razorpay_order_persistence_failed", razorpay_order_id: result.id });
+    }
     return json(200, { intent_id: intent.id, razorpay_order_id: result.id,
       amount_paise: amount, currency: "INR", key_id: keyId });
   }
@@ -120,7 +123,8 @@ Deno.serve(async (request: Request) => {
       .eq("id", intentId).eq("restaurant_id", restaurantId).eq("device_id", deviceId).maybeSingle();
     if (!intent?.razorpay_order_id) return json(404, { error: "payment_intent_not_found" });
     if (intent.status === "captured" && intent.razorpay_payment_id === paymentId) {
-      return json(200, { status: "captured", payment_id: paymentId, amount_paise: intent.amount_paise });
+      return json(200, { status: "captured", payment_id: paymentId, amount_paise: intent.amount_paise,
+        local_order_id: intent.local_order_id, local_bill_id: intent.local_bill_id });
     }
     const expected = await hmac(keySecret, intent.razorpay_order_id + "|" + paymentId);
     if (!safeEqual(expected, signature.toLowerCase())) return json(400, { error: "invalid_payment_signature" });
