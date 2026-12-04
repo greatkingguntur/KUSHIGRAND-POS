@@ -164,9 +164,41 @@ class AppDatabase {
       await _upgradeReservationTableAssignmentsSchema(db);
     }
     if (oldVersion < 22) {
-      await db.execute("ALTER TABLE sync_inbox ADD COLUMN source_kind TEXT NOT NULL DEFAULT 'lan' CHECK (source_kind IN ('lan', 'cloud'))");
-      await _createCloudSyncSchema(db);
+      await _upgradeCloudSyncSchema(db);
     }
+  }
+
+  Future<void> _upgradeCloudSyncSchema(Database db) async {
+    final inboxTables = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sync_inbox'",
+    );
+    if (inboxTables.isEmpty) {
+      await db.execute('''CREATE TABLE sync_inbox (
+        id TEXT PRIMARY KEY,
+        source_device_id TEXT NOT NULL,
+        source_kind TEXT NOT NULL DEFAULT 'lan' CHECK (source_kind IN ('lan', 'cloud')),
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        operation TEXT NOT NULL CHECK (operation IN ('upsert', 'delete')),
+        payload_json TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL DEFAULT 'received' CHECK (status IN ('received', 'processed', 'rejected')),
+        received_at_utc_ms INTEGER NOT NULL,
+        processed_at_utc_ms INTEGER,
+        last_error TEXT
+      )''');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_sync_inbox_status ON sync_inbox(status, received_at_utc_ms)',
+      );
+    } else {
+      final columns = await db.rawQuery('PRAGMA table_info(sync_inbox)');
+      if (!columns.any((column) => column['name'] == 'source_kind')) {
+        await db.execute(
+          "ALTER TABLE sync_inbox ADD COLUMN source_kind TEXT NOT NULL DEFAULT 'lan' CHECK (source_kind IN ('lan', 'cloud'))",
+        );
+      }
+    }
+    await _createCloudSyncSchema(db);
   }
 
   Future<void> _createCloudSyncSchema(Database db) async {
