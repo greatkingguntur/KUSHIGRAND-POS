@@ -187,6 +187,63 @@ void main() {
     client.close(force: true);
   });
 
+  test('paired terminal receives the master menu catalogue and preserves local stock', () async {
+    final masterAuth = AuthRepository(masterDb);
+    final masterOwner = await masterAuth.signIn(displayName: 'Owner', pin: '1234');
+    final terminalAuth = AuthRepository(terminalDb);
+    final terminalOwner = await terminalAuth.signIn(
+      displayName: 'Terminal owner', pin: '5678');
+
+    final masterMenu = MenuRepository(masterDb);
+    final terminalMenu = MenuRepository(terminalDb);
+    final categoryId = await masterMenu.saveCategory(
+      actor: masterOwner, name: 'Main Course', sortOrder: 2);
+    await masterMenu.saveMenuItem(
+      actor: masterOwner, categoryId: categoryId, name: 'Paneer Tikka',
+      sku: 'PANEER-001', pricePaise: 24500, taxRateBasisPoints: 500,
+      isVegetarian: true);
+    final localItemId = await terminalMenu.saveMenuItem(
+      actor: terminalOwner, name: 'Old Paneer Name', sku: 'PANEER-001',
+      pricePaise: 20000, taxRateBasisPoints: 500, isVegetarian: true);
+    final terminalDbHandle = await terminalDb.database;
+    await terminalDbHandle.update('menu_items', {'stock_quantity_milli': 7000},
+      where: 'id = ?', whereArgs: [localItemId]);
+
+    final client = LanSyncClient(masterUri: masterUri, deviceId: deviceId,
+      pairingToken: token, certificateFingerprint: certificateFingerprint);
+    try {
+      await client.syncMenuCatalogueSnapshot(database: terminalDb);
+      final synced = (await terminalDbHandle.query('menu_items',
+        where: 'sku = ?', whereArgs: ['PANEER-001'])).single;
+      expect(synced['id'], localItemId);
+      expect(synced['name'], 'Paneer Tikka');
+      expect(synced['price_paise'], 24500);
+      expect(synced['category_id'], categoryId);
+      expect(synced['stock_quantity_milli'], 7000);
+      expect((await terminalDbHandle.query('categories',
+        where: 'id = ?', whereArgs: [categoryId])).single['name'], 'Main Course');
+
+      final retired = (await terminalDbHandle.query('menu_items',
+        where: 'name = ?', whereArgs: ['Tea'])).single;
+      expect(retired['is_available'], 0);
+    } finally {
+      client.close(force: true);
+    }
+  });
+
+  test('menu catalogue endpoint rejects an unpaired terminal', () async {
+    final client = LanSyncClient(masterUri: masterUri, deviceId: deviceId,
+      pairingToken: 'invalid-token', certificateFingerprint: certificateFingerprint);
+    try {
+      await expectLater(
+        client.syncMenuCatalogueSnapshot(database: terminalDb),
+        throwsA(isA<HttpException>()),
+      );
+    } finally {
+      client.close(force: true);
+    }
+  });
+
   test('health endpoint confirms protocol compatibility', () async {
     final client = LanSyncClient(masterUri: masterUri,
       deviceId: deviceId, pairingToken: token, certificateFingerprint: certificateFingerprint);
