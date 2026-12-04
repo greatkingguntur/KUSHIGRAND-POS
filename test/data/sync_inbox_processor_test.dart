@@ -311,6 +311,62 @@ void main() {
     }
   });
 
+  test('preserves Razorpay provider when a terminal payment syncs to Master', () async {
+    await syncOrder();
+    await receive(
+      type: 'payment',
+      id: 'razorpay-payment-1',
+      key: 'payment:razorpay-payment-1',
+      payload: {
+        'id': 'razorpay-payment-1',
+        'order_id': 'order-1',
+        'method': 'other',
+        'provider': 'razorpay',
+        'amount_paise': 1000,
+        'reference_number': 'pay_test_123',
+        'created_at_utc_ms': 2000,
+      },
+      receivedAt: 2000,
+    );
+
+    final result = await processor.processReceived();
+    expect(result.processed, 1);
+    expect(result.rejected, 0);
+    final db = await database.database;
+    final payment = (await db.query('payments',
+      where: 'id = ?', whereArgs: ['razorpay-payment-1'])).single;
+    expect(payment['payment_method'], 'other');
+    expect(payment['payment_provider'], 'razorpay');
+    final audit = (await db.query('audit_logs',
+      where: 'entity_id = ?', whereArgs: ['razorpay-payment-1'])).single;
+    expect(audit['details_json'], contains('"provider":"razorpay"'));
+  });
+
+  test('rejects Razorpay provider paired with a manual tender method', () async {
+    await syncOrder();
+    await receive(
+      type: 'payment',
+      id: 'invalid-provider-payment',
+      key: 'payment:invalid-provider-payment',
+      payload: {
+        'id': 'invalid-provider-payment',
+        'order_id': 'order-1',
+        'method': 'cash',
+        'provider': 'razorpay',
+        'amount_paise': 1000,
+        'reference_number': null,
+        'created_at_utc_ms': 2000,
+      },
+      receivedAt: 2000,
+    );
+
+    final result = await processor.processReceived();
+    expect(result.processed, 0);
+    expect(result.rejected, 1);
+    expect(await (await database.database).query('payments',
+      where: 'id = ?', whereArgs: ['invalid-provider-payment']), isEmpty);
+  });
+
   test('syncs full refunds idempotently and marks order refunded only after all payments', () async {
     await syncOrder();
 
