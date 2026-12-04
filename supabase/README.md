@@ -64,7 +64,7 @@ explicitly asks for APK publication.
 
 ## Next work
 
-1. Add automated integration tests for tenant isolation, device activation,
-   idempotent replay and rejection of conflicting idempotency keys.
-2. Add authenticated change-feed download with bounded cursors.
+1. Add end-to-end integration tests for tenant isolation, device activation,
+   idempotent replay and cursor replay across multiple pages.
+2. Add cryptographic device identity/credential issuance and revocation.
 3. Add cloud client adapters in Flutter while retaining SQLite and LAN fallback.
