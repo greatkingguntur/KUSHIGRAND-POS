@@ -249,8 +249,11 @@ class _StaffManagementPageState extends State<StaffManagementPage> {
     try {
       await devices.deleteRevokedTerminal(actor: widget.actor, deviceId: device.id);
       await load();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${device.name} was deleted.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${device.name} was deleted.')),
+        );
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
     }
