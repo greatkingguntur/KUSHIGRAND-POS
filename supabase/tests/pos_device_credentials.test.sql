@@ -1,0 +1,13 @@
+begin;
+select plan(9);
+select has_table('public','pos_device_credentials','device credential hashes are stored');
+select ok((select relrowsecurity from pg_class where oid='public.pos_device_credentials'::regclass),'device credentials have RLS enabled');
+select ok(not has_table_privilege('authenticated','public.pos_device_credentials','SELECT'),'clients cannot read device credential hashes');
+select ok(not has_function_privilege('authenticated','public.set_pos_device_credential(uuid,uuid,text,timestamp with time zone)','EXECUTE'),'clients cannot issue device credentials');
+select ok(not has_function_privilege('authenticated','public.revoke_pos_device_credential(uuid,uuid)','EXECUTE'),'clients cannot revoke credentials directly');
+select ok(not has_function_privilege('authenticated','public.verify_pos_device_credential(uuid,uuid,text)','EXECUTE'),'clients cannot verify credentials directly');
+select ok(has_function_privilege('service_role','public.set_pos_device_credential(uuid,uuid,text,timestamp with time zone)','EXECUTE'),'trusted backend can issue credentials');
+select ok(has_function_privilege('service_role','public.revoke_pos_device_credential(uuid,uuid)','EXECUTE'),'trusted backend can revoke credentials');
+select ok(has_function_privilege('service_role','public.verify_pos_device_credential(uuid,uuid,text)','EXECUTE'),'trusted backend can verify credentials');
+select * from finish();
+rollback;
