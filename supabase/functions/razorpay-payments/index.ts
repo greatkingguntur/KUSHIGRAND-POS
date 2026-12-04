@@ -180,6 +180,81 @@ Deno.serve(async (request: Request) => {
       amount_paise: amount, currency: "INR", key_id: keyId });
   }
 
+  if (action === "refund_payment") {
+    const intentId = body.intent_id;
+    const amount = body.amount_paise;
+    const idempotencyKey = body.idempotency_key;
+    const reason = body.reason;
+    if (typeof intentId !== "string" || !Number.isSafeInteger(amount) ||
+        (amount as number) < 100 || typeof idempotencyKey !== "string" ||
+        !/^[A-Za-z0-9_-]{10,128}$/.test(idempotencyKey) ||
+        typeof reason !== "string" || reason.trim().length < 1 || reason.trim().length > 500) {
+      return json(400, { error: "invalid_refund_request" });
+    }
+    const { data: reservation, error: reserveError } = await admin.rpc("reserve_razorpay_refund", {
+      p_intent_id: intentId, p_restaurant_id: restaurantId, p_device_id: deviceId,
+      p_amount_paise: amount, p_idempotency_key: idempotencyKey, p_reason: reason.trim(),
+    });
+    if (reserveError || !reservation || typeof reservation.id !== "string") {
+      const message = reserveError?.message ?? "";
+      if (message.includes("refund_exceeds_remaining_balance")) return json(409, { error: "refund_exceeds_remaining_balance" });
+      if (message.includes("payment_not_captured")) return json(409, { error: "payment_not_captured" });
+      if (message.includes("idempotency_conflict")) return json(409, { error: "refund_idempotency_conflict" });
+      if (message.includes("payment_intent_not_found")) return json(404, { error: "payment_intent_not_found" });
+      return json(400, { error: "refund_reservation_failed" });
+    }
+    if (reservation.status === "processed" && typeof reservation.razorpay_refund_id === "string") {
+      return json(200, { status: "processed", refund_id: reservation.razorpay_refund_id,
+        refund_record_id: reservation.id, amount_paise: reservation.amount_paise });
+    }
+    const providerResponse = await fetch(
+      "https://api.razorpay.com/v1/payments/" + encodeURIComponent(reservation.razorpay_payment_id) + "/refund",
+      {
+        method: "POST",
+        headers: {
+          "Authorization": "Basic " + btoa(keyId + ":" + keySecret),
+          "Content-Type": "application/json",
+          "X-Refund-Idempotency": idempotencyKey,
+        },
+        body: JSON.stringify({ amount: reservation.amount_paise, receipt: reservation.id,
+          notes: { restaurant_id: restaurantId, payment_intent_id: intentId, reason: reason.trim() } }),
+      },
+    );
+    const providerRefund = await providerResponse.json().catch(() => ({}));
+    if (!providerResponse.ok || typeof providerRefund.id !== "string" ||
+        providerRefund.payment_id !== reservation.razorpay_payment_id ||
+        providerRefund.amount !== reservation.amount_paise ||
+        !["pending", "processed", "failed"].includes(providerRefund.status)) {
+      // Keep ambiguous network/409 outcomes reserved as pending. Retrying with
+      // the same key and identical body is safe at Razorpay; releasing this
+      // amount here could allow a second refund while the first is in flight.
+      const ambiguous = providerResponse.status === 409 || providerResponse.status >= 500;
+      await admin.from("razorpay_refunds").update({
+        status: ambiguous ? "pending" : "failed",
+        failure_code: ambiguous ? "provider_response_ambiguous" : "provider_refund_rejected",
+        updated_at: new Date().toISOString(),
+      }).eq("id", reservation.id).in("status", ["creating", "pending"]);
+      return json(ambiguous ? 202 : 502, {
+        error: ambiguous ? "refund_pending_reconciliation" : "razorpay_refund_failed",
+        refund_record_id: reservation.id,
+      });
+    }
+    const { error: persistError } = await admin.from("razorpay_refunds").update({
+      razorpay_refund_id: providerRefund.id,
+      status: providerRefund.status,
+      failure_code: providerRefund.status === "failed" ? "razorpay_refund_failed" : null,
+      updated_at: new Date().toISOString(),
+    }).eq("id", reservation.id).in("status", ["creating", "pending"]);
+    if (persistError) return json(202, { error: "refund_persistence_pending_reconciliation", refund_record_id: reservation.id });
+    if (providerRefund.status === "failed") {
+      return json(409, { status: "failed", refund_id: providerRefund.id, refund_record_id: reservation.id });
+    }
+    return json(providerRefund.status === "processed" ? 200 : 202, {
+      status: providerRefund.status, refund_id: providerRefund.id,
+      refund_record_id: reservation.id, amount_paise: providerRefund.amount,
+    });
+  }
+
   if (action === "verify_payment") {
     const intentId = body.intent_id, paymentId = body.razorpay_payment_id, signature = body.razorpay_signature;
     if (typeof intentId !== "string" || typeof paymentId !== "string" ||
