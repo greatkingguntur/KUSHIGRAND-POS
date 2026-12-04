@@ -1,11 +1,7 @@
 name: Android APK Artifact
-# Four-terminal APK release verification for Master, Billing, Waiter and Kitchen.
+# APK generation and publication is opt-in only. Run manually only when explicitly requested.
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -42,136 +38,36 @@ jobs:
       - name: Generate Android platform runner
         run: bash tool/ensure_android_platform.sh
 
-      - name: Use direct Gradle distribution download host
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
-          if not wrapper.is_file():
-              raise SystemExit(f"Expected generated Gradle wrapper not found: {wrapper}")
-
-          source = wrapper.read_text()
-          updated, replacements = re.subn(
-              r"(?m)^distributionUrl=.*$",
-              "distributionUrl=https\\://downloads.gradle.org/distributions/gradle-9.5.0-all.zip",
-              source,
-          )
-          if replacements != 1:
-              raise SystemExit(
-                  f"Expected exactly one Gradle distributionUrl, found {replacements}"
-              )
-          wrapper.write_text(updated)
-          if "https\\://downloads.gradle.org/distributions/gradle-9.5.0-all.zip" not in updated:
-              raise SystemExit("Direct Gradle distribution URL was not applied")
-          print("Configured Gradle wrapper to use downloads.gradle.org")
-          PY
-
-      - name: Set Android compile SDK for printer permissions
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          gradle_file = Path("android/app/build.gradle.kts")
-          if not gradle_file.is_file():
-              raise SystemExit(f"Expected generated Gradle file not found: {gradle_file}")
-
-          source = gradle_file.read_text()
-          updated, replacements = re.subn(
-              r"(?m)^(\s*compileSdk\s*=\s*)(?:flutter\.compileSdkVersion|\d+)(\s*)$",
-              r"\g<1>37\g<2>",
-              source,
-          )
-          if replacements != 1:
-              raise SystemExit(
-                  f"Expected exactly one compileSdk assignment, found {replacements}; "
-                  "refusing to continue with an unverified Gradle edit."
-              )
-          gradle_file.write_text(updated)
-          if not re.search(r"(?m)^\s*compileSdk\s*=\s*37\s*$", updated):
-              raise SystemExit("compileSdk was not set to 37 as expected")
-          print("Verified Android compileSdk = 37")
-          PY
-
-      - name: Prepare APK output directory
-        run: mkdir -p build/pos-artifacts
-
-      - name: Build Master POS APK
-        run: |
-          flutter build apk --debug --dart-define=POS_APP=main
-          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-master-pos.apk
-
-      - name: Configure Billing POS application ID
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          gradle_file = Path("android/app/build.gradle.kts")
-          lines = gradle_file.read_text().splitlines()
-          matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
-          if len(matches) != 1:
-              raise SystemExit(f"Expected one applicationId, found {len(matches)}")
-          lines[matches[0]] = '    applicationId = "com.kushigrand.billing"'
-          gradle_file.write_text("\n".join(lines) + "\n")
-          PY
-
-      - name: Build Billing POS APK
-        run: |
-          flutter build apk --debug --dart-define=POS_APP=billing
-          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-billing-pos.apk
-
-      - name: Configure Waiter POS application ID
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          gradle_file = Path("android/app/build.gradle.kts")
-          lines = gradle_file.read_text().splitlines()
-          matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
-          if len(matches) != 1:
-              raise SystemExit(f"Expected one applicationId, found {len(matches)}")
-          lines[matches[0]] = '    applicationId = "com.kushigrand.server"'
-          gradle_file.write_text("\n".join(lines) + "\n")
-          PY
-
-      - name: Build Waiter POS APK
-        run: |
-          flutter build apk --debug --dart-define=POS_APP=server
-          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-waiter-pos.apk
-
-      - name: Configure Kitchen POS application ID
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          gradle_file = Path("android/app/build.gradle.kts")
-          lines = gradle_file.read_text().splitlines()
-          matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
-          if len(matches) != 1:
-              raise SystemExit(f"Expected one applicationId, found {len(matches)}")
-          lines[matches[0]] = '    applicationId = "com.kushigrand.kitchen"'
-          gradle_file.write_text("\n".join(lines) + "\n")
-          PY
-
-      - name: Build Kitchen POS APK
-        run: |
-          flutter build apk --debug --dart-define=POS_APP=kitchen
-          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-kitchen-pos.apk
-
-      - name: Verify all four APKs exist and report sizes
+      - name: Build all four POS APKs
         shell: bash
         run: |
           set -euo pipefail
-          for apk in master billing waiter kitchen; do
-            test -s "build/pos-artifacts/funtastik-${apk}-pos.apk"
-          done
-          ls -lh build/pos-artifacts/*.apk
-          sha256sum build/pos-artifacts/*.apk
+          mkdir -p build/pos-artifacts
+          build_pos() {
+            local app="$1"
+            local package="$2"
+            local output="$3"
+            python3 - "$package" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path("android/app/build.gradle.kts")
+          source = path.read_text()
+          import re
+          updated, count = re.subn(r'(?m)^\\s*applicationId\\s*=\\s*"[^"]+"\\s*$', f'    applicationId = "{sys.argv[1]}"', source)
+          if count != 1:
+              raise SystemExit(f"Expected one applicationId assignment, found {count}")
+          path.write_text(updated)
+          PY
+            flutter build apk --debug --dart-define=POS_APP="$app"
+            cp build/app/outputs/flutter-apk/app-debug.apk "build/pos-artifacts/$output"
+          }
+          build_pos main com.kushigrand.pos funtastik-master-pos.apk
+          build_pos billing com.kushigrand.billing funtastik-billing-pos.apk
+          build_pos server com.kushigrand.server funtastik-waiter-pos.apk
+          build_pos kitchen com.kushigrand.kitchen funtastik-kitchen-pos.apk
+          for apk in build/pos-artifacts/*.apk; do test -s "$apk"; done
           test "$(find build/pos-artifacts -maxdepth 1 -name '*.apk' | wc -l)" -eq 4
+          sha256sum build/pos-artifacts/*.apk
 
       - name: Publish all four Android APKs
         uses: actions/upload-artifact@v4
