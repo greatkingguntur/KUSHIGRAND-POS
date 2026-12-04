@@ -27,3 +27,11 @@ verify_jwt = false
 
 [functions.pair-pos-device]
 verify_jwt = false
+
+# Razorpay endpoints authenticate enrolled POS devices or verify Razorpay's
+# HMAC signature internally; they do not use Supabase user JWTs.
+[functions.razorpay-payments]
+verify_jwt = false
+
+[functions.razorpay-webhook]
+verify_jwt = false
