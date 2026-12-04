@@ -193,53 +193,7 @@ class RazorpayPaymentGateway {
     if (_disposed) throw StateError('Razorpay gateway is disposed.');
     if (intentId.trim().isEmpty || amountPaise < 100 ||
         reason.trim().isEmpty || reason.trim().length > 500 ||
-        !RegExp(r'^[A-Za-z0-9_-]{10,128}
-    final client = HttpClient();
-    try {
-      final base = _supabaseUrl.replaceFirst(RegExp(r'/+$'), '');
-      final request = await client.postUrl(Uri.parse('$base/functions/v1/razorpay-payments'))
-          .timeout(const Duration(seconds: 15));
-      request.headers
-        ..set(HttpHeaders.acceptHeader, 'application/json')
-        ..set(HttpHeaders.contentTypeHeader, 'application/json')
-        ..set(HttpHeaders.authorizationHeader, 'Bearer $_supabasePublishableKey')
-        ..set('apikey', _supabasePublishableKey)
-        ..set('x-pos-device-token', deviceToken);
-      request.write(jsonEncode(body));
-      final response = await request.close().timeout(const Duration(seconds: 30));
-      final responseText = await response.transform(utf8.decoder).join()
-          .timeout(const Duration(seconds: 15));
-      final decoded = jsonDecode(responseText);
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Payment server returned an invalid response.');
-      }
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        final code = decoded['error'];
-        throw HttpException('Payment request failed: ${code is String ? code : 'unknown_error'}');
-      }
-      return decoded;
-    } finally {
-      client.close(force: true);
-    }
-  }
-
-  static String newIdempotencyKey() {
-    final random = Random.secure();
-    return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
-  }
-
-  void dispose() {
-    if (_disposed) return;
-    _disposed = true;
-    _razorpay.clear();
-    final pending = _pending;
-    if (pending != null && !pending.isCompleted) {
-      pending.completeError(StateError('Payment checkout was closed.'));
-    }
-    _pending = null;
-  }
-}
-).hasMatch(idempotencyKey)) {
+        !RegExp(r'^[A-Za-z0-9_-]{10,128}$').hasMatch(idempotencyKey)) {
       throw ArgumentError('A valid payment, refund amount, reason and idempotency key are required.');
     }
     await ensureReady();
