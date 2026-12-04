@@ -1,0 +1,138 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const json = (status: number, body: Record<string, unknown>) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+
+Deno.serve(async (request: Request) => {
+  if (request.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+  if (request.method !== "POST") {
+    return json(405, { error: "method_not_allowed" });
+  }
+
+  const authorization = request.headers.get("Authorization");
+  if (!authorization?.startsWith("Bearer ")) {
+    return json(401, { error: "authentication_required" });
+  }
+
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (contentLength > 256 * 1024) {
+    return json(413, { error: "request_too_large" });
+  }
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+    return json(500, { error: "server_configuration_error" });
+  }
+
+  const userClient = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: authorization } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: userData, error: userError } = await userClient.auth.getUser();
+  if (userError || !userData.user) {
+    return json(401, { error: "invalid_session" });
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json();
+  } catch {
+    return json(400, { error: "invalid_json" });
+  }
+
+  const restaurantId = body.restaurant_id;
+  const deviceId = body.device_id;
+  const operations = body.operations;
+  if (typeof restaurantId !== "string" || typeof deviceId !== "string" ||
+      !Array.isArray(operations) || operations.length < 1 || operations.length > 50) {
+    return json(400, { error: "invalid_batch" });
+  }
+
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const { data: membership, error: membershipError } = await admin
+    .from("restaurant_memberships")
+    .select("id")
+    .eq("restaurant_id", restaurantId)
+    .eq("user_id", userData.user.id)
+    .eq("status", "active")
+    .maybeSingle();
+  if (membershipError || !membership) {
+    return json(403, { error: "active_membership_required" });
+  }
+
+  const { data: device, error: deviceError } = await admin
+    .from("pos_devices")
+    .select("id,status,restaurant_id")
+    .eq("id", deviceId)
+    .eq("restaurant_id", restaurantId)
+    .eq("status", "active")
+    .maybeSingle();
+  if (deviceError || !device) {
+    return json(403, { error: "active_device_required" });
+  }
+
+  const results: Record<string, unknown>[] = [];
+  for (const item of operations) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      results.push({ status: "rejected", error: "invalid_operation" });
+      continue;
+    }
+    const op = item as Record<string, unknown>;
+    const requiredStrings = ["idempotency_key", "entity_type", "entity_id", "operation"];
+    if (requiredStrings.some((key) => typeof op[key] !== "string") ||
+        !Number.isInteger(op.schema_version) || !op.payload ||
+        typeof op.payload !== "object" || Array.isArray(op.payload)) {
+      results.push({ status: "rejected", error: "invalid_operation" });
+      continue;
+    }
+    const payloadBytes = new TextEncoder().encode(JSON.stringify(op.payload)).length;
+    if (payloadBytes > 64 * 1024) {
+      results.push({ status: "rejected", idempotency_key: op.idempotency_key, error: "payload_too_large" });
+      continue;
+    }
+
+    const { data, error } = await admin.rpc("ingest_sync_operation", {
+      p_actor_user_id: userData.user.id,
+      p_restaurant_id: restaurantId,
+      p_device_id: deviceId,
+      p_idempotency_key: op.idempotency_key,
+      p_entity_type: op.entity_type,
+      p_entity_id: op.entity_id,
+      p_operation: op.operation,
+      p_schema_version: op.schema_version,
+      p_payload: op.payload,
+    });
+    if (error) {
+      results.push({
+        status: "rejected",
+        idempotency_key: op.idempotency_key,
+        error: error.code === "42501" ? "not_authorized" : "invalid_or_conflicting_operation",
+      });
+    } else {
+      results.push(data as Record<string, unknown>);
+    }
+  }
+
+  return json(200, {
+    results,
+    accepted: results.filter((result) => result.status === "accepted").length,
+    duplicates: results.filter((result) => result.status === "duplicate").length,
+    rejected: results.filter((result) => result.status === "rejected").length,
+  });
+});
