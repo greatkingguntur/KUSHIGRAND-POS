@@ -130,9 +130,9 @@ class CloudBackgroundSyncRunner {
       client = createClient(credential);
       await client.syncPending(createQueue());
       final result = await reconcile(client, credential);
-      // A completed page is safe to retry; the inbox and cursor are durable.
-      // Rejected domain events remain visible in the inbox for operator review.
-      return result.rejected == 0;
+      // Rejected domain events are durably recorded for operator review;
+      // retrying the same feed cannot repair them and would waste battery.
+      return true;
     } catch (_) {
       return false;
     } finally {
