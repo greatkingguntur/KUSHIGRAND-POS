@@ -1,3 +1,5 @@
+import 'package:sqflite/sqflite.dart';
+
 import '../data/app_database.dart';
 import '../data/sync_inbox_processor.dart';
 import '../data/sync_inbox_repository.dart';
