@@ -104,7 +104,7 @@ begin
   if v_platform not in ('android', 'ios', 'web', 'other') then
     raise exception 'Unsupported device platform' using errcode = '22023';
   end if;
-  if v_role <> 'master' and not exists (
+  -- Billing is a supported standalone product. Waiter and Kitchen require Master.\n  if v_role in ('waiter', 'kitchen') and not exists (
     select 1 from public.pos_devices d
      where d.restaurant_id=p_restaurant_id and d.app_role='master' and d.status='active'
   ) then
@@ -152,7 +152,7 @@ begin
   select app_role into v_device_role from public.pos_devices
    where restaurant_id=p_restaurant_id and id=p_device_id and status='pending';
   if not found then return false; end if;
-  if v_device_role <> 'master' and not exists (
+  -- Billing can activate independently; Waiter and Kitchen depend on Master.\n  if v_device_role in ('waiter', 'kitchen') and not exists (
     select 1 from public.pos_devices
      where restaurant_id=p_restaurant_id and app_role='master' and status='active'
   ) then
