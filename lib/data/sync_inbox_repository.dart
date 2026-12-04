@@ -110,6 +110,59 @@ class SyncInboxRepository {
     });
   }
 
+  /// Stores a page event already authenticated by the device-authenticated cloud API.
+  /// The server sequence is the idempotency source; no LAN pairing secret is used.
+  Future<InboxReceipt> receiveCloud({
+    required String sourceDeviceId,
+    required int sequenceId,
+    required String entityType,
+    required String entityId,
+    required String operation,
+    required Map<String, Object?> payload,
+    int? receivedAtUtcMs,
+  }) async {
+    final source = sourceDeviceId.trim();
+    final type = entityType.trim();
+    final entity = entityId.trim();
+    if (source.isEmpty || sequenceId < 1 || type.isEmpty || entity.isEmpty) {
+      throw ArgumentError('Cloud source, sequence and entity identity are required.');
+    }
+    if (operation != 'upsert' && operation != 'delete') {
+      throw ArgumentError.value(operation, 'operation', 'Must be upsert or delete.');
+    }
+    if (payload.length > 500 || jsonEncode(payload).length > 1024 * 1024) {
+      throw ArgumentError('Cloud sync payload exceeds the supported size.');
+    }
+    final encoded = jsonEncode(payload);
+    final scopedKey = '$source:cloud:$sequenceId';
+    final now = receivedAtUtcMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      final existing = await txn.query('sync_inbox',
+        where: 'idempotency_key = ?', whereArgs: [scopedKey], limit: 1);
+      if (existing.isNotEmpty) {
+        final row = existing.single;
+        final sameEvent = row['source_device_id'] == source &&
+            row['source_kind'] == 'cloud' && row['entity_type'] == type &&
+            row['entity_id'] == entity && row['operation'] == operation &&
+            row['payload_json'] == encoded;
+        if (!sameEvent) {
+          throw StateError('Cloud sequence conflict: this sequence was already used for different content.');
+        }
+        return InboxReceipt(id: row['id'] as String, duplicate: true,
+          status: row['status'] as String);
+      }
+      final id = _newId();
+      await txn.insert('sync_inbox', {
+        'id': id, 'source_device_id': source, 'source_kind': 'cloud',
+        'entity_type': type, 'entity_id': entity, 'operation': operation,
+        'payload_json': encoded, 'idempotency_key': scopedKey,
+        'status': 'received', 'received_at_utc_ms': now,
+      });
+      return InboxReceipt(id: id, duplicate: false, status: 'received');
+    });
+  }
+
   Future<List<Map<String, Object?>>> getReceived({int limit = 50}) async {
     if (limit < 1 || limit > 500) {
       throw ArgumentError.value(limit, 'limit', 'Must be between 1 and 500.');
