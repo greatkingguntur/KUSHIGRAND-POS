@@ -23,6 +23,13 @@ void main() {
     await appDatabase.close();
   });
 
+  test('creates durable cloud cursor and classifies cloud inbox events', () async {
+    final cursor = await db.query('cloud_sync_cursors');
+    expect(cursor, isEmpty);
+    final columns = await db.rawQuery('PRAGMA table_info(sync_inbox)');
+    expect(columns.map((row) => row['name']), contains('source_kind'));
+  });
+
   test('creates all core POS tables and indexes', () async {
     final rows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
@@ -46,6 +53,7 @@ void main() {
       'kot_tickets',
       'kot_items',
       'sync_queue',
+      'cloud_sync_cursors',
       'audit_logs',
     ]));
 

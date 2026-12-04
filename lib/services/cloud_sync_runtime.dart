@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../data/app_database.dart';
 import '../data/sync_queue_repository.dart';
+import 'cloud_sync_reconciler.dart';
 import 'cloud_pos_api_client.dart';
 import 'cloud_terminal_secure_store.dart';
 
@@ -14,8 +15,8 @@ const _cloudSyncKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 ///
 /// Cloud delivery is additive: the existing LAN sync runtime remains intact.
 /// A missing cloud credential or missing build configuration is a no-op.
-/// Inbound change-feed application is intentionally not performed here; it
-/// requires the separate domain reconciliation milestone.
+/// Outbound delivery and inbound durable-inbox reconciliation run alongside
+/// the existing LAN runtime; conflicts remain visible in the local inbox.
 class CloudSyncRuntime with WidgetsBindingObserver {
   CloudSyncRuntime._();
 
@@ -83,6 +84,11 @@ class CloudSyncRuntime with WidgetsBindingObserver {
       );
       _lastResult = await client.syncPending(
         SyncQueueRepository(AppDatabase.instance),
+      );
+      await CloudSyncReconciler(AppDatabase.instance).pullAndApply(
+        client: client,
+        restaurantId: credential.restaurantId,
+        deviceId: credential.deviceId,
       );
       if (_lastResult['rejected']! > 0) {
         _lastError = '${_lastResult['rejected']} cloud event(s) were rejected and need review.';
