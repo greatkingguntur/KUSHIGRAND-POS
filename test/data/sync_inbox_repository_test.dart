@@ -157,6 +157,21 @@ void main() {
     ), throwsStateError);
   });
 
+  test('durably stores cloud delete and command events for explicit processor rejection', () async {
+    const source = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    final deleted = await inbox.receiveCloud(
+      sourceDeviceId: source, sequenceId: 21, entityType: 'order',
+      entityId: 'deleted-order', operation: 'delete', payload: {'id': 'deleted-order'},
+    );
+    final command = await inbox.receiveCloud(
+      sourceDeviceId: source, sequenceId: 22, entityType: 'order',
+      entityId: 'command-order', operation: 'command', payload: {'id': 'command-order'},
+    );
+    expect(deleted.status, 'received');
+    expect(command.status, 'received');
+    expect(await inbox.getReceived(), hasLength(2));
+  });
+
   test('validates retrieval limit and reports inbox counters', () async {
     await inbox.receive(sourceDeviceId: deviceId, pairingToken: pairingToken,
       entityType: 'payment', entityId: 'payment-1', operation: 'upsert',
