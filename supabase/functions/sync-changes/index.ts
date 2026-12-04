@@ -53,8 +53,8 @@ Deno.serve(async (request: Request) => {
   const cursor = body.after_sequence_id ?? 0;
   const limit = body.limit ?? 100;
   if (typeof restaurantId !== "string" || typeof deviceId !== "string" ||
-      !Number.isSafeInteger(cursor) || (cursor as number) < 0 ||
-      !Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > 200) {
+      typeof cursor !== "number" || !Number.isSafeInteger(cursor) || cursor < 0 ||
+      typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 200) {
     return json(400, { error: "invalid_feed_request" });
   }
 
