@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 21;
+  static const int schemaVersion = 22;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -49,6 +49,7 @@ class AppDatabase {
     await _createDiningTableManagementSchema(db);
     await _upgradeDiningTableOperationsSchema(db);
     await _upgradeReservationTableAssignmentsSchema(db);
+    await _createCloudSyncSchema(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -90,6 +91,7 @@ class AppDatabase {
       await db.execute('''CREATE TABLE sync_inbox (
         id TEXT PRIMARY KEY,
         source_device_id TEXT NOT NULL,
+        source_kind TEXT NOT NULL DEFAULT 'lan' CHECK (source_kind IN ('lan', 'cloud')),
         entity_type TEXT NOT NULL,
         entity_id TEXT NOT NULL,
         operation TEXT NOT NULL CHECK (operation IN ('upsert', 'delete')),
@@ -162,6 +164,20 @@ class AppDatabase {
     if (oldVersion < 21) {
       await _upgradeReservationTableAssignmentsSchema(db);
     }
+    if (oldVersion < 22) {
+      await db.execute("ALTER TABLE sync_inbox ADD COLUMN source_kind TEXT NOT NULL DEFAULT 'lan' CHECK (source_kind IN ('lan', 'cloud'))");
+      await _createCloudSyncSchema(db);
+    }
+  }
+
+  Future<void> _createCloudSyncSchema(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS cloud_sync_cursors (
+      restaurant_id TEXT NOT NULL,
+      device_id TEXT NOT NULL,
+      sequence_id INTEGER NOT NULL DEFAULT 0 CHECK (sequence_id >= 0),
+      updated_at_utc_ms INTEGER NOT NULL,
+      PRIMARY KEY (restaurant_id, device_id)
+    )''');
   }
 
 
