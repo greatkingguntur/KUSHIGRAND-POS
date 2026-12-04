@@ -29,6 +29,7 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
   List<CloudRestaurant> _restaurants = const [];
   String? _restaurantId;
   StoredCloudDeviceCredential? _device;
+  String? _deviceBlockReason;
   String _pairingRole = 'billing';
   CloudPosPairingCode? _pairingCode;
   bool _busy = false;
@@ -83,8 +84,13 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
         } finally { api.close(); }
       }
       final device = await _store.readDeviceCredential();
+      final blockReason = await _store.readDeviceCredentialBlockReason();
       if (mounted) {
-        setState(() { _device = device; _loading = false; });
+        setState(() {
+          _device = device;
+          _deviceBlockReason = blockReason;
+          _loading = false;
+        });
       }
     } catch (e) {
       if (mounted) setState(() { _error = 'Could not restore cloud session. Sign in again. $e'; _loading = false; });
@@ -223,6 +229,7 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
       if (mounted) {
         setState(() {
           _device = saved;
+          _deviceBlockReason = null;
           _message = 'This ${_role.toUpperCase()} terminal is enrolled. Its credential is stored securely on this device.';
         });
       }
@@ -249,6 +256,7 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
     if (mounted) {
       setState(() {
         _device = null;
+        _deviceBlockReason = null;
         _message = 'Local credential removed. Revoke the server credential before disposing of this terminal.';
       });
     }
@@ -344,6 +352,14 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
                 icon: const Icon(Icons.phonelink_setup),
                 label: Text(_busy ? 'Enrolling…' : 'Enroll this device')),
             ],
+            if (_deviceBlockReason != null)
+              Card(
+                color: Theme.of(context).colorScheme.errorContainer,
+                child: const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('Cloud access is blocked for this terminal. Check that the device is active and its enrolling account still has restaurant access. If the credential was revoked, remove the local credential below and enroll or pair this terminal again.'),
+                ),
+              ),
             if (_device != null)
               Card(child: ListTile(
                 leading: const Icon(Icons.verified_user_outlined),
