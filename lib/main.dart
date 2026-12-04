@@ -313,11 +313,13 @@ class _AuthGateState extends State<AuthGate> {
         standaloneBilling: standaloneBilling,
         onSignOut: () async {
           await _secureStorage.delete(key: _savedLoginKey);
-          if (mounted) setState(() {
-            session = null;
-            showPin = false;
-            pin.clear();
-          });
+          if (mounted) {
+            setState(() {
+              session = null;
+              showPin = false;
+              pin.clear();
+            });
+          }
         },
       );
     }
