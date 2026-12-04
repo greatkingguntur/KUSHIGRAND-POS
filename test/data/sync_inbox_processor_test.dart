@@ -93,6 +93,31 @@ void main() {
 
 
 
+  test('applies cloud kitchen updates from a different terminal to a shared order', () async {
+    await syncOrder();
+    await inbox.receiveCloud(
+      sourceDeviceId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      sequenceId: 1,
+      entityType: 'kot_ticket',
+      entityId: 'remote-ticket-1',
+      operation: 'upsert',
+      payload: {
+        'id': 'remote-ticket-1',
+        'order_id': 'order-1',
+        'station_id': 'default-kitchen',
+        'status': 'preparing',
+        'updated_at_utc_ms': 2000,
+      },
+      receivedAtUtcMs: 2000,
+    );
+    final result = await processor.processReceived();
+    expect(result.processed, 1);
+    expect(result.rejected, 0);
+    final db = await database.database;
+    expect((await db.query('kot_tickets', where: 'order_id = ?',
+      whereArgs: ['order-1'])).single['status'], 'preparing');
+  });
+
   test('syncs terminal sale stock deduction and exact cancellation restoration', () async {
     final itemId = await MenuRepository(database).saveMenuItem(
       actor: owner, name: 'Tea', sku: 'TEA-001', pricePaise: 1000,
