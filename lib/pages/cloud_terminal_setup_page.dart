@@ -6,6 +6,7 @@ import '../services/cloud_owner_onboarding_service.dart';
 import '../services/cloud_pos_device_enrollment_service.dart';
 import '../services/cloud_pos_pairing_service.dart';
 import '../services/cloud_terminal_secure_store.dart';
+import '../services/cloud_sync_runtime.dart';
 
 const _cloudUrl = String.fromEnvironment('SUPABASE_URL');
 const _cloudKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
@@ -251,6 +252,16 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
     }
   }
 
+  Future<void> _retryCloudAccess() async {
+    await _store.clearDeviceCredentialBlock();
+    if (!mounted) return;
+    setState(() {
+      _deviceBlockReason = null;
+      _message = 'Cloud access check resumed. The terminal will verify its current server-side status.';
+    });
+    await CloudSyncRuntime.instance.syncNow();
+  }
+
   Future<void> _removeLocalCredential() async {
     await _store.clearDeviceCredential();
     if (mounted) {
@@ -355,9 +366,20 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
             if (_deviceBlockReason != null)
               Card(
                 color: Theme.of(context).colorScheme.errorContainer,
-                child: const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('Cloud access is blocked for this terminal. Check that the device is active and its enrolling account still has restaurant access. If the credential was revoked, remove the local credential below and enroll or pair this terminal again.'),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Cloud access is blocked for this terminal. Check that the device is active and its enrolling account still has restaurant access. If access has been restored, retry below. If the credential was revoked, remove the local credential and enroll or pair this terminal again.'),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _retryCloudAccess,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Retry cloud connection'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             if (_device != null)
