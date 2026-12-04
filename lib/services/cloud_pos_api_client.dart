@@ -6,9 +6,10 @@ import '../data/sync_queue_repository.dart';
 
 /// Authenticated transport for the restaurant-scoped Supabase sync API.
 ///
-/// The caller supplies short-lived Supabase user access credentials and the
-/// per-device secret from the secure pairing flow. Neither secret is logged
-/// or persisted by this class. The durable SQLite outbox remains authoritative:
+/// The caller supplies the per-device secret from encrypted platform storage.
+/// The Supabase publishable key identifies the project; the device credential
+/// authenticates the terminal. Neither secret is logged or persisted here.
+/// The durable SQLite outbox remains authoritative:
 /// events are acknowledged only after the server confirms acceptance/duplicate.
 class CloudPosApiClient {
   CloudPosApiClient({
