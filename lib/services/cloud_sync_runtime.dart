@@ -73,6 +73,11 @@ class CloudSyncRuntime with WidgetsBindingObserver {
     _lastError = null;
     CloudPosApiClient? client;
     try {
+      final blockedReason = await _secureStore.readDeviceCredentialBlockReason();
+      if (blockedReason != null) {
+        _lastError = 'Cloud terminal access is blocked ($blockedReason). Restore access or re-enroll this terminal.';
+        return;
+      }
       final credential = await _secureStore.readDeviceCredential();
       if (credential == null) return;
       client = CloudPosApiClient(
@@ -82,16 +87,25 @@ class CloudSyncRuntime with WidgetsBindingObserver {
         restaurantId: credential.restaurantId,
         deviceId: credential.deviceId,
       );
-      _lastResult = await client.syncPending(
-        SyncQueueRepository(AppDatabase.instance),
-      );
+      // Authenticate and reconcile first. If the server has revoked this
+      // terminal, do not claim outbound events from the durable queue.
       await CloudSyncReconciler(AppDatabase.instance).pullAndApply(
         client: client,
         restaurantId: credential.restaurantId,
         deviceId: credential.deviceId,
       );
+      _lastResult = await client.syncPending(
+        SyncQueueRepository(AppDatabase.instance),
+      );
       if (_lastResult['rejected']! > 0) {
         _lastError = '${_lastResult['rejected']} cloud event(s) were rejected and need review.';
+      }
+    } on CloudPosApiException catch (error) {
+      if (error.isPermanentAccessFailure) {
+        await _secureStore.markDeviceCredentialBlocked(error.errorCode);
+        _lastError = 'Cloud terminal access was denied (${error.errorCode}). Restore device access or re-enroll this terminal.';
+      } else {
+        _lastError = error.toString();
       }
     } catch (error) {
       _lastError = error.toString();

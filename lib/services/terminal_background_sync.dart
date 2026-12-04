@@ -124,15 +124,27 @@ class CloudBackgroundSyncRunner {
   }) async {
     if (_cloudSyncUrl.isEmpty || _cloudSyncKey.isEmpty) return true;
     CloudPosApiClient? client;
+    final secureStore = CloudTerminalSecureStore();
     try {
+      if (await secureStore.isDeviceCredentialBlocked()) return true;
       final credential = await loadCredential();
       if (credential == null) return true;
       client = createClient(credential);
-      await client.syncPending(createQueue());
+      // Validate cloud access before claiming outbox records. A revoked device
+      // must not burn delivery attempts for otherwise valid local operations.
       await reconcile(client, credential);
+      await client.syncPending(createQueue());
       // Rejected domain events are durably recorded for operator review;
       // retrying the same feed cannot repair them and would waste battery.
       return true;
+    } on CloudPosApiException catch (error) {
+      if (error.isPermanentAccessFailure) {
+        await secureStore.markDeviceCredentialBlocked(error.errorCode);
+        // WorkManager should not retry a permanent authorization failure.
+        // The periodic task will remain idle until credentials are replaced.
+        return true;
+      }
+      return false;
     } catch (_) {
       return false;
     } finally {

@@ -19,6 +19,24 @@ void main() {
     httpClient: httpClient,
   );
 
+  test('classifies unauthorized and forbidden responses as permanent access failures', () {
+    expect(
+      const CloudPosApiException(statusCode: 401, errorCode: 'invalid_device_credential')
+          .isPermanentAccessFailure,
+      isTrue,
+    );
+    expect(
+      const CloudPosApiException(statusCode: 403, errorCode: 'active_device_required')
+          .isPermanentAccessFailure,
+      isTrue,
+    );
+    expect(
+      const CloudPosApiException(statusCode: 503, errorCode: 'service_unavailable')
+          .isPermanentAccessFailure,
+      isFalse,
+    );
+  });
+
   test('requires an HTTPS Supabase endpoint', () {
     expect(
       () => createClient(url: Uri.parse('http://example.supabase.co')),

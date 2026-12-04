@@ -4,6 +4,25 @@ import 'dart:io';
 
 import '../data/sync_queue_repository.dart';
 
+/// An HTTP response from the cloud POS API.
+///
+/// Authentication/authorization failures are permanent until terminal access
+/// is restored; network and server failures remain retryable.
+class CloudPosApiException implements Exception {
+  const CloudPosApiException({
+    required this.statusCode,
+    required this.errorCode,
+  });
+
+  final int statusCode;
+  final String errorCode;
+
+  bool get isPermanentAccessFailure => statusCode == 401 || statusCode == 403;
+
+  @override
+  String toString() => 'Cloud POS request rejected (HTTP $statusCode): $errorCode';
+}
+
 /// Authenticated transport for the restaurant-scoped Supabase sync API.
 ///
 /// The caller supplies the per-device secret from encrypted platform storage.
@@ -108,11 +127,11 @@ class CloudPosApiClient {
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final code = decoded['error'];
-      throw HttpException(
-        code is String && code.isNotEmpty
-            ? 'Cloud sync rejected the request: $code'
-            : 'Cloud sync request failed (HTTP ${response.statusCode}).',
-        uri: _functionUri(functionName),
+      throw CloudPosApiException(
+        statusCode: response.statusCode,
+        errorCode: code is String && code.isNotEmpty
+            ? code
+            : 'http_${response.statusCode}',
       );
     }
     return decoded;
