@@ -91,6 +91,30 @@ void main() {
       );
     });
 
+    test('persists permanent cloud access denial until a new credential is saved', () async {
+      await store.markDeviceCredentialBlocked('invalid_device_credential');
+
+      final restoredStore = CloudTerminalSecureStore(store: memory);
+      expect(await restoredStore.isDeviceCredentialBlocked(), isTrue);
+      expect(await restoredStore.readDeviceCredentialBlockReason(),
+          'invalid_device_credential');
+
+      await restoredStore.saveDeviceCredential(
+        restaurantId: restaurantId,
+        deviceId: deviceId,
+        token: token,
+        tokenVersion: 4,
+      );
+
+      expect(await restoredStore.isDeviceCredentialBlocked(), isFalse);
+    });
+
+    test('clearing local device credential also clears blocked state', () async {
+      await store.markDeviceCredentialBlocked('active_device_required');
+      await store.clearDeviceCredential();
+      expect(await store.isDeviceCredentialBlocked(), isFalse);
+    });
+
     test('clears owner and device credentials on disconnect', () async {
       await store.saveOwnerCredentials(
         refreshToken: 'refresh-token-secret',
