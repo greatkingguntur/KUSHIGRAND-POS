@@ -79,7 +79,7 @@ class CloudPosPairingService {
     request.headers..set(HttpHeaders.acceptHeader, 'application/json')
       ..set(HttpHeaders.contentTypeHeader, 'application/json')..set('apikey', _publishableKey);
     request.headers.set(HttpHeaders.authorizationHeader,
-      accessToken == null ? 'Bearer $_publishableKey' : 'Bearer \${_required(accessToken, 'accessToken')}');
+      accessToken == null ? 'Bearer $_publishableKey' : 'Bearer ${_required(accessToken, 'accessToken')}');
     request.write(jsonEncode(body));
     final response = await request.close().timeout(const Duration(seconds: 30));
     final raw = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 15));
