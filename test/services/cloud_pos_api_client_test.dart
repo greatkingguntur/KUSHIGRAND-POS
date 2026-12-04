@@ -8,13 +8,11 @@ void main() {
 
   CloudPosApiClient createClient({
     Uri? url,
-    String accessToken = 'user-access-token',
     String? deviceToken,
     HttpClient? httpClient,
   }) => CloudPosApiClient(
     supabaseUrl: url ?? Uri.parse('https://example.supabase.co'),
     publishableKey: 'publishable-key',
-    accessToken: accessToken,
     deviceToken: deviceToken ?? List.filled(64, 'd').join(),
     restaurantId: '01234567-89ab-cdef-0123-456789abcdef',
     deviceId: validId,
@@ -33,13 +31,11 @@ void main() {
   });
 
   test('requires non-empty credentials and valid device identity', () {
-    expect(() => createClient(accessToken: ' '), throwsArgumentError);
     expect(() => createClient(deviceToken: 'short'), throwsArgumentError);
     expect(
       () => CloudPosApiClient(
         supabaseUrl: Uri.parse('https://example.supabase.co'),
         publishableKey: 'publishable-key',
-        accessToken: 'user-access-token',
         deviceToken: List.filled(64, 'd').join(),
         restaurantId: 'not-a-restaurant-id',
         deviceId: validId,

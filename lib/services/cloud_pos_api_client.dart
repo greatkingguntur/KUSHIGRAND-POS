@@ -6,22 +6,21 @@ import '../data/sync_queue_repository.dart';
 
 /// Authenticated transport for the restaurant-scoped Supabase sync API.
 ///
-/// The caller supplies short-lived Supabase user access credentials and the
-/// per-device secret from the secure pairing flow. Neither secret is logged
-/// or persisted by this class. The durable SQLite outbox remains authoritative:
+/// The caller supplies the per-device secret from encrypted platform storage.
+/// The Supabase publishable key identifies the project; the device credential
+/// authenticates the terminal. Neither secret is logged or persisted here.
+/// The durable SQLite outbox remains authoritative:
 /// events are acknowledged only after the server confirms acceptance/duplicate.
 class CloudPosApiClient {
   CloudPosApiClient({
     required Uri supabaseUrl,
     required String publishableKey,
-    required String accessToken,
     required String deviceToken,
     required String restaurantId,
     required String deviceId,
     HttpClient? httpClient,
   }) : _baseUri = _validateBaseUri(supabaseUrl),
        _publishableKey = _requiredSecret(publishableKey, 'publishableKey'),
-       _accessToken = _requiredSecret(accessToken, 'accessToken'),
        _deviceToken = _requiredSecret(deviceToken, 'deviceToken'),
        _restaurantId = _requiredId(restaurantId, 'restaurantId'),
        _deviceId = _requiredId(deviceId, 'deviceId'),
@@ -34,7 +33,6 @@ class CloudPosApiClient {
 
   final Uri _baseUri;
   final String _publishableKey;
-  final String _accessToken;
   final String _deviceToken;
   final String _restaurantId;
   final String _deviceId;
@@ -85,7 +83,7 @@ class CloudPosApiClient {
     request.headers
       ..set(HttpHeaders.acceptHeader, 'application/json')
       ..set(HttpHeaders.contentTypeHeader, 'application/json')
-      ..set(HttpHeaders.authorizationHeader, 'Bearer $_accessToken')
+      ..set(HttpHeaders.authorizationHeader, 'Bearer $_publishableKey')
       ..set('apikey', _publishableKey)
       ..set('x-pos-device-token', _deviceToken);
     request.write(jsonEncode(body));

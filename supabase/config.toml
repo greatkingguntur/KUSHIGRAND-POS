@@ -15,3 +15,15 @@ major_version = 15
 [studio]
 enabled = true
 port = 54323
+
+# These endpoints authenticate each request with the enrolled terminal's
+# high-entropy device credential inside the function. The pairing endpoint
+# additionally validates the owner JWT for code creation.
+[functions.sync-batch]
+verify_jwt = false
+
+[functions.sync-changes]
+verify_jwt = false
+
+[functions.pair-pos-device]
+verify_jwt = false

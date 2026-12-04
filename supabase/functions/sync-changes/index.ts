@@ -20,25 +20,10 @@ Deno.serve(async (request: Request) => {
     return json(405, { error: "method_not_allowed" });
   }
 
-  const authorization = request.headers.get("Authorization");
-  if (!authorization?.startsWith("Bearer ")) {
-    return json(401, { error: "authentication_required" });
-  }
-
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+  if (!supabaseUrl || !serviceRoleKey) {
     return json(500, { error: "server_configuration_error" });
-  }
-
-  const userClient = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: authorization } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data: userData, error: userError } = await userClient.auth.getUser();
-  if (userError || !userData.user) {
-    return json(401, { error: "invalid_session" });
   }
 
   let body: Record<string, unknown>;
@@ -62,20 +47,9 @@ Deno.serve(async (request: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: membership, error: membershipError } = await admin
-    .from("restaurant_memberships")
-    .select("id")
-    .eq("restaurant_id", restaurantId)
-    .eq("user_id", userData.user.id)
-    .eq("status", "active")
-    .maybeSingle();
-  if (membershipError || !membership) {
-    return json(403, { error: "active_membership_required" });
-  }
-
   const { data: device, error: deviceError } = await admin
     .from("pos_devices")
-    .select("id")
+    .select("id,registered_by")
     .eq("id", deviceId)
     .eq("restaurant_id", restaurantId)
     .eq("status", "active")
@@ -101,8 +75,26 @@ Deno.serve(async (request: Request) => {
     return json(401, { error: "invalid_device_credential" });
   }
 
+  // A paired terminal authenticates with its device secret, not a staff or
+  // owner login. Attribute the sync to the user who enrolled the device and
+  // require that user to remain an active member of this restaurant.
+  const actorUserId = device.registered_by;
+  if (typeof actorUserId !== "string") {
+    return json(403, { error: "device_owner_unavailable" });
+  }
+  const { data: membership, error: membershipError } = await admin
+    .from("restaurant_memberships")
+    .select("id")
+    .eq("restaurant_id", restaurantId)
+    .eq("user_id", actorUserId)
+    .eq("status", "active")
+    .maybeSingle();
+  if (membershipError || !membership) {
+    return json(403, { error: "active_device_owner_membership_required" });
+  }
+
   const { data, error } = await admin.rpc("read_cloud_changes", {
-    p_actor_user_id: userData.user.id,
+    p_actor_user_id: actorUserId,
     p_restaurant_id: restaurantId,
     p_device_id: deviceId,
     p_after_sequence_id: cursor,
