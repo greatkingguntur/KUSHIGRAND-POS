@@ -47,6 +47,7 @@ Deno.serve(async (request: Request) => {
   const keyId = Deno.env.get("RAZORPAY_KEY_ID");
   const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET");
   if (!url || !service || !keyId || !keySecret) return json(503, { error: "razorpay_not_configured" });
+  if (!keyId.startsWith("rzp_test_")) return json(503, { error: "razorpay_test_mode_required" });
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json(400, { error: "invalid_json" }); }
