@@ -263,7 +263,7 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<void> _pairUsingCloudCode() async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => CloudTerminalPairingPage(appRole: posAppMode),
+      builder: (_) => const CloudTerminalPairingPage(appRole: posAppMode),
     ));
   }
 
