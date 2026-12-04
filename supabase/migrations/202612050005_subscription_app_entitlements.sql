@@ -66,8 +66,8 @@ begin
      or coalesce(p_max_devices,0) not between 1 and 1000
      or coalesce(p_max_staff,0) not between 1 and 10000
      or p_features is null or jsonb_typeof(p_features)<>'object'
-     or jsonb_typeof(p_features->'enabled_apps')<>'array'
-     or jsonb_array_length(p_features->'enabled_apps')=0 then
+     or jsonb_typeof(p_features->'enabled_apps') is distinct from 'array'
+     or coalesce(jsonb_array_length(p_features->'enabled_apps'),0)=0 then
     raise exception 'Invalid subscription plan or enabled_apps entitlement list' using errcode='22023';
   end if;
 
