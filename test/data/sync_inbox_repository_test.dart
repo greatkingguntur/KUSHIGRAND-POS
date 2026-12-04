@@ -129,6 +129,34 @@ void main() {
       throwsArgumentError);
   });
 
+  test('stores cloud events idempotently without LAN pairing credentials', () async {
+    const source = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    final first = await inbox.receiveCloud(
+      sourceDeviceId: source, sequenceId: 17, entityType: 'order',
+      entityId: 'cloud-order-17', operation: 'upsert',
+      payload: {'id': 'cloud-order-17', 'total_paise': 500},
+      receivedAtUtcMs: 1700,
+    );
+    final retry = await inbox.receiveCloud(
+      sourceDeviceId: source, sequenceId: 17, entityType: 'order',
+      entityId: 'cloud-order-17', operation: 'upsert',
+      payload: {'id': 'cloud-order-17', 'total_paise': 500},
+      receivedAtUtcMs: 1701,
+    );
+    expect(first.duplicate, isFalse);
+    expect(retry.duplicate, isTrue);
+    expect(retry.id, first.id);
+    final rows = await inbox.getReceived();
+    expect(rows, hasLength(1));
+    expect(rows.single['source_kind'], 'cloud');
+    expect(rows.single['idempotency_key'], '$source:cloud:17');
+    await expectLater(inbox.receiveCloud(
+      sourceDeviceId: source, sequenceId: 17, entityType: 'order',
+      entityId: 'different-order', operation: 'upsert',
+      payload: {'id': 'different-order'},
+    ), throwsStateError);
+  });
+
   test('validates retrieval limit and reports inbox counters', () async {
     await inbox.receive(sourceDeviceId: deviceId, pairingToken: pairingToken,
       entityType: 'payment', entityId: 'payment-1', operation: 'upsert',
