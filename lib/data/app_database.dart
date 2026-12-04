@@ -893,6 +893,7 @@ class AppDatabase {
         CHECK (payment_method IN ('cash', 'upi', 'card', 'other')),
       payment_provider TEXT NOT NULL DEFAULT 'manual'
         CHECK (payment_provider IN ('manual', 'razorpay')),
+      provider_intent_id TEXT,
       amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
       reference_number TEXT,
       status TEXT NOT NULL DEFAULT 'captured'
