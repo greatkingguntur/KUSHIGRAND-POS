@@ -27,11 +27,11 @@ select ok(
   'Waiter and Kitchen still require an active Master'
 );
 select ok(
-  position($q$jsonb_typeof(p_features->'enabled_apps') is distinct from 'array'$q$ in pg_get_functiondef('public.save_subscription_plan(uuid,uuid,text,text,text,integer,integer,integer,integer,integer,jsonb,boolean)'::regprocedure)) > 0,
+  position($q$jsonb_typeof(p_features->'enabled_apps') is distinct from 'array'$q$ in pg_get_functiondef('public.save_subscription_plan(uuid,uuid,text,text,text,integer,integer,integer,integer,integer,integer,jsonb,boolean)'::regprocedure)) > 0,
   'missing enabled_apps is rejected rather than passing through SQL null semantics'
 );
 select ok(
-  position('enabled_apps' in pg_get_functiondef('public.save_subscription_plan(uuid,uuid,text,text,text,integer,integer,integer,integer,integer,jsonb,boolean)'::regprocedure)) > 0,
+  position('enabled_apps' in pg_get_functiondef('public.save_subscription_plan(uuid,uuid,text,text,text,integer,integer,integer,integer,integer,integer,jsonb,boolean)'::regprocedure)) > 0,
   'Super Admin plan saves validate app entitlements'
 );
 select ok(
