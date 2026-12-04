@@ -176,10 +176,12 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
         },
         platform: 'android',
       );
-      if (mounted) setState(() {
-        _pairingCode = pairing;
-        _message = 'Share this code only with the intended terminal. It expires in five minutes and can be used once.';
-      });
+      if (mounted) {
+        setState(() {
+          _pairingCode = pairing;
+          _message = 'Share this code only with the intended terminal. It expires in five minutes and can be used once.';
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
