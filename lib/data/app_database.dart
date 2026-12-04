@@ -198,8 +198,6 @@ class AppDatabase {
       }
     }
   }
-  }
-
 
 
   Future<void> _createPaymentRefundSchema(Database db) async {
