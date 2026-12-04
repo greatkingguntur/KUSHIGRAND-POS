@@ -104,6 +104,8 @@ class _AuthGateState extends State<AuthGate> {
       if (savedRaw != null) {
         try {
           final saved = jsonDecode(savedRaw);
+          // Keep the encrypted login across app closure and device restarts.
+          // Only the explicit Sign out action deletes this saved credential.
           if (saved is Map<String, dynamic> &&
               saved['name'] is String && saved['pin'] is String) {
             final savedName = saved['name'] as String;
@@ -143,7 +145,7 @@ class _AuthGateState extends State<AuthGate> {
           }
         } catch (_) {
           // A failed remote re-authentication can be a temporary network
-          // outage. Keep the encrypted credentials so the user can retry.
+          // outage. Keep encrypted credentials so the user can retry.
           restored = null;
         }
       }
@@ -232,7 +234,10 @@ class _AuthGateState extends State<AuthGate> {
       }
       await _secureStorage.write(
         key: _savedLoginKey,
-        value: jsonEncode({'name': name.text.trim(), 'pin': pin.text}),
+        value: jsonEncode({
+          'name': name.text.trim(),
+          'pin': pin.text,
+        }),
       );
       if (mounted) setState(() { session = signedIn; submitting = false; });
     } catch (e) {
