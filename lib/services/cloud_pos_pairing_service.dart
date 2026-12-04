@@ -115,12 +115,16 @@ class CloudPosPairingService {
     return CloudPosPairingCode.fromJson(result);
   }
 
-  Future<ClaimedCloudPosDevice> claimPairingCode(String code) async {
+  Future<ClaimedCloudPosDevice> claimPairingCode(String code, {required String expectedAppRole}) async {
     final normalized = code.trim().toUpperCase();
     if (!RegExp(r'^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$').hasMatch(normalized)) {
       throw ArgumentError.value(code, 'code', 'Enter the 10-character pairing code.');
     }
-    final result = await _request({'action': 'claim', 'code': normalized});
+    final role = expectedAppRole.trim().toLowerCase();
+    if (!{'billing', 'waiter', 'kitchen'}.contains(role)) {
+      throw ArgumentError.value(expectedAppRole, 'expectedAppRole', 'Unsupported companion app role.');
+    }
+    final result = await _request({'action': 'claim', 'code': normalized, 'expected_app_role': role});
     if (result is! Map<String, dynamic>) throw const FormatException('Paired device response is invalid.');
     final device = ClaimedCloudPosDevice.fromJson(result);
     if (!_uuid.hasMatch(device.restaurantId) || !_uuid.hasMatch(device.deviceId) || device.tokenVersion < 1 ||
