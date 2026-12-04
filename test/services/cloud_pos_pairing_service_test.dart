@@ -40,6 +40,28 @@ void main() {
     expect(() => ClaimedCloudPosDevice.fromJson({'device_id': 'bad'}), throwsFormatException);
   });
 
+  test('validates claimed credential cleanup proof locally', () async {
+    final service = CloudPosPairingService(
+      supabaseUrl: Uri.parse('https://example.supabase.co'),
+      publishableKey: 'publishable-key',
+    );
+    await expectLater(
+      service.abandonClaimedDevice(
+        deviceId: 'not-a-uuid',
+        token: List.filled(64, 'a').join(),
+      ),
+      throwsArgumentError,
+    );
+    await expectLater(
+      service.abandonClaimedDevice(
+        deviceId: '01234567-89ab-cdef-0123-456789abcdef',
+        token: 'short',
+      ),
+      throwsArgumentError,
+    );
+    service.close();
+  });
+
   test('validates pairing code locally before network use', () async {
     final service = CloudPosPairingService(
       supabaseUrl: Uri.parse('https://example.supabase.co'), publishableKey: 'publishable-key');
