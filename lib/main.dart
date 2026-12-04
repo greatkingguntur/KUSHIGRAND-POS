@@ -87,9 +87,9 @@ class _AuthGateState extends State<AuthGate> {
     try {
       // Billing can be sold on its own: in that package it owns a local
       // staff directory. When paired, all staff authentication comes from Master.
-      final config = posAppMode == 'billing'
-          ? await TerminalConnectionSettings().read()
-          : null;
+      final config = posAppMode == 'main'
+          ? null
+          : await TerminalConnectionSettings().read();
       final isStandaloneBilling = posAppMode == 'billing' && config == null;
       final needsSetup = posAppMode == 'main' || isStandaloneBilling
           ? await auth.needsOwnerSetup()
