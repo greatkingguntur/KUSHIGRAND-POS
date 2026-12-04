@@ -99,11 +99,25 @@ Deno.serve(async (request: Request) => {
         }).eq("event_id", eventId);
         return new Response("refund_reconciliation_failed", { status: 500 });
       }
-      const { error: refundUpdateError } = await admin.from("razorpay_refunds").update({
-        razorpay_refund_id: refund.id, status: nextStatus,
-        failure_code: nextStatus === "failed" ? "razorpay_refund_failed" : null,
-        updated_at: new Date().toISOString(),
-      }).eq("id", refundRecord.id);
+      // Webhooks may be delivered more than once or out of order. Never let a
+      // late "created" event downgrade a terminal processed/failed refund.
+      if (["processed", "failed"].includes(refundRecord.status) &&
+          refundRecord.status !== nextStatus) {
+        // Keep the already-recorded terminal state; duplicate/out-of-order
+        // notifications are acknowledged without changing the refund ledger.
+      } else {
+        const { error: refundUpdateError } = await admin.from("razorpay_refunds").update({
+          razorpay_refund_id: refund.id, status: nextStatus,
+          failure_code: nextStatus === "failed" ? "razorpay_refund_failed" : null,
+          updated_at: new Date().toISOString(),
+        }).eq("id", refundRecord.id).in("status", ["creating", "pending", nextStatus]);
+        if (refundUpdateError) {
+          await admin.from("razorpay_webhook_events").update({
+            processing_error: "refund_record_update_failed",
+          }).eq("event_id", eventId);
+          return new Response("refund_reconciliation_failed", { status: 500 });
+        }
+      }
       if (refundUpdateError) {
         await admin.from("razorpay_webhook_events").update({
           processing_error: "refund_record_update_failed",
