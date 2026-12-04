@@ -84,6 +84,23 @@ Deno.serve(async (request: Request) => {
     return json(403, { error: "active_device_required" });
   }
 
+  const deviceToken = request.headers.get("x-pos-device-token");
+  if (!deviceToken || deviceToken.length < 32 || deviceToken.length > 256) {
+    return json(401, { error: "device_credential_required" });
+  }
+  const tokenHash = Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(deviceToken))),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const { data: credentialValid, error: credentialError } = await admin.rpc("verify_pos_device_credential", {
+    p_restaurant_id: restaurantId,
+    p_device_id: deviceId,
+    p_token_hash: tokenHash,
+  });
+  if (credentialError || credentialValid !== true) {
+    return json(401, { error: "invalid_device_credential" });
+  }
+
   const { data, error } = await admin.rpc("read_cloud_changes", {
     p_actor_user_id: userData.user.id,
     p_restaurant_id: restaurantId,
