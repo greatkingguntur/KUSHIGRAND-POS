@@ -54,8 +54,8 @@ class SyncInboxRepository {
     if (source.isEmpty || pairingToken.isEmpty || type.isEmpty || entity.isEmpty || key.isEmpty) {
       throw ArgumentError('Source device, entity type, entity ID and idempotency key are required.');
     }
-    if (operation != 'upsert' && operation != 'delete' && operation != 'command') {
-      throw ArgumentError.value(operation, 'operation', 'Must be upsert, delete or command.');
+    if (operation != 'upsert' && operation != 'delete') {
+      throw ArgumentError.value(operation, 'operation', 'Must be upsert or delete.');
     }
     if (payload.length > 500 || jsonEncode(payload).length > 1024 * 1024) {
       throw ArgumentError('Sync payload exceeds the supported size.');
@@ -127,8 +127,8 @@ class SyncInboxRepository {
     if (source.isEmpty || sequenceId < 1 || type.isEmpty || entity.isEmpty) {
       throw ArgumentError('Cloud source, sequence and entity identity are required.');
     }
-    if (operation != 'upsert' && operation != 'delete') {
-      throw ArgumentError.value(operation, 'operation', 'Must be upsert or delete.');
+    if (operation != 'upsert' && operation != 'delete' && operation != 'command') {
+      throw ArgumentError.value(operation, 'operation', 'Must be upsert, delete or command.');
     }
     if (payload.length > 500 || jsonEncode(payload).length > 1024 * 1024) {
       throw ArgumentError('Cloud sync payload exceeds the supported size.');
