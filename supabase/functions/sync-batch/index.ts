@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { authenticateSyncDevice } from "../_shared/device-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -37,15 +38,6 @@ Deno.serve(async (request: Request) => {
     return json(500, { error: "server_configuration_error" });
   }
 
-  const userClient = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: authorization } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data: userData, error: userError } = await userClient.auth.getUser();
-  if (userError || !userData.user) {
-    return json(401, { error: "invalid_session" });
-  }
-
   let body: Record<string, unknown>;
   try {
     body = await request.json();
@@ -65,17 +57,6 @@ Deno.serve(async (request: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: membership, error: membershipError } = await admin
-    .from("restaurant_memberships")
-    .select("id")
-    .eq("restaurant_id", restaurantId)
-    .eq("user_id", userData.user.id)
-    .eq("status", "active")
-    .maybeSingle();
-  if (membershipError || !membership) {
-    return json(403, { error: "active_membership_required" });
-  }
-
   const { data: device, error: deviceError } = await admin
     .from("pos_devices")
     .select("id,status,restaurant_id")
@@ -87,22 +68,10 @@ Deno.serve(async (request: Request) => {
     return json(403, { error: "active_device_required" });
   }
 
-  const deviceToken = request.headers.get("x-pos-device-token");
-  if (!deviceToken || deviceToken.length < 32 || deviceToken.length > 256) {
-    return json(401, { error: "device_credential_required" });
-  }
-  const tokenHash = Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(deviceToken))),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
-  const { data: credentialValid, error: credentialError } = await admin.rpc("verify_pos_device_credential", {
-    p_restaurant_id: restaurantId,
-    p_device_id: deviceId,
-    p_token_hash: tokenHash,
-  });
-  if (credentialError || credentialValid !== true) {
-    return json(401, { error: "invalid_device_credential" });
-  }
+  const authentication = await authenticateSyncDevice(
+    request, admin, supabaseUrl, anonKey, restaurantId, deviceId,
+  );
+  if (authentication.error) return json(authentication.status ?? 401, { error: authentication.error });
 
   const results: Record<string, unknown>[] = [];
   for (const item of operations) {
@@ -125,7 +94,7 @@ Deno.serve(async (request: Request) => {
     }
 
     const { data, error } = await admin.rpc("ingest_sync_operation", {
-      p_actor_user_id: userData.user.id,
+      p_actor_user_id: authentication.actorUserId,
       p_restaurant_id: restaurantId,
       p_device_id: deviceId,
       p_idempotency_key: op.idempotency_key,
