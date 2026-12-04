@@ -28,7 +28,7 @@ select ok(
   'companion POS registration requires an active Master POS'
 );
 select ok(
-  position('active Master' in pg_get_functiondef('public.activate_pos_device(uuid,uuid)'::regprocedure)) > 0,
+  position('Activate the Master POS' in pg_get_functiondef('public.activate_pos_device(uuid,uuid)'::regprocedure)) > 0,
   'companion POS activation requires an active Master POS'
 );
 select ok(
