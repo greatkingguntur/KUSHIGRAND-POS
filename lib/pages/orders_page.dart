@@ -781,8 +781,7 @@ class _OrdersPageState extends State<OrdersPage> {
                               payment['payment_provider'] == 'razorpay' && remaining >= 100 &&
                               payment['status'] == 'captured')
                             TextButton(onPressed: updating.contains(id) ? null : () {
-                              Navigator.pop(dialogContext);
-                              _refundRazorpayPayment(order, payment, remaining);
+                              Navigator.pop(dialogContext, 'razorpay_refund:${payment['id']}');
                             }, child: const Text('Refund')),
                         ]),
                         for (final refund in paymentRefundRows)
@@ -790,8 +789,7 @@ class _OrdersPageState extends State<OrdersPage> {
                             Expanded(child: Text('Refund ${money(refund['amount_paise'])} • ${label(refund['status'] as String)}')),
                             if (refund['status'] == 'pending' || refund['status'] == 'failed')
                               TextButton(onPressed: updating.contains(id) ? null : () {
-                                Navigator.pop(dialogContext);
-                                _retryRazorpayRefund(order, payment, refund);
+                                Navigator.pop(dialogContext, 'razorpay_retry:${refund['id']}');
                               }, child: const Text('Retry / check')),
                           ])),
                       ],
@@ -884,6 +882,18 @@ class _OrdersPageState extends State<OrdersPage> {
       // can trigger Flutter's inherited-element deactivation assertion.
       if (detailsAction == 'refund' && mounted) {
         await _refundOrder(order);
+      } else if (detailsAction is String && detailsAction.startsWith('razorpay_refund:') && mounted) {
+        final paymentId = detailsAction.substring('razorpay_refund:'.length);
+        final payment = payments.firstWhere((p) => p['id'] == paymentId);
+        final savedRefunds = paymentRefunds.where((r) => r['payment_id'] == paymentId);
+        final reserved = savedRefunds.where((r) => r['status'] == 'pending' || r['status'] == 'processed')
+          .fold<int>(0, (sum, r) => sum + (r['amount_paise'] as int));
+        await _refundRazorpayPayment(order, payment, (payment['amount_paise'] as int) - reserved);
+      } else if (detailsAction is String && detailsAction.startsWith('razorpay_retry:') && mounted) {
+        final refundId = detailsAction.substring('razorpay_retry:'.length);
+        final refund = paymentRefunds.firstWhere((r) => r['id'] == refundId);
+        final payment = payments.firstWhere((p) => p['id'] == refund['payment_id']);
+        await _retryRazorpayRefund(order, payment, refund);
       }
     } catch (e) {
       if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.toString())));
