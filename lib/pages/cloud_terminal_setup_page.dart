@@ -134,10 +134,12 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
     try {
       final id = await api.createRestaurant(session: session, restaurantName: _restaurant.text);
       await _loadRestaurants(session);
-      if (mounted) setState(() {
-        _restaurantId = id;
-        _message = 'Restaurant created. Platform approval and subscription activation are required before terminal enrollment.';
-      });
+      if (mounted) {
+        setState(() {
+          _restaurantId = id;
+          _message = 'Restaurant created. Platform approval and subscription activation are required before terminal enrollment.';
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -176,10 +178,12 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
         rethrow;
       }
       final saved = await _store.readDeviceCredential();
-      if (mounted) setState(() {
-        _device = saved;
-        _message = 'This ${_role.toUpperCase()} terminal is enrolled. Its credential is stored securely on this device.';
-      });
+      if (mounted) {
+        setState(() {
+          _device = saved;
+          _message = 'This ${_role.toUpperCase()} terminal is enrolled. Its credential is stored securely on this device.';
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -190,18 +194,22 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
 
   Future<void> _signOut() async {
     await _store.clearOwnerCredentials();
-    if (mounted) setState(() {
-      _session = null; _restaurants = const []; _restaurantId = null;
-      _message = 'Cloud owner session signed out. Terminal credential retained.';
-    });
+    if (mounted) {
+      setState(() {
+        _session = null; _restaurants = const []; _restaurantId = null;
+        _message = 'Cloud owner session signed out. Terminal credential retained.';
+      });
+    }
   }
 
   Future<void> _removeLocalCredential() async {
     await _store.clearDeviceCredential();
-    if (mounted) setState(() {
-      _device = null;
-      _message = 'Local credential removed. Revoke the server credential before disposing of this terminal.';
-    });
+    if (mounted) {
+      setState(() {
+        _device = null;
+        _message = 'Local credential removed. Revoke the server credential before disposing of this terminal.';
+      });
+    }
   }
 
   @override
