@@ -125,7 +125,7 @@ Deno.serve(async (request: Request) => {
       p_entity_id: op.entity_id,
       p_operation: op.operation,
       p_schema_version: op.schema_version,
-      p_payload: { ...op.payload, _sync_source_device_id: deviceId },
+      p_payload: op.payload,
     });
     if (error) {
       results.push({
