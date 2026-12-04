@@ -22,6 +22,7 @@ import 'pages/inventory_page.dart';
 import 'pages/backup_management_page.dart';
 import 'pages/staff_management_page.dart';
 import 'pages/settings_hub_page.dart';
+import 'pages/cloud_terminal_pairing_page.dart';
 import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
 import 'services/terminal_connection_settings.dart';
@@ -258,6 +259,12 @@ class _AuthGateState extends State<AuthGate> {
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); submitting = false; });
     }
+  }
+
+  Future<void> _pairUsingCloudCode() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => const CloudTerminalPairingPage(appRole: posAppMode),
+    ));
   }
 
   Future<void> _savePairingDraft() async {
@@ -502,6 +509,10 @@ class _AuthGateState extends State<AuthGate> {
                   Align(alignment: Alignment.center, child: TextButton(
                     onPressed: submitting ? null : _connectToMaster,
                     child: const Text('Connect to Master POS'))),
+                if (posAppMode != 'main')
+                  Align(alignment: Alignment.center, child: TextButton(
+                    onPressed: submitting ? null : _pairUsingCloudCode,
+                    child: const Text('Pair using cloud code'))),
                 if (posAppMode == 'main' || standaloneBilling)
                   Align(alignment: Alignment.center, child: TextButton(
                     onPressed: () => setState(() { adminLogin = true; error = null; }),
