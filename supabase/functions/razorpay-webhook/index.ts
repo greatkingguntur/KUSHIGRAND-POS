@@ -33,7 +33,36 @@ Deno.serve(async (request: Request) => {
     if (error.code === "23505") return new Response("duplicate", { status: 200 });
     return new Response("persist_failed", { status: 500 });
   }
-  // Webhooks are durably recorded and deduplicated here. Payment state is
-  // confirmed through the authenticated API before a terminal records capture.
+  // Only a signature-verified payment.captured event can mark an intent
+  // captured. Match the provider order, payment amount and INR currency.
+  if (event.event === "payment.captured") {
+    const payload = event.payload as Record<string, unknown> | undefined;
+    const paymentBox = payload?.payment as Record<string, unknown> | undefined;
+    const payment = paymentBox?.entity as Record<string, unknown> | undefined;
+    if (payment && typeof payment.order_id === "string" &&
+        typeof payment.id === "string" && Number.isSafeInteger(payment.amount) &&
+        payment.currency === "INR" && payment.status === "captured") {
+      const { data: intent } = await admin.from("razorpay_payment_intents").select("id,amount_paise,status")
+        .eq("razorpay_order_id", payment.order_id).maybeSingle();
+      if (intent && intent.amount_paise === payment.amount &&
+          ["created", "authorized", "captured"].includes(intent.status)) {
+        await admin.from("razorpay_payment_intents").update({
+          razorpay_payment_id: payment.id, status: "captured", updated_at: new Date().toISOString(),
+        }).eq("id", intent.id);
+      }
+    }
+  } else if (event.event === "payment.failed") {
+    const payload = event.payload as Record<string, unknown> | undefined;
+    const paymentBox = payload?.payment as Record<string, unknown> | undefined;
+    const payment = paymentBox?.entity as Record<string, unknown> | undefined;
+    if (payment && typeof payment.order_id === "string") {
+      await admin.from("razorpay_payment_intents").update({
+        status: "failed", failure_code: "razorpay_payment_failed", updated_at: new Date().toISOString(),
+      }).eq("razorpay_order_id", payment.order_id).eq("status", "created");
+    }
+  }
+  await admin.from("razorpay_webhook_events").update({
+    processed_at: new Date().toISOString(),
+  }).eq("event_id", eventId);
   return new Response("accepted", { status: 200 });
 });
