@@ -67,6 +67,11 @@ class _AuthGateState extends State<AuthGate> {
   final auth = AuthRepository(AppDatabase.instance);
   final name = TextEditingController();
   final pin = TextEditingController();
+  // Keep pairing inputs owned by AuthGate while the dialog route is mounted.
+  final masterAddress = TextEditingController();
+  final masterFingerprint = TextEditingController();
+  final terminalDeviceId = TextEditingController();
+  final pairingToken = TextEditingController();
   bool loading = true;
   bool submitting = false;
   bool setup = false;
@@ -87,9 +92,19 @@ class _AuthGateState extends State<AuthGate> {
     try {
       // Billing can be sold on its own: in that package it owns a local
       // staff directory. When paired, all staff authentication comes from Master.
+      final connectionSettings = TerminalConnectionSettings();
       final config = posAppMode == 'main'
           ? null
-          : await TerminalConnectionSettings().read();
+          : await connectionSettings.read();
+      if (posAppMode != 'main' && config == null) {
+        final draft = await connectionSettings.readPairingDraft();
+        if (draft != null) {
+          masterAddress.text = draft['master_address'] ?? '';
+          masterFingerprint.text = draft['fingerprint'] ?? '';
+          terminalDeviceId.text = draft['device_id'] ?? '';
+          pairingToken.text = draft['pairing_token'] ?? '';
+        }
+      }
       final isStandaloneBilling = posAppMode == 'billing' && config == null;
       final needsSetup = posAppMode == 'main' || isStandaloneBilling
           ? await auth.needsOwnerSetup()
@@ -245,11 +260,16 @@ class _AuthGateState extends State<AuthGate> {
     }
   }
 
+  Future<void> _savePairingDraft() async {
+    await TerminalConnectionSettings().savePairingDraft(
+      masterAddress: masterAddress.text,
+      fingerprint: masterFingerprint.text,
+      deviceId: terminalDeviceId.text,
+      pairingToken: pairingToken.text,
+    );
+  }
+
   Future<void> _connectToMaster() async {
-    final address = TextEditingController();
-    final fingerprint = TextEditingController();
-    final deviceId = TextEditingController();
-    final token = TextEditingController();
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -260,10 +280,15 @@ class _AuthGateState extends State<AuthGate> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Text('Register this device in Master POS → Staff & permissions → Registered POS terminals. Enter the credentials shown there.'),
               const SizedBox(height: 12),
-              TextField(controller: address, decoration: const InputDecoration(labelText: 'Master HTTPS address', hintText: 'https://192.168.1.10:8765')),
-              TextField(controller: fingerprint, decoration: const InputDecoration(labelText: 'Master SHA-256 fingerprint')),
-              TextField(controller: deviceId, decoration: const InputDecoration(labelText: 'Terminal device ID')),
-              TextField(controller: token, obscureText: true, decoration: const InputDecoration(labelText: 'One-time pairing token')),
+              TextField(controller: masterAddress, keyboardType: TextInputType.url,
+                onChanged: (_) => _savePairingDraft(),
+                decoration: const InputDecoration(labelText: 'Master HTTPS address', hintText: 'https://192.168.1.10:8765')),
+              TextField(controller: masterFingerprint, onChanged: (_) => _savePairingDraft(),
+                decoration: const InputDecoration(labelText: 'Master SHA-256 fingerprint')),
+              TextField(controller: terminalDeviceId, onChanged: (_) => _savePairingDraft(),
+                decoration: const InputDecoration(labelText: 'Terminal device ID')),
+              TextField(controller: pairingToken, obscureText: true, onChanged: (_) => _savePairingDraft(),
+                decoration: const InputDecoration(labelText: 'One-time pairing token')),
             ]),
           ),
         ),
@@ -274,17 +299,18 @@ class _AuthGateState extends State<AuthGate> {
       ),
     );
     if (accepted != true) {
-      address.dispose(); fingerprint.dispose(); deviceId.dispose(); token.dispose();
+      await _savePairingDraft();
       return;
     }
     try {
       await TerminalConnectionSettings().pair(
         database: AppDatabase.instance,
-        masterAddress: address.text,
-        certificateFingerprint: fingerprint.text,
-        deviceId: deviceId.text,
-        pairingToken: token.text,
+        masterAddress: masterAddress.text,
+        certificateFingerprint: masterFingerprint.text,
+        deviceId: terminalDeviceId.text,
+        pairingToken: pairingToken.text,
       );
+      await TerminalConnectionSettings().clearPairingDraft();
       await TerminalBackgroundSyncScheduler.instance.ensureScheduledIfPaired();
       if (mounted) {
         setState(() {
@@ -293,13 +319,15 @@ class _AuthGateState extends State<AuthGate> {
           setup = false;
           showPin = false;
           pin.clear();
+          masterAddress.clear();
+          masterFingerprint.clear();
+          terminalDeviceId.clear();
+          pairingToken.clear();
           error = 'Connected to Master POS. Sign in using a staff account created on the Master POS.';
         });
       }
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
-    } finally {
-      address.dispose(); fingerprint.dispose(); deviceId.dispose(); token.dispose();
     }
   }
 
@@ -307,6 +335,10 @@ class _AuthGateState extends State<AuthGate> {
   void dispose() {
     name.dispose();
     pin.dispose();
+    masterAddress.dispose();
+    masterFingerprint.dispose();
+    terminalDeviceId.dispose();
+    pairingToken.dispose();
     super.dispose();
   }
 

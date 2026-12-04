@@ -202,6 +202,40 @@ class TerminalConnectionSettings {
     }
   }
 
+
+  // Encrypted temporary setup values survive dialog dismissal/app recreation.
+  // They are cleared immediately after a successful pairing.
+  static const _pairingDraftKey = 'kushigrand.terminal.connection.draft.v1';
+
+  Future<Map<String, String>?> readPairingDraft() async {
+    final raw = await _storage.read(key: _pairingDraftKey);
+    if (raw == null || raw.isEmpty) return null;
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map<String, dynamic>) {
+      await clearPairingDraft();
+      return null;
+    }
+    return decoded.map((key, value) => MapEntry(key, value?.toString() ?? ''));
+  }
+
+  Future<void> savePairingDraft({
+    required String masterAddress,
+    required String fingerprint,
+    required String deviceId,
+    required String pairingToken,
+  }) async {
+    await _storage.write(key: _pairingDraftKey, value: jsonEncode({
+      'master_address': masterAddress,
+      'fingerprint': fingerprint,
+      'device_id': deviceId,
+      'pairing_token': pairingToken,
+    }));
+  }
+
+  Future<void> clearPairingDraft() async {
+    await _storage.delete(key: _pairingDraftKey);
+  }
+
   Future<void> disconnect() async {
     await _storage.delete(key: _key);
   }
