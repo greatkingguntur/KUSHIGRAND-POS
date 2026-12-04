@@ -1,4 +1,5 @@
 -- Bounded, tenant-scoped cloud change-feed reads for trusted API only.
+-- The returned sequence cursor supports ordered replay after local transaction commit.
 begin;
 
 create or replace function public.read_cloud_changes(
