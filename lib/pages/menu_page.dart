@@ -570,11 +570,33 @@ class _MenuPageState extends State<MenuPage> {
                 ),
               ),
             ),
-            ...reviewItems.map((item) => ListTile(
-            title: Text(item.name),
-            subtitle: Text('Page ${item.sourcePage ?? '—'} • Current transcribed price ${money(item.pricePaise)} • GST ${item.taxRateBasisPoints / 100}%'),
-            trailing: FilledButton.tonal(onPressed: () => reviewItem(item), child: const Text('Review')),
-          )),
+            // Keep the imported-review queue inside a bounded viewport. The
+            // previous spread of 333 ListTiles made the parent Column grow
+            // beyond the screen and obscured the bottom NavigationBar.
+            SizedBox(
+              height: (MediaQuery.sizeOf(context).height * 0.24)
+                  .clamp(150.0, 260.0),
+              child: ListView.separated(
+                padding: const EdgeInsets.only(bottom: 8),
+                itemCount: reviewItems.length,
+                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemBuilder: (context, index) {
+                  final item = reviewItems[index];
+                  return ListTile(
+                    title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(
+                      'Page ${item.sourcePage ?? '—'} • Current transcribed price ${money(item.pricePaise)} • GST ${item.taxRateBasisPoints / 100}%',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: FilledButton.tonal(
+                      onPressed: () => reviewItem(item),
+                      child: const Text('Review'),
+                    ),
+                  );
+                },
+              ),
+            ),
           ],
         ),
       ),
