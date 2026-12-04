@@ -154,7 +154,7 @@ class RazorpayPaymentGateway {
     completer.completeError(StateError(
       message != null && message.trim().isNotEmpty
           ? message
-          : 'Razorpay checkout failed (code ' + (response.code?.toString() ?? 'unknown') + ').',
+          : 'Razorpay checkout failed (code ${response.code?.toString() ?? 'unknown'}).',
     ));
   }
 
@@ -162,12 +162,12 @@ class RazorpayPaymentGateway {
     final client = HttpClient();
     try {
       final base = _supabaseUrl.replaceFirst(RegExp(r'/+$'), '');
-      final request = await client.postUrl(Uri.parse(base + '/functions/v1/razorpay-payments'))
+      final request = await client.postUrl(Uri.parse('$base/functions/v1/razorpay-payments'))
           .timeout(const Duration(seconds: 15));
       request.headers
         ..set(HttpHeaders.acceptHeader, 'application/json')
         ..set(HttpHeaders.contentTypeHeader, 'application/json')
-        ..set(HttpHeaders.authorizationHeader, 'Bearer ' + _supabasePublishableKey)
+        ..set(HttpHeaders.authorizationHeader, 'Bearer $_supabasePublishableKey')
         ..set('apikey', _supabasePublishableKey)
         ..set('x-pos-device-token', deviceToken);
       request.write(jsonEncode(body));
@@ -180,7 +180,7 @@ class RazorpayPaymentGateway {
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final code = decoded['error'];
-        throw HttpException('Payment request failed: ' + (code is String ? code : 'unknown_error'));
+        throw HttpException('Payment request failed: ${code is String ? code : 'unknown_error'}');
       }
       return decoded;
     } finally {
