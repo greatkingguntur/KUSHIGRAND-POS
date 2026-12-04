@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../data/auth_repository.dart';
@@ -62,7 +63,9 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
 
   Future<void> _restore() async {
     if (!_configured || !_canManage) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+      }
       return;
     }
     try {
@@ -77,7 +80,9 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
         } finally { api.close(); }
       }
       final device = await _store.readDeviceCredential();
-      if (mounted) setState(() { _device = device; _loading = false; });
+      if (mounted) {
+        setState(() { _device = device; _loading = false; });
+      }
     } catch (e) {
       if (mounted) setState(() { _error = 'Could not restore cloud session. Sign in again. $e'; _loading = false; });
     }
@@ -106,12 +111,18 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
       await _store.saveOwnerCredentials(
         refreshToken: session.refreshToken, userId: session.userId, email: session.email);
       await _loadRestaurants(session);
-      if (mounted) setState(() => _message = 'Cloud owner account connected.');
+      if (mounted) {
+        setState(() => _message = 'Cloud owner account connected.');
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) {
+        setState(() => _error = e.toString());
+      }
     } finally {
       api.close();
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+      }
     }
   }
 
@@ -233,7 +244,7 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
               FilledButton(onPressed: _busy ? null : _createRestaurant, child: const Text('Create cloud restaurant')),
             ] else ...[
               DropdownButtonFormField<String>(
-                value: _restaurantId,
+                initialValue: _restaurantId,
                 decoration: const InputDecoration(labelText: 'Cloud restaurant'),
                 items: _restaurants.map((r) => DropdownMenuItem(
                   value: r.id, child: Text('${r.name} • ${r.status}'))).toList(),
