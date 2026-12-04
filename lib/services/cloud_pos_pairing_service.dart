@@ -93,7 +93,7 @@ class CloudPosPairingService {
       final message = map['message'] ?? map['error'];
       final safeMessage = message is String && message.isNotEmpty
           ? message.substring(0, message.length > 180 ? 180 : message.length)
-          : 'HTTP \${response.statusCode}';
+          : 'HTTP ${response.statusCode}';
       throw HttpException('Pairing failed: $safeMessage', uri: uri);
     }
     return decoded;
