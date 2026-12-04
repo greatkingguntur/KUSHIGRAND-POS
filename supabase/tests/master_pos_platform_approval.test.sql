@@ -1,5 +1,5 @@
 begin;
-select plan(8);
+select plan(10);
 
 select ok(
   (select column_default like '%pending%' from information_schema.columns
@@ -30,6 +30,14 @@ select ok(
 select ok(
   position('Activate the Master POS' in pg_get_functiondef('public.activate_pos_device(uuid,uuid)'::regprocedure)) > 0,
   'companion POS activation requires an active Master POS'
+);
+select ok(
+  position('v_role in (''waiter'', ''kitchen'')' in pg_get_functiondef('public.register_pos_device(uuid,text,text,text,text)'::regprocedure)) > 0,
+  'Billing POS can be registered independently of Master POS'
+);
+select ok(
+  position('v_device_role in (''waiter'', ''kitchen'')' in pg_get_functiondef('public.activate_pos_device(uuid,uuid)'::regprocedure)) > 0,
+  'Billing POS can be activated independently of Master POS'
 );
 select ok(
   position('restaurant_approved' in pg_get_functiondef('public.set_restaurant_platform_status(uuid,uuid,text,text)'::regprocedure)) > 0,
