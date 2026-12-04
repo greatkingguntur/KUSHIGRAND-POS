@@ -222,7 +222,7 @@ class AppDatabase {
         source_kind TEXT NOT NULL DEFAULT 'lan' CHECK (source_kind IN ('lan', 'cloud')),
         entity_type TEXT NOT NULL,
         entity_id TEXT NOT NULL,
-        operation TEXT NOT NULL CHECK (operation IN ('upsert', 'delete')),
+        operation TEXT NOT NULL CHECK (operation IN ('upsert', 'delete', 'command')),
         payload_json TEXT NOT NULL,
         idempotency_key TEXT NOT NULL UNIQUE,
         status TEXT NOT NULL DEFAULT 'received' CHECK (status IN ('received', 'processed', 'rejected')),
