@@ -1,5 +1,5 @@
 begin;
-select plan(10);
+select plan(11);
 
 select has_function('public','restaurant_has_app_entitlement',array['uuid','text'],'app entitlement helper exists');
 select ok(
@@ -25,6 +25,10 @@ select ok(
 select ok(
   position('v_role in (''waiter'', ''kitchen'')' in pg_get_functiondef('public.register_pos_device(uuid,text,text,text,text)'::regprocedure)) > 0,
   'Waiter and Kitchen still require an active Master'
+);
+select ok(
+  position("jsonb_typeof(p_features->'enabled_apps') is distinct from 'array'" in pg_get_functiondef('public.save_subscription_plan(uuid,uuid,text,text,text,integer,integer,integer,integer,integer,jsonb,boolean)'::regprocedure)) > 0,
+  'missing enabled_apps is rejected rather than passing through SQL null semantics'
 );
 select ok(
   position('enabled_apps' in pg_get_functiondef('public.save_subscription_plan(uuid,uuid,text,text,text,integer,integer,integer,integer,integer,jsonb,boolean)'::regprocedure)) > 0,
