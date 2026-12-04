@@ -129,7 +129,7 @@ class CloudBackgroundSyncRunner {
       if (credential == null) return true;
       client = createClient(credential);
       await client.syncPending(createQueue());
-      final result = await reconcile(client, credential);
+      await reconcile(client, credential);
       // Rejected domain events are durably recorded for operator review;
       // retrying the same feed cannot repair them and would waste battery.
       return true;
