@@ -50,6 +50,7 @@ class AppDatabase {
     await _upgradeDiningTableOperationsSchema(db);
     await _upgradeReservationTableAssignmentsSchema(db);
     await _createCloudSyncSchema(db);
+    await _upgradeCloudSyncOperationsSchema(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
