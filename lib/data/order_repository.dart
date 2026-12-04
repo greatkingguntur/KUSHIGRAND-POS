@@ -1227,7 +1227,7 @@ class OrderRepository {
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
-        'action': 'razorpay_refund_' + status, 'entity_type': 'payment',
+        'action': 'razorpay_refund_$status', 'entity_type': 'payment',
         'entity_id': paymentId,
         'details_json': jsonEncode({'amount_paise': amountPaise, 'reason': reason.trim(),
           'provider_refund_id': providerRefundId, 'idempotency_key': idempotencyKey}),
