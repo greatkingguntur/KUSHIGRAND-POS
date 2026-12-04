@@ -43,9 +43,9 @@ void main() {
   test('validates pairing code locally before network use', () async {
     final service = CloudPosPairingService(
       supabaseUrl: Uri.parse('https://example.supabase.co'), publishableKey: 'publishable-key');
-    await expectLater(service.claimPairingCode('not-valid'), throwsArgumentError);
+    await expectLater(service.claimPairingCode('not-valid', expectedAppRole: 'billing'), throwsArgumentError);
     service.close();
     service.close();
-    await expectLater(service.claimPairingCode('23456789AB'), throwsA(isA<StateError>()));
+    await expectLater(service.claimPairingCode('23456789AB', expectedAppRole: 'billing'), throwsA(isA<StateError>()));
   });
 }
