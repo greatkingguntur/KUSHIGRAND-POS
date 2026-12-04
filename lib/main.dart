@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 // Flutter 3.50 deprecates the umbrella import; keep it until the stable
 // Material UI package migration is complete for this app.
@@ -25,6 +28,9 @@ import 'services/terminal_connection_settings.dart';
 import 'services/lan_sync_transport.dart';
 
 const String posAppMode = String.fromEnvironment('POS_APP', defaultValue: 'main');
+
+const _savedLoginKey = 'funtastik.auth.saved_credentials.v1';
+const _secureStorage = FlutterSecureStorage();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -88,11 +94,65 @@ class _AuthGateState extends State<AuthGate> {
       final needsSetup = posAppMode == 'main' || isStandaloneBilling
           ? await auth.needsOwnerSetup()
           : false;
+
+      // Credentials are stored only in Android/iOS encrypted secure storage.
+      // Every launch re-authenticates against the local users table or Master
+      // POS, so changed permissions/deactivated accounts are not trusted from
+      // a stale in-memory snapshot.
+      AuthSession? restored;
+      final savedRaw = await _secureStorage.read(key: _savedLoginKey);
+      if (savedRaw != null) {
+        try {
+          final saved = jsonDecode(savedRaw);
+          if (saved is Map<String, dynamic> &&
+              saved['name'] is String && saved['pin'] is String) {
+            final savedName = saved['name'] as String;
+            final savedPin = saved['pin'] as String;
+            if (posAppMode == 'main' || isStandaloneBilling) {
+              restored = await auth.signIn(displayName: savedName, pin: savedPin);
+            } else if (config != null) {
+              final client = LanSyncClient(
+                masterUri: config.masterUri,
+                deviceId: config.deviceId,
+                pairingToken: config.pairingToken,
+                certificateFingerprint: config.certificateFingerprint,
+              );
+              try {
+                restored = await client.authenticateStaff(
+                  displayName: savedName,
+                  pin: savedPin,
+                );
+              } finally {
+                client.close(force: true);
+              }
+            }
+            final requiredRole = switch (posAppMode) {
+              'billing' => 'cashier',
+              'server' => 'server',
+              'kitchen' => 'kitchen',
+              'main' => null,
+              _ => 'unsupported',
+            };
+            if ((requiredRole != null && restored?.user.role != requiredRole &&
+                    !(isStandaloneBilling && restored?.isOwner)) ||
+                (posAppMode == 'main' && restored != null &&
+                    !restored.isOwner && restored.user.role != 'manager')) {
+              restored = null;
+              await _secureStorage.delete(key: _savedLoginKey);
+            }
+          }
+        } catch (_) {
+          // A failed remote re-authentication can be a temporary network
+          // outage. Keep the encrypted credentials so the user can retry.
+          restored = null;
+        }
+      }
       if (mounted) {
         setState(() {
           standaloneBilling = isStandaloneBilling;
           setup = needsSetup;
           adminLogin = needsSetup;
+          session = restored;
           loading = false;
         });
       }
@@ -170,6 +230,10 @@ class _AuthGateState extends State<AuthGate> {
       if (!adminLogin && signedIn.isOwner) {
         throw const AuthException('Use Admin Login for the owner account.');
       }
+      await _secureStorage.write(
+        key: _savedLoginKey,
+        value: jsonEncode({'name': name.text.trim(), 'pin': pin.text}),
+      );
       if (mounted) setState(() { session = signedIn; submitting = false; });
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); submitting = false; });
@@ -244,9 +308,18 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     if (session != null) {
-      return PosShell(session: session!, standaloneBilling: standaloneBilling, onSignOut: () => setState(() {
-        session = null; showPin = false; pin.clear();
-      }));
+      return PosShell(
+        session: session!,
+        standaloneBilling: standaloneBilling,
+        onSignOut: () async {
+          await _secureStorage.delete(key: _savedLoginKey);
+          if (mounted) setState(() {
+            session = null;
+            showPin = false;
+            pin.clear();
+          });
+        },
+      );
     }
     if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
 
