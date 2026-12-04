@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 24;
+  static const int schemaVersion = 25;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -51,6 +51,7 @@ class AppDatabase {
     await _upgradeReservationTableAssignmentsSchema(db);
     await _createCloudSyncSchema(db);
     await _upgradeCloudSyncOperationsSchema(db);
+    await _createPaymentRefundSchema(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -184,9 +185,41 @@ class AppDatabase {
         }
       }
     }
+    if (oldVersion < 25) {
+      final paymentsTable = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'payments'",
+      );
+      if (paymentsTable.isNotEmpty) {
+        final columns = await db.rawQuery('PRAGMA table_info(payments)');
+        if (!columns.any((column) => column['name'] == 'provider_intent_id')) {
+          await db.execute('ALTER TABLE payments ADD COLUMN provider_intent_id TEXT');
+        }
+        await _createPaymentRefundSchema(db);
+      }
+    }
   }
 
 
+  Future<void> _createPaymentRefundSchema(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS payment_refund_records (
+      id TEXT PRIMARY KEY,
+      payment_id TEXT NOT NULL,
+      order_id TEXT NOT NULL,
+      provider_refund_id TEXT UNIQUE,
+      amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+      reason TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL CHECK (status IN ('pending', 'processed', 'failed')),
+      created_by_user_id TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE RESTRICT,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT,
+      FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )''');
+    await db.execute('''CREATE INDEX IF NOT EXISTS idx_payment_refunds_order
+      ON payment_refund_records(order_id, created_at_utc_ms)''');
+  }
 
   /// Expands the durable inbox envelope to retain cloud command events.
   /// The processor still rejects unsupported commands explicitly, but storing
@@ -860,6 +893,7 @@ class AppDatabase {
         CHECK (payment_method IN ('cash', 'upi', 'card', 'other')),
       payment_provider TEXT NOT NULL DEFAULT 'manual'
         CHECK (payment_provider IN ('manual', 'razorpay')),
+      provider_intent_id TEXT,
       amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
       reference_number TEXT,
       status TEXT NOT NULL DEFAULT 'captured'
