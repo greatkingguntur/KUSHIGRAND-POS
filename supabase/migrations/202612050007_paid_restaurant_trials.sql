@@ -63,6 +63,9 @@ alter table public.subscription_payment_receipts enable row level security;
 revoke all on public.subscription_payment_receipts from public, anon, authenticated;
 grant select, insert, update, delete on public.subscription_payment_receipts to service_role;
 
+-- Disable the legacy free-trial bootstrap. All new trials use the paid path below.
+drop function if exists public.start_restaurant_trial(uuid,uuid,integer);
+
 -- Replace the plan RPC with a version that persists the paid trial price.
 drop function if exists public.save_subscription_plan(uuid,uuid,text,text,text,integer,integer,integer,integer,integer,jsonb,boolean);
 create function public.save_subscription_plan(
