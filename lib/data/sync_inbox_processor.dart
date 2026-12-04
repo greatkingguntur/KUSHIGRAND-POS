@@ -27,14 +27,15 @@ class SyncInboxProcessor {
   Future<Map<String, Object?>> _orderForSource(
     Transaction txn,
     String orderId,
-    String sourceDeviceId,
-  ) async {
+    String sourceDeviceId, {
+    bool cloudSource = false,
+  }) async {
     final rows = await txn.query('orders',
       where: 'id = ?', whereArgs: [orderId], limit: 1);
     if (rows.isEmpty) {
       throw SyncDependencyPending('Waiting for source order $orderId to synchronize.');
     }
-    if (rows.single['device_id'] != sourceDeviceId) {
+    if (!cloudSource && rows.single['device_id'] != sourceDeviceId) {
       throw StateError('Order $orderId belongs to a different terminal.');
     }
     return rows.single;
@@ -418,7 +419,7 @@ class SyncInboxProcessor {
       throw const FormatException('Kitchen status payload is missing valid required fields.');
     }
 
-    final order = await _orderForSource(txn, orderId, sourceDeviceId);
+    final order = await _orderForSource(txn, orderId, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
     final stationId = payload['station_id'];
     final tickets = stationId is String && stationId.isNotEmpty
         ? await txn.query('kot_tickets',
@@ -510,7 +511,7 @@ class SyncInboxProcessor {
         updatedAt is! int || updatedAt <= 0) {
       throw const FormatException('Kitchen item event is missing valid identity or timestamp fields.');
     }
-    final order = await _orderForSource(txn, orderId, sourceDeviceId);
+    final order = await _orderForSource(txn, orderId, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
     final rows = await txn.rawQuery('''
       SELECT ki.*, kt.id AS master_ticket_id
       FROM kot_items ki JOIN kot_tickets kt ON kt.id = ki.kot_ticket_id
@@ -671,7 +672,7 @@ class SyncInboxProcessor {
       }
       return;
     }
-    await _orderForSource(txn, orderId, sourceDeviceId);
+    await _orderForSource(txn, orderId, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
     var calculatedTotal = 0;
     final parsedItems = <Map<String, Object?>>[];
     for (final raw in items) {
@@ -776,7 +777,7 @@ class SyncInboxProcessor {
       return;
     }
 
-    final order = await _orderForSource(txn, orderId, sourceDeviceId);
+    final order = await _orderForSource(txn, orderId, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
     if (order['status'] == 'cancelled' || order['payment_status'] == 'refunded') {
       throw StateError('Payment cannot be applied to a cancelled or refunded order.');
     }
@@ -909,7 +910,7 @@ class SyncInboxProcessor {
       throw StateError('Refund must match one captured payment in full.');
     }
 
-    final order = await _orderForSource(txn, orderId, sourceDeviceId);
+    final order = await _orderForSource(txn, orderId, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
     if (order['payment_status'] != 'paid') {
       if (order['payment_status'] == 'unpaid' ||
           order['payment_status'] == 'partial') {
@@ -991,7 +992,7 @@ class SyncInboxProcessor {
       throw const FormatException('Order payment-status payload is invalid.');
     }
 
-    final order = await _orderForSource(txn, orderId, sourceDeviceId);
+    final order = await _orderForSource(txn, orderId, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
     if (order['payment_status'] == 'refunded') return;
 
     final payments = await txn.query('payments',
@@ -1425,7 +1426,7 @@ class SyncInboxProcessor {
       throw StateError('Ingredient is inactive on the master and cannot accept stock movements.');
     }
     if (movementType == 'recipe_sale' || movementType == 'recipe_sale_void') {
-      final order = await _orderForSource(txn, referenceId as String, sourceDeviceId);
+      final order = await _orderForSource(txn, referenceId as String, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
       if (movementType == 'recipe_sale' &&
           (order['status'] == 'cancelled' || order['status'] == 'completed' ||
            order['payment_status'] == 'refunded')) {
@@ -1567,7 +1568,7 @@ class SyncInboxProcessor {
     }
 
     if (movementType == 'sale' || movementType == 'sale_void') {
-      final order = await _orderForSource(txn, referenceId as String, sourceDeviceId);
+      final order = await _orderForSource(txn, referenceId as String, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
       if (movementType == 'sale') {
         if (order['status'] == 'cancelled' || order['status'] == 'completed' ||
             order['payment_status'] == 'refunded') {
@@ -1689,7 +1690,7 @@ class SyncInboxProcessor {
         (printedBy != null && (printedBy is! String || printedBy.isEmpty))) {
       throw const FormatException('Receipt print payload is missing valid required fields.');
     }
-    await _orderForSource(txn, orderId, sourceDeviceId);
+    await _orderForSource(txn, orderId, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
     if (billId != null) {
       final bills = await txn.query('split_bills', columns: ['id'],
         where: 'id = ? AND order_id = ?', whereArgs: [billId, orderId], limit: 1);
@@ -1757,7 +1758,7 @@ class SyncInboxProcessor {
       throw const FormatException('Order lifecycle payload is missing valid required fields.');
     }
 
-    final order = await _orderForSource(txn, orderId, sourceDeviceId);
+    final order = await _orderForSource(txn, orderId, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
     final current = order['status'] as String;
     if (current == status) return;
 
