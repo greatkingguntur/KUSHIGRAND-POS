@@ -707,7 +707,33 @@ class _OrdersPageState extends State<OrdersPage> {
     try {
       final items = await repository.getOrderItems(id);
       final payments = await repository.getOrderPayments(id);
-      final paymentRefunds = await repository.getPaymentRefundRecords(id);
+      var paymentRefunds = await repository.getPaymentRefundRecords(id);
+      // Webhooks reconcile the cloud ledger. Pull that authoritative status
+      // into SQLite when an owner/manager opens the order, so a completed
+      // refund does not remain locally stuck at "pending".
+      if (['owner', 'manager'].contains(widget.actor.user.role)) {
+        for (final payment in payments.where((p) => p['payment_provider'] == 'razorpay')) {
+          final intentId = payment['provider_intent_id'] as String?;
+          if (intentId == null || intentId.isEmpty) continue;
+          try {
+            final remoteRefunds = await refundGateway.listRefunds(intentId: intentId);
+            for (final remote in remoteRefunds) {
+              await repository.recordRazorpayRefund(
+                actor: widget.actor, paymentId: payment['id'] as String,
+                amountPaise: remote['amount_paise'] as int,
+                reason: remote['reason'] as String,
+                idempotencyKey: remote['idempotency_key'] as String,
+                status: remote['status'] as String,
+                providerRefundId: remote['razorpay_refund_id'] as String?,
+              );
+            }
+          } catch (_) {
+            // Preserve local history if the terminal is offline or the cloud
+            // status endpoint is temporarily unavailable.
+          }
+        }
+        paymentRefunds = await repository.getPaymentRefundRecords(id);
+      }
       final splitBills = await advancedBilling.getSplitBills(id);
       final receiptHistory = await advancedBilling.getReceiptPrintHistory(id);
       if (!mounted) return;
