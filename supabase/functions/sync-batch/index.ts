@@ -142,7 +142,7 @@ Deno.serve(async (request: Request) => {
         error: error.code === "42501" ? "not_authorized" : "invalid_or_conflicting_operation",
       });
     } else {
-      results.push(data as Record<string, unknown>);
+      results.push({ ...(data as Record<string, unknown>), idempotency_key: op.idempotency_key });
     }
   }
 
