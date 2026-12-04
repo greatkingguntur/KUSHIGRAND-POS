@@ -577,11 +577,16 @@ class _PosShellState extends State<PosShell> {
             actor: widget.session,
           ),
           OrdersPage(actor: widget.session),
+          // Billing-only customers still need full catalogue management.
+          // The standalone owner can maintain categories, items, variants,
+          // add-ons, availability and prices without purchasing Master POS.
+          if (standaloneOwner) MenuPage(actor: widget.session),
           if (standaloneOwner) StaffManagementPage(actor: widget.session),
         ],
         destinations: [
           const NavigationDestination(icon: Icon(Icons.point_of_sale_outlined), selectedIcon: Icon(Icons.point_of_sale), label: 'Billing'),
           const NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Orders'),
+          if (standaloneOwner) const NavigationDestination(icon: Icon(Icons.restaurant_menu_outlined), selectedIcon: Icon(Icons.restaurant_menu), label: 'Menu'),
           if (standaloneOwner) const NavigationDestination(icon: Icon(Icons.people_alt_outlined), selectedIcon: Icon(Icons.people_alt), label: 'Staff'),
         ],
       );
