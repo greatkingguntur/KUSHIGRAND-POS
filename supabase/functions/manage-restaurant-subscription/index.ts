@@ -25,6 +25,25 @@ Deno.serve(async (request: Request) => {
   if ("error" in auth) return auth.error;
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json(400, { error: "invalid_json" }); }
+  if (body.action === "start_paid_trial") {
+    if (typeof body.restaurant_id !== "string" ||
+        typeof body.plan_id !== "string" ||
+        typeof body.payment_reference !== "string" ||
+        !Number.isInteger(body.amount_paise)) {
+      return json(400, { error: "paid_trial_payment_details_required" });
+    }
+    const { data, error } = await auth.admin.rpc("start_paid_restaurant_trial", {
+      p_actor_user_id: auth.actorId,
+      p_restaurant_id: body.restaurant_id,
+      p_plan_id: body.plan_id,
+      p_payment_reference: body.payment_reference.trim(),
+      p_amount_paise: body.amount_paise,
+    });
+    if (error) return json(error.code === "P0002" ? 404 : 400, {
+      error: error.message || "paid_trial_activation_failed",
+    });
+    return json(200, { subscription_id: data });
+  }
   if (body.action === "list") {
     const { data, error } = await auth.admin.from("restaurant_subscriptions")
       .select("*,restaurants(id,name,status),subscription_plans(id,code,name,monthly_price_paise,annual_price_paise,features,is_active)")
