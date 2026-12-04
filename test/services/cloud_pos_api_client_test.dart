@@ -51,7 +51,7 @@ void main() {
   test('close is safe to call more than once', () {
     final client = createClient();
     client.close();
-    expect(client.close, returnsNormally);
+    expect(() => client.close(), returnsNormally);
   });
 
   test('client rejects requests after close', () async {
