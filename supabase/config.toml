@@ -15,3 +15,10 @@ major_version = 15
 [studio]
 enabled = true
 port = 54323
+
+# Sync endpoints authenticate their own owner JWT or device bearer token.
+[functions.sync-batch]
+verify_jwt = false
+
+[functions.sync-changes]
+verify_jwt = false
