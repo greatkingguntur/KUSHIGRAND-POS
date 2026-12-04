@@ -76,8 +76,37 @@ Deno.serve(async (request: Request) => {
     if (prior) {
       if (prior.amount_paise !== amount || prior.local_order_id !== localOrderId ||
           prior.local_bill_id !== (localBillId ?? null)) return json(409, { error: "idempotency_conflict" });
+      if (prior.status === "captured" && prior.razorpay_order_id && prior.razorpay_payment_id) {
+        return json(200, { status: "captured", payment_id: prior.razorpay_payment_id,
+          razorpay_order_id: prior.razorpay_order_id, amount_paise: prior.amount_paise,
+          local_order_id: prior.local_order_id, local_bill_id: prior.local_bill_id,
+          currency: "INR", key_id: keyId, intent_id: prior.id });
+      }
       if (prior.razorpay_order_id && prior.status !== "creating") {
         return json(200, { razorpay_order_id: prior.razorpay_order_id, amount_paise: prior.amount_paise,
+          currency: "INR", key_id: keyId, intent_id: prior.id });
+      }
+
+      // A previous request may have created the Razorpay order but lost the
+      // response or failed while persisting its ID. The intent UUID is the
+      // Razorpay receipt, so recover the exact remote order before retrying.
+      const lookup = await fetch("https://api.razorpay.com/v1/orders?" +
+        new URLSearchParams({ receipt: prior.id, count: "100" }).toString(), {
+          headers: { "Authorization": "Basic " + btoa(keyId + ":" + keySecret) },
+        });
+      const collection = await lookup.json().catch(() => ({}));
+      const matches = Array.isArray(collection.items) ? collection.items.filter((item: Record<string, unknown>) =>
+        item.receipt === prior.id && item.currency === "INR" &&
+        item.amount === prior.amount_paise && typeof item.id === "string") : [];
+      if (!lookup.ok) return json(502, { error: "payment_order_recovery_unavailable" });
+      if (matches.length > 1) return json(409, { error: "payment_order_recovery_ambiguous" });
+      if (matches.length === 1) {
+        const recovered = matches[0];
+        const { error: recoveryError } = await admin.from("razorpay_payment_intents").update({
+          razorpay_order_id: recovered.id, status: "created", updated_at: new Date().toISOString(),
+        }).eq("id", prior.id).eq("status", "creating");
+        if (recoveryError) return json(500, { error: "payment_order_recovery_persistence_failed" });
+        return json(200, { razorpay_order_id: recovered.id, amount_paise: prior.amount_paise,
           currency: "INR", key_id: keyId, intent_id: prior.id });
       }
       return json(409, { error: "payment_order_creation_in_progress" });

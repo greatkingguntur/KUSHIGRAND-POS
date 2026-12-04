@@ -255,6 +255,37 @@ void main() {
     expect((await db.query('sync_queue', where: 'entity_type = ?', whereArgs: ['payment'])).length, 2);
   });
 
+  test('Razorpay payment provider is stored explicitly and retries remain idempotent', () async {
+    final order = await orders.createOrder(actor: owner, idempotencyKey: 'razorpay-order',
+      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
+    final paymentId = await orders.recordPayment(
+      actor: owner,
+      orderId: order.id,
+      idempotencyKey: 'razorpay-payment-key',
+      method: 'other',
+      paymentProvider: 'razorpay',
+      amountPaise: order.totalPaise,
+      referenceNumber: 'pay_test_123',
+    );
+    final retryId = await orders.recordPayment(
+      actor: owner,
+      orderId: order.id,
+      idempotencyKey: 'razorpay-payment-key',
+      method: 'other',
+      paymentProvider: 'razorpay',
+      amountPaise: order.totalPaise,
+      referenceNumber: 'pay_test_123',
+    );
+    expect(retryId, paymentId);
+    final row = (await (await database.database).query('payments',
+      where: 'id = ?', whereArgs: [paymentId])).single;
+    expect(row['payment_method'], 'other');
+    expect(row['payment_provider'], 'razorpay');
+    final event = (await (await database.database).query('sync_queue',
+      where: 'entity_type = ? AND entity_id = ?', whereArgs: ['payment', paymentId])).single;
+    expect(event['payload_json'], contains('"provider":"razorpay"'));
+  });
+
   test('order completion requires full payment and ready kitchen state', () async {
     final order = await orders.createOrder(actor: owner, idempotencyKey: 'complete-order',
       orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);

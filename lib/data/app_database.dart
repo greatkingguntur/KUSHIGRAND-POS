@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 23;
+  static const int schemaVersion = 24;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -169,6 +169,20 @@ class AppDatabase {
     }
     if (oldVersion < 23) {
       await _upgradeCloudSyncOperationsSchema(db);
+    }
+    if (oldVersion < 24) {
+      // Some historical upgrade fixtures/databases contain only the tables
+      // relevant to that migration. Add the provider column only when the
+      // payments table is present; full production databases retain it.
+      final paymentsTable = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'payments'",
+      );
+      if (paymentsTable.isNotEmpty) {
+        final columns = await db.rawQuery('PRAGMA table_info(payments)');
+        if (!columns.any((column) => column['name'] == 'payment_provider')) {
+          await db.execute("ALTER TABLE payments ADD COLUMN payment_provider TEXT NOT NULL DEFAULT 'manual' CHECK (payment_provider IN ('manual', 'razorpay'))");
+        }
+      }
     }
   }
 
@@ -844,6 +858,8 @@ class AppDatabase {
       order_id TEXT NOT NULL,
       payment_method TEXT NOT NULL
         CHECK (payment_method IN ('cash', 'upi', 'card', 'other')),
+      payment_provider TEXT NOT NULL DEFAULT 'manual'
+        CHECK (payment_provider IN ('manual', 'razorpay')),
       amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
       reference_number TEXT,
       status TEXT NOT NULL DEFAULT 'captured'
