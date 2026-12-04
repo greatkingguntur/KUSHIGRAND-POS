@@ -537,6 +537,7 @@ class OrderRepository {
     required int amountPaise,
     String? referenceNumber,
     String paymentProvider = 'manual',
+    String? providerIntentId,
   }) async {
     final key = idempotencyKey.trim();
     if (key.isEmpty) throw ArgumentError('An idempotency key is required.');
@@ -563,6 +564,7 @@ class OrderRepository {
         if (row['order_id'] != orderId || row['bill_id'] != null ||
             row['payment_method'] != method ||
             row['payment_provider'] != paymentProvider ||
+            row['provider_intent_id'] != providerIntentId ||
             row['amount_paise'] != amountPaise ||
             normalizedReference(row['reference_number'] as String?) !=
                 normalizedReference(referenceNumber)) {
@@ -592,6 +594,7 @@ class OrderRepository {
       await txn.insert('payments', {
         'id': paymentId, 'order_id': orderId, 'payment_method': method,
         'payment_provider': paymentProvider,
+        'provider_intent_id': providerIntentId,
         'amount_paise': amountPaise, 'reference_number': referenceNumber?.trim(),
         'status': 'captured', 'idempotency_key': key, 'device_id': deviceId,
         'created_at_utc_ms': now,
@@ -604,7 +607,8 @@ class OrderRepository {
       await txn.insert('sync_queue', {
         'id': _id(), 'entity_type': 'payment', 'entity_id': paymentId, 'operation': 'upsert',
         'payload_json': jsonEncode({'id': paymentId, 'order_id': orderId, 'method': method,
-          'provider': paymentProvider, 'amount_paise': amountPaise,
+          'provider': paymentProvider, 'provider_intent_id': providerIntentId,
+          'amount_paise': amountPaise,
           'reference_number': referenceNumber, 'created_at_utc_ms': now}),
         'idempotency_key': 'payment:$key', 'status': 'pending', 'attempt_count': 0,
         'created_at_utc_ms': now, 'updated_at_utc_ms': now,
@@ -1129,6 +1133,102 @@ class OrderRepository {
       });
       return total;
     });
+  }
+
+  /// Saves the server-confirmed refund state locally. Pending amounts remain
+  /// reserved so a second request cannot exceed the captured payment balance.
+  Future<void> recordRazorpayRefund({
+    required AuthSession actor,
+    required String paymentId,
+    required int amountPaise,
+    required String reason,
+    required String idempotencyKey,
+    required String status,
+    String? providerRefundId,
+  }) async {
+    if (!['owner', 'manager'].contains(actor.user.role)) {
+      throw const AuthException('Only the owner or a manager can process refunds.');
+    }
+    if (amountPaise < 100 || reason.trim().isEmpty ||
+        !['pending', 'processed', 'failed'].contains(status)) {
+      throw ArgumentError('Invalid Razorpay refund details.');
+    }
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireActiveActor(txn, actor);
+      final payments = await txn.query('payments', where: 'id = ?', whereArgs: [paymentId], limit: 1);
+      if (payments.isEmpty) throw StateError('Payment not found.');
+      final payment = payments.single;
+      if (payment['payment_provider'] != 'razorpay' ||
+          payment['provider_intent_id'] is! String ||
+          (payment['status'] != 'captured' && payment['status'] != 'refunded')) {
+        throw StateError('This payment is not eligible for a Razorpay refund.');
+      }
+      final prior = await txn.query('payment_refund_records',
+        where: 'idempotency_key = ?', whereArgs: [idempotencyKey], limit: 1);
+      final now = _now();
+      if (prior.isNotEmpty) {
+        final saved = prior.single;
+        if (saved['payment_id'] != paymentId || saved['amount_paise'] != amountPaise ||
+            saved['reason'] != reason.trim()) {
+          throw StateError('Refund idempotency key was reused with different details.');
+        }
+        await txn.update('payment_refund_records', {
+          'status': status,
+          if (providerRefundId != null) 'provider_refund_id': providerRefundId,
+          'updated_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [saved['id']]);
+      } else {
+        final totals = await txn.rawQuery(
+          "SELECT COALESCE(SUM(amount_paise),0) AS n FROM payment_refund_records WHERE payment_id = ? AND status IN ('pending','processed')",
+          [paymentId]);
+        final reserved = totals.single['n'] as int;
+        if (amountPaise > (payment['amount_paise'] as int) - reserved) {
+          throw StateError('Refund exceeds the remaining captured payment balance.');
+        }
+        await txn.insert('payment_refund_records', {
+          'id': _id(), 'payment_id': paymentId, 'order_id': payment['order_id'],
+          'provider_refund_id': providerRefundId, 'amount_paise': amountPaise,
+          'reason': reason.trim(), 'idempotency_key': idempotencyKey,
+          'status': status, 'created_by_user_id': actor.user.id,
+          'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+        });
+      }
+      final processed = await txn.rawQuery(
+        "SELECT COALESCE(SUM(amount_paise),0) AS n FROM payment_refund_records WHERE payment_id = ? AND status = 'processed'",
+        [paymentId]);
+      if ((processed.single['n'] as int) >= (payment['amount_paise'] as int)) {
+        await txn.update('payments', {'status': 'refunded'},
+          where: 'id = ?', whereArgs: [paymentId]);
+      }
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'payment_refund', 'entity_id': paymentId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'payment_id': paymentId, 'order_id': payment['order_id'],
+          'provider_refund_id': providerRefundId, 'amount_paise': amountPaise,
+          'reason': reason.trim(), 'idempotency_key': idempotencyKey,
+          'status': status, 'updated_at_utc_ms': now,
+        }),
+        'idempotency_key': 'payment-refund:$idempotencyKey',
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      await txn.insert('audit_logs', {
+        'id': _id(), 'actor_user_id': actor.user.id,
+        'action': 'razorpay_refund_' + status, 'entity_type': 'payment',
+        'entity_id': paymentId,
+        'details_json': jsonEncode({'amount_paise': amountPaise, 'reason': reason.trim(),
+          'provider_refund_id': providerRefundId, 'idempotency_key': idempotencyKey}),
+        'created_at_utc_ms': now,
+      });
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getPaymentRefundRecords(String orderId) async {
+    return (await _database.database).query('payment_refund_records',
+      where: 'order_id = ?', whereArgs: [orderId],
+      orderBy: 'created_at_utc_ms ASC');
   }
 
   Future<List<Map<String, Object?>>> getOrderRefunds(String orderId) async {
