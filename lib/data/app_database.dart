@@ -91,7 +91,6 @@ class AppDatabase {
       await db.execute('''CREATE TABLE sync_inbox (
         id TEXT PRIMARY KEY,
         source_device_id TEXT NOT NULL,
-        source_kind TEXT NOT NULL DEFAULT 'lan' CHECK (source_kind IN ('lan', 'cloud')),
         entity_type TEXT NOT NULL,
         entity_id TEXT NOT NULL,
         operation TEXT NOT NULL CHECK (operation IN ('upsert', 'delete')),
@@ -866,6 +865,7 @@ class AppDatabase {
     '''
     CREATE TABLE sync_inbox (
       id TEXT PRIMARY KEY,
+      source_kind TEXT NOT NULL DEFAULT 'lan' CHECK (source_kind IN ('lan', 'cloud')),
       source_device_id TEXT NOT NULL,
       entity_type TEXT NOT NULL,
       entity_id TEXT NOT NULL,
