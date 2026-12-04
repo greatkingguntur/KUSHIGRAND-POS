@@ -1,48 +1,34 @@
 # Supabase development foundation
 
-This folder contains the first PostgreSQL migration for Funtastik's online-first cloud architecture.
+This folder contains PostgreSQL migrations for Funtastik's online-first cloud architecture.
 
 ## Current scope
+- Tenant/restaurant records, owner memberships and POS device registry.
+- Audit events, durable sync receipts and cloud change feed.
+- RLS and server-side membership/role checks.
+- Platform Super Admin allowlist, subscription plans, restaurant subscriptions, trial bootstrap and platform audit ledger.
 
-- Tenant/restaurant records and owner membership bootstrap.
-- Restaurant membership roles: owner, manager, cashier, server and kitchen.
-- POS device registry for Master, Billing, Waiter and Kitchen apps.
-- Audit event foundation.
-- Durable sync operation receipts and cloud change feed.
-- Row Level Security (RLS) and server-side membership/role checks.
+## Super Admin security
+- Platform administrators are explicit rows in `platform_admins`; restaurant-owner registration never grants platform access.
+- Provision the first Super Admin out-of-band using a trusted operator/service-role process after the account exists in Supabase Auth. Never expose service-role credentials in Flutter or the browser.
+- Platform tables have RLS enabled and no client policies. Browser clients must call authenticated Edge Functions; those functions verify the caller against `platform_admins` before using server-side access.
+- The migration does not create a default Super Admin account or password.
+- Trial bootstrap is service-role-only and idempotent. Payment collection and subscription enforcement are not enabled by this foundation.
 
-This is a schema foundation only. It does **not** yet connect the Flutter apps, migrate SQLite data, create a production Supabase project, implement the sync API, or enforce subscriptions. Existing LAN sync remains unchanged.
-
-## Free local development
-
-Install the Supabase CLI and Docker Desktop, then run:
-
+## Local development
+Install Supabase CLI and a local container runtime, then run:
 ```bash
 supabase start
 supabase db reset
+supabase test db
 ```
+No hosted Supabase project or paid plan is required for local development. Check container-runtime licensing for your use case.
 
-Local Supabase and Docker run on the developer machine. They do not require a hosted Supabase project or paid plan. Docker Desktop licensing may have separate terms depending on how it is used; an alternative Docker Engine environment can be used where appropriate.
+Never commit `.env`, access tokens, database passwords, service-role keys or payment secrets. Do not place service-role keys in any POS app.
 
-To inspect the local database:
-
-```bash
-supabase status
-```
-
-Do not commit `.env`, access tokens, database passwords, service-role keys or payment secrets. Flutter applications must never contain a Supabase service-role key.
-
-## Security model
-
-- Authenticated users can only read rows belonging to an active restaurant membership.
-- Restaurant creation atomically creates the caller as its initial owner.
-- Only owner/manager members can register a POS device.
-- Newly registered devices remain `pending`; activation and device credential issuance are deliberately reserved for the trusted device-enrollment API.
-- Sync receipt and cloud change-feed writes are not granted to Flutter clients. A future trusted backend endpoint must validate actor, device, tenant, event schema, business permissions and idempotency before writing.
-- No client-provided restaurant ID is trusted without checking the authenticated membership.
-
-## Next work
-
-1. Add automated database tests for tenant isolation, bootstrap and device registration.
-2. Implement trusted device enrollment and authenticated sync endpoints.
-3. Add cloud client adapters in Flutter while retaining SQLite and LAN fallback.
+## Current security boundaries
+- Restaurant members access only their active tenant through guarded policies/RPCs.
+- Only owner/manager members can activate POS devices.
+- Trusted Edge Functions validate user, restaurant and device before sync ingestion or change-feed reads.
+- Cloud sync is not yet wired into Flutter; SQLite and LAN sync remain operational.
+- Super Admin UI, authenticated management Edge Functions, device credentials, and production subscription enforcement remain subsequent implementation steps.
