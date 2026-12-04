@@ -63,6 +63,7 @@ class CloudTerminalSecureStore {
 
   static const _ownerKey = 'funtastik.cloud.owner.refresh.v1';
   static const _deviceKey = 'funtastik.cloud.device.credential.v1';
+  static const _deviceBlockedKey = 'funtastik.cloud.device.blocked.v1';
 
   final CloudSecureKeyValueStore _store;
 
@@ -144,6 +145,9 @@ class CloudTerminalSecureStore {
       'token': secret,
       'token_version': tokenVersion,
     }));
+    // A newly issued credential is the explicit recovery path from a blocked
+    // terminal. Never keep an old authentication failure across re-enrollment.
+    await clearDeviceCredentialBlock();
   }
 
   Future<StoredCloudDeviceCredential?> readDeviceCredential() async {
@@ -175,9 +179,45 @@ class CloudTerminalSecureStore {
     }
   }
 
+  Future<void> markDeviceCredentialBlocked(String reason) async {
+    final cleanReason = reason.trim();
+    await _store.write(_deviceBlockedKey, jsonEncode({
+      'version': 1,
+      'reason': cleanReason.isEmpty ? 'cloud_access_denied' : cleanReason,
+      'blocked_at_utc': DateTime.now().toUtc().toIso8601String(),
+    }));
+  }
+
+  Future<String?> readDeviceCredentialBlockReason() async {
+    final raw = await _store.read(_deviceBlockedKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic> ||
+          decoded['version'] != 1 || decoded['reason'] is! String) {
+        throw const FormatException('Stored cloud access state is invalid.');
+      }
+      return _required(decoded['reason'] as String, 'reason', max: 128);
+    } on FormatException {
+      await clearDeviceCredentialBlock();
+      return null;
+    } on ArgumentError {
+      await clearDeviceCredentialBlock();
+      return null;
+    }
+  }
+
+  Future<bool> isDeviceCredentialBlocked() async =>
+      await readDeviceCredentialBlockReason() != null;
+
+  Future<void> clearDeviceCredentialBlock() => _store.delete(_deviceBlockedKey);
+
   Future<void> clearOwnerCredentials() => _store.delete(_ownerKey);
 
-  Future<void> clearDeviceCredential() => _store.delete(_deviceKey);
+  Future<void> clearDeviceCredential() async {
+    await _store.delete(_deviceKey);
+    await clearDeviceCredentialBlock();
+  }
 
   Future<void> clearAll() async {
     await clearDeviceCredential();
