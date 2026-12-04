@@ -66,6 +66,42 @@ void main() {
 
   tearDown(() async => database.close());
 
+  test('stores Razorpay partial refunds idempotently and prevents over-refunding locally', () async {
+    final created = await orders.createOrder(
+      actor: owner, idempotencyKey: 'razorpay-refund-order',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    await orders.recordPayment(
+      actor: owner, orderId: created.id, idempotencyKey: 'razorpay-payment-1',
+      method: 'other', paymentProvider: 'razorpay',
+      providerIntentId: 'intent-server-1', amountPaise: created.totalPaise,
+      referenceNumber: 'pay-provider-1',
+    );
+    final payment = (await orders.getOrderPayments(created.id)).single;
+    await orders.recordRazorpayRefund(
+      actor: owner, paymentId: payment['id'] as String,
+      amountPaise: 5000, reason: 'Customer requested partial refund',
+      idempotencyKey: 'refund-key-000001', status: 'pending',
+    );
+    await orders.recordRazorpayRefund(
+      actor: owner, paymentId: payment['id'] as String,
+      amountPaise: 5000, reason: 'Customer requested partial refund',
+      idempotencyKey: 'refund-key-000001', status: 'processed',
+      providerRefundId: 'rfnd-provider-1',
+    );
+    expect(await orders.getPaymentRefundRecords(created.id), hasLength(1));
+    expect((await orders.getOrderPayments(created.id)).single['status'], 'captured');
+    await expectLater(
+      orders.recordRazorpayRefund(
+        actor: owner, paymentId: payment['id'] as String,
+        amountPaise: created.totalPaise, reason: 'Over refund attempt',
+        idempotencyKey: 'refund-key-000002', status: 'pending',
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
+
   test('checkout attempt survives repository recreation and retains idempotency keys', () async {
     final attempt = <String, Object?>{
       'order_key': 'durable-order-key',
