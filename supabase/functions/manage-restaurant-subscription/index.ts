@@ -27,7 +27,7 @@ Deno.serve(async (request: Request) => {
   try { body = await request.json(); } catch { return json(400, { error: "invalid_json" }); }
   if (body.action === "list") {
     const { data, error } = await auth.admin.from("restaurant_subscriptions")
-      .select("*,restaurants(id,name,status),subscription_plans(id,code,name,monthly_price_paise,annual_price_paise)")
+      .select("*,restaurants(id,name,status),subscription_plans(id,code,name,monthly_price_paise,annual_price_paise,features,is_active)")
       .order("updated_at",{ascending:false}).limit(100);
     if (error) return json(500,{error:"subscription_list_failed"});
     return json(200,{subscriptions:data ?? []});
