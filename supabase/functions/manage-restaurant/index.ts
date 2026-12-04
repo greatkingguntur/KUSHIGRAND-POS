@@ -25,18 +25,16 @@ Deno.serve(async (request: Request) => {
       (reason !== undefined && (typeof reason !== "string" || reason.length > 500))) return json(400, { error: "invalid_request" });
 
   const nextStatus = action === "suspend" ? "suspended" : "active";
-  const { data: restaurant, error } = await admin.from("restaurants").update({ status: nextStatus, updated_at: new Date().toISOString() })
-    .eq("id", restaurantId).select("id,name,status").maybeSingle();
-  if (error) return json(400, { error: "restaurant_update_failed" });
-  if (!restaurant) return json(404, { error: "restaurant_not_found" });
-
-  const { error: auditError } = await admin.from("platform_audit_events").insert({
-    actor_user_id: authData.user.id,
-    action: action === "suspend" ? "restaurant_suspended" : "restaurant_reactivated",
-    target_type: "restaurant",
-    target_id: restaurantId,
-    details: { reason: typeof reason === "string" ? reason : null },
+  const { data: restaurant, error } = await admin.rpc("set_restaurant_platform_status", {
+    p_actor_user_id: authData.user.id,
+    p_restaurant_id: restaurantId,
+    p_status: nextStatus,
+    p_reason: typeof reason === "string" ? reason : null,
   });
-  if (auditError) return json(500, { error: "audit_write_failed_after_update", restaurant });
+  if (error) {
+    return json(error.code === "P0002" ? 404 : 400, {
+      error: error.code === "P0002" ? "restaurant_not_found" : "restaurant_update_failed",
+    });
+  }
   return json(200, { restaurant });
 });
