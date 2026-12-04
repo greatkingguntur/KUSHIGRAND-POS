@@ -531,6 +531,7 @@ class _BillingPageState extends State<BillingPage> {
         for (final payment in paymentLegs) {
           final provider = payment['provider'] as String? ?? 'manual';
           var reference = (payment['reference_number'] as String?)?.trim();
+          String? providerIntentId;
           if (provider == 'razorpay') {
             final profile = await profileRepository.getProfile();
             final verified = await _onlinePaymentGateway.pay(
@@ -546,6 +547,7 @@ class _BillingPageState extends State<BillingPage> {
               throw StateError('Verified online payment does not match this local order and amount.');
             }
             reference = verified.paymentId;
+            providerIntentId = verified.intentId;
           } else if (provider != 'manual') {
             throw StateError('Unsupported payment provider in saved checkout.');
           }
@@ -554,6 +556,7 @@ class _BillingPageState extends State<BillingPage> {
             idempotencyKey: payment['key'] as String,
             method: provider == 'razorpay' ? 'other' : payment['method'] as String,
             paymentProvider: provider,
+            providerIntentId: providerIntentId,
             amountPaise: payment['amount_paise'] as int,
             referenceNumber: reference == null || reference.isEmpty ? null : reference,
           );
