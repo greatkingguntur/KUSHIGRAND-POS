@@ -210,6 +210,23 @@ class RazorpayPaymentGateway {
     }, credential.token);
   }
 
+  Future<List<Map<String, dynamic>>> listRefunds({required String intentId}) async {
+    if (_disposed) throw StateError('Razorpay gateway is disposed.');
+    if (intentId.trim().isEmpty) throw ArgumentError('A payment intent is required.');
+    await ensureReady();
+    final credential = await _secureStore.readDeviceCredential();
+    if (credential == null) throw StateError('Terminal credential is unavailable.');
+    final response = await _request({
+      'action': 'list_refunds',
+      'restaurant_id': credential.restaurantId,
+      'device_id': credential.deviceId,
+      'intent_id': intentId,
+    }, credential.token);
+    final rows = response['refunds'];
+    if (rows is! List) throw const FormatException('Refund status response is invalid.');
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
   Future<Map<String, dynamic>> _request(Map<String, Object?> body, String deviceToken) async {
     final client = HttpClient();
     try {

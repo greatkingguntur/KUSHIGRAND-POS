@@ -180,7 +180,34 @@ Deno.serve(async (request: Request) => {
       amount_paise: amount, currency: "INR", key_id: keyId });
   }
 
+  if (action === "list_refunds") {
+    const { data: device } = await admin.from("pos_devices").select("app_role")
+      .eq("id", deviceId).eq("restaurant_id", restaurantId).maybeSingle();
+    if (!device || !["master", "billing"].includes(device.app_role)) {
+      return json(403, { error: "billing_terminal_required" });
+    }
+    const intentId = body.intent_id;
+    if (typeof intentId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(intentId)) {
+      return json(400, { error: "invalid_payment_intent" });
+    }
+    const { data: intent, error: intentError } = await admin.from("razorpay_payment_intents")
+      .select("id").eq("id", intentId).eq("restaurant_id", restaurantId)
+      .eq("device_id", deviceId).maybeSingle();
+    if (intentError || !intent) return json(404, { error: "payment_intent_not_found" });
+    const { data: refunds, error: refundError } = await admin.from("razorpay_refunds")
+      .select("id,razorpay_refund_id,idempotency_key,amount_paise,reason,status,created_at,updated_at")
+      .eq("payment_intent_id", intentId).eq("restaurant_id", restaurantId)
+      .eq("device_id", deviceId).order("created_at", { ascending: true });
+    if (refundError) return json(500, { error: "refund_status_lookup_failed" });
+    return json(200, { refunds: refunds ?? [] });
+  }
+
   if (action === "refund_payment") {
+    const { data: device } = await admin.from("pos_devices").select("app_role")
+      .eq("id", deviceId).eq("restaurant_id", restaurantId).maybeSingle();
+    if (!device || !["master", "billing"].includes(device.app_role)) {
+      return json(403, { error: "billing_terminal_required" });
+    }
     const intentId = body.intent_id;
     const amount = body.amount_paise;
     const idempotencyKey = body.idempotency_key;
