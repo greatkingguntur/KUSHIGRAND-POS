@@ -27,8 +27,8 @@ supabase secrets set RAZORPAY_KEY_ID=... RAZORPAY_KEY_SECRET=... RAZORPAY_WEBHOO
 ```
 
 Configure a Razorpay webhook URL ending in
-`/functions/v1/razorpay-webhook`. Subscribe to `payment.captured` and
-`payment.failed`. Use the same webhook secret configured above.
+`/functions/v1/razorpay-webhook`. Subscribe to `payment.captured`, `payment.failed`, `refund.created`,
+`refund.processed`, and `refund.failed`. Use the same webhook secret configured above.
 
 ## Payment safety
 
@@ -43,11 +43,20 @@ Configure a Razorpay webhook URL ending in
   Event IDs are stored uniquely to make duplicate delivery harmless.
 - Cash, counter UPI and card payments continue to use the existing offline flow.
 
-## Rollout limitations
+## Refund handling
 
-This first gateway slice creates and verifies online payments and records
-verified provider events. It does not yet initiate or reconcile Razorpay refunds,
-and the Billing checkout UI must call the gateway service and then persist the
-verified result in the local payment ledger. Do not enable live transactions
-until end-to-end test-mode checkout, webhook delivery and refund reconciliation
-are completed.
+- Refunds can only be initiated against a server-verified captured payment.
+- The database reserves each refund amount under a row lock, so concurrent
+  requests cannot refund more than the captured balance.
+- Full and partial refunds use integer paise and a unique idempotency key.
+- The server sends Razorpay's `X-Refund-Idempotency` header and retries must
+  reuse the same key and identical amount/reason payload.
+- Ambiguous provider outcomes remain reserved as pending; they are not released
+  for another refund until reconciliation confirms the final state.
+- `refund.created`, `refund.processed`, and `refund.failed` webhooks update the
+  refund ledger. The payment intent becomes fully refunded only after processed
+  refund amounts reach the captured amount.
+
+The backend refund action is available to authenticated paired terminals. The
+Billing UI still needs to expose this action and persist its result in the local
+refund/payment ledger before live transactions are enabled.
