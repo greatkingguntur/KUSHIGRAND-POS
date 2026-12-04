@@ -10,6 +10,7 @@ void main() {
     Uri? url,
     String accessToken = 'user-access-token',
     String deviceToken = 'd' * 64,
+    HttpClient? httpClient,
   }) => CloudPosApiClient(
     supabaseUrl: url ?? Uri.parse('https://example.supabase.co'),
     publishableKey: 'publishable-key',
@@ -17,6 +18,7 @@ void main() {
     deviceToken: deviceToken,
     restaurantId: '01234567-89ab-cdef-0123-456789abcdef',
     deviceId: validId,
+    httpClient: httpClient,
   );
 
   test('requires an HTTPS Supabase endpoint', () {
