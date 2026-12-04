@@ -123,6 +123,34 @@ Deno.serve(async (request: Request) => {
     });
   }
 
+  if (action === "abandon") {
+    const deviceId = body.device_id;
+    const token = typeof body.token === "string" ? body.token : "";
+    if (!isUuid(deviceId) || !/^[0-9a-f]{64}$/i.test(token)) {
+      return reply(400, { error: "invalid_abandon_request" });
+    }
+    const { data: device, error: deviceError } = await admin
+      .from("pos_devices")
+      .select("restaurant_id")
+      .eq("id", deviceId)
+      .maybeSingle();
+    if (deviceError || !device) return reply(404, { error: "device_not_found" });
+    const { data: credential, error: credentialError } = await admin
+      .from("pos_device_credentials")
+      .select("id")
+      .eq("restaurant_id", device.restaurant_id)
+      .eq("device_id", deviceId)
+      .eq("token_hash", await digest(token))
+      .maybeSingle();
+    if (credentialError || !credential) return reply(403, { error: "credential_proof_invalid" });
+    const { data: revoked, error: revokeError } = await admin.rpc("revoke_pos_device_credential", {
+      p_restaurant_id: device.restaurant_id,
+      p_device_id: deviceId,
+    });
+    if (revokeError || revoked !== true) return reply(409, { error: "credential_revoke_failed" });
+    return reply(200, { revoked: true });
+  }
+
   if (action === "claim") {
     const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
     const expectedRole = body.expected_app_role;
