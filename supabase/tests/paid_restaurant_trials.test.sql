@@ -26,7 +26,7 @@ select ok(
   'paid trial activation requires exact configured payment amount'
 );
 select ok(
-  position('status = ''trialing''' in pg_get_constraintdef((
+  position('trial_payment_reference' in pg_get_constraintdef((
     select oid from pg_constraint where conname='restaurant_subscriptions_paid_trial_check'
   ))) > 0,
   'trialing subscriptions require recorded paid trial details'
