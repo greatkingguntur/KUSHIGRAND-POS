@@ -38,9 +38,10 @@ int? calculateBillingCheckoutDuePaise({
 }
 
 class BillingPage extends StatefulWidget {
-  const BillingPage({super.key, required this.actor, this.initialTableId});
+  const BillingPage({super.key, required this.actor, this.initialTableId, this.refreshToken = 0});
   final AuthSession actor;
   final String? initialTableId;
+  final int refreshToken;
 
   @override
   State<BillingPage> createState() => _BillingPageState();
@@ -191,6 +192,14 @@ class _BillingPageState extends State<BillingPage> {
   }
 
   @override
+  void didUpdateWidget(covariant BillingPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshToken != widget.refreshToken) {
+      loadMenu(showLoading: false, restoreCheckout: false);
+    }
+  }
+
+  @override
   void dispose() {
     TerminalSyncRuntime.instance.removeListener(_onTerminalSyncChanged);
     searchController.dispose();
@@ -235,9 +244,12 @@ class _BillingPageState extends State<BillingPage> {
         if (selectedCategoryId != null && !loadedCategories.any((category) => category.id == selectedCategoryId)) selectedCategoryId = null;
         if (restoreCheckout) {
           pendingCheckout = attempt;
-          cartLines
-            ..clear()
-            ..addAll(restoredLines);
+          // Only a persisted checkout replaces the in-memory cart.
+          if (attempt != null) {
+            cartLines
+              ..clear()
+              ..addAll(restoredLines);
+          }
         }
         if (restoreCheckout && attempt != null) {
           orderType = attempt['order_type'] as String;
