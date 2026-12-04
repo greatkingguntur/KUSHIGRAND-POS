@@ -134,6 +134,33 @@ class CloudPosPairingService {
     return device;
   }
 
+  /// Revokes a just-claimed credential when encrypted local persistence fails.
+  /// The raw token is proof of possession; no owner session is required.
+  Future<bool> abandonClaimedDevice({
+    required String deviceId,
+    required String token,
+  }) async {
+    final id = deviceId.trim();
+    final secret = token.trim();
+    if (!_uuid.hasMatch(id) || !RegExp(r'^[0-9a-fA-F]{64}
+    _closed = true;
+    _httpClient.close(force: true);
+  }
+}
+).hasMatch(secret)) {
+      throw ArgumentError('Invalid claimed device credential.');
+    }
+    final result = await _request({
+      'action': 'abandon',
+      'device_id': id,
+      'token': secret,
+    });
+    if (result is! Map<String, dynamic> || result['revoked'] is! bool) {
+      throw const FormatException('Credential cleanup response is invalid.');
+    }
+    return result['revoked'] as bool;
+  }
+
   void close() {
     if (_closed) return;
     _closed = true;
