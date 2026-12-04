@@ -1,0 +1,43 @@
+begin;
+select plan(10);
+
+select has_function('public','restaurant_has_app_entitlement',array['uuid','text'],'app entitlement helper exists');
+select ok(
+  position('enabled_apps' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure)) > 0,
+  'entitlement helper requires explicit enabled_apps'
+);
+select ok(
+  position('trial_ends_at > now()' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure)) > 0,
+  'expired trials do not grant app access'
+);
+select ok(
+  position('current_period_ends_at > now()' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure)) > 0,
+  'expired paid periods do not grant app access'
+);
+select ok(
+  position('restaurant_has_app_entitlement(p_restaurant_id,v_role)' in pg_get_functiondef('public.register_pos_device(uuid,text,text,text,text)'::regprocedure)) > 0,
+  'registration requires an app entitlement'
+);
+select ok(
+  position('restaurant_has_app_entitlement(p_restaurant_id,v_device_role)' in pg_get_functiondef('public.activate_pos_device(uuid,uuid)'::regprocedure)) > 0,
+  'activation rechecks the app entitlement'
+);
+select ok(
+  position('v_role in (''waiter'', ''kitchen'')' in pg_get_functiondef('public.register_pos_device(uuid,text,text,text,text)'::regprocedure)) > 0,
+  'Waiter and Kitchen still require an active Master'
+);
+select ok(
+  position('enabled_apps' in pg_get_functiondef('public.save_subscription_plan(uuid,uuid,text,text,text,integer,integer,integer,integer,integer,jsonb,boolean)'::regprocedure)) > 0,
+  'Super Admin plan saves validate app entitlements'
+);
+select ok(
+  not has_function_privilege('anon','public.restaurant_has_app_entitlement(uuid,text)','EXECUTE'),
+  'anonymous users cannot inspect entitlements'
+);
+select ok(
+  has_function_privilege('authenticated','public.register_pos_device(uuid,text,text,text,text)','EXECUTE'),
+  'authenticated owners use guarded device registration'
+);
+
+select * from finish();
+rollback;
