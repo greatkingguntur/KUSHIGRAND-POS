@@ -247,7 +247,11 @@ Deno.serve(async (request: Request) => {
     }).eq("id", reservation.id).in("status", ["creating", "pending"]);
     if (persistError) return json(202, { error: "refund_persistence_pending_reconciliation", refund_record_id: reservation.id });
     if (providerRefund.status === "failed") {
-      return json(409, { status: "failed", refund_id: providerRefund.id, refund_record_id: reservation.id });
+      // The provider has returned a definitive terminal outcome. Return it as
+      // a successful API response so the POS can persist the failed state and
+      // offer an explicit retry with the same idempotency key.
+      return json(200, { status: "failed", refund_id: providerRefund.id,
+        refund_record_id: reservation.id, amount_paise: providerRefund.amount });
     }
     return json(providerRefund.status === "processed" ? 200 : 202, {
       status: providerRefund.status, refund_id: providerRefund.id,
