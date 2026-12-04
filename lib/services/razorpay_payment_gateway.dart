@@ -12,11 +12,12 @@ const _supabasePublishableKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY
 
 class RazorpayVerifiedPayment {
   const RazorpayVerifiedPayment({required this.paymentId, required this.orderId,
-    required this.amountPaise, required this.localOrderId, this.localBillId});
+    required this.amountPaise, required this.localOrderId, required this.intentId, this.localBillId});
   final String paymentId;
   final String orderId;
   final int amountPaise;
   final String localOrderId;
+  final String intentId;
   final String? localBillId;
 }
 
@@ -97,6 +98,7 @@ class RazorpayPaymentGateway {
         orderId: orderId,
         amountPaise: amountPaise,
         localOrderId: created['local_order_id'] as String,
+        intentId: intentId,
         localBillId: created['local_bill_id'] as String?,
       );
     }
@@ -161,6 +163,7 @@ class RazorpayPaymentGateway {
         orderId: response.orderId!,
         amountPaise: verified['amount_paise'] as int,
         localOrderId: verified['local_order_id'] as String,
+        intentId: intentId,
         localBillId: verified['local_bill_id'] as String?,
       ));
     } catch (error, stack) {
@@ -177,6 +180,80 @@ class RazorpayPaymentGateway {
           ? message
           : 'Razorpay checkout failed (code ${response.code?.toString() ?? 'unknown'}).',
     ));
+  }
+
+  /// Starts a server-reserved Razorpay refund. Retry pending requests with
+  /// the same idempotency key and identical amount/reason.
+  Future<Map<String, dynamic>> refund({
+    required String intentId,
+    required int amountPaise,
+    required String reason,
+    required String idempotencyKey,
+  }) async {
+    if (_disposed) throw StateError('Razorpay gateway is disposed.');
+    if (intentId.trim().isEmpty || amountPaise < 100 ||
+        reason.trim().isEmpty || reason.trim().length > 500 ||
+        !RegExp(r'^[A-Za-z0-9_-]{10,128}
+    final client = HttpClient();
+    try {
+      final base = _supabaseUrl.replaceFirst(RegExp(r'/+$'), '');
+      final request = await client.postUrl(Uri.parse('$base/functions/v1/razorpay-payments'))
+          .timeout(const Duration(seconds: 15));
+      request.headers
+        ..set(HttpHeaders.acceptHeader, 'application/json')
+        ..set(HttpHeaders.contentTypeHeader, 'application/json')
+        ..set(HttpHeaders.authorizationHeader, 'Bearer $_supabasePublishableKey')
+        ..set('apikey', _supabasePublishableKey)
+        ..set('x-pos-device-token', deviceToken);
+      request.write(jsonEncode(body));
+      final response = await request.close().timeout(const Duration(seconds: 30));
+      final responseText = await response.transform(utf8.decoder).join()
+          .timeout(const Duration(seconds: 15));
+      final decoded = jsonDecode(responseText);
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Payment server returned an invalid response.');
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final code = decoded['error'];
+        throw HttpException('Payment request failed: ${code is String ? code : 'unknown_error'}');
+      }
+      return decoded;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static String newIdempotencyKey() {
+    final random = Random.secure();
+    return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _razorpay.clear();
+    final pending = _pending;
+    if (pending != null && !pending.isCompleted) {
+      pending.completeError(StateError('Payment checkout was closed.'));
+    }
+    _pending = null;
+  }
+}
+).hasMatch(idempotencyKey)) {
+      throw ArgumentError('A valid payment, refund amount, reason and idempotency key are required.');
+    }
+    await ensureReady();
+    final credential = await _secureStore.readDeviceCredential();
+    if (credential == null) throw StateError('Terminal credential is unavailable.');
+    return _request({
+      'action': 'refund_payment',
+      'restaurant_id': credential.restaurantId,
+      'device_id': credential.deviceId,
+      'intent_id': intentId,
+      'amount_paise': amountPaise,
+      'reason': reason.trim(),
+      'idempotency_key': idempotencyKey,
+    }, credential.token);
   }
 
   Future<Map<String, dynamic>> _request(Map<String, Object?> body, String deviceToken) async {
