@@ -552,7 +552,7 @@ class _PosShellState extends State<PosShell> {
       5 => DiningTablesPage(actor: widget.session),
       6 => SalesReportsPage(actor: widget.session),
       7 => InventoryPage(actor: widget.session),
-      8 => SettingsHubPage(actor: widget.session),
+      8 => SettingsHubPage(actor: widget.session, appRole: posAppMode),
       9 => BackupManagementPage(actor: widget.session),
       _ => FeaturePlaceholder(title: destinations[index].label),
     };
