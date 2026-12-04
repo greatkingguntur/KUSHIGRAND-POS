@@ -93,8 +93,12 @@ Deno.serve(async (request: Request) => {
           });
         const paymentCollection = await paymentLookup.json().catch(() => ({}));
         if (!paymentLookup.ok) return json(502, { error: "payment_recovery_unavailable" });
-        const remotePayments = Array.isArray(paymentCollection.items)
-          ? paymentCollection.items as Record<string, unknown>[] : [];
+        if (!Array.isArray(paymentCollection.items) ||
+            (typeof paymentCollection.count === "number" &&
+              paymentCollection.count > paymentCollection.items.length)) {
+          return json(409, { error: "payment_recovery_requires_manual_review" });
+        }
+        const remotePayments = paymentCollection.items as Record<string, unknown>[];
         const captured = remotePayments.filter((payment) => payment.status === "captured");
         if (captured.length > 1) return json(409, { error: "multiple_captured_payments_require_reconciliation" });
         if (captured.length === 1) {
