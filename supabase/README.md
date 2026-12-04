@@ -6,7 +6,7 @@ This folder contains PostgreSQL migrations for Funtastik's online-first cloud ar
 - Tenant/restaurant records, owner memberships and POS device registry.
 - Audit events, durable sync receipts and cloud change feed.
 - RLS and server-side membership/role checks.
-- Platform Super Admin allowlist, subscription plans, restaurant subscriptions, trial bootstrap and platform audit ledger.
+- Platform Super Admin allowlist, dashboard metrics, paginated restaurant directory, restaurant controls, subscription plan management, restaurant subscription overrides, trial bootstrap and platform audit ledger.
 
 ## Super Admin security
 - Platform administrators are explicit rows in `platform_admins`; restaurant-owner registration never grants platform access.
@@ -31,4 +31,6 @@ Never commit `.env`, access tokens, database passwords, service-role keys or pay
 - Only owner/manager members can activate POS devices.
 - Trusted Edge Functions validate user, restaurant and device before sync ingestion or change-feed reads.
 - Cloud sync is not yet wired into Flutter; SQLite and LAN sync remain operational.
-- Super Admin UI, authenticated management Edge Functions, device credentials, and production subscription enforcement remain subsequent implementation steps.
+- Super Admin browser UI and owner onboarding remain subsequent implementation steps. Management Edge Functions are available for dashboard, directory, plan and subscription operations; they must be deployed only after the hosted Supabase project and secure Super Admin identity are configured.
+- Device credentials are server-issued and hashed at rest. Native sync clients are not yet integrated with these credentials.
+- Subscription enforcement and payment collection remain disabled until end-to-end acceptance testing and explicit launch approval.
