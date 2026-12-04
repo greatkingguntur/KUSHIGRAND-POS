@@ -133,10 +133,18 @@ Deno.serve(async (request: Request) => {
         payment.status !== "captured") {
       return json(409, { error: "payment_not_captured_or_amount_mismatch", payment_status: payment.status ?? "unknown" });
     }
-    const { error: updateError } = await admin.from("razorpay_payment_intents").update({
+    const { data: updated, error: updateError } = await admin.from("razorpay_payment_intents").update({
       razorpay_payment_id: paymentId, status: "captured", updated_at: new Date().toISOString(),
-    }).eq("id", intent.id).in("status", ["created", "authorized", "captured"]);
+    }).eq("id", intent.id).in("status", ["created", "authorized"])
+      .select("id").maybeSingle();
     if (updateError) return json(500, { error: "payment_confirmation_persistence_failed" });
+    if (!updated) {
+      const { data: latest } = await admin.from("razorpay_payment_intents")
+        .select("razorpay_payment_id,status").eq("id", intent.id).maybeSingle();
+      if (latest?.status !== "captured" || latest.razorpay_payment_id !== paymentId) {
+        return json(409, { error: "payment_intent_already_settled" });
+      }
+    }
     return json(200, { status: "captured", payment_id: paymentId, amount_paise: intent.amount_paise,
       local_order_id: intent.local_order_id, local_bill_id: intent.local_bill_id });
   }
