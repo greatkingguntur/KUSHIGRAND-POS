@@ -79,7 +79,6 @@ Deno.serve(async (request: Request) => {
         return new Response("payment_intent_reconciliation_failed", { status: 500 });
       }
     }
-  }
   } else if (["refund.created", "refund.processed", "refund.failed"].includes(event.event)) {
     const payload = event.payload as Record<string, unknown> | undefined;
     const refundBox = payload?.refund as Record<string, unknown> | undefined;
