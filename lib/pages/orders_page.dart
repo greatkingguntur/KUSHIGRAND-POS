@@ -280,7 +280,7 @@ class _OrdersPageState extends State<OrdersPage> {
     }
   }
 
-  Future<void> _retryRazorpayRefund(
+  Future<void> _checkRazorpayRefundStatus(
     Map<String, Object?> order,
     Map<String, Object?> payment,
     Map<String, Object?> refund,
@@ -288,32 +288,40 @@ class _OrdersPageState extends State<OrdersPage> {
     final intentId = payment['provider_intent_id'] as String?;
     if (intentId == null || intentId.isEmpty) return;
     final key = refund['idempotency_key'] as String;
-    final amount = refund['amount_paise'] as int;
-    final reason = refund['reason'] as String;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => updating.add(order['id'] as String));
     try {
-      final response = await refundGateway.refund(
-        intentId: intentId, amountPaise: amount, reason: reason,
-        idempotencyKey: key,
-      );
-      final status = response['status'];
+      // A pending refund must be checked against the webhook-reconciled
+      // ledger. Do not POST another refund merely to refresh its status.
+      final remoteRefunds = await refundGateway.listRefunds(intentId: intentId);
+      final remote = remoteRefunds.where((row) => row['idempotency_key'] == key).firstOrNull;
+      if (remote == null) {
+        if (mounted) messenger.showSnackBar(const SnackBar(
+          content: Text('Refund is still awaiting provider confirmation.'),
+        ));
+        return;
+      }
+      final status = remote['status'];
       if (!['pending', 'processed', 'failed'].contains(status)) {
-        throw const FormatException('Refund service returned an unknown status.');
+        throw const FormatException('Refund status service returned an unknown state.');
       }
       await repository.recordRazorpayRefund(
         actor: widget.actor, paymentId: payment['id'] as String,
-        amountPaise: amount, reason: reason, idempotencyKey: key,
-        status: status as String, providerRefundId: response['refund_id'] as String?,
+        amountPaise: remote['amount_paise'] as int,
+        reason: remote['reason'] as String,
+        idempotencyKey: key, status: status as String,
+        providerRefundId: remote['razorpay_refund_id'] as String?,
       );
       await refresh(showLoading: false);
       if (mounted) messenger.showSnackBar(SnackBar(content: Text(
-        status == 'processed' ? 'Refund confirmed: ${money(amount)}' :
+        status == 'processed' ? 'Refund confirmed: ${money(remote['amount_paise'])}' :
         status == 'pending' ? 'Refund is still pending confirmation.' :
-        'Refund failed at the provider.',
+        'Refund failed at the provider. You can now submit a new attempt.',
       )));
     } catch (e) {
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text('Refund retry failed: $e')));
+      if (mounted) messenger.showSnackBar(SnackBar(
+        content: Text('Could not check refund status: $e'),
+      ));
     } finally {
       if (mounted) setState(() => updating.remove(order['id'] as String));
     }
@@ -816,7 +824,8 @@ class _OrdersPageState extends State<OrdersPage> {
                             if (refund['status'] == 'pending' || refund['status'] == 'failed')
                               TextButton(onPressed: updating.contains(id) ? null : () {
                                 Navigator.pop(dialogContext, 'razorpay_retry:${refund['id']}');
-                              }, child: const Text('Retry / check')),
+                              }, child: Text(refund['status'] == 'pending'
+                                ? 'Check status' : 'Retry new attempt')),
                           ])),
                       ],
                     ));
@@ -919,7 +928,20 @@ class _OrdersPageState extends State<OrdersPage> {
         final refundId = detailsAction.substring('razorpay_retry:'.length);
         final refund = paymentRefunds.firstWhere((r) => r['id'] == refundId);
         final payment = payments.firstWhere((p) => p['id'] == refund['payment_id']);
-        await _retryRazorpayRefund(order, payment, refund);
+        if (refund['status'] == 'pending') {
+          await _checkRazorpayRefundStatus(order, payment, refund);
+        } else if (refund['status'] == 'failed') {
+          final paymentRefundRows = paymentRefunds.where((r) => r['payment_id'] == payment['id']);
+          final reserved = paymentRefundRows
+            .where((r) => r['status'] == 'pending' || r['status'] == 'processed')
+            .fold<int>(0, (sum, r) => sum + (r['amount_paise'] as int));
+          final remaining = (payment['amount_paise'] as int) - reserved;
+          if (remaining >= 100) {
+            // A definitive failure releases its reservation. A new attempt
+            // gets a fresh idempotency key and explicit amount/reason review.
+            await _refundRazorpayPayment(order, payment, remaining);
+          }
+        }
       }
     } catch (e) {
       if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.toString())));
