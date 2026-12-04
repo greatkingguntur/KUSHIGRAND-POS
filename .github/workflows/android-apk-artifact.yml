@@ -103,7 +103,7 @@ jobs:
       - name: Build Master POS APK
         run: |
           flutter build apk --debug --dart-define=POS_APP=main
-          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-master-pos.apk
+          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-master-pos.apk
 
       - name: Configure Billing POS application ID
         shell: bash
@@ -122,7 +122,7 @@ jobs:
       - name: Build Billing POS APK
         run: |
           flutter build apk --debug --dart-define=POS_APP=billing
-          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-billing-pos.apk
+          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-billing-pos.apk
 
       - name: Configure Waiter POS application ID
         shell: bash
@@ -141,7 +141,7 @@ jobs:
       - name: Build Waiter POS APK
         run: |
           flutter build apk --debug --dart-define=POS_APP=server
-          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-waiter-pos.apk
+          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-waiter-pos.apk
 
       - name: Configure Kitchen POS application ID
         shell: bash
@@ -160,14 +160,14 @@ jobs:
       - name: Build Kitchen POS APK
         run: |
           flutter build apk --debug --dart-define=POS_APP=kitchen
-          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/kushigrand-kitchen-pos.apk
+          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-kitchen-pos.apk
 
       - name: Verify all four APKs exist and report sizes
         shell: bash
         run: |
           set -euo pipefail
           for apk in master billing waiter kitchen; do
-            test -s "build/pos-artifacts/kushigrand-${apk}-pos.apk"
+            test -s "build/pos-artifacts/funtastik-${apk}-pos.apk"
           done
           ls -lh build/pos-artifacts/*.apk
           sha256sum build/pos-artifacts/*.apk
@@ -176,7 +176,7 @@ jobs:
       - name: Publish all four Android APKs
         uses: actions/upload-artifact@v4
         with:
-          name: kushigrand-all-pos-apks-${{ github.sha }}
+          name: funtastik-all-pos-apks-${{ github.sha }}
           path: build/pos-artifacts/*.apk
           if-no-files-found: error
           retention-days: 14

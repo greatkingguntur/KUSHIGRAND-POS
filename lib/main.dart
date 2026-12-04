@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 // Flutter 3.50 deprecates the umbrella import; keep it until the stable
 // Material UI package migration is complete for this app.
@@ -26,6 +29,9 @@ import 'services/lan_sync_transport.dart';
 
 const String posAppMode = String.fromEnvironment('POS_APP', defaultValue: 'main');
 
+const _savedLoginKey = 'funtastik.auth.saved_credentials.v1';
+const _secureStorage = FlutterSecureStorage();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppDatabase.instance.database;
@@ -39,7 +45,7 @@ class KushiGrandPosApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'KUSHIGRAND POS',
+      title: 'Funtastik POS™',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
@@ -81,18 +87,72 @@ class _AuthGateState extends State<AuthGate> {
     try {
       // Billing can be sold on its own: in that package it owns a local
       // staff directory. When paired, all staff authentication comes from Master.
-      final config = posAppMode == 'billing'
-          ? await TerminalConnectionSettings().read()
-          : null;
+      final config = posAppMode == 'main'
+          ? null
+          : await TerminalConnectionSettings().read();
       final isStandaloneBilling = posAppMode == 'billing' && config == null;
       final needsSetup = posAppMode == 'main' || isStandaloneBilling
           ? await auth.needsOwnerSetup()
           : false;
+
+      // Credentials are stored only in Android/iOS encrypted secure storage.
+      // Every launch re-authenticates against the local users table or Master
+      // POS, so changed permissions/deactivated accounts are not trusted from
+      // a stale in-memory snapshot.
+      AuthSession? restored;
+      final savedRaw = await _secureStorage.read(key: _savedLoginKey);
+      if (savedRaw != null) {
+        try {
+          final saved = jsonDecode(savedRaw);
+          if (saved is Map<String, dynamic> &&
+              saved['name'] is String && saved['pin'] is String) {
+            final savedName = saved['name'] as String;
+            final savedPin = saved['pin'] as String;
+            if (posAppMode == 'main' || isStandaloneBilling) {
+              restored = await auth.signIn(displayName: savedName, pin: savedPin);
+            } else if (config != null) {
+              final client = LanSyncClient(
+                masterUri: config.masterUri,
+                deviceId: config.deviceId,
+                pairingToken: config.pairingToken,
+                certificateFingerprint: config.certificateFingerprint,
+              );
+              try {
+                restored = await client.authenticateStaff(
+                  displayName: savedName,
+                  pin: savedPin,
+                );
+              } finally {
+                client.close(force: true);
+              }
+            }
+            final requiredRole = switch (posAppMode) {
+              'billing' => 'cashier',
+              'server' => 'server',
+              'kitchen' => 'kitchen',
+              'main' => null,
+              _ => 'unsupported',
+            };
+            if ((requiredRole != null && restored?.user.role != requiredRole &&
+                    !(isStandaloneBilling && restored?.isOwner == true)) ||
+                (posAppMode == 'main' && restored != null &&
+                    !restored.isOwner && restored.user.role != 'manager')) {
+              restored = null;
+              await _secureStorage.delete(key: _savedLoginKey);
+            }
+          }
+        } catch (_) {
+          // A failed remote re-authentication can be a temporary network
+          // outage. Keep the encrypted credentials so the user can retry.
+          restored = null;
+        }
+      }
       if (mounted) {
         setState(() {
           standaloneBilling = isStandaloneBilling;
           setup = needsSetup;
           adminLogin = needsSetup;
+          session = restored;
           loading = false;
         });
       }
@@ -170,6 +230,10 @@ class _AuthGateState extends State<AuthGate> {
       if (!adminLogin && signedIn.isOwner) {
         throw const AuthException('Use Admin Login for the owner account.');
       }
+      await _secureStorage.write(
+        key: _savedLoginKey,
+        value: jsonEncode({'name': name.text.trim(), 'pin': pin.text}),
+      );
       if (mounted) setState(() { session = signedIn; submitting = false; });
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); submitting = false; });
@@ -244,9 +308,20 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     if (session != null) {
-      return PosShell(session: session!, standaloneBilling: standaloneBilling, onSignOut: () => setState(() {
-        session = null; showPin = false; pin.clear();
-      }));
+      return PosShell(
+        session: session!,
+        standaloneBilling: standaloneBilling,
+        onSignOut: () async {
+          await _secureStorage.delete(key: _savedLoginKey);
+          if (mounted) {
+            setState(() {
+              session = null;
+              showPin = false;
+              pin.clear();
+            });
+          }
+        },
+      );
     }
     if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
 
@@ -277,8 +352,8 @@ class _AuthGateState extends State<AuthGate> {
                         child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 36)),
                       const SizedBox(width: 12),
                       const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('KUSHIGRAND', style: TextStyle(fontSize: 17, height: 1.05, color: Color(0xFF252525), fontWeight: FontWeight.w500)),
-                        Text('POS', style: TextStyle(fontSize: 32, height: 1.05, color: Colors.black, fontWeight: FontWeight.w900)),
+                        Text('FUNTASTIK', style: TextStyle(fontSize: 17, height: 1.05, color: Color(0xFF252525), fontWeight: FontWeight.w500)),
+                        Text('POS™', style: TextStyle(fontSize: 32, height: 1.05, color: Colors.black, fontWeight: FontWeight.w900)),
                       ]),
                     ])),
                     Card(color: Colors.white, elevation: 5, shadowColor: const Color(0x18000000),
@@ -326,7 +401,7 @@ class _AuthGateState extends State<AuthGate> {
                               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), disabledForegroundColor: Colors.black54,
                                 side: const BorderSide(color: Color(0xFFDADADA)))),
                             const SizedBox(height: 22),
-                            const Center(child: Text('Admin access for KushiGrand', style: TextStyle(fontSize: 15))),
+                            const Center(child: Text('Admin access for Funtastik POS™', style: TextStyle(fontSize: 15))),
                           ] else
                             TextButton(onPressed: () => setState(() { showPin = false; pin.clear(); error = null; }), child: const Text('Change admin name')),
                           TextButton(onPressed: () => setState(() { adminLogin = false; showPin = false; pin.clear(); error = null; }),
@@ -335,7 +410,7 @@ class _AuthGateState extends State<AuthGate> {
                     const SizedBox(height: 34),
                     const Divider(color: blue, thickness: 1.4, indent: 20, endIndent: 20),
                     const SizedBox(height: 16),
-                    const Text('© 2026 KushiGrand POS', textAlign: TextAlign.center,
+                    const Text('© 2026 Funtastik POS™', textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
                     const Text('Privacy     Terms & conditions', textAlign: TextAlign.center),
@@ -360,7 +435,7 @@ class _AuthGateState extends State<AuthGate> {
                   decoration: BoxDecoration(color: theme.colorScheme.primaryContainer, borderRadius: BorderRadius.circular(22)),
                   child: Icon(Icons.restaurant_menu_rounded, size: 42, color: theme.colorScheme.primary))),
                 const SizedBox(height: 18),
-                Text('KUSHIGRAND POS', textAlign: TextAlign.center,
+                Text('Funtastik POS™', textAlign: TextAlign.center,
                   style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 1.1)),
                 const SizedBox(height: 6),
                 Text('Staff sign in', textAlign: TextAlign.center,
@@ -490,7 +565,7 @@ class _PosShellState extends State<PosShell> {
       final standaloneOwner = widget.standaloneBilling && widget.session.isOwner;
       return _buildRestrictedTerminalShell(
         context,
-        title: 'Kushi Billing',
+        title: 'Funtastik POS™ · Billing',
         pages: [
           BillingPage(
             key: ValueKey('terminal-billing-$_billingPageRevision'),
@@ -509,7 +584,7 @@ class _PosShellState extends State<PosShell> {
     if (posAppMode == 'kitchen') {
       return _buildRestrictedTerminalShell(
         context,
-        title: 'Kushi Kitchen',
+        title: 'Funtastik POS™ · Kitchen',
         pages: [KitchenPage(actor: widget.session)],
         destinations: const [
           NavigationDestination(icon: Icon(Icons.soup_kitchen_outlined), selectedIcon: Icon(Icons.soup_kitchen), label: 'Kitchen'),
@@ -534,7 +609,7 @@ class _PosShellState extends State<PosShell> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('KushiGrand POS', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                  Text('Funtastik POS™', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                   Text(widget.session.user.displayName, style: Theme.of(context).textTheme.bodySmall),
                 ])),
                 IconButton(tooltip: 'Close menu', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
@@ -578,7 +653,7 @@ class _PosShellState extends State<PosShell> {
           const Icon(Icons.restaurant, size: 25),
           const SizedBox(width: 8),
           Flexible(child: Text(
-            MediaQuery.sizeOf(context).width < 600 ? 'Kushi POS' : 'KUSHIGRAND POS',
+            MediaQuery.sizeOf(context).width < 600 ? 'Funtastik POS™' : 'Funtastik POS™',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w800),
@@ -696,7 +771,7 @@ class _PosShellState extends State<PosShell> {
         title: const Row(children: [
           Icon(Icons.room_service_outlined),
           SizedBox(width: 10),
-          Text('Kushi Server', style: TextStyle(fontWeight: FontWeight.w800)),
+          Text('Funtastik POS™ · Waiter', style: TextStyle(fontWeight: FontWeight.w800)),
         ]),
         actions: [
           AnimatedBuilder(
