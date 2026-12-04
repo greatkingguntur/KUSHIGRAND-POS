@@ -34,7 +34,7 @@ Deno.serve(async (request: Request) => {
   const status = typeof body.status === "string" ? body.status : "";
   let query = auth.admin.from("restaurants").select("id,name,status,timezone,currency_code,created_at,updated_at,restaurant_memberships(role,status,user_id),restaurant_subscriptions(id,status,trial_ends_at,current_period_ends_at,plan_id)", { count: "exact" });
   if (search) query = query.ilike("name", `%${search.replace(/[%_]/g, "\\$&")}%`);
-  if (["active","suspended","closed"].includes(status)) query = query.eq("status",status);
+  if (["pending","active","suspended","closed"].includes(status)) query = query.eq("status",status);
   const { data, error, count } = await query.order("created_at",{ascending:false}).range(from,to);
   if (error) return json(500,{error:"restaurant_list_failed"});
   return json(200,{restaurants:data ?? [],page,page_size:pageSize,total:count ?? 0});
