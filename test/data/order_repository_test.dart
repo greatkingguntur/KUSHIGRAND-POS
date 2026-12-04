@@ -92,6 +92,12 @@ void main() {
     );
     expect(await orders.getPaymentRefundRecords(created.id), hasLength(1));
     expect((await orders.getOrderPayments(created.id)).single['status'], 'captured');
+    await orders.recordRazorpayRefund(
+      actor: owner, paymentId: payment['id'] as String,
+      amountPaise: 5000, reason: 'Customer requested partial refund',
+      idempotencyKey: 'refund-key-000001', status: 'pending',
+    );
+    expect((await orders.getPaymentRefundRecords(created.id)).single['status'], 'processed');
     await expectLater(
       orders.recordRazorpayRefund(
         actor: owner, paymentId: payment['id'] as String,
