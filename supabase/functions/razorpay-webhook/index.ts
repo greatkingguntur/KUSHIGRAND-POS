@@ -80,6 +80,57 @@ Deno.serve(async (request: Request) => {
       }
     }
   }
+  } else if (["refund.created", "refund.processed", "refund.failed"].includes(event.event)) {
+    const payload = event.payload as Record<string, unknown> | undefined;
+    const refundBox = payload?.refund as Record<string, unknown> | undefined;
+    const refund = refundBox?.entity as Record<string, unknown> | undefined;
+    if (refund && typeof refund.id === "string" && typeof refund.payment_id === "string" &&
+        typeof refund.receipt === "string" && Number.isSafeInteger(refund.amount) &&
+        ["pending", "processed", "failed"].includes(String(refund.status))) {
+      const nextStatus = event.event === "refund.processed" ? "processed" :
+        event.event === "refund.failed" ? "failed" : "pending";
+      const { data: refundRecord } = await admin.from("razorpay_refunds")
+        .select("id,payment_intent_id,razorpay_payment_id,amount_paise,razorpay_refund_id,status")
+        .eq("id", refund.receipt).maybeSingle();
+      if (!refundRecord || refundRecord.razorpay_payment_id !== refund.payment_id ||
+          refundRecord.amount_paise !== refund.amount ||
+          (refundRecord.razorpay_refund_id && refundRecord.razorpay_refund_id !== refund.id)) {
+        await admin.from("razorpay_webhook_events").update({
+          processing_error: "refund_record_mismatch",
+        }).eq("event_id", eventId);
+        return new Response("refund_reconciliation_failed", { status: 500 });
+      }
+      const { error: refundUpdateError } = await admin.from("razorpay_refunds").update({
+        razorpay_refund_id: refund.id, status: nextStatus,
+        failure_code: nextStatus === "failed" ? "razorpay_refund_failed" : null,
+        updated_at: new Date().toISOString(),
+      }).eq("id", refundRecord.id);
+      if (refundUpdateError) {
+        await admin.from("razorpay_webhook_events").update({
+          processing_error: "refund_record_update_failed",
+        }).eq("event_id", eventId);
+        return new Response("refund_reconciliation_failed", { status: 500 });
+      }
+      const { data: totals, error: totalsError } = await admin.from("razorpay_refunds")
+        .select("amount_paise").eq("payment_intent_id", refundRecord.payment_intent_id)
+        .eq("status", "processed");
+      if (totalsError) {
+        await admin.from("razorpay_webhook_events").update({
+          processing_error: "refund_total_reconciliation_failed",
+        }).eq("event_id", eventId);
+        return new Response("refund_reconciliation_failed", { status: 500 });
+      }
+      const processedTotal = (totals ?? []).reduce((sum, item) => sum + Number(item.amount_paise), 0);
+      const { data: intent } = await admin.from("razorpay_payment_intents")
+        .select("amount_paise").eq("id", refundRecord.payment_intent_id).maybeSingle();
+      if (!intent) return new Response("refund_intent_missing", { status: 500 });
+      const targetIntentStatus = processedTotal >= intent.amount_paise ? "refunded" : "captured";
+      const { error: intentUpdateError } = await admin.from("razorpay_payment_intents")
+        .update({ status: targetIntentStatus, updated_at: new Date().toISOString() })
+        .eq("id", refundRecord.payment_intent_id).in("status", ["captured", "refunded"]);
+      if (intentUpdateError) return new Response("refund_intent_reconciliation_failed", { status: 500 });
+    }
+  }
   const { error: markError } = await admin.from("razorpay_webhook_events").update({
     processed_at: new Date().toISOString(), processing_error: null,
   }).eq("event_id", eventId);
