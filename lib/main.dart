@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 
 // Flutter 3.50 deprecates the umbrella import; keep it until the stable
 // Material UI package migration is complete for this app.
@@ -31,6 +32,15 @@ const String posAppMode = String.fromEnvironment('POS_APP', defaultValue: 'main'
 
 const _savedLoginKey = 'funtastik.auth.saved_credentials.v1';
 const _secureStorage = FlutterSecureStorage();
+const _deviceChannel = MethodChannel('funtastik/device');
+
+Future<int> _readDeviceBootCount() async {
+  final count = await _deviceChannel.invokeMethod<int>('getBootCount');
+  if (count == null || count < 0) {
+    throw StateError('Could not read the Android device boot counter.');
+  }
+  return count;
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -100,11 +110,17 @@ class _AuthGateState extends State<AuthGate> {
       // POS, so changed permissions/deactivated accounts are not trusted from
       // a stale in-memory snapshot.
       AuthSession? restored;
+      final currentBootCount = await _readDeviceBootCount();
       final savedRaw = await _secureStorage.read(key: _savedLoginKey);
       if (savedRaw != null) {
         try {
           final saved = jsonDecode(savedRaw);
+          // Credentials survive app closure/process death, but are invalidated
+          // by Android after a full device reboot. Older saved records without
+          // a boot counter are intentionally signed out once after upgrade.
           if (saved is Map<String, dynamic> &&
+              saved['bootCount'] is int &&
+              saved['bootCount'] == currentBootCount &&
               saved['name'] is String && saved['pin'] is String) {
             final savedName = saved['name'] as String;
             final savedPin = saved['pin'] as String;
@@ -140,10 +156,12 @@ class _AuthGateState extends State<AuthGate> {
               restored = null;
               await _secureStorage.delete(key: _savedLoginKey);
             }
+          } else {
+            await _secureStorage.delete(key: _savedLoginKey);
           }
         } catch (_) {
           // A failed remote re-authentication can be a temporary network
-          // outage. Keep the encrypted credentials so the user can retry.
+          // outage. Keep same-boot encrypted credentials so the user can retry.
           restored = null;
         }
       }
@@ -230,9 +248,14 @@ class _AuthGateState extends State<AuthGate> {
       if (!adminLogin && signedIn.isOwner) {
         throw const AuthException('Use Admin Login for the owner account.');
       }
+      final bootCount = await _readDeviceBootCount();
       await _secureStorage.write(
         key: _savedLoginKey,
-        value: jsonEncode({'name': name.text.trim(), 'pin': pin.text}),
+        value: jsonEncode({
+          'name': name.text.trim(),
+          'pin': pin.text,
+          'bootCount': bootCount,
+        }),
       );
       if (mounted) setState(() { session = signedIn; submitting = false; });
     } catch (e) {
