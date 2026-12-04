@@ -740,6 +740,7 @@ class SyncInboxProcessor {
     final paymentId = payload['id'];
     final orderId = payload['order_id'];
     final method = payload['method'];
+    final provider = payload['provider'] ?? 'manual';
     final amount = payload['amount_paise'];
     final createdAt = payload['created_at_utc_ms'];
     final reference = payload['reference_number'];
@@ -749,6 +750,8 @@ class SyncInboxProcessor {
         paymentId != event['entity_id'] ||
         orderId is! String || orderId.isEmpty ||
         !['cash', 'upi', 'card', 'other'].contains(method) ||
+        !['manual', 'razorpay'].contains(provider) ||
+        (provider == 'razorpay' && method != 'other') ||
         amount is! int || amount <= 0 ||
         createdAt is! int || createdAt <= 0 ||
         (reference != null && reference is! String) ||
@@ -768,7 +771,8 @@ class SyncInboxProcessor {
       }
 
       if (row['id'] != paymentId || row['order_id'] != orderId ||
-          row['payment_method'] != method || row['amount_paise'] != amount ||
+          row['payment_method'] != method || row['payment_provider'] != provider ||
+          row['amount_paise'] != amount ||
           row['device_id'] != sourceDeviceId || row['bill_id'] != billId ||
           normalizedReference(row['reference_number']) !=
               normalizedReference(reference)) {
@@ -817,6 +821,7 @@ class SyncInboxProcessor {
       'order_id': orderId,
       'bill_id': billId,
       'payment_method': method,
+      'payment_provider': provider,
       'amount_paise': amount,
       'reference_number': reference,
       'status': 'captured',
@@ -848,6 +853,7 @@ class SyncInboxProcessor {
         'order_id': orderId,
         'amount_paise': amount,
         'method': method,
+        'provider': provider,
       }),
       'created_at_utc_ms': now,
     });
