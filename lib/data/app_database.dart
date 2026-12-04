@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 22;
+  static const int schemaVersion = 23;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -50,6 +50,7 @@ class AppDatabase {
     await _upgradeDiningTableOperationsSchema(db);
     await _upgradeReservationTableAssignmentsSchema(db);
     await _createCloudSyncSchema(db);
+    await _upgradeCloudSyncOperationsSchema(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -93,7 +94,7 @@ class AppDatabase {
         source_device_id TEXT NOT NULL,
         entity_type TEXT NOT NULL,
         entity_id TEXT NOT NULL,
-        operation TEXT NOT NULL CHECK (operation IN ('upsert', 'delete')),
+        operation TEXT NOT NULL CHECK (operation IN ('upsert', 'delete', 'command')),
         payload_json TEXT NOT NULL,
         idempotency_key TEXT NOT NULL UNIQUE,
         status TEXT NOT NULL DEFAULT 'received' CHECK (status IN ('received', 'processed', 'rejected')),
@@ -166,6 +167,49 @@ class AppDatabase {
     if (oldVersion < 22) {
       await _upgradeCloudSyncSchema(db);
     }
+    if (oldVersion < 23) {
+      await _upgradeCloudSyncOperationsSchema(db);
+    }
+  }
+
+
+
+  /// Expands the durable inbox envelope to retain cloud command events.
+  /// The processor still rejects unsupported commands explicitly, but storing
+  /// them prevents one event from permanently blocking the ordered cloud feed.
+  Future<void> _upgradeCloudSyncOperationsSchema(Database db) async {
+    final definitions = await db.rawQuery(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sync_inbox'",
+    );
+    if (definitions.isEmpty) return;
+    final sql = definitions.single['sql'] as String? ?? '';
+    if (sql.contains("'command'")) return;
+
+    await db.execute('''CREATE TABLE sync_inbox_v23 (
+      id TEXT PRIMARY KEY,
+      source_device_id TEXT NOT NULL,
+      source_kind TEXT NOT NULL DEFAULT 'lan' CHECK (source_kind IN ('lan', 'cloud')),
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      operation TEXT NOT NULL CHECK (operation IN ('upsert', 'delete', 'command')),
+      payload_json TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'received' CHECK (status IN ('received', 'processed', 'rejected')),
+      received_at_utc_ms INTEGER NOT NULL,
+      processed_at_utc_ms INTEGER,
+      last_error TEXT
+    )''');
+    await db.execute('''INSERT INTO sync_inbox_v23 (
+      id, source_device_id, source_kind, entity_type, entity_id, operation,
+      payload_json, idempotency_key, status, received_at_utc_ms,
+      processed_at_utc_ms, last_error
+    ) SELECT id, source_device_id, source_kind, entity_type, entity_id, operation,
+      payload_json, idempotency_key, status, received_at_utc_ms,
+      processed_at_utc_ms, last_error FROM sync_inbox''');
+    await db.execute('DROP TABLE sync_inbox');
+    await db.execute('ALTER TABLE sync_inbox_v23 RENAME TO sync_inbox');
+    await db.execute('''CREATE INDEX IF NOT EXISTS idx_sync_inbox_status
+      ON sync_inbox(status, received_at_utc_ms)''');
   }
 
   Future<void> _upgradeCloudSyncSchema(Database db) async {
@@ -179,7 +223,7 @@ class AppDatabase {
         source_kind TEXT NOT NULL DEFAULT 'lan' CHECK (source_kind IN ('lan', 'cloud')),
         entity_type TEXT NOT NULL,
         entity_id TEXT NOT NULL,
-        operation TEXT NOT NULL CHECK (operation IN ('upsert', 'delete')),
+        operation TEXT NOT NULL CHECK (operation IN ('upsert', 'delete', 'command')),
         payload_json TEXT NOT NULL,
         idempotency_key TEXT NOT NULL UNIQUE,
         status TEXT NOT NULL DEFAULT 'received' CHECK (status IN ('received', 'processed', 'rejected')),

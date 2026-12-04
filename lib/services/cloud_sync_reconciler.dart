@@ -68,7 +68,7 @@ class CloudSyncReconciler {
             sourceDeviceId is! String || sourceDeviceId.isEmpty ||
             entityType is! String || entityType.isEmpty ||
             entityId is! String || entityId.isEmpty ||
-            operation is! String || (operation != 'upsert' && operation != 'delete') ||
+            operation is! String || (operation != 'upsert' && operation != 'delete' && operation != 'command') ||
             payload is! Map) {
           throw const FormatException('Cloud change feed contains an invalid event envelope.');
         }

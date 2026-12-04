@@ -93,6 +93,25 @@ void main() {
 
 
 
+  test('records unsupported cloud command events as rejected instead of blocking feed progress', () async {
+    const source = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    await inbox.receiveCloud(
+      sourceDeviceId: source,
+      sequenceId: 1,
+      entityType: 'order',
+      entityId: 'unsupported-command',
+      operation: 'command',
+      payload: {'id': 'unsupported-command'},
+    );
+
+    final result = await processor.processReceived();
+    expect(result.processed, 0);
+    expect(result.rejected, 1);
+    final rows = await (await database.database).query('sync_inbox',
+      where: 'idempotency_key = ?', whereArgs: ['$source:cloud:1']);
+    expect(rows.single['status'], 'rejected');
+  });
+
   test('applies cloud kitchen updates from a different terminal to a shared order', () async {
     await syncOrder();
     await inbox.receiveCloud(
