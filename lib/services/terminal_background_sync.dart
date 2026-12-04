@@ -5,12 +5,17 @@ import 'package:workmanager/workmanager.dart';
 
 import '../data/app_database.dart';
 import '../data/sync_queue_repository.dart';
+import 'cloud_pos_api_client.dart';
+import 'cloud_sync_reconciler.dart';
+import 'cloud_terminal_secure_store.dart';
 import 'database_maintenance_lock.dart';
 import 'lan_sync_transport.dart';
 import 'terminal_connection_settings.dart';
 
 const String terminalBackgroundSyncTask = 'kushigrand.terminal.sync';
 const String terminalBackgroundSyncUniqueName = 'kushigrand-terminal-sync-v1';
+const _cloudSyncUrl = String.fromEnvironment('SUPABASE_URL');
+const _cloudSyncKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 
 /// WorkManager starts this top-level entry point in a separate Flutter isolate.
 @pragma('vm:entry-point')
@@ -21,18 +26,42 @@ void terminalBackgroundCallbackDispatcher() {
     DartPluginRegistrant.ensureInitialized();
     final maintenanceLock =
         await DatabaseMaintenanceLock.forApplicationDatabase();
-    return maintenanceLock.synchronized(
-      () => TerminalBackgroundSyncRunner.runOnce(
-        loadConfig: () => TerminalConnectionSettings().read(),
+    return maintenanceLock.synchronized(() async {
+      var succeeded = true;
+      final lanConfig = await TerminalConnectionSettings().read();
+      if (lanConfig != null) {
+        final lanSucceeded = await TerminalBackgroundSyncRunner.runOnce(
+          loadConfig: () async => lanConfig,
+          createQueue: () => SyncQueueRepository(AppDatabase.instance),
+          createClient: (config) => LanSyncClient(
+            masterUri: config.masterUri,
+            deviceId: config.deviceId,
+            pairingToken: config.pairingToken,
+            certificateFingerprint: config.certificateFingerprint,
+          ),
+        );
+        succeeded = succeeded && lanSucceeded;
+      }
+
+      final cloudSucceeded = await CloudBackgroundSyncRunner.runOnce(
+        loadCredential: () => CloudTerminalSecureStore().readDeviceCredential(),
         createQueue: () => SyncQueueRepository(AppDatabase.instance),
-        createClient: (config) => LanSyncClient(
-          masterUri: config.masterUri,
-          deviceId: config.deviceId,
-          pairingToken: config.pairingToken,
-          certificateFingerprint: config.certificateFingerprint,
+        createClient: (credential) => CloudPosApiClient(
+          supabaseUrl: Uri.parse(_cloudSyncUrl),
+          publishableKey: _cloudSyncKey,
+          deviceToken: credential.token,
+          restaurantId: credential.restaurantId,
+          deviceId: credential.deviceId,
         ),
-      ),
-    );
+        reconcile: (client, credential) =>
+            CloudSyncReconciler(AppDatabase.instance).pullAndApply(
+          client: client,
+          restaurantId: credential.restaurantId,
+          deviceId: credential.deviceId,
+        ),
+      );
+      return succeeded && cloudSucceeded;
+    });
   });
 }
 
@@ -58,8 +87,6 @@ class TerminalBackgroundSyncRunner {
       try {
         if (!await client.checkMaster()) return false;
         if (!await client.validateCredentials()) return false;
-        // syncPending persists acknowledgements/retries in the local SQLite
-        // outbox. The periodic worker is safe to repeat after process death.
         await client.syncPending(queue: createQueue(), batchSize: 20);
         if (client is LanSyncClient) {
           await client.syncMenuCatalogueSnapshot(database: AppDatabase.instance);
@@ -71,8 +98,45 @@ class TerminalBackgroundSyncRunner {
         client.close(force: true);
       }
     } catch (_) {
-      // Ask WorkManager to retry transient setup, storage or network failures.
       return false;
+    }
+  }
+}
+
+typedef CloudBackgroundCredentialLoader =
+    Future<StoredCloudDeviceCredential?> Function();
+typedef CloudBackgroundClientFactory =
+    CloudPosApiClient Function(StoredCloudDeviceCredential credential);
+typedef CloudBackgroundReconciler =
+    Future<CloudReconcileResult> Function(
+      CloudPosApiClient client,
+      StoredCloudDeviceCredential credential,
+    );
+
+/// Delivers the durable cloud outbox and reconciles inbound changes while the
+/// app is backgrounded. Credentials are read only from encrypted storage.
+class CloudBackgroundSyncRunner {
+  static Future<bool> runOnce({
+    required CloudBackgroundCredentialLoader loadCredential,
+    required TerminalBackgroundQueueFactory createQueue,
+    required CloudBackgroundClientFactory createClient,
+    required CloudBackgroundReconciler reconcile,
+  }) async {
+    if (_cloudSyncUrl.isEmpty || _cloudSyncKey.isEmpty) return true;
+    CloudPosApiClient? client;
+    try {
+      final credential = await loadCredential();
+      if (credential == null) return true;
+      client = createClient(credential);
+      await client.syncPending(createQueue());
+      final result = await reconcile(client, credential);
+      // A completed page is safe to retry; the inbox and cursor are durable.
+      // Rejected domain events remain visible in the inbox for operator review.
+      return result.rejected == 0;
+    } catch (_) {
+      return false;
+    } finally {
+      client?.close(force: true);
     }
   }
 }
@@ -89,14 +153,30 @@ class TerminalBackgroundSyncScheduler {
 
   Future<void> initialize() async {
     if (_initialized) return;
-    await Workmanager().initialize(
-      terminalBackgroundCallbackDispatcher,
-    );
+    await Workmanager().initialize(terminalBackgroundCallbackDispatcher);
     _initialized = true;
+    // Re-establish durable work after every app launch, including cloud-only
+    // paired terminals. A missing credential keeps standalone Master installs idle.
+    await _scheduleIfConfigured();
+  }
+
+  Future<void> _scheduleIfConfigured() async {
+    final lanConfig = await TerminalConnectionSettings().read();
+    final cloudCredential =
+        await CloudTerminalSecureStore().readDeviceCredential();
+    if (lanConfig == null && cloudCredential == null) {
+      await cancel();
+      return;
+    }
+    await _registerWork();
   }
 
   Future<void> schedule() async {
     await initialize();
+    await _registerWork();
+  }
+
+  Future<void> _registerWork() async {
     await Workmanager().registerPeriodicTask(
       terminalBackgroundSyncUniqueName,
       terminalBackgroundSyncTask,
@@ -107,8 +187,6 @@ class TerminalBackgroundSyncScheduler {
       backoffPolicyDelay: const Duration(minutes: 1),
       tag: terminalBackgroundSyncUniqueName,
     );
-    // A one-off catch-up is queued on pairing/app startup; the periodic task
-    // remains the durable fallback after the app process exits.
     await Workmanager().registerOneOffTask(
       '$terminalBackgroundSyncUniqueName-initial',
       terminalBackgroundSyncTask,
@@ -122,18 +200,10 @@ class TerminalBackgroundSyncScheduler {
 
   Future<void> ensureScheduledIfPaired() async {
     await initialize();
-    final config = await TerminalConnectionSettings().read();
-    if (config == null) {
-      await cancel();
-      return;
-    }
-    await schedule();
+    await _scheduleIfConfigured();
   }
 
   Future<void> cancel() async {
-    await initialize();
-    // Cancel periodic and initial catch-up work by tag as well as unique name.
-    // This also requests cancellation of a worker that is currently running.
     await Workmanager().cancelByTag(terminalBackgroundSyncUniqueName);
     await Workmanager().cancelByUniqueName(
       '$terminalBackgroundSyncUniqueName-initial',
