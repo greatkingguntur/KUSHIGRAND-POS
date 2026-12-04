@@ -171,7 +171,18 @@ class AppDatabase {
       await _upgradeCloudSyncOperationsSchema(db);
     }
     if (oldVersion < 24) {
-      await db.execute("ALTER TABLE payments ADD COLUMN payment_provider TEXT NOT NULL DEFAULT 'manual' CHECK (payment_provider IN ('manual', 'razorpay'))");
+      // Some historical upgrade fixtures/databases contain only the tables
+      // relevant to that migration. Add the provider column only when the
+      // payments table is present; full production databases retain it.
+      final paymentsTable = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'payments'",
+      );
+      if (paymentsTable.isNotEmpty) {
+        final columns = await db.rawQuery('PRAGMA table_info(payments)');
+        if (!columns.any((column) => column['name'] == 'payment_provider')) {
+          await db.execute("ALTER TABLE payments ADD COLUMN payment_provider TEXT NOT NULL DEFAULT 'manual' CHECK (payment_provider IN ('manual', 'razorpay'))");
+        }
+      }
     }
   }
 
