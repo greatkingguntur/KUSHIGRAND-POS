@@ -1,5 +1,15 @@
 (function () {
   const config = window.FUNTASTIK_SUPABASE_CONFIG || {};
+  const brandImage = document.querySelector(".brand img");
+  if (brandImage) {
+    brandImage.addEventListener("error", () => {
+      brandImage.hidden = true;
+      const fallback = document.querySelector(".brand-fallback");
+      if (fallback) fallback.hidden = false;
+    }, { once: true });
+  }
+
+
   const configured = config.url && config.anonKey && !config.anonKey.startsWith("REPLACE_");
   let client;
   if (configured && window.supabase?.createClient) {
@@ -43,7 +53,7 @@
             email: data.email.trim(), password: data.password,
             options: {
               emailRedirectTo: new URL("login.html", window.location.href).href,
-              data: { full_name: data.full_name.trim() }
+              data: { full_name: data.full_name.trim(), mobile_number: data.mobile_number.trim() }
             }
           });
           if (error) throw error;
@@ -108,13 +118,68 @@
           p_name: name, p_timezone: "Asia/Kolkata", p_currency_code: "INR"
         });
         if (error) throw error;
-        message(setupForm, "Restaurant profile created. Paid subscription and account activation are the next onboarding step; POS access remains restricted until a verified paid entitlement is active.", "success");
-        setupForm.reset();
-        setupForm.querySelector("[data-message]").dataset.restaurantId = restaurantId;
+        const successPanel = document.querySelector("[data-restaurant-success]");
+        const successName = document.querySelector("[data-restaurant-name]");
+        if (!successPanel || !successName) throw new Error("Restaurant was created, but the confirmation panel could not be displayed. Please contact support before trying again.");
+        successName.textContent = name;
+        setupForm.hidden = true;
+        successPanel.hidden = false;
+        const hint = setupForm.parentElement.querySelector(".hint");
+        if (hint) hint.hidden = true;
+        successPanel.dataset.restaurantId = restaurantId;
       } catch (error) {
         message(setupForm, friendly(error));
       } finally {
         button.disabled = false; button.textContent = "Create restaurant profile";
+      }
+    });
+  }
+
+  const enquiryForm = document.querySelector('form[data-auth="purchase-enquiry"]');
+  if (enquiryForm && client) {
+    client.auth.getUser().then(({ data, error }) => {
+      if (!error && data.user?.user_metadata?.mobile_number) {
+        enquiryForm.elements.mobile_number.value = data.user.user_metadata.mobile_number;
+      }
+    });
+    enquiryForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = enquiryForm.querySelector('button[type="submit"]');
+      button.disabled = true;
+      const original = button.textContent;
+      button.textContent = "Sending securely…";
+      message(enquiryForm, "");
+      try {
+        const { data: userResult, error: userError } = await client.auth.getUser();
+        if (userError || !userResult.user?.email_confirmed_at) throw new Error("Please sign in with your verified owner account before requesting a callback.");
+        const values = Object.fromEntries(new FormData(enquiryForm).entries());
+        const products = new FormData(enquiryForm).getAll("products");
+        if (!products.length) throw new Error("Select at least one POS product, or tell our team in the notes what you need.");
+        const payload = {
+          restaurant_name: (values.restaurant_name || document.querySelector("[data-restaurant-name]")?.textContent || "").trim(),
+          owner_name: userResult.user.user_metadata?.full_name || "",
+          email: userResult.user.email || "",
+          mobile_number: values.mobile_number.trim(),
+          city: values.city.trim(),
+          state: values.state.trim(),
+          outlet_count: Number(values.outlet_count),
+          terminal_count: Number(values.terminal_count),
+          plan_scope: values.plan_scope,
+          billing_preference: values.billing_preference,
+          products,
+          gstin: (values.gstin || "").trim().toUpperCase(),
+          notes: (values.notes || "").trim(),
+          callback_consent: values.callback_consent === "yes"
+        };
+        const { error } = await client.functions.invoke("purchase-enquiry", { body: payload });
+        if (error) throw error;
+        message(enquiryForm, "Your purchase enquiry has been sent to Funtastik POS support. Our team will contact you using the mobile number provided.", "success");
+        button.textContent = "Enquiry sent";
+        button.disabled = true;
+      } catch (error) {
+        message(enquiryForm, friendly(error));
+        button.disabled = false;
+        button.textContent = original;
       }
     });
   }

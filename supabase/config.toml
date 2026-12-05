@@ -35,3 +35,8 @@ verify_jwt = false
 
 [functions.razorpay-webhook]
 verify_jwt = false
+
+# Purchase enquiry verifies the caller's owner JWT inside the function and sends
+# support email through Resend using server-side secrets only.
+[functions.purchase-enquiry]
+verify_jwt = false
