@@ -112,6 +112,49 @@ void main() {
     expect(rows.single['status'], 'rejected');
   });
 
+  test('applies safe cloud delete events as catalogue tombstones', () async {
+    final db = await database.database;
+    await db.insert('dining_tables', {
+      'id': 'table-delete-1', 'name': 'Table Delete', 'capacity': 4,
+      'is_active': 1, 'sort_order': 0,
+    });
+    const source = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    await inbox.receiveCloud(
+      sourceDeviceId: source,
+      sequenceId: 31,
+      entityType: 'dining_table',
+      entityId: 'table-delete-1',
+      operation: 'delete',
+      payload: {'id': 'table-delete-1'},
+    );
+
+    final result = await processor.processReceived();
+    expect(result.processed, 1);
+    expect(result.rejected, 0);
+    expect((await db.query('dining_tables',
+      where: 'id = ?', whereArgs: ['table-delete-1']))
+      .single['is_active'], 0);
+  });
+
+  test('does not physically delete financial or historical records', () async {
+    const source = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    await inbox.receiveCloud(
+      sourceDeviceId: source,
+      sequenceId: 32,
+      entityType: 'order',
+      entityId: 'order-protected',
+      operation: 'delete',
+      payload: {'id': 'order-protected'},
+    );
+    final result = await processor.processReceived();
+    expect(result.processed, 0);
+    expect(result.rejected, 1);
+    final rows = await (await database.database).query('sync_inbox',
+      where: 'idempotency_key = ?', whereArgs: ['$source:cloud:32']);
+    expect(rows.single['status'], 'rejected');
+    expect(rows.single['last_error'], contains('business lifecycle action'));
+  });
+
   test('applies cloud kitchen updates from a different terminal to a shared order', () async {
     await syncOrder();
     await inbox.receiveCloud(
