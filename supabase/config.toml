@@ -16,27 +16,19 @@ major_version = 15
 enabled = true
 port = 54323
 
-# These endpoints authenticate each request with the enrolled terminal's
-# high-entropy device credential inside the function. The pairing endpoint
-# additionally validates the owner JWT for code creation.
 [functions.sync-batch]
 verify_jwt = false
-
 [functions.sync-changes]
 verify_jwt = false
-
 [functions.pair-pos-device]
 verify_jwt = false
-
-# Razorpay endpoints authenticate enrolled POS devices or verify Razorpay's
-# HMAC signature internally; they do not use Supabase user JWTs.
 [functions.razorpay-payments]
 verify_jwt = false
-
 [functions.razorpay-webhook]
 verify_jwt = false
-
-# Purchase enquiry verifies the caller's owner JWT inside the function and sends
-# support email through Resend using server-side secrets only.
+[functions.razorpay-subscriptions]
+verify_jwt = false
+[functions.razorpay-subscription-webhook]
+verify_jwt = false
 [functions.purchase-enquiry]
 verify_jwt = false
