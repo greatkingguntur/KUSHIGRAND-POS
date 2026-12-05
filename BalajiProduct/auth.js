@@ -1,5 +1,15 @@
 (function () {
   const config = window.FUNTASTIK_SUPABASE_CONFIG || {};
+  const brandImage = document.querySelector(".brand img");
+  if (brandImage) {
+    brandImage.addEventListener("error", () => {
+      brandImage.hidden = true;
+      const fallback = document.querySelector(".brand-fallback");
+      if (fallback) fallback.hidden = false;
+    }, { once: true });
+  }
+
+
   const configured = config.url && config.anonKey && !config.anonKey.startsWith("REPLACE_");
   let client;
   if (configured && window.supabase?.createClient) {
@@ -108,9 +118,15 @@
           p_name: name, p_timezone: "Asia/Kolkata", p_currency_code: "INR"
         });
         if (error) throw error;
-        message(setupForm, "Restaurant profile created. Paid subscription and account activation are the next onboarding step; POS access remains restricted until a verified paid entitlement is active.", "success");
-        setupForm.reset();
-        setupForm.querySelector("[data-message]").dataset.restaurantId = restaurantId;
+        const successPanel = document.querySelector("[data-restaurant-success]");
+        const successName = document.querySelector("[data-restaurant-name]");
+        if (!successPanel || !successName) throw new Error("Restaurant was created, but the confirmation panel could not be displayed. Please contact support before trying again.");
+        successName.textContent = name;
+        setupForm.hidden = true;
+        successPanel.hidden = false;
+        const hint = setupForm.parentElement.querySelector(".hint");
+        if (hint) hint.hidden = true;
+        successPanel.dataset.restaurantId = restaurantId;
       } catch (error) {
         message(setupForm, friendly(error));
       } finally {
