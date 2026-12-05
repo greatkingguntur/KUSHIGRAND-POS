@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { readBoundedJson } from "../sync-batch/request_body.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -26,12 +27,17 @@ Deno.serve(async (request: Request) => {
     return json(500, { error: "server_configuration_error" });
   }
 
-  let body: Record<string, unknown>;
-  try {
-    body = await request.json();
-  } catch {
-    return json(400, { error: "invalid_json" });
+  // Feed requests contain only identifiers and pagination values. Enforce a
+  // small streamed-body limit so missing Content-Length cannot cause unbounded
+  // buffering before authentication.
+  const parsed = await readBoundedJson(request, 16 * 1024);
+  if (!parsed.ok) {
+    return json(parsed.error === "request_too_large" ? 413 : 400, { error: parsed.error });
   }
+  if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) {
+    return json(400, { error: "invalid_feed_request" });
+  }
+  const body = parsed.value as Record<string, unknown>;
 
   const restaurantId = body.restaurant_id;
   const deviceId = body.device_id;
