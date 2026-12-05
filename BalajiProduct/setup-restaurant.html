@@ -24,16 +24,12 @@
         <p class="notice" data-message hidden role="status" aria-live="polite"></p>
         <button type="submit">Create restaurant profile</button>
       </form>
-      <section class="setup-success" data-restaurant-success hidden role="status" aria-live="polite">
-        <p class="success-mark" aria-hidden="true">✓</p>
-        <h2>Restaurant profile created</h2>
-        <p class="success-name" data-restaurant-name></p>
-        <p>Your restaurant is linked to this owner account. The next step is to review the paid subscription options. POS terminals remain locked until payment and subscription activation are verified.</p>
-        <p class="hint">You can safely leave this page. Do not submit the restaurant form again for this profile.</p>
         <div class="purchase-enquiry">
           <h3>Request a purchase-plan callback</h3>
           <p>Share your requirements. Our support team will email you and call to verify the right paid plan before activation.</p>
           <form data-auth="purchase-enquiry">
+            <label for="enquiry_restaurant">Restaurant name</label>
+            <input id="enquiry_restaurant" name="restaurant_name" required maxlength="120" autocomplete="organization">
             <label for="contact_mobile">Mobile number (with country code)</label>
             <input id="contact_mobile" name="mobile_number" type="tel" inputmode="tel" autocomplete="tel" placeholder="+91 98765 43210" pattern="^[+0-9() -]{8,20}$" minlength="8" maxlength="20" required>
             <label for="contact_city">City</label>
@@ -73,6 +69,13 @@
             <button type="submit">Send details and request callback</button>
           </form>
         </div>
+      <section class="setup-success" data-restaurant-success hidden role="status" aria-live="polite">
+        <p class="success-mark" aria-hidden="true">✓</p>
+        <h2>Restaurant profile created</h2>
+        <p class="success-name" data-restaurant-name></p>
+        <p>Your restaurant is linked to this owner account. The next step is to review the paid subscription options. POS terminals remain locked until payment and subscription activation are verified.</p>
+        <p class="hint">You can safely leave this page. Do not submit the restaurant form again for this profile.</p>
+
       </section>
       <p class="hint">Creating a profile does not activate POS access. Paid subscription verification is required before terminals can be enabled.</p>
       <p class="back"><button class="quiet" type="button" data-signout>Log out</button> · <a href="index.html">Back to Funtastik POS</a></p>
