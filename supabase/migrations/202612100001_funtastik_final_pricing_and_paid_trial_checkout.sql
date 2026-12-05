@@ -11,7 +11,7 @@ values
  jsonb_build_object('enabled_apps',jsonb_build_array('master','billing','waiter','kitchen'),'features',jsonb_build_array('all_growth_features','advanced_inventory','recipes_purchases','reservations','customer_management','advanced_analytics','staff_permissions','audit_history','priority_support')),true)
 on conflict(code) do update set name=excluded.name,description=excluded.description,monthly_price_paise=excluded.monthly_price_paise,annual_price_paise=excluded.annual_price_paise,trial_days=excluded.trial_days,trial_price_paise=excluded.trial_price_paise,max_devices=excluded.max_devices,max_staff=excluded.max_staff,features=excluded.features,is_active=true,updated_at=now();
 
-alter table public.razorpay_subscription_orders drop constraint if exists razorpay_subscription_orders_billing_period_check;
+create unique index if not exists subscription_payment_receipts_one_paid_trial_per_restaurant_idx\n  on public.subscription_payment_receipts(restaurant_id) where purpose='paid_trial' and status='verified';\n\nalter table public.razorpay_subscription_orders drop constraint if exists razorpay_subscription_orders_billing_period_check;
 alter table public.razorpay_subscription_orders add constraint razorpay_subscription_orders_billing_period_check check (billing_period in ('trial','monthly','annual'));
 
 create or replace function public.activate_razorpay_subscription(p_order_id text,p_payment_id text,p_amount_paise integer,p_currency text)
