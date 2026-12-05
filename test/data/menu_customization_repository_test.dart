@@ -137,7 +137,7 @@ void main() {
     final snapshots = await db.query('order_item_modifiers',
       where: 'order_item_id = ?', whereArgs: [orderItem['id']]);
     expect(snapshots, hasLength(2));
-    final receiptItems = await orders.getOrderItems(order.id);
+    final receiptItems = await orders.getOrderItems(order.id, actor: owner);
     expect(receiptItems.single['modifiers'], hasLength(2));
     expect(receiptItems.single['notes'], 'Less spicy, no onion');
 
