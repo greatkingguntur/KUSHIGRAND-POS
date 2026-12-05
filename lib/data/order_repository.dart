@@ -1059,7 +1059,23 @@ class OrderRepository {
     return result;
   }
 
-  Future<List<Map<String, Object?>>> getOrderPayments(String orderId) async {
+  Future<void> _requireBillReadPermission(AuthSession actor) async {
+    if (!actor.can(PosPermission.viewBillAmounts) &&
+        !actor.can(PosPermission.collectPayments)) {
+      throw const AuthException('You do not have permission to view payment details.');
+    }
+    final db = await _database.database;
+    final users = await db.query('users', columns: ['is_active'],
+      where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
+    if (users.isEmpty || users.single['is_active'] != 1) {
+      throw const AuthException('Your account is inactive. Sign in again.');
+    }
+  }
+
+  Future<List<Map<String, Object?>>> getOrderPayments(
+    String orderId, {required AuthSession actor}
+  ) async {
+    await _requireBillReadPermission(actor);
     return (await _database.database).query('payments', where: 'order_id = ?',
       whereArgs: [orderId], orderBy: 'created_at_utc_ms ASC');
   }
@@ -1247,13 +1263,19 @@ class OrderRepository {
     });
   }
 
-  Future<List<Map<String, Object?>>> getPaymentRefundRecords(String orderId) async {
+  Future<List<Map<String, Object?>>> getPaymentRefundRecords(
+    String orderId, {required AuthSession actor}
+  ) async {
+    await _requireBillReadPermission(actor);
     return (await _database.database).query('payment_refund_records',
       where: 'order_id = ?', whereArgs: [orderId],
       orderBy: 'created_at_utc_ms ASC');
   }
 
-  Future<List<Map<String, Object?>>> getOrderRefunds(String orderId) async {
+  Future<List<Map<String, Object?>>> getOrderRefunds(
+    String orderId, {required AuthSession actor}
+  ) async {
+    await _requireBillReadPermission(actor);
     return (await _database.database).query('refunds',
       where: 'order_id = ?', whereArgs: [orderId],
       orderBy: 'created_at_utc_ms ASC');
