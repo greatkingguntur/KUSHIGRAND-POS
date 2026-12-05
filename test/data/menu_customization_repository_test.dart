@@ -28,6 +28,7 @@ void main() {
     await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
     owner = await auth.signIn(displayName: 'Owner', pin: '1234');
     await RestaurantProfileRepository(database).saveProfile(
+      actor: owner,
       restaurantName: 'KushiGrand',
       businessType: 'full_service',
       taxMode: 'exclusive',

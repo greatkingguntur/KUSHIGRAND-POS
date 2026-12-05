@@ -100,6 +100,7 @@ void main() {
     final terminalOwner = await terminalAuth.signIn(
       displayName: 'Terminal owner', pin: '5678');
     await RestaurantProfileRepository(terminalDb).saveProfile(
+      actor: terminalOwner,
       restaurantName: 'KushiGrand',
       businessType: 'full_service',
       taxMode: 'exclusive',

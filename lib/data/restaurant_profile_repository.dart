@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import 'app_database.dart';
+import 'auth_repository.dart';
 
 class RestaurantProfileRepository {
   RestaurantProfileRepository(this._database);
@@ -41,10 +42,36 @@ class RestaurantProfileRepository {
     'reports': 'Reports',
   };
 
-  Future<Map<String, Object?>> getProfile() async {
+  Future<void> _authorize(Transaction txn, AuthSession actor) async {
+    final users = await txn.query(
+      'users',
+      columns: ['role', 'is_active'],
+      where: 'id = ?',
+      whereArgs: [actor.user.id],
+      limit: 1,
+    );
+    if (users.isEmpty || users.single['is_active'] != 1) {
+      throw const AuthException('Your account is inactive or no longer exists. Sign in again.');
+    }
+    if (users.single['role'] == 'owner') return;
+    final grants = await txn.query(
+      'user_permissions',
+      columns: ['granted'],
+      where: 'user_id = ? AND permission = ?',
+      whereArgs: [actor.user.id, PosPermission.managePricesAndTax.name],
+      limit: 1,
+    );
+    if (grants.isEmpty || grants.single['granted'] != 1) {
+      throw const AuthException('Permission denied: managePricesAndTax.');
+    }
+  }
+
+  Future<Map<String, Object?>> getProfile({required AuthSession actor}) async {
     final db = await _database.database;
-    final rows = await db.query('restaurant_profile', where: "id = 'default'", limit: 1);
-    if (rows.isEmpty) {
+    return db.transaction((txn) async {
+      await _authorize(txn, actor);
+      final rows = await txn.query('restaurant_profile', where: "id = 'default'", limit: 1);
+      if (rows.isEmpty) {
       return {
         'id': 'default',
         'restaurant_name': 'KushiGrand',
@@ -58,10 +85,12 @@ class RestaurantProfileRepository {
         'enabled_modules_json': jsonEncode(modules.keys.toList()),
       };
     }
-    return rows.single;
+      return rows.single;
+    });
   }
 
   Future<void> saveProfile({
+    required AuthSession actor,
     required String restaurantName,
     required String businessType,
     required String taxMode,
@@ -91,7 +120,9 @@ class RestaurantProfileRepository {
 
     final db = await _database.database;
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
-    await db.insert('restaurant_profile', {
+    await db.transaction((txn) async {
+      await _authorize(txn, actor);
+      await txn.insert('restaurant_profile', {
       'id': 'default',
       'restaurant_name': name,
       'business_type': businessType,
@@ -104,6 +135,7 @@ class RestaurantProfileRepository {
       'enabled_modules_json': jsonEncode(modules.keys.where(enabledModules.contains).toList()),
       'created_at_utc_ms': now,
       'updated_at_utc_ms': now,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
   }
 }
