@@ -108,6 +108,14 @@ Deno.serve(async (request: Request) => {
       results.push({ status: "rejected", error: "invalid_operation" });
       continue;
     }
+    if (op.operation !== "upsert" && op.operation !== "delete") {
+      results.push({
+        status: "rejected",
+        idempotency_key: op.idempotency_key,
+        error: "unsupported_operation",
+      });
+      continue;
+    }
     const payloadBytes = new TextEncoder().encode(JSON.stringify(op.payload)).length;
     if (payloadBytes > 64 * 1024) {
       results.push({ status: "rejected", idempotency_key: op.idempotency_key, error: "payload_too_large" });
