@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { readBoundedJson } from "./request_body.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -20,23 +21,20 @@ Deno.serve(async (request: Request) => {
     return json(405, { error: "method_not_allowed" });
   }
 
-  const contentLength = Number(request.headers.get("content-length") ?? "0");
-  if (contentLength > 256 * 1024) {
-    return json(413, { error: "request_too_large" });
-  }
-
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceRoleKey) {
     return json(500, { error: "server_configuration_error" });
   }
 
-  let body: Record<string, unknown>;
-  try {
-    body = await request.json();
-  } catch {
-    return json(400, { error: "invalid_json" });
+  const parsed = await readBoundedJson(request, 256 * 1024);
+  if (!parsed.ok) {
+    return json(parsed.error === "request_too_large" ? 413 : 400, { error: parsed.error });
   }
+  if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) {
+    return json(400, { error: "invalid_batch" });
+  }
+  const body = parsed.value as Record<string, unknown>;
 
   const restaurantId = body.restaurant_id;
   const deviceId = body.device_id;
