@@ -1,0 +1,120 @@
+(function () {
+  const config = window.FUNTASTIK_SUPABASE_CONFIG || {};
+  const configured = config.url && config.anonKey && !config.anonKey.startsWith("REPLACE_");
+  let client;
+  if (configured && window.supabase?.createClient) {
+    client = window.supabase.createClient(config.url, config.anonKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    });
+  }
+  const message = (form, value, kind = "error") => {
+    const el = form.querySelector("[data-message]");
+    if (!el) return;
+    el.textContent = value;
+    el.dataset.kind = kind;
+    el.hidden = !value;
+  };
+  const friendly = (error) => {
+    const text = String(error?.message || "Something went wrong.");
+    if (/invalid login credentials/i.test(text)) return "Email or password is incorrect.";
+    if (/email not confirmed/i.test(text)) return "Please verify your email using the link we sent you.";
+    if (/user already registered/i.test(text)) return "An account with this email already exists. Please log in.";
+    return text;
+  };
+  document.querySelectorAll("form[data-auth]").forEach((form) => {
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!client) {
+        message(form, "Signup and login are not connected yet. The Supabase publishable/anon key must be added to supabase-config.js first.");
+        return;
+      }
+      const button = form.querySelector('button[type="submit"]');
+      button.disabled = true;
+      const original = button.textContent;
+      button.textContent = "Please wait…";
+      message(form, "");
+      try {
+        const data = Object.fromEntries(new FormData(form).entries());
+        if (form.dataset.auth === "signup") {
+          if (data.password !== data.confirm_password) throw new Error("The passwords do not match.");
+          const { data: result, error } = await client.auth.signUp({
+            email: data.email.trim(), password: data.password,
+            options: {
+              emailRedirectTo: new URL("login.html", window.location.href).href,
+              data: { full_name: data.full_name.trim() }
+            }
+          });
+          if (error) throw error;
+          if (result.session) {
+            window.location.href = "setup-restaurant.html";
+            return;
+          }
+          message(form, "Account created. Check your inbox and verify your email before logging in.", "success");
+          form.reset();
+        } else if (form.dataset.auth === "login") {
+          const { error } = await client.auth.signInWithPassword({ email: data.email.trim(), password: data.password });
+          if (error) throw error;
+          const { data: userResult, error: userError } = await client.auth.getUser();
+          if (userError) throw userError;
+          if (!userResult.user?.email_confirmed_at) {
+            await client.auth.signOut();
+            throw new Error("Please verify your email using the link we sent you.");
+          }
+          window.location.href = "setup-restaurant.html";
+        } else if (form.dataset.auth === "reset") {
+          const { error } = await client.auth.resetPasswordForEmail(data.email.trim(), {
+            redirectTo: new URL("login.html", window.location.href).href
+          });
+          if (error) throw error;
+          message(form, "If an account exists for this email, a password reset link has been sent.", "success");
+        }
+      } catch (error) {
+        message(form, friendly(error));
+      } finally {
+        button.disabled = false;
+        button.textContent = original;
+      }
+    });
+  });
+
+  const setupForm = document.querySelector('form[data-auth="restaurant"]');
+  if (setupForm) {
+    setupForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!client) { message(setupForm, "Supabase is not configured yet. Add the public publishable/anon key first."); return; }
+      const button = setupForm.querySelector('button[type="submit"]');
+      button.disabled = true; button.textContent = "Creating restaurant…"; message(setupForm, "");
+      try {
+        const { data: sessionData, error: sessionError } = await client.auth.getSession();
+        if (sessionError) throw sessionError;
+        const session = sessionData.session;
+        if (!session) { window.location.href = "login.html"; return; }
+        const { data: userData, error: userError } = await client.auth.getUser();
+        if (userError) throw userError;
+        if (!userData.user?.email_confirmed_at) throw new Error("Verify your email before creating a restaurant.");
+        const name = new FormData(setupForm).get("restaurant_name").trim();
+        const { data: restaurantId, error } = await client.rpc("create_restaurant", {
+          p_name: name, p_timezone: "Asia/Kolkata", p_currency_code: "INR"
+        });
+        if (error) throw error;
+        message(setupForm, "Restaurant profile created. Paid subscription and account activation are the next onboarding step; POS access remains restricted until a verified paid entitlement is active.", "success");
+        setupForm.reset();
+        setupForm.querySelector("[data-message]").dataset.restaurantId = restaurantId;
+      } catch (error) {
+        message(setupForm, friendly(error));
+      } finally {
+        button.disabled = false; button.textContent = "Create restaurant profile";
+      }
+    });
+  }
+
+  document.querySelectorAll("[data-signout]").forEach((button) => button.addEventListener("click", async () => {
+    if (client) await client.auth.signOut();
+    window.location.href = "login.html";
+  }));
+  const guard = document.querySelector("[data-requires-session]");
+  if (guard) {
+    if (!client) { window.location.href = "login.html"; return; }
+    client.auth.getSession().then(({ data }) => { if (!data.session) window.location.href = "login.html"; });
+  }
+})();
