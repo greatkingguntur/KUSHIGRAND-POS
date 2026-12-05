@@ -20,6 +20,13 @@ class DiningTableRepository {
     }
   }
 
+  Future<void> _requireViewTables(Transaction txn, AuthSession actor) async {
+    await _requireActive(txn, actor);
+    if (!actor.can(PosPermission.viewTables)) {
+      throw const AuthException('You do not have permission to view dining tables.');
+    }
+  }
+
   Future<void> _requireManage(Transaction txn, AuthSession actor) async {
     await _requireActive(txn, actor);
     if (!actor.can(PosPermission.manageTables)) {
@@ -45,14 +52,20 @@ class DiningTableRepository {
     });
   }
 
-  Future<List<Map<String, Object?>>> getAssignableServers() async {
+  Future<List<Map<String, Object?>>> getAssignableServers({required AuthSession actor}) async {
     final db = await database.database;
-    return db.rawQuery("SELECT u.id, u.display_name FROM users u LEFT JOIN staff_role_overrides r ON r.user_id = u.id WHERE u.is_active = 1 AND (u.role = 'server' OR r.role = 'server') ORDER BY u.display_name COLLATE NOCASE");
+    return db.transaction((txn) async {
+      await _requireViewTables(txn, actor);
+      return txn.rawQuery("SELECT u.id, u.display_name FROM users u LEFT JOIN staff_role_overrides r ON r.user_id = u.id WHERE u.is_active = 1 AND (u.role = 'server' OR r.role = 'server') ORDER BY u.display_name COLLATE NOCASE");
+    });
   }
 
-  Future<List<Map<String, Object?>>> getSections() async {
+  Future<List<Map<String, Object?>>> getSections({required AuthSession actor}) async {
     final db = await database.database;
-    return db.query('dining_table_sections', where: 'is_active = 1', orderBy: 'sort_order, name');
+    return db.transaction((txn) async {
+      await _requireViewTables(txn, actor);
+      return txn.query('dining_table_sections', where: 'is_active = 1', orderBy: 'sort_order, name');
+    });
   }
 
   Future<String> saveSection({required AuthSession actor, String? id, required String name}) async {
@@ -76,10 +89,7 @@ class DiningTableRepository {
   Future<List<Map<String, Object?>>> getTables({required AuthSession actor, String? sectionId}) async {
     final db = await database.database;
     return db.transaction((txn) async {
-      await _requireActive(txn, actor);
-      if (!actor.can(PosPermission.viewTables)) {
-        throw const AuthException('You do not have permission to view dining tables.');
-      }
+      await _requireViewTables(txn, actor);
       final rows = await txn.rawQuery('''
       SELECT t.id, t.name, t.capacity, t.is_active, t.sort_order,
         t.section_id, s.name AS section_name, t.operational_status, t.shape,
