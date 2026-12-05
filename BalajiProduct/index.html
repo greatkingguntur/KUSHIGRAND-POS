@@ -15,7 +15,7 @@
     .hero{padding:92px 0 76px;max-width:780px}.eyebrow{color:var(--accent);font-weight:700;text-transform:uppercase;letter-spacing:.14em;font-size:.78rem}
     h1{font-size:clamp(2.6rem,7vw,5rem);line-height:1.04;letter-spacing:-.045em;margin:18px 0 22px}.hero p{font-size:1.18rem;color:var(--muted);max-width:680px}
     .actions{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:30px}.primary{background:var(--accent);color:#1b2431;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:800}.subtle{color:var(--muted);text-decoration:none}
-    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:8px 0 72px}.tile{background:linear-gradient(145deg,var(--panel),#141f30);border:1px solid var(--line);border-radius:16px;padding:24px}.tile h2{margin:0 0 8px;font-size:1.15rem}.tile p{margin:0;color:var(--muted)}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:8px 0 72px}.tile{background:linear-gradient(145deg,var(--panel),#141f30);border:1px solid var(--line);border-radius:16px;padding:24px}.tile h2{margin:0 0 8px;font-size:1.15rem}.tile p{margin:0;color:var(--muted)}.tile-link{display:block;color:inherit;text-decoration:none;transition:transform .18s ease,border-color .18s ease}.tile-link:hover,.tile-link:focus-visible{transform:translateY(-3px);border-color:var(--accent);outline:none}.tile-link .learn{display:inline-block;margin-top:16px;color:var(--accent);font-weight:750}
     footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);font-size:.9rem;display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap}
     .footer-brand img{display:block;width:150px;height:auto;max-height:52px;object-fit:contain;object-position:left center}
     @media(max-width:640px){.top{align-items:flex-start;gap:12px;flex-direction:column}.brand img{width:190px;max-height:64px}.nav{gap:18px}.hero{padding:64px 0 54px}.grid{grid-template-columns:1fr}footer{display:block}.footer-brand{margin-bottom:16px}.footer-brand img{width:138px}}
@@ -34,10 +34,10 @@
       <div class="actions"><a class="primary" href="#platform">Explore the platform</a><a class="subtle" href="mailto:support@funtastikpos.co.in">Contact support</a></div>
     </section>
     <section id="platform" class="grid" aria-label="Platform capabilities">
-      <article class="tile"><h2>Master POS</h2><p>Manage restaurant setup, menus, tables, staff and operational settings from one place.</p></article>
-      <article class="tile"><h2>Billing POS</h2><p>Build orders, apply bill-level taxes and discounts, record payments and issue receipts.</p></article>
-      <article class="tile"><h2>Waiter POS</h2><p>Help service teams manage table orders and follow order progress.</p></article>
-      <article class="tile"><h2>Kitchen POS</h2><p>Route kitchen tickets and track preparation status across kitchen stations.</p></article>
+      <a class="tile tile-link" href="master-pos.html"><h2>Master POS</h2><p>Manage restaurant setup, menus, tables, staff and operational settings from one place.</p><span class="learn">Explore Master POS →</span></a>
+      <a class="tile tile-link" href="billing-pos.html"><h2>Billing POS</h2><p>Build orders, apply bill-level taxes and discounts, record payments and issue receipts.</p><span class="learn">Explore Billing POS →</span></a>
+      <a class="tile tile-link" href="waiter-pos.html"><h2>Waiter POS</h2><p>Help service teams manage table orders and follow order progress.</p><span class="learn">Explore Waiter POS →</span></a>
+      <a class="tile tile-link" href="kitchen-pos.html"><h2>Kitchen POS</h2><p>Route kitchen tickets and track preparation status across kitchen stations.</p><span class="learn">Explore Kitchen POS →</span></a>
     </section>
   </main>
   <footer class="wrap"><a class="footer-brand" href="index.html" aria-label="Funtastik POS home"><img src="assets/funtastik-logo.webp" alt="Funtastik POS"></a><span>© 2026 Funtastik POS. All rights reserved.</span><span><a href="privacy.html">Privacy policy</a> · <a href="mailto:support@funtastikpos.co.in">support@funtastikpos.co.in</a></span></footer>
