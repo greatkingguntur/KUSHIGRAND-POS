@@ -1,4 +1,5 @@
 import 'app_database.dart';
+import 'auth_repository.dart';
 
 /// Read-only operational totals for the local device's dashboard.
 /// Sales include captured payments only; no pending/failed payment is counted.
@@ -6,8 +7,17 @@ class DashboardRepository {
   DashboardRepository(this._database);
   final AppDatabase _database;
 
-  Future<Map<String, Object?>> getSnapshot() async {
+  Future<Map<String, Object?>> getSnapshot({required AuthSession actor}) async {
     final db = await _database.database;
+    final users = await db.query('users', columns: ['is_active'],
+      where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
+    if (users.isEmpty || users.single['is_active'] != 1) {
+      throw const AuthException('Your account is inactive. Sign in again.');
+    }
+    if (!actor.can(PosPermission.viewOrders)) {
+      throw const AuthException('You do not have permission to view the dashboard.');
+    }
+    final canViewAmounts = actor.can(PosPermission.viewSalesAmounts);
     final now = DateTime.now();
     final start = DateTime(now.year, now.month, now.day).toUtc().millisecondsSinceEpoch;
     final end = DateTime(now.year, now.month, now.day + 1).toUtc().millisecondsSinceEpoch;
@@ -44,12 +54,18 @@ class DashboardRepository {
         (rows.first[key] as num?)?.toInt() ?? 0;
 
     return {
-      'sales_paise': value(sales, 'sales_paise'),
+      'sales_paise': canViewAmounts ? value(sales, 'sales_paise') : null,
       'order_count': value(orderCounts, 'order_count'),
       'open_orders': value(orderCounts, 'open_orders'),
       'occupied_tables': value(tableCounts, 'occupied_tables'),
       'pending_kots': value(kitchenCounts, 'pending_kots'),
-      'recent_orders': recentOrders,
+      'recent_orders': recentOrders.map((row) => canViewAmounts
+          ? Map<String, Object?>.from(row)
+          : <String, Object?>{
+              for (final entry in row.entries)
+                if (entry.key != 'total_paise' && entry.key != 'payment_status')
+                  entry.key: entry.value,
+            }).toList(),
       'day_start_utc_ms': start,
       'day_end_utc_ms': end,
     };

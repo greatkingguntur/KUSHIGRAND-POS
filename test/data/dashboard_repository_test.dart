@@ -55,7 +55,7 @@ void main() {
       method: 'cash', amountPaise: dineIn.totalPaise,
     );
 
-    final result = await dashboard.getSnapshot();
+    final result = await dashboard.getSnapshot(actor: owner);
     expect(result['sales_paise'], dineIn.totalPaise);
     expect(result['order_count'], 2);
     expect(result['open_orders'], 2);
@@ -64,6 +64,31 @@ void main() {
     final recent = result['recent_orders'] as List<Map<String, Object?>>;
     expect(recent, hasLength(2));
     expect(recent.map((row) => row['id']), containsAll([dineIn.id, takeaway.id]));
+  });
+
+
+  test('hides financial dashboard fields from staff without sales permission', () async {
+    final order = await orders.createOrder(
+      actor: owner, idempotencyKey: 'dashboard-server-order',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)],
+    );
+    await orders.recordPayment(
+      actor: owner, orderId: order.id, idempotencyKey: 'dashboard-server-payment',
+      method: 'cash', amountPaise: order.totalPaise,
+    );
+    final auth = AuthRepository(database);
+    await auth.createStaff(actor: owner, displayName: 'Dashboard Server',
+      pin: '6790', role: 'server');
+    final server = await auth.signIn(displayName: 'Dashboard Server', pin: '6790');
+
+    final result = await dashboard.getSnapshot(actor: server);
+    expect(result['order_count'], 1);
+    expect(result['sales_paise'], isNull);
+    final recent = result['recent_orders'] as List<Map<String, Object?>>;
+    expect(recent, hasLength(1));
+    expect(recent.single, isNot(contains('total_paise')));
+    expect(recent.single, isNot(contains('payment_status')));
   });
 
   test('does not count failed or pending payments as collected sales', () async {
@@ -83,7 +108,7 @@ void main() {
         'device_id': deviceId, 'created_at_utc_ms': now,
       });
     }
-    final result = await dashboard.getSnapshot();
+    final result = await dashboard.getSnapshot(actor: owner);
     expect(result['sales_paise'], 0);
   });
 }

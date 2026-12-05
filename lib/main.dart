@@ -1048,11 +1048,11 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
-    snapshotFuture = repository.getSnapshot();
+    snapshotFuture = repository.getSnapshot(actor: widget.actor);
   }
 
   Future<void> refresh() async {
-    final next = repository.getSnapshot();
+    final next = repository.getSnapshot(actor: widget.actor);
     setState(() => snapshotFuture = next);
     await next;
   }
@@ -1138,8 +1138,9 @@ class _DashboardPageState extends State<DashboardPage> {
                               if (widget.actor.can(PosPermission.viewSalesAmounts))
                                 Text(money(recent[i]['total_paise'] as int),
                                   style: const TextStyle(fontWeight: FontWeight.bold)),
-                              Text((recent[i]['payment_status'] as String).replaceAll('_', ' '),
-                                style: Theme.of(context).textTheme.bodySmall),
+                              if (widget.actor.can(PosPermission.viewSalesAmounts))
+                                Text((recent[i]['payment_status'] as String).replaceAll('_', ' '),
+                                  style: Theme.of(context).textTheme.bodySmall),
                             ]),
                         ),
                       ],
