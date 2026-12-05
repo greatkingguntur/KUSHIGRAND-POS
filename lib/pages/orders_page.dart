@@ -730,12 +730,16 @@ class _OrdersPageState extends State<OrdersPage> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       final items = await repository.getOrderItems(id);
-      final payments = await repository.getOrderPayments(id);
-      var paymentRefunds = await repository.getPaymentRefundRecords(id);
+      final payments = canViewBillAmounts
+          ? await repository.getOrderPayments(id, actor: widget.actor)
+          : <Map<String, Object?>>[];
+      var paymentRefunds = canViewBillAmounts
+          ? await repository.getPaymentRefundRecords(id, actor: widget.actor)
+          : <Map<String, Object?>>[];
       // Webhooks reconcile the cloud ledger. Pull that authoritative status
       // into SQLite when an owner/manager opens the order, so a completed
       // refund does not remain locally stuck at "pending".
-      if (['owner', 'manager'].contains(widget.actor.user.role)) {
+      if (canViewBillAmounts && ['owner', 'manager'].contains(widget.actor.user.role)) {
         for (final payment in payments.where((p) => p['payment_provider'] == 'razorpay')) {
           final intentId = payment['provider_intent_id'] as String?;
           if (intentId == null || intentId.isEmpty) continue;
@@ -756,7 +760,7 @@ class _OrdersPageState extends State<OrdersPage> {
             // status endpoint is temporarily unavailable.
           }
         }
-        paymentRefunds = await repository.getPaymentRefundRecords(id);
+        paymentRefunds = await repository.getPaymentRefundRecords(id, actor: widget.actor);
       }
       final splitBills = (canViewBillAmounts || canCollectPayments)
           ? await advancedBilling.getSplitBills(id, actor: widget.actor)

@@ -72,7 +72,7 @@ void main() {
     await billing.recordBillPayment(actor: owner, billId: secondBill['id'] as String,
       idempotencyKey: 'split-card', method: 'card', amountPaise: secondBill['total_paise'] as int);
     expect((await orders.getOrders()).single['payment_status'], 'paid');
-    expect(await orders.getOrderPayments(order.id), hasLength(3));
+    expect(await orders.getOrderPayments(order.id, actor: owner), hasLength(3));
     expect((await billing.getSplitBills(order.id, actor: owner)).every((b) => b['status'] == 'paid'), isTrue);
   });
 
