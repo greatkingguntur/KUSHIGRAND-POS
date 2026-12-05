@@ -18,13 +18,13 @@ class _FakeDiningTableRepository extends DiningTableRepository {
       ];
 
   @override
-  Future<List<Map<String, Object?>>> getTables({String? sectionId}) async {
+  Future<List<Map<String, Object?>>> getTables({required AuthSession actor, String? sectionId}) async {
     lastSectionId = sectionId;
     return [];
   }
 
   @override
-  Future<List<Map<String, Object?>>> getReservations({DateTime? from, DateTime? to}) async => [];
+  Future<List<Map<String, Object?>>> getReservations({required AuthSession actor, DateTime? from, DateTime? to}) async => [];
 
   @override
   Future<List<Map<String, Object?>>> getAssignableServers() async => [];
