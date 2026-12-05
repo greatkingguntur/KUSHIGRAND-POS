@@ -38,7 +38,7 @@ class _InventoryPageState extends State<InventoryPage> {
     }
     try {
       final results = await Future.wait([
-        stock.getInventory(lowStockOnly: lowOnly),
+        stock.getInventory(actor: widget.actor, lowStockOnly: lowOnly),
         menu.getMenuItems(),
       ]);
       if (mounted) {
