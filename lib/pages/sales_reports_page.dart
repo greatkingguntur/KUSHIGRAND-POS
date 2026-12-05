@@ -31,7 +31,7 @@ class _SalesReportsPageState extends State<SalesReportsPage> {
     reportFuture = _load();
   }
 
-  Future<Map<String, Object?>> _load() => repository.getReport(startDate: startDate, endDate: endDate);
+  Future<Map<String, Object?>> _load() => repository.getReport(actor: widget.actor, startDate: startDate, endDate: endDate);
 
   Future<void> _refresh() async {
     final next = _load();
