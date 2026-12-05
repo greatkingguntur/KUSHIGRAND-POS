@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { readBoundedJson } from "../sync-batch/request_body.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -39,16 +40,14 @@ Deno.serve(async (request: Request) => {
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !anon || !service) return reply(500, { error: "server_configuration_error" });
 
-  let body: Record<string, unknown>;
-  try {
-    const value = await request.json();
-    if (value === null || typeof value !== "object" || Array.isArray(value)) {
-      return reply(400, { error: "invalid_request" });
-    }
-    body = value as Record<string, unknown>;
-  } catch {
-    return reply(400, { error: "invalid_json" });
+  const parsed = await readBoundedJson(request, 64 * 1024);
+  if (!parsed.ok) {
+    return reply(parsed.error === "request_too_large" ? 413 : 400, { error: parsed.error });
   }
+  if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) {
+    return reply(400, { error: "invalid_request" });
+  }
+  const body = parsed.value as Record<string, unknown>;
 
   const admin = createClient(url, service, {
     auth: { persistSession: false, autoRefreshToken: false },

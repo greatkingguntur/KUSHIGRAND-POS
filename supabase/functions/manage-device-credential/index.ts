@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { readBoundedJson } from "../sync-batch/request_body.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -28,8 +29,14 @@ Deno.serve(async (request: Request) => {
   const user = createClient(url, anon, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } });
   const { data: authData, error: authError } = await user.auth.getUser();
   if (authError || !authData.user) return reply(401, { error: "invalid_session" });
-  let body: Record<string, unknown>;
-  try { body = await request.json(); } catch { return reply(400, { error: "invalid_json" }); }
+  const parsed = await readBoundedJson(request, 64 * 1024);
+  if (!parsed.ok) {
+    return reply(parsed.error === "request_too_large" ? 413 : 400, { error: parsed.error });
+  }
+  if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) {
+    return reply(400, { error: "invalid_request" });
+  }
+  const body = parsed.value as Record<string, unknown>;
   const restaurantId = body.restaurant_id, deviceId = body.device_id, action = body.action;
   if (typeof restaurantId !== "string" || typeof deviceId !== "string" ||
       !["issue", "rotate", "revoke"].includes(String(action))) return reply(400, { error: "invalid_request" });
