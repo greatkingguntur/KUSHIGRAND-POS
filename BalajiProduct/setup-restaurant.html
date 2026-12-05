@@ -77,6 +77,25 @@
         <p class="hint">You can safely leave this page. Do not submit the restaurant form again for this profile.</p>
 
       </section>
+      <section class="purchase-enquiry" data-subscription-checkout hidden>
+        <h2>Choose your Funtastik POS subscription</h2>
+        <p>Pay securely in INR using UPI through Razorpay. Your POS access activates automatically after payment is verified. Super Admin verification happens afterward.</p>
+        <form data-subscription-form>
+          <label for="billing_restaurant">Restaurant</label>
+          <select id="billing_restaurant" name="restaurant_id" required></select>
+          <label for="billing_plan">Subscription plan</label>
+          <select id="billing_plan" name="plan_id" required></select>
+          <label for="billing_period">Billing period</label>
+          <select id="billing_period" name="billing_period" required>
+            <option value="monthly">Monthly</option>
+            <option value="annual">Annual</option>
+          </select>
+          <p data-plan-price aria-live="polite"></p>
+          <p class="notice" data-payment-message hidden role="status" aria-live="polite"></p>
+          <button type="submit">Pay securely with UPI</button>
+        </form>
+        <p class="hint">UPI apps and QR options shown by Razorpay depend on the customer’s device and bank. Never share your UPI PIN with anyone.</p>
+      </section>
       <p class="hint">Creating a profile does not activate POS access. Paid subscription verification is required before terminals can be enabled.</p>
       <p class="back"><button class="quiet" type="button" data-signout>Log out</button> · <a href="index.html">Back to Funtastik POS</a></p>
     </section>
@@ -85,5 +104,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
   <script src="auth.js"></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script src="subscription-checkout.js"></script>
 </body>
 </html>
