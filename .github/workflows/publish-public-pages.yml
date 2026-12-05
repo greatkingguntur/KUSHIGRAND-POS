@@ -1,6 +1,11 @@
 name: Publish Funtastik public pages
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "BalajiProduct/**"
+      - ".github/workflows/publish-public-pages.yml"
   workflow_dispatch:
 
 permissions:

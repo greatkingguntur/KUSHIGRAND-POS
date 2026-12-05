@@ -19,13 +19,15 @@
     if (/invalid login credentials/i.test(text)) return "Email or password is incorrect.";
     if (/email not confirmed/i.test(text)) return "Please verify your email using the link we sent you.";
     if (/user already registered/i.test(text)) return "An account with this email already exists. Please log in.";
+    if (/password should be at least/i.test(text)) return "Choose a longer password.";
     return text;
   };
+
   document.querySelectorAll("form[data-auth]").forEach((form) => {
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (!client) {
-        message(form, "Signup and login are not connected yet. The Supabase publishable/anon key must be added to supabase-config.js first.");
+        message(form, "Account services are not connected yet. The Supabase publishable/anon key must be added to supabase-config.js first.");
         return;
       }
       const button = form.querySelector('button[type="submit"]');
@@ -63,10 +65,20 @@
           window.location.href = "setup-restaurant.html";
         } else if (form.dataset.auth === "reset") {
           const { error } = await client.auth.resetPasswordForEmail(data.email.trim(), {
-            redirectTo: new URL("login.html", window.location.href).href
+            redirectTo: new URL("update-password.html", window.location.href).href
           });
           if (error) throw error;
           message(form, "If an account exists for this email, a password reset link has been sent.", "success");
+        } else if (form.dataset.auth === "update-password") {
+          if (data.password !== data.confirm_password) throw new Error("The passwords do not match.");
+          const { data: sessionData, error: sessionError } = await client.auth.getSession();
+          if (sessionError) throw sessionError;
+          if (!sessionData.session) throw new Error("This reset link is invalid or has expired. Request a new password reset link.");
+          const { error } = await client.auth.updateUser({ password: data.password });
+          if (error) throw error;
+          message(form, "Your password has been updated. You can now log in with your new password.", "success");
+          form.reset();
+          window.setTimeout(() => { window.location.href = "login.html"; }, 1400);
         }
       } catch (error) {
         message(form, friendly(error));
@@ -87,8 +99,7 @@
       try {
         const { data: sessionData, error: sessionError } = await client.auth.getSession();
         if (sessionError) throw sessionError;
-        const session = sessionData.session;
-        if (!session) { window.location.href = "login.html"; return; }
+        if (!sessionData.session) { window.location.href = "login.html"; return; }
         const { data: userData, error: userError } = await client.auth.getUser();
         if (userError) throw userError;
         if (!userData.user?.email_confirmed_at) throw new Error("Verify your email before creating a restaurant.");
@@ -115,6 +126,14 @@
   const guard = document.querySelector("[data-requires-session]");
   if (guard) {
     if (!client) { window.location.href = "login.html"; return; }
-    client.auth.getSession().then(({ data }) => { if (!data.session) window.location.href = "login.html"; });
+    client.auth.getSession().then(({ data, error }) => {
+      if (error || !data.session) window.location.href = "login.html";
+    });
+  }
+  const recoveryForm = document.querySelector('form[data-auth="update-password"]');
+  if (recoveryForm && client) {
+    client.auth.getSession().then(({ data, error }) => {
+      if (error || !data.session) message(recoveryForm, "Open the password reset link from your email, or request a new one.");
+    });
   }
 })();
