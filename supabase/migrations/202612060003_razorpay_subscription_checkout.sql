@@ -123,7 +123,7 @@ begin
       'currency','INR','review_status','pending'));
   return v_subscription_id;
 end;
-$$;
+$;
 revoke all on function public.activate_razorpay_subscription(text,text,integer,text) from public,anon,authenticated;
 grant execute on function public.activate_razorpay_subscription(text,text,integer,text) to service_role;
 
