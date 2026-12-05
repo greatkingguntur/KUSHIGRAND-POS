@@ -161,6 +161,61 @@ void main() {
     expect(await billing.getReceiptPrintHistory(order.id, actor: owner), isEmpty);
   });
 
+  test('blocks restricted staff from reading split bill and payment details', () async {
+    await auth.createStaff(
+      actor: owner,
+      displayName: 'Floor Server',
+      pin: '6789',
+      role: 'server',
+    );
+    final server = await auth.signIn(displayName: 'Floor Server', pin: '6789');
+    final order = await orders.createOrder(
+      actor: owner,
+      idempotencyKey: 'restricted-bill-read-order',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)],
+    );
+    final item = (await orders.getOrderItems(order.id)).single;
+    final bills = await billing.createSplitBills(
+      actor: owner,
+      orderId: order.id,
+      idempotencyKey: 'restricted-bill-read-split',
+      bills: [
+        [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
+        [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
+      ],
+    );
+    final billId = bills.first['id'] as String;
+    await billing.recordBillPayment(
+      actor: owner,
+      billId: billId,
+      idempotencyKey: 'restricted-bill-read-payment',
+      method: 'cash',
+      amountPaise: 100,
+    );
+
+    await expectLater(
+      billing.getSplitBills(order.id, actor: server),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      billing.getSplitBillItems(billId, actor: server),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      billing.getBillPayments(billId, actor: server),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      billing.getBillPaidPaise(billId, actor: server),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      billing.getReceiptPrintHistory(order.id, actor: server),
+      throwsA(isA<AuthException>()),
+    );
+  });
+
   test('supports three independently allocated bills', () async {
     final order = await orders.createOrder(
       actor: owner,
