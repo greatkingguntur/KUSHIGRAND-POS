@@ -1,0 +1,64 @@
+name: Supabase Production Deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_migrations:
+        description: "Apply pending database migrations to the linked production project"
+        required: true
+        type: boolean
+        default: false
+      deploy_functions:
+        description: "Deploy all Supabase Edge Functions to the linked production project"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy selected Supabase components
+    if: github.ref == 'refs/heads/main' && (inputs.deploy_migrations || inputs.deploy_functions)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+
+      - name: Validate deployment configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN" || { echo "::error::Missing repository secret SUPABASE_ACCESS_TOKEN"; exit 1; }
+          test -n "$SUPABASE_PROJECT_REF" || { echo "::error::Missing repository variable SUPABASE_PROJECT_REF"; exit 1; }
+          if [[ "${{ inputs.deploy_migrations }}" == "true" ]]; then
+            test -n "$SUPABASE_DB_PASSWORD" || { echo "::error::Missing repository secret SUPABASE_DB_PASSWORD"; exit 1; }
+          fi
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Link production project
+        if: inputs.deploy_migrations
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Apply database migrations
+        if: inputs.deploy_migrations
+        run: supabase db push --linked --yes
+
+      - name: Deploy Edge Functions
+        if: inputs.deploy_functions
+        run: supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF"
