@@ -2,6 +2,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kushigrand_pos/pages/billing_page.dart';
 
 void main() {
+  group('calculateBillingCartTaxPaise', () {
+    test('rounds each tax-exclusive cart line like order creation', () {
+      expect(
+        calculateBillingCartTaxPaise(
+          lineBaseAmountsPaise: [10, 10, 10],
+          gstRateBasisPoints: 500,
+          taxInclusive: false,
+        ),
+        3,
+      );
+    });
+
+    test('rounds each tax-inclusive cart line like order creation', () {
+      expect(
+        calculateBillingCartTaxPaise(
+          lineBaseAmountsPaise: [10, 10, 10],
+          gstRateBasisPoints: 500,
+          taxInclusive: true,
+        ),
+        0,
+      );
+    });
+  });
+
   group('calculateBillingCheckoutDuePaise', () {
     test('does not add GST again when menu prices are tax-inclusive', () {
       expect(
