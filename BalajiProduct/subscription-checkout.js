@@ -52,5 +52,6 @@
   }catch(err){say(err?.message||"Unable to start payment. Please try again.");}
   finally{button.disabled=false;button.textContent="Continue to secure payment";}
  });
+ window.addEventListener("funtastik:restaurant-created",init);
  init();
 })();
