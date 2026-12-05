@@ -17,6 +17,46 @@
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
     });
   }
+  const oauthRedirect = new URL("setup-restaurant.html", window.location.href).href;
+  document.querySelectorAll("[data-google-auth]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (!client) {
+        const target = button.closest("section") || button.parentElement;
+        const notice = target?.querySelector("[data-message]");
+        if (notice) {
+          notice.textContent = "Google sign-in is not connected yet. Configure the Google provider in Supabase first.";
+          notice.hidden = false;
+        }
+        return;
+      }
+      button.disabled = true;
+      try {
+        const { error } = await client.auth.signInWithOAuth({
+          provider: "google",
+          options: { redirectTo: oauthRedirect, queryParams: { prompt: "select_account" } }
+        });
+        if (error) throw error;
+      } catch (error) {
+        button.disabled = false;
+        const target = button.closest("section") || button.parentElement;
+        const notice = target?.querySelector("[data-message]");
+        if (notice) {
+          notice.textContent = friendly(error);
+          notice.hidden = false;
+        }
+      }
+    });
+  });
+
+  if (window.location.pathname.endsWith("/login.html") ||
+      window.location.pathname.endsWith("/signup.html")) {
+    client?.auth.getSession().then(({ data, error }) => {
+      if (!error && data.session && window.location.hash.includes("access_token")) {
+        window.location.replace(oauthRedirect);
+      }
+    });
+  }
+
   const message = (form, value, kind = "error") => {
     const el = form.querySelector("[data-message]");
     if (!el) return;
