@@ -41,6 +41,59 @@ void main() {
     await database.close();
   });
 
+  test('server cannot cancel or modify kitchen items or complete orders', () async {
+    final database = AppDatabase(databasePath: inMemoryDatabasePath);
+    await database.database;
+    final repository = OrderRepository(database);
+    final server = AuthSession(const AuthenticatedUser(
+      id: 'server-2',
+      displayName: 'Server Two',
+      role: 'server',
+      permissions: {PosPermission.takeOrders, PosPermission.sendKitchenOrders},
+    ));
+
+    await expectLater(
+      repository.cancelKitchenItem(
+        actor: server,
+        kotItemId: 'missing-kot-item',
+        reason: 'Customer changed the order',
+      ),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      repository.modifyKitchenItem(
+        actor: server,
+        kotItemId: 'missing-kot-item',
+        quantityMilli: 2000,
+        reason: 'Correct quantity',
+      ),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      repository.completeOrder(actor: server, orderId: 'missing-order'),
+      throwsA(isA<AuthException>()),
+    );
+    await database.close();
+  });
+
+  test('kitchen-only staff cannot cancel customer orders', () async {
+    final database = AppDatabase(databasePath: inMemoryDatabasePath);
+    await database.database;
+    final repository = OrderRepository(database);
+    final kitchen = AuthSession(const AuthenticatedUser(
+      id: 'kitchen-1',
+      displayName: 'Kitchen One',
+      role: 'kitchen',
+      permissions: {PosPermission.viewOrders, PosPermission.sendKitchenOrders, PosPermission.updateKitchenStatus},
+    ));
+
+    await expectLater(
+      repository.cancelOrder(actor: kitchen, orderId: 'missing-order'),
+      throwsA(isA<AuthException>()),
+    );
+    await database.close();
+  });
+
 
   setUp(() async {
     database = AppDatabase(databasePath: inMemoryDatabasePath);
