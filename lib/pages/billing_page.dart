@@ -220,8 +220,8 @@ class _BillingPageState extends State<BillingPage> {
       setState(() { loading = true; error = null; });
     }
     try {
-      final items = await menuRepository.getMenuItems(availableOnly: true);
-      final loadedCategories = await menuRepository.getCategories(activeOnly: true);
+      final items = await menuRepository.getMenuItems(actor: widget.actor, availableOnly: true);
+      final loadedCategories = await menuRepository.getCategories(actor: widget.actor, activeOnly: true);
       final attempt = restoreCheckout
           ? await orderRepository.getCheckoutAttempt()
           : pendingCheckout;
@@ -232,7 +232,7 @@ class _BillingPageState extends State<BillingPage> {
           final item = items.where((entry) => entry.id == saved['menu_item_id']).firstOrNull;
           if (item == null) continue;
           final optionIds = List<String>.from(saved['modifier_option_ids'] as List? ?? const []);
-          final modifierPrice = await customizationRepository.getOptionPriceTotal(optionIds);
+          final modifierPrice = await customizationRepository.getOptionPriceTotal(actor: widget.actor, optionIds: optionIds);
           _addOrIncrementCartLine(restoredLines, _BillingCartLine(
             id: _key(),
             item: item,
@@ -335,7 +335,7 @@ class _BillingPageState extends State<BillingPage> {
   }
 
   Future<void> addCustomizedItem(MenuItem item) async {
-    final groups = await customizationRepository.getGroups(menuItemId: item.id, activeOnly: true);
+    final groups = await customizationRepository.getGroups(actor: widget.actor, menuItemId: item.id, activeOnly: true);
     if (!mounted) return;
 
     // Items without required modifier groups are added immediately. Servers
@@ -354,7 +354,7 @@ class _BillingPageState extends State<BillingPage> {
     final optionsByGroup = <String, List<MenuModifierOption>>{};
     for (final group in groups) {
       optionsByGroup[group.id] = await customizationRepository.getOptions(
-        group.id, availableOnly: true,
+        actor: widget.actor, groupId: group.id, availableOnly: true,
       );
       if (!mounted) return;
     }
