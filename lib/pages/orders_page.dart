@@ -54,7 +54,7 @@ class _OrdersPageState extends State<OrdersPage> {
     else if (mounted) setState(() => error = null);
     try {
       final rows = await repository.getOrders(
-        status: filter == 'all' ? null : filter);
+        actor: widget.actor, status: filter == 'all' ? null : filter);
       if (!mounted) return;
       setState(() { orders = rows; loading = false; });
     } catch (e) {
@@ -729,7 +729,7 @@ class _OrdersPageState extends State<OrdersPage> {
     final id = order['id'] as String;
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final items = await repository.getOrderItems(id);
+      final items = await repository.getOrderItems(id, actor: widget.actor);
       final payments = canViewBillAmounts
           ? await repository.getOrderPayments(id, actor: widget.actor)
           : <Map<String, Object?>>[];
