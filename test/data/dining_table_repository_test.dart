@@ -38,9 +38,9 @@ void main() {
 
   test('section and assignable-server reads require active table-view access', () async {
     final serverId = await auth.createStaff(
-      actor: owner, displayName: 'Read Restricted Server', pin: '5678', role: 'server',
+      actor: owner, displayName: 'Read Restricted Kitchen', pin: '5678', role: 'kitchen',
     );
-    final server = await auth.signIn(displayName: 'Read Restricted Server', pin: '5678');
+    final server = await auth.signIn(displayName: 'Read Restricted Kitchen', pin: '5678');
 
     await expectLater(tables.getSections(actor: server),
       throwsA(isA<AuthException>()));
