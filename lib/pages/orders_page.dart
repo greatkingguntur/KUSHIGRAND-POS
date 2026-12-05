@@ -870,37 +870,39 @@ class _OrdersPageState extends State<OrdersPage> {
                 icon: const Icon(Icons.call_split),
                 label: const Text('Split into bills'),
               ),
-            TextButton.icon(
-              onPressed: () => _printThermalReceipt(order, items, payments),
-              icon: const Icon(Icons.print),
-              label: const Text('Thermal print'),
-            ),
-            TextButton.icon(
-              onPressed: () async {
-                try {
-                  final bytes = await receiptService.buildReceiptPdf(
-                    order: order, items: items, payments: payments);
-                  final printed = await Printing.layoutPdf(
-                    name: 'Receipt-${order['order_number']}',
-                    onLayout: (_) async => bytes,
-                  );
-                  if (printed == true) {
-                    await advancedBilling.recordReceiptPrint(
-                      actor: widget.actor, orderId: order['id'] as String, format: 'pdf',
-                      idempotencyKey: 'pdf-receipt-' + DateTime.now().microsecondsSinceEpoch.toString(),
+            if (canViewBillAmounts) ...[
+              TextButton.icon(
+                onPressed: () => _printThermalReceipt(order, items, payments),
+                icon: const Icon(Icons.print),
+                label: const Text('Thermal print'),
+              ),
+              TextButton.icon(
+                onPressed: () async {
+                  try {
+                    final bytes = await receiptService.buildReceiptPdf(
+                      order: order, items: items, payments: payments);
+                    final printed = await Printing.layoutPdf(
+                      name: 'Receipt-${order['order_number']}',
+                      onLayout: (_) async => bytes,
                     );
+                    if (printed == true) {
+                      await advancedBilling.recordReceiptPrint(
+                        actor: widget.actor, orderId: order['id'] as String, format: 'pdf',
+                        idempotencyKey: 'pdf-receipt-' + DateTime.now().microsecondsSinceEpoch.toString(),
+                      );
+                    }
+                  } catch (e) {
+                    if (mounted) {
+                      messenger.showSnackBar(
+                        SnackBar(content: Text('Could not open print dialog: $e')),
+                      );
+                    }
                   }
-                } catch (e) {
-                  if (mounted) {
-                    messenger.showSnackBar(
-                      SnackBar(content: Text('Could not open print dialog: $e')),
-                    );
-                  }
-                }
-              },
-              icon: const Icon(Icons.print_outlined),
-              label: const Text('Print receipt'),
-            ),
+                },
+                icon: const Icon(Icons.print_outlined),
+                label: const Text('Print receipt'),
+              ),
+            ],
             if (['owner', 'manager'].contains(widget.actor.user.role) &&
                 order['payment_status'] == 'paid' &&
                 payments.every((p) => p['payment_provider'] != 'razorpay'))
