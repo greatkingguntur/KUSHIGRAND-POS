@@ -28,7 +28,7 @@ class _KitchenStationManagementPageState extends State<KitchenStationManagementP
     setState(() { loading = true; error = null; });
     try {
       final db = await AppDatabase.instance.database;
-      final loadedStations = await repository.getStations();
+      final loadedStations = await repository.getStations(actor: widget.actor);
       final loadedMenu = await db.query('menu_items', columns: ['id', 'name', 'sku'],
         where: 'needs_review = 0', orderBy: 'name COLLATE NOCASE ASC');
       final rows = await db.query('menu_item_kitchen_stations');

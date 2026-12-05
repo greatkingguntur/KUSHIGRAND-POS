@@ -73,9 +73,14 @@ class DiningTableRepository {
     });
   }
 
-  Future<List<Map<String, Object?>>> getTables({String? sectionId}) async {
+  Future<List<Map<String, Object?>>> getTables({required AuthSession actor, String? sectionId}) async {
     final db = await database.database;
-    return db.rawQuery('''
+    return db.transaction((txn) async {
+      await _requireActive(txn, actor);
+      if (!actor.can(PosPermission.viewTables)) {
+        throw const AuthException('You do not have permission to view dining tables.');
+      }
+      final rows = await txn.rawQuery('''
       SELECT t.id, t.name, t.capacity, t.is_active, t.sort_order,
         t.section_id, s.name AS section_name, t.operational_status, t.shape,
         t.position_x, t.position_y, t.assigned_server_user_id, server.display_name AS assigned_server_name, t.merge_group_id,
@@ -97,6 +102,14 @@ class DiningTableRepository {
       GROUP BY t.id
       ORDER BY s.sort_order, t.sort_order, t.name
     ''', [_now() - 30 * 60 * 1000, _now() + 3 * 60 * 60 * 1000, sectionId, sectionId]);
+      if (actor.can(PosPermission.viewBillAmounts)) return rows;
+      return rows.map((row) {
+        final safe = Map<String, Object?>.from(row);
+        safe.remove('active_order_total');
+        safe.remove('payment_status');
+        return safe;
+      }).toList();
+    });
   }
 
   Future<String> saveTable({required AuthSession actor, String? id,
@@ -443,8 +456,14 @@ class DiningTableRepository {
     });
   }
 
-  Future<List<Map<String, Object?>>> getReservations({DateTime? from, DateTime? to}) async {
+  Future<List<Map<String, Object?>>> getReservations({required AuthSession actor, DateTime? from, DateTime? to}) async {
     final db = await database.database;
+    await db.transaction((txn) async {
+      await _requireActive(txn, actor);
+      if (!actor.can(PosPermission.viewTables)) {
+        throw const AuthException('You do not have permission to view reservations.');
+      }
+    });
     final start = (from ?? DateTime.now()).toUtc().millisecondsSinceEpoch;
     final end = (to ?? DateTime.now().add(const Duration(days: 7))).toUtc().millisecondsSinceEpoch;
     final rows = await db.query('dining_table_reservations',
@@ -488,9 +507,14 @@ class DiningTableRepository {
     });
   }
 
-  Future<List<Map<String, Object?>>> getAvailableTables() async {
+  Future<List<Map<String, Object?>>> getAvailableTables({required AuthSession actor}) async {
     final db = await database.database;
-    return db.rawQuery("""
+    return db.transaction((txn) async {
+      await _requireActive(txn, actor);
+      if (!actor.can(PosPermission.viewTables)) {
+        throw const AuthException('You do not have permission to view available tables.');
+      }
+      return txn.rawQuery("""
       SELECT t.id, t.name, t.capacity FROM dining_tables t
       WHERE t.is_active = 1 AND t.operational_status = 'ready'
         AND NOT EXISTS (
@@ -502,5 +526,6 @@ class DiningTableRepository {
         )
       ORDER BY t.sort_order, t.name
     """);
+    });
   }
 }

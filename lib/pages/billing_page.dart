@@ -291,7 +291,7 @@ class _BillingPageState extends State<BillingPage> {
 
   Future<void> loadTables() async {
     try {
-      final rows = await tableRepository.getAvailableTables();
+      final rows = await tableRepository.getAvailableTables(actor: widget.actor);
       if (!mounted) return;
       setState(() {
         availableTables = rows;
