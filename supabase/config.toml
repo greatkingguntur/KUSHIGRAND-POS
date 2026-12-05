@@ -30,5 +30,7 @@ verify_jwt = false
 verify_jwt = false
 [functions.razorpay-subscription-webhook]
 verify_jwt = false
+[functions.review-subscription-payments]
+verify_jwt = false
 [functions.purchase-enquiry]
 verify_jwt = false
