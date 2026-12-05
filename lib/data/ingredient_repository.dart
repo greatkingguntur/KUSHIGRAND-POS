@@ -39,7 +39,15 @@ class IngredientRepository {
     }
   }
 
-  Future<List<Map<String, Object?>>> getIngredients({bool activeOnly = true}) async {
+  Future<void> _authorizeRead(AuthSession actor) async {
+    final db = await _database.database;
+    await db.transaction((txn) => _authorize(txn, actor));
+  }
+
+  Future<List<Map<String, Object?>>> getIngredients({
+    required AuthSession actor, bool activeOnly = true,
+  }) async {
+    await _authorizeRead(actor);
     final db = await _database.database;
     return db.query('ingredients',
       where: activeOnly ? 'is_active = 1' : null,
@@ -240,7 +248,10 @@ class IngredientRepository {
     });
   }
 
-  Future<List<Map<String, Object?>>> getRecipe(String menuItemId) async {
+  Future<List<Map<String, Object?>>> getRecipe(
+    String menuItemId, {required AuthSession actor}
+  ) async {
+    await _authorizeRead(actor);
     final db = await _database.database;
     return db.rawQuery('''
       SELECT rc.ingredient_id, rc.quantity_per_menu_unit_milli,
