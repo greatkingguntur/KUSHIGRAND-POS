@@ -42,6 +42,13 @@ class OrderRepository {
     }
   }
 
+  Future<void> _requireKitchenReadAccess(Transaction txn, AuthSession actor) async {
+    await _requireActiveActor(txn, actor);
+    if (!actor.isOwner && !actor.can(PosPermission.viewOrders)) {
+      throw const AuthException('You do not have permission to view kitchen tickets.');
+    }
+  }
+
   Future<String> _localDeviceId(Transaction txn) async {
     final devices = await txn.query('devices', columns: ['id'], where: 'is_active = 1', limit: 1);
     if (devices.isNotEmpty) return devices.single['id'] as String;
@@ -626,58 +633,83 @@ class OrderRepository {
 
 
   /// Returns kitchen tickets with their parent order and optional table name.
-  Future<List<Map<String, Object?>>> getKitchenTickets({bool activeOnly = true, String? stationId}) async {
+  Future<List<Map<String, Object?>>> getKitchenTickets({
+    required AuthSession actor,
+    bool activeOnly = true,
+    String? stationId,
+  }) async {
     final db = await _database.database;
-    final filters = <String>[];
-    final args = <Object?>[];
-    if (activeOnly) filters.add("k.status NOT IN ('served', 'cancelled')");
-    if (stationId != null) { filters.add('k.station_id = ?'); args.add(stationId); }
-    final where = filters.isEmpty ? '' : 'WHERE ${filters.join(' AND ')}';
-    return db.rawQuery('''
-      SELECT k.id, k.order_id, k.ticket_number, k.status AS kot_status,
-        k.kitchen_note, k.created_at_utc_ms, k.fired_at_utc_ms,
-        k.completed_at_utc_ms, k.prep_target_minutes, k.station_id,
-        s.name AS station_name, o.order_number, o.order_type,
-        o.status AS order_status, o.notes AS order_notes, o.table_id,
-        t.name AS table_name
-      FROM kot_tickets k
-      JOIN orders o ON o.id = k.order_id
-      LEFT JOIN kitchen_stations s ON s.id = k.station_id
-      LEFT JOIN dining_tables t ON t.id = o.table_id
-      $where
-      ORDER BY CASE k.status WHEN 'queued' THEN 0 WHEN 'preparing' THEN 1
-        WHEN 'ready' THEN 2 ELSE 3 END, k.created_at_utc_ms ASC
-    ''', args);
+    return db.transaction((txn) async {
+      await _requireKitchenReadAccess(txn, actor);
+      final filters = <String>[];
+      final args = <Object?>[];
+      if (activeOnly) filters.add("k.status NOT IN ('served', 'cancelled')");
+      if (stationId != null) {
+        filters.add('k.station_id = ?');
+        args.add(stationId);
+      }
+      final where = filters.isEmpty ? '' : 'WHERE ${filters.join(' AND ')}';
+      return txn.rawQuery('''
+        SELECT k.id, k.order_id, k.ticket_number, k.status AS kot_status,
+          k.kitchen_note, k.created_at_utc_ms, k.fired_at_utc_ms,
+          k.completed_at_utc_ms, k.prep_target_minutes, k.station_id,
+          s.name AS station_name, o.order_number, o.order_type,
+          o.status AS order_status, o.notes AS order_notes, o.table_id,
+          t.name AS table_name
+        FROM kot_tickets k
+        JOIN orders o ON o.id = k.order_id
+        LEFT JOIN kitchen_stations s ON s.id = k.station_id
+        LEFT JOIN dining_tables t ON t.id = o.table_id
+        $where
+        ORDER BY CASE k.status WHEN 'queued' THEN 0 WHEN 'preparing' THEN 1
+          WHEN 'ready' THEN 2 ELSE 3 END, k.created_at_utc_ms ASC
+      ''', args);
+    });
   }
 
-  Future<List<Map<String, Object?>>> getKitchenStations() async {
+  Future<List<Map<String, Object?>>> getKitchenStations({
+    required AuthSession actor,
+  }) async {
     final db = await _database.database;
-    return db.query('kitchen_stations', where: 'is_active = 1',
+    return db.transaction((txn) async {
+      await _requireKitchenReadAccess(txn, actor);
+      return txn.query('kitchen_stations',
+        where: 'is_active = 1',
         orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
+    });
   }
 
-  Future<List<Map<String, Object?>>> getKitchenTicketItems(String ticketId) async {
+  Future<List<Map<String, Object?>>> getKitchenTicketItems({
+    required AuthSession actor,
+    required String ticketId,
+  }) async {
     final db = await _database.database;
-    return db.rawQuery('''
-      SELECT ki.id, ki.quantity_milli, ki.status, oi.item_name_snapshot,
-        oi.notes,
-        (SELECT e.reason FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
-          AND e.reason IS NOT NULL
-          ORDER BY e.created_at_utc_ms DESC, e.id DESC LIMIT 1) AS last_change_reason,
-        (SELECT e.event_type FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
-          AND e.reason IS NOT NULL
-          ORDER BY e.created_at_utc_ms DESC, e.id DESC LIMIT 1) AS last_change_type,
-        (SELECT json_extract(e.payload_json, '\$.kitchen_note')
-          FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
-          AND e.event_type = 'item_modified'
-          ORDER BY e.created_at_utc_ms DESC, e.id DESC LIMIT 1) AS last_change_note,
-        (SELECT GROUP_CONCAT(m.group_name_snapshot || ': ' || m.option_name_snapshot, ', ')
-          FROM order_item_modifiers m WHERE m.order_item_id = oi.id) AS modifiers
-      FROM kot_items ki
-      JOIN order_items oi ON oi.id = ki.order_item_id
-      WHERE ki.kot_ticket_id = ?
-      ORDER BY oi.created_at_utc_ms ASC
-    ''', [ticketId]);
+    return db.transaction((txn) async {
+      await _requireKitchenReadAccess(txn, actor);
+      final ticket = await txn.query('kot_tickets',
+        columns: ['id'], where: 'id = ?', whereArgs: [ticketId], limit: 1);
+      if (ticket.isEmpty) return <Map<String, Object?>>[];
+      return txn.rawQuery('''
+        SELECT ki.id, ki.quantity_milli, ki.status, oi.item_name_snapshot,
+          oi.notes,
+          (SELECT e.reason FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
+            AND e.reason IS NOT NULL
+            ORDER BY e.created_at_utc_ms DESC, e.id DESC LIMIT 1) AS last_change_reason,
+          (SELECT e.event_type FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
+            AND e.reason IS NOT NULL
+            ORDER BY e.created_at_utc_ms DESC, e.id DESC LIMIT 1) AS last_change_type,
+          (SELECT json_extract(e.payload_json, '\$.kitchen_note')
+            FROM kot_ticket_events e WHERE e.kot_item_id = ki.id
+            AND e.event_type = 'item_modified'
+            ORDER BY e.created_at_utc_ms DESC, e.id DESC LIMIT 1) AS last_change_note,
+          (SELECT GROUP_CONCAT(m.group_name_snapshot || ': ' || m.option_name_snapshot, ', ')
+            FROM order_item_modifiers m WHERE m.order_item_id = oi.id) AS modifiers
+        FROM kot_items ki
+        JOIN order_items oi ON oi.id = ki.order_item_id
+        WHERE ki.kot_ticket_id = ?
+        ORDER BY oi.created_at_utc_ms ASC
+      ''', [ticketId]);
+    });
   }
 
   /// Kitchen staff can advance a ticket one step at a time. Every transition
