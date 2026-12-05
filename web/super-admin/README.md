@@ -11,8 +11,8 @@ A lightweight, static browser console for the existing protected Supabase Edge F
    - `manage-subscription-plan`
    - `manage-restaurant-subscription`
 2. Create the Super Admin auth user in the Supabase project, then provision that user's UUID in `public.platform_admins` through a trusted operator/service-role process. Never put a service-role key in this portal, a browser bundle, or source control.
-3. Serve this directory as static files (for example, from a local development server). Open `index.html`, enter the Supabase project URL and publishable anon key, then sign in.
-4. The portal stores the project URL and publishable key in that browser's local storage. Supabase Auth manages the user's session. Use a private, trusted administrator device and sign out when finished.
+3. Serve this directory as static files (for example, from a local development server). Open `index.html`, enter the Supabase project URL and publishable anon key, then request an email OTP and verify it to sign in.
+4. The portal stores the project URL and publishable key in that browser's local storage. Super Admins sign in using a one-time email code (passwordless OTP); password login is not used. The email must belong to an existing Supabase Auth user whose UUID has an active row in `public.platform_admins`. OTP verification alone is not authorization: the portal calls the protected `super-admin-overview` function before opening the console, and every protected Edge Function independently checks active platform-admin membership. Set up and test Supabase Auth email/SMTP delivery and configure appropriate OTP expiry and rate limits before launch. Use a private, trusted administrator device and sign out when finished.
 
 ## Included workflows
 
