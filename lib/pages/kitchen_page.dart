@@ -75,7 +75,7 @@ class _KitchenPageState extends State<KitchenPage> with WidgetsBindingObserver {
 
   Future<void> _loadStations() async {
     try {
-      final rows = await repository.getKitchenStations();
+      final rows = await repository.getKitchenStations(actor: widget.actor);
       if (mounted) setState(() => _stations = rows);
     } catch (_) {
       // The ticket list remains usable if station metadata cannot be loaded.
@@ -87,11 +87,11 @@ class _KitchenPageState extends State<KitchenPage> with WidgetsBindingObserver {
     _refreshInProgress = true;
     if (showLoading && mounted) setState(() { loading = true; error = null; });
     try {
-      final rows = await repository.getKitchenTickets(stationId: _stationId);
+      final rows = await repository.getKitchenTickets(actor: widget.actor, stationId: _stationId);
       final loadedItems = <String, List<Map<String, Object?>>>{};
       for (final ticket in rows) {
         final id = ticket['id'] as String;
-        loadedItems[id] = await repository.getKitchenTicketItems(id);
+        loadedItems[id] = await repository.getKitchenTicketItems(actor: widget.actor, ticketId: id);
       }
       if (!mounted) return;
       setState(() { tickets = rows; items

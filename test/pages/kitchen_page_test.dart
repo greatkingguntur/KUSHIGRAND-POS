@@ -19,10 +19,11 @@ class _FakeKitchenRepository extends OrderRepository {
   Completer<void>? ticketReadGate;
 
   @override
-  Future<List<Map<String, Object?>>> getKitchenStations() async => [];
+  Future<List<Map<String, Object?>>> getKitchenStations({required AuthSession actor}) async => [];
 
   @override
   Future<List<Map<String, Object?>>> getKitchenTickets({
+    required AuthSession actor,
     bool activeOnly = true,
     String? stationId,
   }) async {
@@ -36,10 +37,10 @@ class _FakeKitchenRepository extends OrderRepository {
   }
 
   @override
-  Future<List<Map<String, Object?>>> getKitchenTicketItems(
-    String ticketId,
-  ) async =>
-      ticketItems[ticketId] ?? const [];
+  Future<List<Map<String, Object?>>> getKitchenTicketItems({
+    required AuthSession actor,
+    required String ticketId,
+  }) async => ticketItems[ticketId] ?? const [];
 
 }
 
