@@ -1,70 +1,44 @@
 # Supabase development foundation
 
-This folder contains the first PostgreSQL migration for Funtastik's online-first cloud architecture.
+This folder contains PostgreSQL migrations for Funtastik's online-first cloud architecture.
 
 ## Current scope
+- Tenant/restaurant records, owner memberships and POS device registry.
+- Audit events, durable sync receipts and cloud change feed.
+- RLS and server-side membership/role checks.
+- Platform Super Admin allowlist, dashboard metrics, paginated restaurant directory, restaurant controls, subscription plan management, restaurant-level subscription plans and app bundles, paid trial activation, payment receipt ledger and platform audit ledger.
+- Explicit app entitlements in each subscription plan. Super Admin plan features must include an `enabled_apps` array containing one or more of `master`, `billing`, `waiter`, and `kitchen`. Missing entitlements deny terminal registration, activation, sync ingestion and change-feed reads. Billing can be subscribed to and activated without Master; Waiter and Kitchen still require an active Master.
 
-- Tenant/restaurant records and owner membership bootstrap.
-- Restaurant membership roles: owner, manager, cashier, server and kitchen.
-- POS device registry for Master, Billing, Waiter and Kitchen apps.
-- Audit event foundation.
-- Durable sync operation receipts and cloud change feed.
-- Row Level Security (RLS) and server-side membership/role checks.
+## Super Admin security
+- Platform administrators are explicit rows in `platform_admins`; restaurant-owner registration never grants platform access.
+- Provision the first Super Admin out-of-band using a trusted operator/service-role process after the account exists in Supabase Auth. Never expose service-role credentials in Flutter or the browser.
+- Platform tables have RLS enabled and no client policies. Browser clients must call authenticated Edge Functions; those functions verify the caller against `platform_admins` before using server-side access.
+- The migration does not create a default Super Admin account or password.
+- Restaurant-level subscription: one plan and app-entitlement bundle applies to the restaurant and its enrolled terminals. A paid trial requires a configured positive fee, exact amount match and a manually verified payment reference; the database records the receipt, verifier and audit event. Free trial bootstrap is disabled. Automated payment gateway collection/webhooks remain a later integration; manual verification is not gateway settlement.
 
-This is a schema foundation only. It does **not** yet connect the Flutter apps, migrate SQLite data, create a production Supabase project, implement the sync API, or enforce subscriptions. Existing LAN sync remains unchanged.
-
-## Free local development
-
-Install the Supabase CLI and Docker Desktop, then run:
-
+## Local development
+Install Supabase CLI and a local container runtime, then run:
 ```bash
 supabase start
 supabase db reset
+supabase test db
 ```
+No hosted Supabase project or paid plan is required for local development. Check container-runtime licensing for your use case.
 
-Local Supabase and Docker run on the developer machine. They do not require a hosted Supabase project or paid plan. Docker Desktop licensing may have separate terms depending on how it is used; an alternative Docker Engine environment can be used where appropriate.
+Never commit `.env`, access tokens, database passwords, service-role keys or payment secrets. Do not place service-role keys in any POS app.
 
-To inspect the local database:
+## Current security boundaries
+- Restaurant members access only their active tenant through guarded policies/RPCs.
+- Only owner/manager members can activate POS devices.
+- Trusted Edge Functions validate user, restaurant and device before sync ingestion or change-feed reads; the database RPCs also recheck the device app role against the current subscription entitlement.
+- Cloud sync is not yet wired into Flutter; SQLite and LAN sync remain operational.
+- Super Admin browser UI supports plan pricing, paid-trial fee/duration and audited manual paid-trial activation. Management Edge Functions must be deployed only after hosted Supabase and secure Super Admin identity are configured.
+- Device credentials are server-issued and hashed at rest. Native sync clients are not yet integrated with these credentials.
+- App entitlement enforcement applies to cloud POS device enrollment, activation, sync ingestion and change-feed reads. It does not yet gate offline/local SQLite access before cloud identity integration.
 
-```bash
-supabase status
-```
 
-Do not commit `.env`, access tokens, database passwords, service-role keys or payment secrets. Flutter applications must never contain a Supabase service-role key.
+## Initial trusted sync API details
 
-## Security model
+The `sync-batch` Edge Function accepts authenticated batches of up to 50 operations. It verifies the caller's active restaurant membership and selected active POS device, limits each JSON payload to 64 KiB, and sends each operation to the transactional `ingest_sync_operation` RPC. The RPC writes the idempotency receipt and durable change-feed event atomically. Replays with the same key and identical operation return `duplicate`; reusing a key for different content is rejected. Only the server-side service role can execute the ingestion RPC.
 
-- Authenticated users can only read rows belonging to an active restaurant membership.
-- Restaurant creation atomically creates the caller as its initial owner.
-- Only owner/manager members can register a POS device.
-- Newly registered devices remain `pending`; activation and device credential issuance are deliberately reserved for the trusted device-enrollment API.
-- Sync receipt and cloud change-feed writes are not granted to Flutter clients. A future trusted backend endpoint must validate actor, device, tenant, event schema, business permissions and idempotency before writing.
-- No client-provided restaurant ID is trusted without checking the authenticated membership.
-
-## Trusted sync API (initial server-side slice)
-
-The `sync-batch` Edge Function accepts authenticated batches of up to 50 operations.
-It verifies the caller's active restaurant membership and the selected active POS
-device, limits each JSON payload to 64 KiB, and sends each operation to the
-transactional `ingest_sync_operation` RPC. The RPC writes the idempotency receipt
-and durable change-feed event atomically. Replays with the same key and identical
-operation return `duplicate`; reusing a key for different content is rejected.
-Only the server-side service role can execute the ingestion RPC.
-
-An owner/manager can activate a pending device using the guarded
-`activate_pos_device` RPC. This is administrative activation, not yet a
-cryptographic device identity or unattended device credential. Device-specific
-credential issuance/rotation, change-feed download, Flutter integration and
-business-domain event handlers remain later work. Do not treat this API as
-production-ready until those pieces and tenant-isolation integration tests pass.
-
-The APK workflow is manual-only (`workflow_dispatch`). It will not build or
-upload APK artifacts on pushes or pull requests. Run it only after the owner
-explicitly asks for APK publication.
-
-## Next work
-
-1. Add end-to-end integration tests for tenant isolation, device activation,
-   idempotent replay and cursor replay across multiple pages.
-2. Add cryptographic device identity/credential issuance and revocation.
-3. Add cloud client adapters in Flutter while retaining SQLite and LAN fallback.
+An owner or manager can activate a pending device using the guarded `activate_pos_device` RPC. This is administrative activation, not yet a cryptographic device identity or unattended device credential. Device-specific credential issuance/rotation, change-feed download, Flutter integration and business-domain event handlers remain follow-up work. Do not treat this API as production-ready until tenant-isolation integration tests pass.
