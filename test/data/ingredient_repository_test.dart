@@ -75,7 +75,7 @@ void main() {
     await expectLater(orders.createOrder(actor: owner, idempotencyKey: 'recipe-short-stock',
       orderType: 'takeaway', lines: [OrderLineInput(menuItemId: menuItemId, quantityMilli: 1000)]),
       throwsA(isA<StateError>()));
-    expect(await orders.getOrders(), isEmpty);
+    expect(await orders.getOrders(actor: owner), isEmpty);
     expect((await ingredients.getIngredients(actor: owner)).single['stock_quantity_milli'], 1000);
     final db = await database.database;
     expect(await db.query('ingredient_movements',
