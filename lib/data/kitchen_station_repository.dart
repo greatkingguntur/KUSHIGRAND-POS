@@ -225,13 +225,37 @@ class KitchenStationRepository {
     });
   }
 
+  Future<void> _authorizeKitchenRead(Transaction txn, AuthSession actor) async {
+    final users = await txn.query(
+      'users',
+      columns: ['role', 'is_active'],
+      where: 'id = ?',
+      whereArgs: [actor.user.id],
+      limit: 1,
+    );
+    if (users.isEmpty || users.single['is_active'] != 1) {
+      throw const AuthException('Your account is inactive or no longer exists. Sign in again.');
+    }
+    if (users.single['role'] == 'owner') return;
+    final grants = await txn.query(
+      'user_permissions',
+      columns: ['granted'],
+      where: 'user_id = ? AND permission = ?',
+      whereArgs: [actor.user.id, PosPermission.viewOrders.name],
+      limit: 1,
+    );
+    if (grants.isEmpty || grants.single['granted'] != 1) {
+      throw const AuthException('Permission denied: viewOrders.');
+    }
+  }
+
   Future<KitchenStation?> getStationForMenuItem({
     required AuthSession actor,
     required String menuItemId,
   }) async {
     final db = await _database.database;
     final rows = await db.transaction((txn) async {
-      await _requireKitchenReadAccess(txn, actor);
+      await _authorizeKitchenRead(txn, actor);
       return txn.rawQuery('''
         SELECT s.* FROM menu_item_kitchen_stations m
         JOIN kitchen_stations s ON s.id = m.station_id
