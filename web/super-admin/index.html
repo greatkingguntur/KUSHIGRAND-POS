@@ -18,8 +18,10 @@
 <button id="connect" style="width:100%">Connect</button><p class="hint">Configuration is saved in this browser only. The portal calls protected Edge Functions; platform-admin allowlisting is still required.</p><div id="setupMsg"></div>
 </section>
 <section id="login" class="login hidden">
-<h1>Super Admin sign in</h1><p class="muted">Sign in with the account provisioned in the platform admin allowlist.</p>
-<form id="loginForm"><div class="field"><label>Email</label><input id="email" type="email" required autocomplete="username"></div><div class="field"><label>Password</label><input id="password" type="password" required autocomplete="current-password"></div><button style="width:100%">Sign in securely</button></form><div id="loginMsg"></div>
+<h1>Super Admin sign in</h1><p class="muted">Enter an authorized Super Admin email. We will send a one-time verification code to that inbox.</p>
+<form id="requestOtpForm"><div class="field"><label>Email address</label><input id="email" type="email" required autocomplete="email" maxlength="254" placeholder="admin@yourcompany.com"></div><button id="sendOtp" style="width:100%">Send login OTP</button></form>
+<form id="verifyOtpForm" class="hidden"><div class="field"><label>6-digit email OTP</label><input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required placeholder="Enter 6-digit code"></div><button id="verifyOtp" style="width:100%">Verify and sign in</button><button id="resendOtp" type="button" class="secondary" style="width:100%;margin-top:8px">Resend OTP</button></form>
+<div id="loginMsg" aria-live="polite"></div><p class="hint">Only existing, active platform-admin accounts can open this console. Receiving an OTP alone does not grant Super Admin permissions.</p>
 </section>
 <section id="console" class="hidden">
 <div class="row between" style="margin-bottom:16px"><div><h1 style="margin:0;font-size:25px">Platform overview</h1><div class="muted" style="font-size:13px">Restaurant approvals, app bundles and subscription operations</div></div><button id="refresh" class="secondary">Refresh data</button></div>
@@ -57,8 +59,13 @@ function connect(){const url=$('projectUrl').value.trim().replace(/\/$/,'');cons
 $('connect').onclick=connect;
 const savedUrl=localStorage.getItem('funtastik-admin-url'),savedKey=localStorage.getItem('funtastik-admin-key');
 if(savedUrl&&savedKey){$('projectUrl').value=savedUrl;$('anonKey').value=savedKey;connect()}
-$('loginForm').onsubmit=async e=>{e.preventDefault();$('loginMsg').innerHTML='';try{const {data,error}=await supabase.auth.signInWithPassword({email:$('email').value,password:$('password').value});if(error)throw error;setAuthenticated(data.session)}catch(err){$('loginMsg').innerHTML='<div class="error">'+esc(err.message)+'</div>'}};
-$('signout').onclick=async()=>{await supabase.auth.signOut();setAuthenticated(null)};
+let otpRequested=false;
+const showLoginMessage=(text,type='success')=>{$('loginMsg').innerHTML='<div class="'+type+'">'+esc(text)+'</div>'};
+async function sendLoginOtp(){const email=$('email').value.trim().toLowerCase();if(!email||!$('email').checkValidity())throw new Error('Enter a valid email address');const {error}=await supabase.auth.signInWithOtp({email,options:{shouldCreateUser:false}});if(error)throw error;otpRequested=true;show('verifyOtpForm',true);showLoginMessage('If this email belongs to an active Super Admin account, a login code has been sent. Check your inbox and spam folder.');}
+$('requestOtpForm').onsubmit=async e=>{e.preventDefault();$('sendOtp').disabled=true;try{await sendLoginOtp()}catch(err){showLoginMessage(err.message,'error')}finally{$('sendOtp').disabled=false}};
+$('resendOtp').onclick=async()=>{if(!otpRequested)return;$('resendOtp').disabled=true;try{await sendLoginOtp()}catch(err){showLoginMessage(err.message,'error')}finally{$('resendOtp').disabled=false}};
+$('verifyOtpForm').onsubmit=async e=>{e.preventDefault();const token=$('otp').value.trim();if(!/^[0-9]{6}$/.test(token)){showLoginMessage('Enter the 6-digit code from your email.','error');return}$('verifyOtp').disabled=true;try{const {data,error}=await supabase.auth.verifyOtp({email:$('email').value.trim().toLowerCase(),token,type:'email'});if(error)throw error;if(!data.session)throw new Error('OTP verification did not create a session');const {error:adminError}=await supabase.functions.invoke('super-admin-overview',{body:{},headers:{Authorization:'Bearer '+data.session.access_token}});if(adminError){await supabase.auth.signOut();throw new Error('This email is not authorized for Super Admin access. Ask an existing platform owner to grant access.')}setAuthenticated(data.session)}catch(err){showLoginMessage(err.message,'error')}finally{$('verifyOtp').disabled=false}};
+$('signout').onclick=async()=>{await supabase.auth.signOut();setAuthenticated(null);show('verifyOtpForm',false);$('otp').value='';otpRequested=false};
 if(supabase)supabase.auth.onAuthStateChange((_event,s)=>setAuthenticated(s));
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['overview','restaurants','plans','subscriptions'].forEach(t=>show('tab-'+t,t===b.dataset.tab))});
 $('refresh').onclick=()=>loadAll().then(()=>message('Console data refreshed')).catch(e=>message(e.message,'error'));
