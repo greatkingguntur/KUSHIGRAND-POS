@@ -340,7 +340,7 @@ void main() {
     expect(flour['stock_quantity_milli'], 7777,
       reason: 'A catalogue pull must not overwrite terminal-local stock.');
     expect(await terminalIngredients.getRecipe(terminalItem, actor: terminalOwner), hasLength(1));
-    expect((await terminalIngredients.getRecipe(terminalItem)).single[
+    expect((await terminalIngredients.getRecipe(terminalItem, actor: terminalOwner)).single[
       'quantity_per_menu_unit_milli'], 2500);
     expect(await terminalIngredients.getRecipe(terminalLegacyItem, actor: terminalOwner), isEmpty,
       reason: 'A recipe removed on the master must be removed on the terminal.');
