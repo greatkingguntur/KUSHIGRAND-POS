@@ -826,7 +826,10 @@ class _OrdersPageState extends State<OrdersPage> {
                         ]),
                         for (final refund in paymentRefundRows)
                           Padding(padding: const EdgeInsets.only(left: 12, top: 2), child: Row(children: [
-                            Expanded(child: Text('Refund ${money(refund['amount_paise'])} • ${label(refund['status'] as String)}')),
+                            Expanded(child: Text(
+                              (canViewBillAmounts ? 'Refund ${money(refund['amount_paise'])}' : 'Refund') +
+                              ' • ${label(refund['status'] as String)}',
+                            )),
                             if (refund['status'] == 'pending' || refund['status'] == 'failed')
                               TextButton(onPressed: updating.contains(id) ? null : () {
                                 Navigator.pop(dialogContext, 'razorpay_retry:${refund['id']}');
@@ -848,13 +851,6 @@ class _OrdersPageState extends State<OrdersPage> {
                   _totalRow('Refunded', money(payments.where((p) => p['status'] == 'refunded').fold<int>(0, (sum, p) => sum + (p['amount_paise'] as int)))),
                   _totalRow('Balance', money((order['total_paise'] as int) - (order['paid_paise'] as int))),
                 ],
-                _totalRow('Discount', money(order['discount_paise'])),
-                _totalRow('Tax', money(order['tax_paise'])),
-                _totalRow('Service charge', money(order['service_charge_paise'])),
-                _totalRow('Total', money(order['total_paise'])),
-                _totalRow('Paid', money(order['paid_paise'])),
-                _totalRow('Refunded', money(payments.where((p) => p['status'] == 'refunded').fold<int>(0, (sum, p) => sum + (p['amount_paise'] as int)))),
-                _totalRow('Balance', money((order['total_paise'] as int) - (order['paid_paise'] as int))),
                 if (receiptHistory.isNotEmpty) ...[
                   const Divider(),
                   const Text('RECEIPT HISTORY', style: TextStyle(fontWeight: FontWeight.bold)),
