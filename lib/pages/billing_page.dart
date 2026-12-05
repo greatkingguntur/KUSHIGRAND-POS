@@ -583,13 +583,16 @@ class _BillingPageState extends State<BillingPage> {
       final paidNow = (attempt['payments'] as List<dynamic>?)
         ?.fold<int>(0, (sum, raw) => sum + ((raw as Map)['amount_paise'] as int)) ?? order.totalPaise;
       final outstanding = order.totalPaise - paidNow;
-      messenger.showSnackBar(
-        SnackBar(content: Text(orderType == 'dine_in'
-          ? 'Dine-in order ' + order.orderNumber + ' sent to kitchen. Payment due after the meal: ' + money(order.totalPaise)
-          : outstanding > 0
-            ? 'Order ' + order.orderNumber + ' placed. Outstanding balance: ' + money(outstanding)
-            : 'Order ' + order.orderNumber + ' placed and fully paid.')),
-      );
+      final confirmation = !canViewBillAmounts
+          ? orderType == 'dine_in'
+              ? 'Dine-in order ${order.orderNumber} sent to kitchen.'
+              : 'Order ${order.orderNumber} placed.'
+          : orderType == 'dine_in'
+              ? 'Dine-in order ${order.orderNumber} sent to kitchen. Payment due after the meal: ${money(order.totalPaise)}'
+              : outstanding > 0
+                  ? 'Order ${order.orderNumber} placed. Outstanding balance: ${money(outstanding)}'
+                  : 'Order ${order.orderNumber} placed and fully paid.';
+      messenger.showSnackBar(SnackBar(content: Text(confirmation)));
     } catch (e) {
       if (!mounted) return;
       setState(() { error = e.toString(); submitting = false; });
