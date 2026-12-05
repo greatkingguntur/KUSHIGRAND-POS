@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isPaymentTerminalRole } from "./authorization.ts";
+import { readBoundedJson } from "../sync-batch/request_body.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -50,8 +51,17 @@ Deno.serve(async (request: Request) => {
   if (!url || !service || !keyId || !keySecret) return json(503, { error: "razorpay_not_configured" });
   if (!keyId.startsWith("rzp_test_")) return json(503, { error: "razorpay_test_mode_required" });
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  let body: Record<string, unknown>;
-  try { body = await request.json(); } catch { return json(400, { error: "invalid_json" }); }
+  // Payment commands contain only identifiers, amounts and short metadata.
+  // Cap the streamed body to prevent unknown-length requests from being
+  // buffered without a bound before credential validation.
+  const parsed = await readBoundedJson(request, 16 * 1024);
+  if (!parsed.ok) {
+    return json(parsed.error === "request_too_large" ? 413 : 400, { error: parsed.error });
+  }
+  if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) {
+    return json(400, { error: "invalid_payment_request" });
+  }
+  const body = parsed.value as Record<string, unknown>;
 
   const restaurantId = body.restaurant_id;
   const deviceId = body.device_id;
