@@ -1,4 +1,5 @@
 import 'app_database.dart';
+import 'auth_repository.dart';
 
 /// Date-bounded local-device sales figures. Captures and refunds are grouped
 /// by their own transaction timestamps, so a later refund is not backdated.
@@ -7,6 +8,7 @@ class SalesReportRepository {
   final AppDatabase _database;
 
   Future<Map<String, Object?>> getReport({
+    required AuthSession actor,
     required DateTime startDate,
     required DateTime endDate,
   }) async {
@@ -17,7 +19,15 @@ class SalesReportRepository {
     if (endExclusive <= start) {
       throw ArgumentError('End date must be on or after start date.');
     }
+    if (!actor.can(PosPermission.viewSalesAmounts)) {
+      throw const AuthException('You do not have permission to view sales reports.');
+    }
     final db = await _database.database;
+    final users = await db.query('users', columns: ['is_active'],
+      where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
+    if (users.isEmpty || users.single['is_active'] != 1) {
+      throw const AuthException('Your account is inactive. Sign in again.');
+    }
     final totals = await db.rawQuery('''
       SELECT
         COALESCE((SELECT SUM(amount_paise) FROM payments
