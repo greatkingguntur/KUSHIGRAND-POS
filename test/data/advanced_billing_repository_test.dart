@@ -134,6 +134,33 @@ void main() {
     expect(queued, hasLength(1));
     expect(queued.single['status'], 'pending');
   });
+  test('rejects receipt printing for staff without bill amount access', () async {
+    await auth.createStaff(
+      actor: owner,
+      displayName: 'Floor Server',
+      pin: '3456',
+      role: 'server',
+    );
+    final server = await auth.signIn(displayName: 'Floor Server', pin: '3456');
+    final order = await orders.createOrder(
+      actor: owner,
+      idempotencyKey: 'restricted-receipt-order',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+
+    await expectLater(
+      billing.recordReceiptPrint(
+        actor: server,
+        orderId: order.id,
+        format: 'pdf',
+        idempotencyKey: 'restricted-receipt-print',
+      ),
+      throwsA(isA<AuthException>()),
+    );
+    expect(await billing.getReceiptPrintHistory(order.id), isEmpty);
+  });
+
   test('supports three independently allocated bills', () async {
     final order = await orders.createOrder(
       actor: owner,
