@@ -36,6 +36,27 @@ void main() {
 
   tearDown(() async => database.close());
 
+  test('section and assignable-server reads require active table-view access', () async {
+    final serverId = await auth.createStaff(
+      actor: owner, displayName: 'Read Restricted Kitchen', pin: '5678', role: 'kitchen',
+    );
+    final server = await auth.signIn(displayName: 'Read Restricted Kitchen', pin: '5678');
+
+    await expectLater(tables.getSections(actor: server),
+      throwsA(isA<AuthException>()));
+    await expectLater(tables.getAssignableServers(actor: server),
+      throwsA(isA<AuthException>()));
+
+    await auth.setStaffActive(actor: owner, userId: serverId, active: false);
+    await expectLater(tables.getSections(actor: server),
+      throwsA(isA<AuthException>()));
+    await expectLater(tables.getAssignableServers(actor: server),
+      throwsA(isA<AuthException>()));
+
+    expect(await tables.getSections(actor: owner), isA<List<Map<String, Object?>>>());
+    expect(await tables.getAssignableServers(actor: owner), isA<List<Map<String, Object?>>>());
+  });
+
   test('deleted table name can be reused without unique constraint failure', () async {
     final originalId = await tables.saveTable(actor: owner, name: 'T03', capacity: 2);
     await tables.deleteTable(actor: owner, tableId: originalId);

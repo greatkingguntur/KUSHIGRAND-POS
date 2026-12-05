@@ -12,7 +12,7 @@ class _FakeDiningTableRepository extends DiningTableRepository {
   String? lastSectionId;
 
   @override
-  Future<List<Map<String, Object?>>> getSections() async => [
+  Future<List<Map<String, Object?>>> getSections({required AuthSession actor}) async => [
         {'id': 'floor-main', 'name': 'Main Floor', 'sort_order': 0},
         {'id': 'floor-upper', 'name': 'Upper Floor', 'sort_order': 1},
       ];
@@ -27,7 +27,7 @@ class _FakeDiningTableRepository extends DiningTableRepository {
   Future<List<Map<String, Object?>>> getReservations({required AuthSession actor, DateTime? from, DateTime? to}) async => [];
 
   @override
-  Future<List<Map<String, Object?>>> getAssignableServers() async => [];
+  Future<List<Map<String, Object?>>> getAssignableServers({required AuthSession actor}) async => [];
 }
 
 AuthSession _owner() => AuthSession(const AuthenticatedUser(
