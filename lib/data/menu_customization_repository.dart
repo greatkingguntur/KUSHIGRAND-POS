@@ -141,42 +141,68 @@ class MenuCustomizationRepository {
     });
   }
 
-  Future<List<MenuModifierGroup>> getGroups({String? menuItemId, bool activeOnly = false}) async {
+  Future<void> _authorizeMenuRead(Transaction txn, AuthSession actor) async {
+    final users = await txn.query('users', columns: ['role', 'is_active'],
+      where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
+    if (users.isEmpty || users.single['is_active'] != 1) {
+      throw const AuthException('Your account is inactive or no longer exists. Sign in again.');
+    }
+    if (users.single['role'] == 'owner') return;
+    final grants = await txn.query('user_permissions', columns: ['granted'],
+      where: 'user_id = ? AND permission = ?',
+      whereArgs: [actor.user.id, PosPermission.viewOrders.name], limit: 1);
+    if (grants.isEmpty || grants.single['granted'] != 1) {
+      throw const AuthException('Permission denied: viewOrders.');
+    }
+  }
+
+  Future<List<MenuModifierGroup>> getGroups({required AuthSession actor, String? menuItemId, bool activeOnly = false}) async {
     final db = await _database.database;
-    final rows = menuItemId == null
-        ? await db.query(
+    final rows = await db.transaction((txn) async {
+      await _authorizeMenuRead(txn, actor);
+      return menuItemId == null
+        ? await txn.query(
             'menu_modifier_groups',
             where: activeOnly ? 'is_active = 1' : null,
             orderBy: 'name COLLATE NOCASE',
           )
-        : await db.rawQuery('''
+        : await txn.rawQuery('''
             SELECT g.* FROM menu_modifier_groups g
             JOIN menu_item_modifier_groups m ON m.group_id = g.id
             WHERE m.menu_item_id = ${'?'} ${activeOnly ? 'AND g.is_active = 1' : ''}
             ORDER BY m.sort_order, g.name COLLATE NOCASE
           ''', [menuItemId]);
+    });
     return rows.map(MenuModifierGroup.fromMap).toList();
   }
 
-  Future<List<MenuModifierOption>> getOptions(String groupId, {bool availableOnly = false}) async {
-    final rows = await (await _database.database).query(
+  Future<List<MenuModifierOption>> getOptions({required AuthSession actor, required String groupId, bool availableOnly = false}) async {
+    final db = await _database.database;
+    final rows = await db.transaction((txn) async {
+      await _authorizeMenuRead(txn, actor);
+      return txn.query(
       'menu_modifier_options',
       where: 'group_id = ?${availableOnly ? ' AND is_available = 1' : ''}',
       whereArgs: [groupId],
       orderBy: 'sort_order, name COLLATE NOCASE',
-    );
+      );
+    });
     return rows.map(MenuModifierOption.fromMap).toList();
   }
 
-  Future<int> getOptionPriceTotal(List<String> optionIds) async {
+  Future<int> getOptionPriceTotal({required AuthSession actor, required List<String> optionIds}) async {
     if (optionIds.isEmpty) return 0;
     if (optionIds.length > 50) throw ArgumentError('At most 50 modifier options may be selected.');
     final unique = optionIds.toSet();
     if (unique.length != optionIds.length) throw ArgumentError('Duplicate modifier options are not allowed.');
-    final rows = await (await _database.database).rawQuery('''
+    final db = await _database.database;
+    final rows = await db.transaction((txn) async {
+      await _authorizeMenuRead(txn, actor);
+      return txn.rawQuery('''
       SELECT price_delta_paise FROM menu_modifier_options
       WHERE is_available = 1 AND id IN (${List.filled(unique.length, '?').join(',')})
     ''', unique.toList());
+    });
     if (rows.length != unique.length) throw StateError('A selected modifier is no longer available.');
     return rows.fold<int>(0, (sum, row) => sum + (row['price_delta_paise'] as int));
   }
