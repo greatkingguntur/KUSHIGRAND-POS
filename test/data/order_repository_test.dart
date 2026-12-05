@@ -131,7 +131,7 @@ void main() {
       providerIntentId: 'intent-server-1', amountPaise: created.totalPaise,
       referenceNumber: 'pay-provider-1',
     );
-    final payment = (await orders.getOrderPayments(created.id)).single;
+    final payment = (await orders.getOrderPayments(created.id, actor: owner)).single;
     await orders.recordRazorpayRefund(
       actor: owner, paymentId: payment['id'] as String,
       amountPaise: 5000, reason: 'Customer requested partial refund',
@@ -143,14 +143,14 @@ void main() {
       idempotencyKey: 'refund-key-000001', status: 'processed',
       providerRefundId: 'rfnd-provider-1',
     );
-    expect(await orders.getPaymentRefundRecords(created.id), hasLength(1));
-    expect((await orders.getOrderPayments(created.id)).single['status'], 'captured');
+    expect(await orders.getPaymentRefundRecords(created.id, actor: owner), hasLength(1));
+    expect((await orders.getOrderPayments(created.id, actor: owner)).single['status'], 'captured');
     await orders.recordRazorpayRefund(
       actor: owner, paymentId: payment['id'] as String,
       amountPaise: 5000, reason: 'Customer requested partial refund',
       idempotencyKey: 'refund-key-000001', status: 'pending',
     );
-    expect((await orders.getPaymentRefundRecords(created.id)).single['status'], 'processed');
+    expect((await orders.getPaymentRefundRecords(created.id, actor: owner)).single['status'], 'processed');
     await expectLater(
       orders.recordRazorpayRefund(
         actor: owner, paymentId: payment['id'] as String,
@@ -158,6 +158,41 @@ void main() {
         idempotencyKey: 'refund-key-000002', status: 'pending',
       ),
       throwsA(isA<StateError>()),
+    );
+  });
+
+  test('server cannot read payment or refund financial records', () async {
+    final created = await orders.createOrder(
+      actor: owner,
+      idempotencyKey: 'restricted-payment-read-order',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    await orders.recordPayment(
+      actor: owner,
+      orderId: created.id,
+      idempotencyKey: 'restricted-payment-read-payment',
+      method: 'cash',
+      amountPaise: created.totalPaise,
+    );
+    await auth.createStaff(
+      actor: owner,
+      displayName: 'Restricted Server',
+      pin: '6789',
+      role: 'server',
+    );
+    final server = await auth.signIn(displayName: 'Restricted Server', pin: '6789');
+    await expectLater(
+      orders.getOrderPayments(created.id, actor: server),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      orders.getPaymentRefundRecords(created.id, actor: server),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      orders.getOrderRefunds(created.id, actor: server),
+      throwsA(isA<AuthException>()),
     );
   });
 
@@ -599,7 +634,7 @@ void main() {
     );
     expect(await orders.getCheckoutAttempt(), attempt);
     expect(await (await database.database).query('orders'), hasLength(1));
-    expect(await orders.getOrderPayments(created.id), isEmpty);
+    expect(await orders.getOrderPayments(created.id, actor: owner), isEmpty);
 
     final paymentId = await orders.recordPayment(
       actor: owner, orderId: created.id,
@@ -612,7 +647,7 @@ void main() {
       method: 'cash', amountPaise: created.totalPaise,
     );
     expect(retryPaymentId, paymentId);
-    expect(await orders.getOrderPayments(created.id), hasLength(1));
+    expect(await orders.getOrderPayments(created.id, actor: owner), hasLength(1));
     expect((await orders.getOrders()).single['payment_status'], 'paid');
     expect(await (await database.database).query('kot_tickets'), hasLength(1));
     expect(await (await database.database).query('payments'), hasLength(1));
