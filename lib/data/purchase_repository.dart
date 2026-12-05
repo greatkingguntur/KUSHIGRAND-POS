@@ -121,7 +121,15 @@ class PurchaseRepository {
     return supplierId;
   }
 
-  Future<List<Map<String, Object?>>> getSuppliers({bool activeOnly = true}) async {
+  Future<void> _authorizeRead(AuthSession actor) async {
+    final db = await _database.database;
+    await db.transaction((txn) => _authorize(txn, actor));
+  }
+
+  Future<List<Map<String, Object?>>> getSuppliers({
+    required AuthSession actor, bool activeOnly = true,
+  }) async {
+    await _authorizeRead(actor);
     final db = await _database.database;
     return db.query('suppliers',
       where: activeOnly ? 'is_active = 1' : null,
@@ -294,8 +302,11 @@ class PurchaseRepository {
     });
   }
 
-  Future<List<Map<String, Object?>>> getPurchases({int limit = 100}) async {
+  Future<List<Map<String, Object?>>> getPurchases({
+    required AuthSession actor, int limit = 100,
+  }) async {
     if (limit < 1 || limit > 500) throw ArgumentError.value(limit, 'limit');
+    await _authorizeRead(actor);
     final db = await _database.database;
     return db.rawQuery('''
       SELECT p.id, p.invoice_number, p.total_cost_paise,
@@ -310,7 +321,10 @@ class PurchaseRepository {
     ''', [limit]);
   }
 
-  Future<List<Map<String, Object?>>> getPurchaseItems(String purchaseId) async {
+  Future<List<Map<String, Object?>>> getPurchaseItems(
+    String purchaseId, {required AuthSession actor}
+  ) async {
+    await _authorizeRead(actor);
     final db = await _database.database;
     return db.query('purchase_items',
       where: 'purchase_id = ?', whereArgs: [purchaseId],

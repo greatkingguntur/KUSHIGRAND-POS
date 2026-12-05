@@ -37,8 +37,8 @@ class _PurchaseManagementPageState extends State<PurchaseManagementPage> {
     setState(() { loading = true; error = null; });
     try {
       final result = await Future.wait([
-        purchases.getSuppliers(),
-        purchases.getPurchases(),
+        purchases.getSuppliers(actor: widget.actor),
+        purchases.getPurchases(actor: widget.actor),
         menu.getMenuItems(),
         stock.getInventory(actor: widget.actor),
       ]);
@@ -250,7 +250,7 @@ class _PurchaseManagementPageState extends State<PurchaseManagementPage> {
             trailing: Text(money(purchase['total_cost_paise']),
               style: const TextStyle(fontWeight: FontWeight.w700)),
             onTap: () async {
-              final lines = await purchases.getPurchaseItems(purchase['id'] as String);
+              final lines = await purchases.getPurchaseItems(purchase['id'] as String, actor: widget.actor);
               if (!context.mounted) return;
               await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
                 title: Text('Invoice ${purchase['invoice_number']}'),
