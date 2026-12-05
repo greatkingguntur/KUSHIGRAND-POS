@@ -41,7 +41,8 @@ void main() {
     final id = await stations.saveStation(actor: owner, name: 'Tandoor', sortOrder: 2);
     await stations.assignMenuItem(actor: owner, menuItemId: menuItemId, stationId: id);
 
-    final station = await stations.getStationForMenuItem(menuItemId);
+    final station = await stations.getStationForMenuItem(
+      actor: owner, menuItemId: menuItemId);
     expect(station?.id, id);
     expect(station?.name, 'Tandoor');
     expect((await stations.getStations(actor: owner, activeOnly: true)).map((s) => s.id), contains(id));
@@ -56,6 +57,22 @@ void main() {
       where: "entity_type IN ('kitchen_station', 'menu_item_kitchen_station')");
     expect(syncEvents.map((event) => event['entity_type']).toSet(),
       {'kitchen_station', 'menu_item_kitchen_station'});
+  });
+
+  test('requires kitchen ticket access to read a menu item station route', () async {
+    final id = await stations.saveStation(actor: owner, name: 'Grill');
+    await stations.assignMenuItem(actor: owner, menuItemId: menuItemId, stationId: id);
+    await auth.createStaff(actor: owner, displayName: 'Restricted', pin: '5678', role: 'server');
+    final staff = await auth.signIn(displayName: 'Restricted', pin: '5678');
+    await auth.updateStaffPermissions(actor: owner, userId: staff.user.id, permissions: {});
+    final restricted = await auth.signIn(displayName: 'Restricted', pin: '5678');
+
+    await expectLater(
+      stations.getStationForMenuItem(actor: restricted, menuItemId: menuItemId),
+      throwsA(isA<AuthException>()),
+    );
+    expect((await stations.getStationForMenuItem(
+      actor: owner, menuItemId: menuItemId))?.id, id);
   });
 
   test('rejects duplicate station names regardless of case', () async {
