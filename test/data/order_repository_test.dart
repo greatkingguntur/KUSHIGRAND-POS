@@ -259,12 +259,60 @@ void main() {
     expect(orderRows.single['subtotal_paise'], 20000);
     expect(orderRows.single['tax_paise'], 1000);
     expect(orderRows.single['status'], 'placed');
-    final snapshots = await orders.getOrderItems(created.id);
+    final snapshots = await orders.getOrderItems(created.id, actor: owner);
     expect(snapshots.single['item_name_snapshot'], 'Tea');
     expect(snapshots.single['unit_price_paise'], 10000);
     expect((await db.query('kot_tickets')).length, 1);
     expect((await db.query('kot_items')).length, 1);
     expect((await db.query('sync_queue', where: 'entity_type = ?', whereArgs: ['order'])).length, 1);
+  });
+
+  test('order reads require active viewOrders access and hide financial amounts', () async {
+    final created = await orders.createOrder(
+      actor: owner,
+      idempotencyKey: 'order-read-permissions',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+
+    final noOrderAccess = AuthSession(AuthenticatedUser(
+      id: owner.user.id,
+      displayName: 'Restricted',
+      role: 'server',
+      permissions: const {},
+    ));
+    await expectLater(
+      orders.getOrders(actor: noOrderAccess),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      orders.getOrderItems(created.id, actor: noOrderAccess),
+      throwsA(isA<AuthException>()),
+    );
+
+    final orderViewer = AuthSession(AuthenticatedUser(
+      id: owner.user.id,
+      displayName: 'Server',
+      role: 'server',
+      permissions: const {PosPermission.viewOrders},
+    ));
+    final visibleOrders = await orders.getOrders(actor: orderViewer);
+    expect(visibleOrders, hasLength(1));
+    for (final field in [
+      'subtotal_paise', 'discount_paise', 'tax_paise', 'cgst_paise',
+      'sgst_paise', 'igst_paise', 'service_charge_paise',
+      'total_paise', 'paid_paise',
+    ]) {
+      expect(visibleOrders.single.containsKey(field), isFalse, reason: field);
+    }
+    final visibleItems = await orders.getOrderItems(created.id, actor: orderViewer);
+    expect(visibleItems, hasLength(1));
+    for (final field in [
+      'unit_price_paise', 'discount_paise', 'tax_rate_basis_points',
+      'line_total_paise',
+    ]) {
+      expect(visibleItems.single.containsKey(field), isFalse, reason: field);
+    }
   });
 
   test('central GST overrides menu tax and persists CGST and SGST split', () async {
@@ -310,7 +358,7 @@ void main() {
     expect(retry.id, first.id);
     expect(retry.reused, isTrue);
     expect(retry.totalPaise, 10500);
-    expect((await orders.getOrderItems(first.id)).single['unit_price_paise'], 10000);
+    expect((await orders.getOrderItems(first.id, actor: owner)).single['unit_price_paise'], 10000);
     expect(await (await database.database).query('orders'), hasLength(1));
   });
 
@@ -373,14 +421,14 @@ void main() {
     final retry = await orders.recordPayment(actor: owner, orderId: order.id,
       idempotencyKey: 'cash-1', method: 'cash', amountPaise: 5000);
     expect(retry, first);
-    var row = (await orders.getOrders()).single;
+    var row = (await orders.getOrders(actor: owner)).single;
     expect(row['payment_status'], 'partial');
     await expectLater(orders.recordPayment(actor: owner, orderId: order.id,
       idempotencyKey: 'too-much', method: 'upi', amountPaise: 6000),
       throwsA(isA<ArgumentError>()));
     await orders.recordPayment(actor: owner, orderId: order.id,
       idempotencyKey: 'cash-2', method: 'cash', amountPaise: 5500);
-    row = (await orders.getOrders()).single;
+    row = (await orders.getOrders(actor: owner)).single;
     expect(row['payment_status'], 'paid');
     final db = await database.database;
     expect((await db.query('payments')).length, 2);
@@ -430,7 +478,7 @@ void main() {
     await orders.recordPayment(actor: owner, orderId: order.id, idempotencyKey: 'complete-payment',
       method: 'cash', amountPaise: order.totalPaise);
     await orders.completeOrder(actor: owner, orderId: order.id);
-    expect((await orders.getOrders()).single['status'], 'completed');
+    expect((await orders.getOrders(actor: owner)).single['status'], 'completed');
     expect((await db.query('sync_queue', where: 'idempotency_key = ?',
       whereArgs: ['order:${order.id}:completed'])), hasLength(1));
     expect((await db.query('audit_logs', where: 'action = ?', whereArgs: ['order_completed'])), hasLength(1));
@@ -440,7 +488,7 @@ void main() {
     final order = await orders.createOrder(actor: owner, idempotencyKey: 'cancel-order',
       orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);
     await orders.cancelOrder(actor: owner, orderId: order.id);
-    expect((await orders.getOrders()).single['status'], 'cancelled');
+    expect((await orders.getOrders(actor: owner)).single['status'], 'cancelled');
     final db = await database.database;
     expect((await db.query('kot_tickets')).single['status'], 'cancelled');
     expect((await db.query('kot_items')).single['status'], 'cancelled');
@@ -456,7 +504,7 @@ void main() {
       method: 'cash', amountPaise: 1000);
     await expectLater(orders.cancelOrder(actor: owner, orderId: order.id),
       throwsA(isA<StateError>()));
-    expect((await orders.getOrders()).single['status'], 'placed');
+    expect((await orders.getOrders(actor: owner)).single['status'], 'placed');
   });
 
 
@@ -475,7 +523,7 @@ void main() {
     expect(refunded, order.totalPaise);
     expect(await orders.refundOrder(actor: manager, orderId: order.id,
       reason: 'Retry'), order.totalPaise);
-    final row = (await orders.getOrders()).single;
+    final row = (await orders.getOrders(actor: owner)).single;
     expect(row['payment_status'], 'refunded');
     expect(row['paid_paise'], 0);
     expect(await orders.getOrderRefunds(order.id, actor: owner), hasLength(2));
@@ -497,7 +545,7 @@ void main() {
       reason: 'Test'), throwsA(isA<AuthException>()));
     await expectLater(orders.refundOrder(actor: owner, orderId: order.id,
       reason: 'Test'), throwsA(isA<StateError>()));
-    expect((await orders.getOrders()).single['payment_status'], 'partial');
+    expect((await orders.getOrders(actor: owner)).single['payment_status'], 'partial');
   });
 
 
@@ -525,7 +573,7 @@ void main() {
     await expectLater(orders.createOrder(actor: owner, idempotencyKey: 'insufficient-stock-order',
       orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)]),
       throwsA(isA<StateError>()));
-    expect(await orders.getOrders(), isEmpty);
+    expect(await orders.getOrders(actor: owner), isEmpty);
     expect((await db.query('menu_items', where: 'id = ?', whereArgs: [teaId])).single['stock_quantity_milli'], 1000);
   });
 
@@ -560,7 +608,7 @@ void main() {
       serviceChargePaise: 500,
     );
     expect(order.totalPaise, 9950);
-    final row = (await orders.getOrders()).single;
+    final row = (await orders.getOrders(actor: owner)).single;
     expect(row['subtotal_paise'], 10000);
     expect(row['discount_paise'], 1000);
     expect(row['tax_paise'], 450);
@@ -601,7 +649,7 @@ void main() {
       lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
       discountPaise: 1000,
     );
-    final row = (await orders.getOrders()).single;
+    final row = (await orders.getOrders(actor: owner)).single;
     expect(row['subtotal_paise'], 10000);
     expect(row['discount_paise'], 1000);
     expect(row['tax_paise'], 429);
@@ -651,7 +699,7 @@ void main() {
     );
     expect(retryPaymentId, paymentId);
     expect(await orders.getOrderPayments(created.id, actor: owner), hasLength(1));
-    expect((await orders.getOrders()).single['payment_status'], 'paid');
+    expect((await orders.getOrders(actor: owner)).single['payment_status'], 'paid');
     expect(await (await database.database).query('kot_tickets'), hasLength(1));
     expect(await (await database.database).query('payments'), hasLength(1));
     await orders.completeCheckoutAttempt();
