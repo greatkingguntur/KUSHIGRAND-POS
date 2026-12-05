@@ -56,10 +56,10 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
     }
     try {
       final results = await Future.wait([
-        repository.getSections(),
+        repository.getSections(actor: widget.actor),
         repository.getTables(actor: widget.actor, sectionId: sectionId),
         repository.getReservations(actor: widget.actor),
-        repository.getAssignableServers(),
+        repository.getAssignableServers(actor: widget.actor),
       ]);
       if (mounted) {
         setState(() {
