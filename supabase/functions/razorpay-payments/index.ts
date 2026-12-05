@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isPaymentTerminalRole } from "./authorization.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -60,6 +61,16 @@ Deno.serve(async (request: Request) => {
   }
 
   const action = body.action;
+  // Only Master and Billing terminals may create or verify Razorpay payments.
+  // Refund actions have the same restriction at their own action boundary below.
+  if (action === "create_order" || action === "verify_payment") {
+    const { data: device, error: deviceError } = await admin.from("pos_devices")
+      .select("app_role").eq("id", deviceId).eq("restaurant_id", restaurantId)
+      .eq("status", "active").maybeSingle();
+    if (deviceError || !device || !isPaymentTerminalRole(device.app_role)) {
+      return json(403, { error: "billing_terminal_required" });
+    }
+  }
   if (action === "create_order") {
     const amount = body.amount_paise;
     const localOrderId = body.local_order_id;
