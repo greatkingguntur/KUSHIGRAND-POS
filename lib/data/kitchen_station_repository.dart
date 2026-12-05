@@ -225,13 +225,20 @@ class KitchenStationRepository {
     });
   }
 
-  Future<KitchenStation?> getStationForMenuItem(String menuItemId) async {
-    final rows = await (await _database.database).rawQuery('''
-      SELECT s.* FROM menu_item_kitchen_stations m
-      JOIN kitchen_stations s ON s.id = m.station_id
-      WHERE m.menu_item_id = ? AND s.is_active = 1
-      LIMIT 1
-    ''', [menuItemId]);
+  Future<KitchenStation?> getStationForMenuItem({
+    required AuthSession actor,
+    required String menuItemId,
+  }) async {
+    final db = await _database.database;
+    final rows = await db.transaction((txn) async {
+      await _requireKitchenReadAccess(txn, actor);
+      return txn.rawQuery('''
+        SELECT s.* FROM menu_item_kitchen_stations m
+        JOIN kitchen_stations s ON s.id = m.station_id
+        WHERE m.menu_item_id = ? AND s.is_active = 1
+        LIMIT 1
+      ''', [menuItemId]);
+    });
     return rows.isEmpty ? null : KitchenStation.fromMap(rows.single);
   }
 }
