@@ -60,8 +60,12 @@ class DashboardRepository {
       'occupied_tables': value(tableCounts, 'occupied_tables'),
       'pending_kots': value(kitchenCounts, 'pending_kots'),
       'recent_orders': recentOrders.map((row) => canViewAmounts
-          ? row
-          : Map<String, Object?>.from(row)..remove('total_paise')..remove('payment_status')).toList(),
+          ? Map<String, Object?>.from(row)
+          : <String, Object?>{
+              for (final entry in row.entries)
+                if (entry.key != 'total_paise' && entry.key != 'payment_status')
+                  entry.key: entry.value,
+            }).toList(),
       'day_start_utc_ms': start,
       'day_end_utc_ms': end,
     };
