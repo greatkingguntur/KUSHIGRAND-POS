@@ -50,7 +50,7 @@
    checkout.on("payment.failed",()=>say("Payment was not completed. You can retry safely."));
    checkout.open();
   }catch(err){say(err?.message||"Unable to start payment. Please try again.");}
-  finally{button.disabled=false;button.textContent="Pay securely with UPI";}
+  finally{button.disabled=false;button.textContent="Continue to secure payment";}
  });
  init();
 })();
