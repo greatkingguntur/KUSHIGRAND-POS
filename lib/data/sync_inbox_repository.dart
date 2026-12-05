@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:sqflite/sqflite.dart';
 
 import 'app_database.dart';
 
@@ -18,6 +19,33 @@ class SyncInboxRepository {
   static String _newId() {
     final random = Random.secure();
     return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
+  }
+
+  /// Runs a catalogue read in the same transaction that verifies the
+  /// terminal credential. This prevents a revoked device from passing a
+  /// separate validation check and then reading data after revocation.
+  Future<T?> _withPairedTerminal<T>({
+    required String sourceDeviceId,
+    required String pairingToken,
+    required Future<T> Function(Transaction txn) read,
+  }) async {
+    final source = sourceDeviceId.trim();
+    if (source.isEmpty || pairingToken.isEmpty) return null;
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('devices',
+        columns: ['pairing_token_hash'],
+        where: "id = ? AND device_role = 'terminal' AND is_active = 1",
+        whereArgs: [source], limit: 1);
+      if (rows.isEmpty) return null;
+      final expected = rows.single['pairing_token_hash'] as String?;
+      final actual = sha256.convert(utf8.encode(pairingToken)).toString();
+      if (expected == null || expected != actual) return null;
+      await txn.update('devices',
+        {'last_seen_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch},
+        where: 'id = ?', whereArgs: [source]);
+      return read(txn);
+    });
   }
 
   Future<bool> validatePairing({
@@ -188,86 +216,107 @@ class SyncInboxRepository {
   }
 
   /// Master-authoritative kitchen routing catalogue, linked by shared menu SKU.
-  Future<Map<String, Object?>> getKitchenStationSnapshot() async {
-    final db = await _database.database;
-    final stations = await db.query('kitchen_stations',
-      orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
-    final assignments = await db.rawQuery('''
-      SELECT mi.sku, route.station_id, route.updated_at_utc_ms
-      FROM menu_item_kitchen_stations route
-      JOIN menu_items mi ON mi.id = route.menu_item_id
-      WHERE mi.sku IS NOT NULL AND TRIM(mi.sku) != ''
-      ORDER BY mi.sku COLLATE NOCASE
-    ''');
-    return {'stations': stations, 'assignments': assignments};
-  }
+  Future<Map<String, Object?>?> getKitchenStationSnapshot({
+    required String sourceDeviceId,
+    required String pairingToken,
+  }) => _withPairedTerminal(
+    sourceDeviceId: sourceDeviceId,
+    pairingToken: pairingToken,
+    read: (txn) async {
+      final stations = await txn.query('kitchen_stations',
+        orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
+      final assignments = await txn.rawQuery('''
+        SELECT mi.sku, route.station_id, route.updated_at_utc_ms
+        FROM menu_item_kitchen_stations route
+        JOIN menu_items mi ON mi.id = route.menu_item_id
+        WHERE mi.sku IS NOT NULL AND TRIM(mi.sku) != ''
+        ORDER BY mi.sku COLLATE NOCASE
+      ''');
+      return {'stations': stations, 'assignments': assignments};
+    },
+  );
 
   /// Returns the master-owned menu modifier catalogue for paired terminals.
-  /// Menu item links are exported by SKU because local menu row IDs are device-local.
-  Future<Map<String, Object?>> getMenuCustomizationSnapshot() async {
-    final db = await _database.database;
-    final groups = await db.query('menu_modifier_groups', orderBy: 'id');
-    final options = await db.query('menu_modifier_options', orderBy: 'group_id, sort_order, id');
-    final assignments = await db.rawQuery('''
-      SELECT mi.sku, mig.group_id, mig.sort_order
-      FROM menu_item_modifier_groups mig
-      JOIN menu_items mi ON mi.id = mig.menu_item_id
-      WHERE mi.sku IS NOT NULL AND TRIM(mi.sku) != ''
-      ORDER BY mi.sku, mig.sort_order, mig.group_id
-    ''');
-    return {'groups': groups, 'options': options, 'assignments': assignments};
-  }
+  Future<Map<String, Object?>?> getMenuCustomizationSnapshot({
+    required String sourceDeviceId,
+    required String pairingToken,
+  }) => _withPairedTerminal(
+    sourceDeviceId: sourceDeviceId,
+    pairingToken: pairingToken,
+    read: (txn) async {
+      final groups = await txn.query('menu_modifier_groups', orderBy: 'id');
+      final options = await txn.query('menu_modifier_options',
+        orderBy: 'group_id, sort_order, id');
+      final assignments = await txn.rawQuery('''
+        SELECT mi.sku, mig.group_id, mig.sort_order
+        FROM menu_item_modifier_groups mig
+        JOIN menu_items mi ON mi.id = mig.menu_item_id
+        WHERE mi.sku IS NOT NULL AND TRIM(mi.sku) != ''
+        ORDER BY mi.sku, mig.sort_order, mig.group_id
+      ''');
+      return {'groups': groups, 'options': options, 'assignments': assignments};
+    },
+  );
 
-  /// Master-authoritative ingredient definitions and recipes. Stock is
-  /// included only to seed a newly introduced ingredient on a terminal;
-  /// existing terminal balances are never overwritten by a catalogue pull.
-  Future<Map<String, Object?>> getIngredientRecipeSnapshot() async {
-    final db = await _database.database;
-    final ingredients = await db.query('ingredients', orderBy: 'id');
-    final menuSkus = await db.rawQuery('''
-      SELECT sku FROM menu_items
-      WHERE sku IS NOT NULL AND TRIM(sku) != ''
-      ORDER BY sku COLLATE NOCASE
-    ''');
-    final recipesWithoutSku = await db.rawQuery('''
-      SELECT rc.id FROM recipe_components rc
-      JOIN menu_items mi ON mi.id = rc.menu_item_id
-      WHERE mi.sku IS NULL OR TRIM(mi.sku) = ''
-      LIMIT 1
-    ''');
-    if (recipesWithoutSku.isNotEmpty) {
-      throw StateError('Every recipe-enabled menu item needs a SKU before it can synchronize.');
-    }
-    final recipes = await db.rawQuery('''
-      SELECT mi.sku, rc.id, rc.ingredient_id, rc.quantity_per_menu_unit_milli
-      FROM recipe_components rc
-      JOIN menu_items mi ON mi.id = rc.menu_item_id
-      WHERE mi.sku IS NOT NULL AND TRIM(mi.sku) != ''
-      ORDER BY mi.sku, rc.ingredient_id
-    ''');
-    return {
-      'ingredients': ingredients,
-      'menu_skus': menuSkus.map((row) => row['sku']).toList(),
-      'recipes': recipes,
-    };
-  }
+  /// Master-authoritative ingredient definitions and recipes.
+  Future<Map<String, Object?>?> getIngredientRecipeSnapshot({
+    required String sourceDeviceId,
+    required String pairingToken,
+  }) => _withPairedTerminal(
+    sourceDeviceId: sourceDeviceId,
+    pairingToken: pairingToken,
+    read: (txn) async {
+      final ingredients = await txn.query('ingredients', orderBy: 'id');
+      final menuSkus = await txn.rawQuery('''
+        SELECT sku FROM menu_items
+        WHERE sku IS NOT NULL AND TRIM(sku) != ''
+        ORDER BY sku COLLATE NOCASE
+      ''');
+      final recipesWithoutSku = await txn.rawQuery('''
+        SELECT rc.id FROM recipe_components rc
+        JOIN menu_items mi ON mi.id = rc.menu_item_id
+        WHERE mi.sku IS NULL OR TRIM(mi.sku) = ''
+        LIMIT 1
+      ''');
+      if (recipesWithoutSku.isNotEmpty) {
+        throw StateError('Every recipe-enabled menu item needs a SKU before it can synchronize.');
+      }
+      final recipes = await txn.rawQuery('''
+        SELECT mi.sku, rc.id, rc.ingredient_id, rc.quantity_per_menu_unit_milli
+        FROM recipe_components rc
+        JOIN menu_items mi ON mi.id = rc.menu_item_id
+        WHERE mi.sku IS NOT NULL AND TRIM(mi.sku) != ''
+        ORDER BY mi.sku, rc.ingredient_id
+      ''');
+      return {
+        'ingredients': ingredients,
+        'menu_skus': menuSkus.map((row) => row['sku']).toList(),
+        'recipes': recipes,
+      };
+    },
+  );
 
   /// Full master-owned menu catalogue for paired billing/server terminals.
-  /// IDs are retained across devices; inventory balances are deliberately excluded.
-  Future<Map<String, Object?>> getMenuCatalogueSnapshot() async {
-    final db = await _database.database;
-    final categories = await db.query('categories',
-      columns: ['id', 'name', 'sort_order', 'is_active', 'created_at_utc_ms', 'updated_at_utc_ms'],
-      orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
-    final items = await db.query('menu_items',
-      columns: [
-        'id', 'category_id', 'name', 'description', 'sku', 'price_paise',
-        'tax_rate_basis_points', 'is_vegetarian', 'is_available', 'sort_order',
-        'source_page', 'needs_review', 'created_at_utc_ms', 'updated_at_utc_ms',
-      ],
-      orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
-    return {'categories': categories, 'items': items};
-  }
+  Future<Map<String, Object?>?> getMenuCatalogueSnapshot({
+    required String sourceDeviceId,
+    required String pairingToken,
+  }) => _withPairedTerminal(
+    sourceDeviceId: sourceDeviceId,
+    pairingToken: pairingToken,
+    read: (txn) async {
+      final categories = await txn.query('categories',
+        columns: ['id', 'name', 'sort_order', 'is_active', 'created_at_utc_ms', 'updated_at_utc_ms'],
+        orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
+      final items = await txn.query('menu_items',
+        columns: [
+          'id', 'category_id', 'name', 'description', 'sku', 'price_paise',
+          'tax_rate_basis_points', 'is_vegetarian', 'is_available', 'sort_order',
+          'source_page', 'needs_review', 'created_at_utc_ms', 'updated_at_utc_ms',
+        ],
+        orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
+      return {'categories': categories, 'items': items};
+    },
+  );
 
   Future<Map<String, int>> getStats() async {
     final rows = await (await _database.database).rawQuery(
