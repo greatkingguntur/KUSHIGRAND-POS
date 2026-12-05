@@ -37,10 +37,10 @@ class _MenuPageState extends State<MenuPage> {
       setState(() => error = null);
     }
     try {
-      final c = await repo.getCategories();
-      final m = await repo.getMenuItems(categoryId: filter);
+      final c = await repo.getCategories(actor: widget.actor);
+      final m = await repo.getMenuItems(actor: widget.actor, categoryId: filter);
       final review = widget.actor.can(PosPermission.approveMenuItems) && widget.actor.can(PosPermission.managePricesAndTax)
-          ? await repo.getItemsNeedingReview() : <MenuItem>[];
+          ? await repo.getItemsNeedingReview(actor: widget.actor) : <MenuItem>[];
       if (!mounted) return;
       setState(() { categories = c; items = m; reviewItems = review; loading = false; });
     } catch (e) {
@@ -443,7 +443,7 @@ class _MenuPageState extends State<MenuPage> {
       if (!mounted) return;
       await showDialog<void>(context: context, builder: (dialogContext) =>
         StatefulBuilder(builder: (dialogContext, refresh) => FutureBuilder<List<List<MenuModifierGroup>>>(
-          future: Future.wait([customizationRepo.getGroups(), customizationRepo.getGroups(menuItemId: item.id)]),
+          future: Future.wait([customizationRepo.getGroups(actor: widget.actor), customizationRepo.getGroups(actor: widget.actor, menuItemId: item.id)]),
           builder: (dialogContext, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
               return const AlertDialog(content: SizedBox(height: 90, child: Center(child: CircularProgressIndicator())));
@@ -469,7 +469,7 @@ class _MenuPageState extends State<MenuPage> {
                             groupId: group.id, assigned: value); refresh(() {}); }
                           catch (e) { if (!mounted) return; ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
                         }),
-                      FutureBuilder<List<MenuModifierOption>>(future: customizationRepo.getOptions(group.id),
+                      FutureBuilder<List<MenuModifierOption>>(future: customizationRepo.getOptions(actor: widget.actor, groupId: group.id),
                         builder: (ctx, optionsSnapshot) {
                           if (optionsSnapshot.connectionState != ConnectionState.done) return const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator());
                           if (optionsSnapshot.hasError) return Text(optionsSnapshot.error.toString());

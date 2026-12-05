@@ -39,7 +39,7 @@ class _PurchaseManagementPageState extends State<PurchaseManagementPage> {
       final result = await Future.wait([
         purchases.getSuppliers(actor: widget.actor),
         purchases.getPurchases(actor: widget.actor),
-        menu.getMenuItems(),
+        menu.getMenuItems(actor: widget.actor),
         stock.getInventory(actor: widget.actor),
       ]);
       if (!mounted) return;

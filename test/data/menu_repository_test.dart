@@ -37,7 +37,7 @@ void main() {
   test('creates and updates categories with case-insensitive uniqueness', () async {
     final id = await repository.saveCategory(actor: owner, name: 'Starters');
     await repository.saveCategory(actor: owner, id: id, name: 'Small Plates', sortOrder: 2);
-    expect((await repository.getCategories()).single.name, 'Small Plates');
+    expect((await repository.getCategories(actor: owner)).single.name, 'Small Plates');
     await expectLater(repository.saveCategory(actor: owner, name: 'small plates'),
       throwsA(isA<ArgumentError>()));
     final logs = await (await database.database).query('audit_logs', where: 'entity_id = ?', whereArgs: [id]);
@@ -49,7 +49,7 @@ void main() {
     final itemId = await repository.saveMenuItem(actor: owner, categoryId: categoryId,
       name: 'Fresh Lime Soda', description: 'Sweet or salted', pricePaise: 6500,
       taxRateBasisPoints: 500, isVegetarian: true, sku: 'bev-lime-001');
-    final item = (await repository.getMenuItems()).single;
+    final item = (await repository.getMenuItems(actor: owner)).single;
     expect(item.id, itemId);
     expect(item.pricePaise, 6500);
     expect(item.taxRateBasisPoints, 500);
@@ -60,13 +60,13 @@ void main() {
 
   test('normalizes SKU and rejects duplicate or malformed shared item codes', () async {
     final first = await repository.saveMenuItem(actor: owner, name: 'Tea', pricePaise: 1000, sku: 'hot-tea-01');
-    expect((await repository.getMenuItems()).single.sku, 'HOT-TEA-01');
+    expect((await repository.getMenuItems(actor: owner)).single.sku, 'HOT-TEA-01');
     await expectLater(repository.saveMenuItem(actor: owner, name: 'Coffee', pricePaise: 1200, sku: 'HOT-TEA-01'),
       throwsA(isA<ArgumentError>()));
     await expectLater(repository.saveMenuItem(actor: owner, name: 'Coffee', pricePaise: 1200, sku: 'bad code'),
       throwsA(isA<ArgumentError>()));
     await repository.saveMenuItem(actor: owner, id: first, name: 'Tea', pricePaise: 1000, sku: 'HOT-TEA-02');
-    expect((await repository.getMenuItems()).single.sku, 'HOT-TEA-02');
+    expect((await repository.getMenuItems(actor: owner)).single.sku, 'HOT-TEA-02');
   });
 
   test('rejects blank names, negative prices and inactive categories', () async {
@@ -83,10 +83,10 @@ void main() {
   test('availability can be changed and deleted items disappear', () async {
     final id = await repository.saveMenuItem(actor: owner, name: 'Tea', pricePaise: 1000);
     await repository.setMenuItemAvailable(owner, id, false);
-    expect(await repository.getMenuItems(availableOnly: true), isEmpty);
-    expect((await repository.getMenuItems()).single.isAvailable, isFalse);
+    expect(await repository.getMenuItems(actor: owner, availableOnly: true), isEmpty);
+    expect((await repository.getMenuItems(actor: owner)).single.isAvailable, isFalse);
     await repository.deleteMenuItem(owner, id);
-    expect(await repository.getMenuItems(), isEmpty);
+    expect(await repository.getMenuItems(actor: owner), isEmpty);
   });
 
   test('cashier with menu permission cannot set prices or GST', () async {
@@ -96,7 +96,7 @@ void main() {
     await expectLater(repository.saveMenuItem(actor: cashier, id: itemId,
       name: 'Tea Updated', pricePaise: 1000, taxRateBasisPoints: 500),
       throwsA(isA<AuthException>()));
-    expect((await repository.getMenuItems()).single.name, 'Tea');
+    expect((await repository.getMenuItems(actor: owner)).single.name, 'Tea');
   });
 
   test('permission changes and account deactivation take effect on existing sessions', () async {
@@ -158,8 +158,8 @@ void main() {
     expect(idli['price_paise'], 1000);
     expect(idli['source_page'], 1);
     expect(idli['needs_review'], 1);
-    expect((await repository.getMenuItems()), isEmpty);
-    expect((await repository.getItemsNeedingReview()).length, kushiGrandCatalog.length);
+    expect((await repository.getMenuItems(actor: owner)), isEmpty);
+    expect((await repository.getItemsNeedingReview(actor: owner)).length, kushiGrandCatalog.length);
     final importLogs = await db.query('audit_logs', where: 'action = ?', whereArgs: ['menu_catalog_imported']);
     expect(importLogs.length, 2);
   });
@@ -169,16 +169,16 @@ void main() {
     await repository.saveMenuItem(actor: owner, categoryId: categoryId,
       name: 'Gulab Jamun', pricePaise: 4000);
     await repository.setCategoryActive(owner, categoryId, false);
-    final items = await repository.getMenuItems();
+    final items = await repository.getMenuItems(actor: owner);
     expect(items.single.categoryId, categoryId);
-    expect(await repository.getCategories(activeOnly: true), isEmpty);
+    expect(await repository.getCategories(actor: owner, activeOnly: true), isEmpty);
   });
 
   test('approval requires approval and price permissions and clears review flag', () async {
     final db = await database.database;
     final importer = MenuCatalogImporter(database);
     await importer.importReadableItems(actor: owner);
-    final review = (await repository.getItemsNeedingReview()).first;
+    final review = (await repository.getItemsNeedingReview(actor: owner)).first;
     await expectLater(repository.approveMenuItem(actor: cashier, id: review.id,
       pricePaise: review.pricePaise, taxRateBasisPoints: 500), throwsA(isA<AuthException>()));
     // Staff creation stores a complete grant/deny snapshot. Update the two
@@ -197,7 +197,7 @@ void main() {
     ]);
     await repository.approveMenuItem(actor: cashier, id: review.id,
       pricePaise: review.pricePaise, taxRateBasisPoints: 500);
-    expect((await repository.getMenuItems()).length, 1);
+    expect((await repository.getMenuItems(actor: owner)).length, 1);
     final logs = await db.query('audit_logs', where: 'entity_id = ?', whereArgs: [review.id]);
     expect(logs.single['action'], 'menu_item_approved');
   });

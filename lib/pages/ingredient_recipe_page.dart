@@ -36,7 +36,7 @@ class _IngredientRecipePageState extends State<IngredientRecipePage> {
     setState(() { loading = true; error = null; });
     try {
       final results = await Future.wait([
-        menuRepository.getMenuItems(),
+        menuRepository.getMenuItems(actor: widget.actor),
         repository.getIngredients(actor: widget.actor),
       ]);
       if (!mounted) return;

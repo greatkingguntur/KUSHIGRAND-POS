@@ -81,11 +81,11 @@ void main() {
       actor: owner, menuItemId: itemId, groupId: extras, assigned: true,
     );
 
-    expect((await customization.getGroups(menuItemId: itemId)).map((g) => g.id),
+    expect((await customization.getGroups(actor: owner, menuItemId: itemId)).map((g) => g.id),
       containsAll([size, extras]));
-    expect((await customization.getOptions(size)).map((o) => o.id),
+    expect((await customization.getOptions(actor: owner, groupId: size)).map((o) => o.id),
       containsAll([regular, large]));
-    expect(await customization.getOptionPriceTotal([large, cheese]), 7500);
+    expect(await customization.getOptionPriceTotal(actor: owner, optionIds: [large, cheese]), 7500);
     final queued = await (await database.database).query('sync_queue',
       where: "entity_type = 'menu_customization'");
     expect(queued, hasLength(8));
