@@ -149,10 +149,11 @@ class MenuCustomizationRepository {
     }
     if (users.single['role'] == 'owner') return;
     final grants = await txn.query('user_permissions', columns: ['granted'],
-      where: 'user_id = ? AND permission = ?',
-      whereArgs: [actor.user.id, PosPermission.viewOrders.name], limit: 1);
-    if (grants.isEmpty || grants.single['granted'] != 1) {
-      throw const AuthException('Permission denied: viewOrders.');
+      where: 'user_id = ? AND permission IN (?, ?, ?)',
+      whereArgs: [actor.user.id, PosPermission.viewOrders.name,
+        PosPermission.manageMenu.name, PosPermission.manageInventory.name], limit: 3);
+    if (!grants.any((grant) => grant['granted'] == 1)) {
+      throw const AuthException('Permission denied: menu catalogue access.');
     }
   }
 
