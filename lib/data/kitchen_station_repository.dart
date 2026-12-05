@@ -86,13 +86,27 @@ class KitchenStationRepository {
     });
   }
 
-  Future<List<KitchenStation>> getStations({bool activeOnly = false}) async {
-    final rows = await (await _database.database).query(
-      'kitchen_stations',
-      where: activeOnly ? 'is_active = 1' : null,
-      orderBy: 'sort_order ASC, name COLLATE NOCASE ASC',
-    );
-    return rows.map(KitchenStation.fromMap).toList();
+  Future<List<KitchenStation>> getStations({required AuthSession actor, bool activeOnly = false}) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      final users = await txn.query('users', columns: ['role', 'is_active'],
+        where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
+      if (users.isEmpty || users.single['is_active'] != 1) {
+        throw const AuthException('Your account is inactive or no longer exists. Sign in again.');
+      }
+      if (users.single['role'] != 'owner') {
+        final grants = await txn.query('user_permissions', columns: ['granted'],
+          where: 'user_id = ? AND permission = ?',
+          whereArgs: [actor.user.id, PosPermission.manageKitchenStations.name], limit: 1);
+        if (grants.isEmpty || grants.single['granted'] != 1) {
+          throw const AuthException('Permission denied: manageKitchenStations.');
+        }
+      }
+      final rows = await txn.query('kitchen_stations',
+        where: activeOnly ? 'is_active = 1' : null,
+        orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
+      return rows.map(KitchenStation.fromMap).toList();
+    });
   }
 
   Future<String> saveStation({
