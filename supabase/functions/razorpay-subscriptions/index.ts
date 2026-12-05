@@ -28,9 +28,6 @@ Deno.serve(async(req:Request)=>{
     const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(keySecret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
     const bytes=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(body.order_id+"|"+body.payment_id));
     const expected=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
-    if(expected.length!==String(body.signature).length||!crypto.subtle.timingSafeEqual) {
-      // Deno WebCrypto does not expose timingSafeEqual; compare without early exit below.
-    }
     let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^String(body.signature).toLowerCase().charCodeAt(i);
     if(diff!==0)return json(400,{error:"invalid_payment_signature"});
     const remote=await fetch("https://api.razorpay.com/v1/payments/"+encodeURIComponent(body.payment_id),{
