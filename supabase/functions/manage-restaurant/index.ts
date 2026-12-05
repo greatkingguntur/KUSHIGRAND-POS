@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { readBoundedJson } from "../sync-batch/request_body.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -18,8 +19,14 @@ Deno.serve(async (request: Request) => {
     .eq("user_id", authData.user.id).eq("status", "active").maybeSingle();
   if (!platformAdmin) return json(403, { error: "platform_admin_required" });
 
-  let body: Record<string, unknown>;
-  try { body = await request.json(); } catch { return json(400, { error: "invalid_json" }); }
+  const parsed = await readBoundedJson(request, 64 * 1024);
+  if (!parsed.ok) {
+    return json(parsed.error === "request_too_large" ? 413 : 400, { error: parsed.error });
+  }
+  if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) {
+    return json(400, { error: "invalid_request" });
+  }
+  const body = parsed.value as Record<string, unknown>;
   const restaurantId = body.restaurant_id, action = body.action, reason = body.reason;
   if (typeof restaurantId !== "string" ||
       !["approve", "suspend", "reactivate"].includes(String(action)) ||
