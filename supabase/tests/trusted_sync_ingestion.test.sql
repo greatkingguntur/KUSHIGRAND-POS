@@ -1,5 +1,5 @@
 begin;
-select plan(4);
+select plan(6);
 
 select ok(
   has_function_privilege(
@@ -32,6 +32,29 @@ select ok(
     'EXECUTE'
   ),
   'anonymous clients cannot call privileged sync ingestion'
+);
+
+select ok(
+  exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.sync_operation_receipts'::regclass
+       and conname = 'sync_operation_receipts_operation_check'
+       and pg_get_constraintdef(oid) like '%upsert%'
+       and pg_get_constraintdef(oid) like '%delete%'
+       and not convalidated
+  ),
+  'new sync receipts reject unhandled command operations while retaining historical rows'
+);
+select ok(
+  exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.cloud_change_events'::regclass
+       and conname = 'cloud_change_events_operation_check'
+       and pg_get_constraintdef(oid) like '%upsert%'
+       and pg_get_constraintdef(oid) like '%delete%'
+       and not convalidated
+  ),
+  'new cloud feed events reject unhandled command operations while retaining historical rows'
 );
 
 select * from finish();
