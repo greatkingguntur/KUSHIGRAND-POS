@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
       deploy_functions:
-        description: "Deploy all Supabase Edge Functions to the linked production project"
+        description: "Deploy approved non-payment Supabase Edge Functions; Razorpay functions remain excluded"
         required: true
         type: boolean
         default: false
@@ -59,6 +59,23 @@ jobs:
         if: inputs.deploy_migrations
         run: supabase db push --linked --yes
 
-      - name: Deploy Edge Functions
+      - name: Deploy approved non-payment Edge Functions
         if: inputs.deploy_functions
-        run: supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF"
+        shell: bash
+        run: |
+          set -euo pipefail
+          functions=(
+            manage-device-credential
+            manage-restaurant-subscription
+            manage-restaurant
+            manage-subscription-plan
+            pair-pos-device
+            super-admin-overview
+            super-admin-restaurants
+            sync-batch
+            sync-changes
+          )
+          for function in "${functions[@]}"; do
+            echo "Deploying $function"
+            supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF"
+          done
