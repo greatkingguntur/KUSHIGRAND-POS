@@ -31,6 +31,14 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Test Razorpay payment-role authorization
+        run: deno test supabase/functions/razorpay-payments/authorization_test.ts
+
       - name: Set up Supabase CLI
         uses: supabase/setup-cli@v1
         with:
