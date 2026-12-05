@@ -6,7 +6,6 @@ import 'package:kushigrand_pos/data/auth_repository.dart';
 import 'package:kushigrand_pos/data/menu_repository.dart';
 import 'package:kushigrand_pos/data/order_repository.dart';
 import 'package:kushigrand_pos/data/sales_report_repository.dart';
-import 'package:kushigrand_pos/data/auth_repository.dart';
 
 void main() {
   late AppDatabase database;
