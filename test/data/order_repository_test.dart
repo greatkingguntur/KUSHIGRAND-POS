@@ -476,8 +476,8 @@ void main() {
     final row = (await orders.getOrders()).single;
     expect(row['payment_status'], 'refunded');
     expect(row['paid_paise'], 0);
-    expect(await orders.getOrderRefunds(order.id), hasLength(2));
-    expect((await orders.getOrderPayments(order.id)).every((p) => p['status'] == 'refunded'), isTrue);
+    expect(await orders.getOrderRefunds(order.id, actor: owner), hasLength(2));
+    expect((await orders.getOrderPayments(order.id, actor: owner)).every((p) => p['status'] == 'refunded'), isTrue);
     final db = await database.database;
     expect(await db.query('audit_logs', where: "action = 'order_refunded'"), hasLength(1));
     expect(await db.query('sync_queue', where: "entity_type = 'refund'"), hasLength(2));
@@ -546,7 +546,7 @@ void main() {
       referenceNumber: '  ',
     );
     expect(sameReferenceRetry, isNotEmpty);
-    expect(await orders.getOrderPayments(order.id), hasLength(1));
+    expect(await orders.getOrderPayments(order.id, actor: owner), hasLength(1));
   });
   test('applies fixed discount before GST and adds service charge to order total', () async {
     final order = await orders.createOrder(
