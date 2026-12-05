@@ -1093,6 +1093,7 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
               discountPaise: discountAmount,
               serviceChargePaise: serviceAmount,
               taxInclusive: widget.taxInclusive,
+              gstRateBasisPoints: widget.gstRateBasisPoints,
             )!;
             if (razorpayAmount > 0 && razorpayAmount < 100) {
               setState(() => validation = 'Razorpay payments must be at least ₹1.00.');
