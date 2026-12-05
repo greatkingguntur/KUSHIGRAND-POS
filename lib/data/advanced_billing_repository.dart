@@ -310,6 +310,9 @@ class AdvancedBillingRepository {
     final db = await database.database;
     await db.transaction((txn) async {
       await _actor(txn, actor);
+      if (!actor.can(PosPermission.viewBillAmounts)) {
+        throw const AuthException('You do not have permission to print receipts.');
+      }
       final orders = await txn.query('orders', columns: ['id'],
         where: 'id = ?', whereArgs: [orderId], limit: 1);
       if (orders.isEmpty) throw StateError('Receipt order not found.');
