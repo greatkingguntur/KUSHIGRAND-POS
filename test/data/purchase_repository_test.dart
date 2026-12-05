@@ -65,7 +65,7 @@ void main() {
           quantityMilli: 3000, unitCostPaise: 5000),
       ]);
 
-    final inventory = await stock.getInventory();
+    final inventory = await stock.getInventory(actor: owner);
     final tea = inventory.singleWhere((row) => row['id'] == teaId);
     final coffee = inventory.singleWhere((row) => row['id'] == coffeeId);
     expect(tea['stock_quantity_milli'], 15000);
@@ -101,7 +101,7 @@ void main() {
       supplierId: supplierId, invoiceNumber: 'INV-REPLAY',
       idempotencyKey: 'same-receipt-key', lines: lines);
     expect(second, first);
-    expect((await stock.getInventory()).singleWhere(
+    expect((await stock.getInventory(actor: owner)).singleWhere(
       (row) => row['id'] == teaId)['stock_quantity_milli'], 9000);
     expect(await purchases.getPurchases(), hasLength(1));
   });
@@ -127,7 +127,7 @@ void main() {
         const PurchaseLineInput(menuItemId: 'missing-item',
           quantityMilli: 1000, unitCostPaise: 100),
       ]), throwsA(isA<StateError>()));
-    final inventory = await stock.getInventory();
+    final inventory = await stock.getInventory(actor: owner);
     expect(inventory.singleWhere((row) => row['id'] == teaId)['stock_quantity_milli'], 5000);
     expect(await purchases.getPurchases(), isEmpty);
   });

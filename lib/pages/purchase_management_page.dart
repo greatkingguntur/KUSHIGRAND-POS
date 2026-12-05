@@ -40,7 +40,7 @@ class _PurchaseManagementPageState extends State<PurchaseManagementPage> {
         purchases.getSuppliers(),
         purchases.getPurchases(),
         menu.getMenuItems(),
-        stock.getInventory(),
+        stock.getInventory(actor: widget.actor),
       ]);
       if (!mounted) return;
       final trackedIds = (result[3] as List<Map<String, Object?>>)

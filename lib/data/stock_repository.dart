@@ -28,7 +28,22 @@ class StockRepository {
     }
   }
 
-  Future<List<Map<String, Object?>>> getInventory({bool lowStockOnly = false}) async {
+  Future<void> _authorizeRead(AuthSession actor) async {
+    if (!actor.can(PosPermission.manageInventory)) {
+      throw const AuthException('You do not have permission to view inventory.');
+    }
+    final db = await _database.database;
+    final users = await db.query('users', columns: ['is_active'],
+      where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
+    if (users.isEmpty || users.single['is_active'] != 1) {
+      throw const AuthException('Your account is inactive or no longer exists. Sign in again.');
+    }
+  }
+
+  Future<List<Map<String, Object?>>> getInventory({
+    required AuthSession actor, bool lowStockOnly = false
+  }) async {
+    await _authorizeRead(actor);
     final db = await _database.database;
     return db.rawQuery('''
       SELECT id, name, sku, inventory_enabled, stock_quantity_milli,
@@ -130,7 +145,10 @@ class StockRepository {
     });
   }
 
-  Future<List<Map<String, Object?>>> getMovementHistory(String menuItemId) async {
+  Future<List<Map<String, Object?>>> getMovementHistory(
+    String menuItemId, {required AuthSession actor}
+  ) async {
+    await _authorizeRead(actor);
     final db = await _database.database;
     return db.query('stock_movements', where: 'menu_item_id = ?',
       whereArgs: [menuItemId], orderBy: 'created_at_utc_ms DESC');
