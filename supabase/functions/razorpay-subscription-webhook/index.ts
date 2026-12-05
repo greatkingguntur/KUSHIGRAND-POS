@@ -18,8 +18,13 @@ Deno.serve(async(req:Request)=>{
    const box=payload?.payment as Record<string,unknown>|undefined;
    const payment=box?.entity as Record<string,unknown>|undefined;
    if(payment&&typeof payment.order_id==="string"&&typeof payment.id==="string"&&Number.isSafeInteger(payment.amount)&&payment.currency==="INR"&&payment.status==="captured"){
-     const {data,error}=await admin.rpc("activate_razorpay_subscription",{p_order_id:payment.order_id,p_payment_id:payment.id,p_amount_paise:payment.amount,p_currency:"INR"});
-     if(error){await admin.from("razorpay_subscription_webhook_events").update({processing_error:"subscription_activation_failed"}).eq("event_id",eventId);return new Response("activation_failed",{status:500});}
+     const {data:knownOrder}=await admin.from("razorpay_subscription_orders").select("id").eq("razorpay_order_id",payment.order_id).maybeSingle();
+     // This webhook endpoint may receive other Funtastik Razorpay payments.
+     // A captured order not created by the subscription checkout is not ours to activate.
+     if(knownOrder){
+       const {error}=await admin.rpc("activate_razorpay_subscription",{p_order_id:payment.order_id,p_payment_id:payment.id,p_amount_paise:payment.amount,p_currency:"INR"});
+       if(error){await admin.from("razorpay_subscription_webhook_events").update({processing_error:"subscription_activation_failed"}).eq("event_id",eventId);return new Response("activation_failed",{status:500});}
+     }
    }
  }
  const {error:done}=await admin.from("razorpay_subscription_webhook_events").update({processed_at:new Date().toISOString(),processing_error:null}).eq("event_id",eventId);
