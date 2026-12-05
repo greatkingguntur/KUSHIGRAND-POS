@@ -22,7 +22,7 @@ Deno.serve(async(req:Request)=>{
   if(body.action==="verify_payment"){
     if(typeof body.order_id!=="string"||typeof body.payment_id!=="string"||typeof body.signature!=="string"||!/^[a-f0-9]{64}$/i.test(body.signature))
       return json(400,{error:"invalid_payment_verification"});
-    const {data:order}=await admin.from("razorpay_subscription_orders").select("id,restaurant_id,razorpay_order_id,amount_paise,status,created_by")
+    const {data:order}=await admin.from("razorpay_subscription_orders").select("id,restaurant_id,razorpay_order_id,amount_paise,status,created_by,billing_period")
       .eq("razorpay_order_id",body.order_id).eq("created_by",userData.user.id).maybeSingle();
     if(!order) return json(404,{error:"subscription_order_not_found"});
     const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(keySecret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
@@ -41,7 +41,7 @@ Deno.serve(async(req:Request)=>{
       p_order_id:body.order_id,p_payment_id:body.payment_id,p_amount_paise:payment.amount,p_currency:"INR"
     });
     if(activationError)return json(500,{error:"subscription_activation_failed"});
-    return json(200,{status:"active",subscription_id:subscriptionId,review_status:"pending"});
+    return json(200,{status:order.billing_period==="trial"?"trialing":"active",subscription_id:subscriptionId,review_status:"pending"});
   }
   if(body.action==="plans"){
     const {data:members,error}=await admin.from("restaurant_memberships").select("restaurant_id,role,restaurants(id,name,status)")
@@ -73,7 +73,7 @@ Deno.serve(async(req:Request)=>{
     if(trialError) return json(500,{error:"trial_eligibility_check_failed"});
     if(usedTrial) return json(409,{error:"paid_trial_already_used"});
   }
-  const {data:existing}=await admin.from("restaurant_subscriptions").select("id,status,current_period_ends_at")
+  const {data:existing}=await admin.from("restaurant_subscriptions").select("id,status,current_period_ends_at,trial_ends_at")
     .eq("restaurant_id",restaurantId).maybeSingle();
   if((existing?.status==="active"&&existing.current_period_ends_at&&new Date(existing.current_period_ends_at)>new Date())||(existing?.status==="trialing"&&existing.trial_ends_at&&new Date(existing.trial_ends_at)>new Date()))
     return json(409,{error:"subscription_already_active"});
