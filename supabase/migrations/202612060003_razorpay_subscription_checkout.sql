@@ -80,8 +80,8 @@ begin
   select * into v_plan from public.subscription_plans
    where id=v_order.plan_id and is_active for update;
   if not found then raise exception 'Subscription plan is unavailable' using errcode='22023'; end if;
-  if v_order.amount_paise <> case when v_order.billing_period='monthly'
-      then v_plan.monthly_price_paise else v_plan.annual_price_paise end then
+  if v_order.amount_paise <> (case when v_order.billing_period='monthly'
+      then v_plan.monthly_price_paise else v_plan.annual_price_paise end) then
     raise exception 'Plan price changed after order creation' using errcode='22023';
   end if;
   v_end := case when v_order.billing_period='monthly'
