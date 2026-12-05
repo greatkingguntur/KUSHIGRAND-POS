@@ -44,7 +44,7 @@ void main() {
     final station = await stations.getStationForMenuItem(menuItemId);
     expect(station?.id, id);
     expect(station?.name, 'Tandoor');
-    expect((await stations.getStations(activeOnly: true)).map((s) => s.id), contains(id));
+    expect((await stations.getStations(actor: owner, activeOnly: true)).map((s) => s.id), contains(id));
 
     final events = await (await database.database).query(
       'audit_logs',
@@ -74,7 +74,7 @@ void main() {
       stations.saveStation(actor: owner, id: id, name: 'Desserts', isActive: false),
       throwsA(isA<StateError>()),
     );
-    expect((await stations.getStations(activeOnly: true)).any((s) => s.id == id), isTrue);
+    expect((await stations.getStations(actor: owner, activeOnly: true)).any((s) => s.id == id), isTrue);
   });
 
   test('staff need explicit kitchen station management permission', () async {
