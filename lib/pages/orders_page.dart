@@ -873,7 +873,7 @@ class _OrdersPageState extends State<OrdersPage> {
             )),
           ),
           actions: [
-            if (splitBills.isEmpty && payments.isEmpty && order['status'] != 'cancelled')
+            if (canCollectPayments && splitBills.isEmpty && payments.isEmpty && order['status'] != 'cancelled')
               TextButton.icon(
                 onPressed: () {
                   Navigator.pop(dialogContext);

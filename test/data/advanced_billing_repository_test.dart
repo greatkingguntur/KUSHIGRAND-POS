@@ -87,6 +87,37 @@ void main() {
       ]), throwsA(isA<ArgumentError>()));
   });
 
+  test('rejects split-bill creation for staff without payment permission', () async {
+    await auth.createStaff(
+      actor: owner,
+      displayName: 'Floor Manager',
+      pin: '2345',
+      role: 'manager',
+    );
+    final manager = await auth.signIn(displayName: 'Floor Manager', pin: '2345');
+    final order = await orders.createOrder(
+      actor: owner,
+      idempotencyKey: 'permission-split-order',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)],
+    );
+    final item = (await orders.getOrderItems(order.id)).single;
+
+    await expectLater(
+      billing.createSplitBills(
+        actor: manager,
+        orderId: order.id,
+        idempotencyKey: 'unauthorized-split',
+        bills: [
+          [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
+          [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
+        ],
+      ),
+      throwsA(isA<AuthException>()),
+    );
+    expect(await billing.getSplitBills(order.id), isEmpty);
+  });
+
   test('records receipt print history and prevents duplicate print records', () async {
     final order = await orders.createOrder(actor: owner, idempotencyKey: 'receipt-order',
       orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)]);

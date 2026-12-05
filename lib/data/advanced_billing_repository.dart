@@ -45,6 +45,9 @@ class AdvancedBillingRepository {
       throw ArgumentError('Provide at least two non-empty bills with positive quantities.');
     }
     final db = await database.database;
+    if (!actor.can(PosPermission.collectPayments)) {
+      throw const AuthException('You do not have permission to split bills.');
+    }
     return db.transaction((txn) async {
       await _actor(txn, actor);
       final orders = await txn.query('orders', where: 'id = ?', whereArgs: [orderId], limit: 1);
