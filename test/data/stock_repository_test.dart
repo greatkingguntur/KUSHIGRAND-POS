@@ -35,7 +35,7 @@ void main() {
     await stock.enableTracking(actor: owner, menuItemId: teaId,
       openingQuantityMilli: 10000, lowStockThresholdMilli: 2000,
       idempotencyKey: 'opening-tea');
-    expect((await stock.getInventory()).single['stock_quantity_milli'], 10000);
+    expect((await stock.getInventory(actor: owner)).single['stock_quantity_milli'], 10000);
     final openingEvents = await (await database.database).query('sync_queue',
       where: "entity_type = 'stock_movement' AND entity_id = ?",
       whereArgs: ['opening-tea']);
@@ -45,12 +45,27 @@ void main() {
     expect(after, 15000);
     expect(await stock.adjustStock(actor: owner, menuItemId: teaId,
       quantityDeltaMilli: 5000, reason: 'Supplier delivery', idempotencyKey: 'restock-tea-1'), 15000);
-    expect((await stock.getMovementHistory(teaId)), hasLength(2));
+    expect((await stock.getMovementHistory(teaId, actor: owner)), hasLength(2));
     final queue = await (await database.database).query('sync_queue',
       where: "entity_type = 'stock_movement' AND entity_id = ?",
       whereArgs: ['restock-tea-1']);
     expect(queue, hasLength(1));
     expect(queue.single['payload_json'], contains('TEA-001'));
+  });
+
+  test('blocks staff without inventory permission from reading stock data', () async {
+    await stock.enableTracking(actor: owner, menuItemId: teaId,
+      openingQuantityMilli: 1000, lowStockThresholdMilli: 0,
+      idempotencyKey: 'restricted-opening');
+    await stock.adjustStock(actor: owner, menuItemId: teaId,
+      quantityDeltaMilli: 1000, reason: 'Delivery', idempotencyKey: 'restricted-restock');
+    await auth.createStaff(actor: owner, displayName: 'Stock Server',
+      pin: '6789', role: 'server');
+    final server = await auth.signIn(displayName: 'Stock Server', pin: '6789');
+    await expectLater(stock.getInventory(actor: server),
+      throwsA(isA<AuthException>()));
+    await expectLater(stock.getMovementHistory(teaId, actor: server),
+      throwsA(isA<AuthException>()));
   });
 
   test('rejects stock below zero and invalid adjustments', () async {
@@ -63,13 +78,13 @@ void main() {
     await expectLater(stock.adjustStock(actor: owner, menuItemId: teaId,
       quantityDeltaMilli: 0, reason: 'No change', idempotencyKey: 'zero'),
       throwsA(isA<ArgumentError>()));
-    expect((await stock.getInventory()).single['stock_quantity_milli'], 1000);
+    expect((await stock.getInventory(actor: owner)).single['stock_quantity_milli'], 1000);
   });
 
   test('low stock filter returns only tracked items at or below threshold', () async {
     await stock.enableTracking(actor: owner, menuItemId: teaId,
       openingQuantityMilli: 1000, lowStockThresholdMilli: 2000,
       idempotencyKey: 'opening-low');
-    expect(await stock.getInventory(lowStockOnly: true), hasLength(1));
+    expect(await stock.getInventory(actor: owner, lowStockOnly: true), hasLength(1));
   });
 }
