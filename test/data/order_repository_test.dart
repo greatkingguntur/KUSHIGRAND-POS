@@ -104,6 +104,7 @@ void main() {
     menu = MenuRepository(database);
     orders = OrderRepository(database);
     await RestaurantProfileRepository(database).saveProfile(
+      actor: owner,
       restaurantName: 'KushiGrand',
       businessType: 'full_service',
       taxMode: 'exclusive',
@@ -283,6 +284,7 @@ void main() {
 
   test('inter-state central GST is persisted as IGST only', () async {
     await RestaurantProfileRepository(database).saveProfile(
+      actor: owner,
       restaurantName: 'KushiGrand', businessType: 'full_service',
       taxMode: 'exclusive', gstin: '29ABCDE1234F1Z5',
       gstTreatment: 'restaurant_5', gstSupplyType: 'inter_state',
@@ -586,6 +588,7 @@ void main() {
 
   test('inclusive GST discount and paise rounding match the persisted bill total', () async {
     await RestaurantProfileRepository(database).saveProfile(
+      actor: owner,
       restaurantName: 'KushiGrand', businessType: 'full_service',
       taxMode: 'inclusive', gstin: '29ABCDE1234F1Z5',
       gstTreatment: 'restaurant_5', gstSupplyType: 'intra_state',
