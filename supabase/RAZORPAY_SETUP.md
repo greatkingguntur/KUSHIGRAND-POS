@@ -57,9 +57,9 @@ Configure a Razorpay webhook URL ending in
   refund ledger. The payment intent becomes fully refunded only after processed
   refund amounts reach the captured amount.
 
-The backend refund action is available to authenticated paired terminals. The
-Billing UI still needs to expose this action and persist its result in the local
-refund/payment ledger before live transactions are enabled.
+The Billing POS exposes full and partial Razorpay refunds, persists each attempt in the local refund ledger, and reconciles webhook-confirmed status when an owner or manager opens Order Details. Pending attempts are checked against the refund ledger; a new attempt is offered only after a definitive failure.
+
+The Edge Function currently rejects non-Test Mode Key IDs. Do not remove this guard or configure Live credentials as part of this test plan. Master and Billing terminals are the only app roles permitted to create/verify payments or initiate/check refunds.
 
 
 ## Test Mode acceptance run
