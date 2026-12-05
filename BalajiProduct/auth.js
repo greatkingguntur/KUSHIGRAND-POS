@@ -156,7 +156,7 @@
         const products = new FormData(enquiryForm).getAll("products");
         if (!products.length) throw new Error("Select at least one POS product, or tell our team in the notes what you need.");
         const payload = {
-          restaurant_name: document.querySelector("[data-restaurant-name]")?.textContent || "",
+          restaurant_name: (values.restaurant_name || document.querySelector("[data-restaurant-name]")?.textContent || "").trim(),
           owner_name: userResult.user.user_metadata?.full_name || "",
           email: userResult.user.email || "",
           mobile_number: values.mobile_number.trim(),
