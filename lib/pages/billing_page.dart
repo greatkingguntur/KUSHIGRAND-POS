@@ -24,16 +24,22 @@ int? calculateBillingCheckoutDuePaise({
   required int discountPaise,
   required int serviceChargePaise,
   required bool taxInclusive,
+  required int gstRateBasisPoints,
 }) {
   if (subtotalPaise < 0 || taxPaise < 0 || discountPaise < 0 ||
-      serviceChargePaise < 0 || discountPaise > subtotalPaise) {
+      serviceChargePaise < 0 || discountPaise > subtotalPaise ||
+      gstRateBasisPoints < 0) {
     return null;
   }
-  final adjustedTax = subtotalPaise == 0
+  final taxableAfterDiscount = subtotalPaise - discountPaise;
+  final adjustedTax = taxableAfterDiscount == 0
       ? 0
-      : (taxPaise * (subtotalPaise - discountPaise) +
-              subtotalPaise ~/ 2) ~/
-          subtotalPaise;
+      : taxInclusive
+          ? (taxableAfterDiscount * gstRateBasisPoints +
+                  (10000 + gstRateBasisPoints) ~/ 2) ~/
+              (10000 + gstRateBasisPoints)
+          : (taxPaise * taxableAfterDiscount + subtotalPaise ~/ 2) ~/
+              subtotalPaise;
   return subtotalPaise - discountPaise +
       (taxInclusive ? 0 : adjustedTax) + serviceChargePaise;
 }
@@ -308,9 +314,13 @@ class _BillingPageState extends State<BillingPage> {
       0, (total, line) => total + (line.item.pricePaise + line.modifierPricePaise) * line.quantity);
 
   int get taxPaise => gstRateBasisPoints == 0 ? 0
-      : (taxMode == 'inclusive'
-          ? (subtotalPaise * gstRateBasisPoints + (10000 + gstRateBasisPoints) ~/ 2) ~/ (10000 + gstRateBasisPoints)
-          : (subtotalPaise * gstRateBasisPoints + 5000) ~/ 10000);
+      : cartLines.fold<int>(0, (total, line) {
+          final lineBase = (line.item.pricePaise + line.modifierPricePaise) * line.quantity;
+          final lineTax = taxMode == 'inclusive'
+              ? (lineBase * gstRateBasisPoints + (10000 + gstRateBasisPoints) ~/ 2) ~/ (10000 + gstRateBasisPoints)
+              : (lineBase * gstRateBasisPoints + 5000) ~/ 10000;
+          return total + lineTax;
+        });
   int get cgstPaise => gstSupplyType == 'intra_state' ? taxPaise ~/ 2 : 0;
   int get sgstPaise => gstSupplyType == 'intra_state' ? taxPaise - cgstPaise : 0;
   int get igstPaise => gstSupplyType == 'inter_state' ? taxPaise : 0;
@@ -904,11 +914,13 @@ class _CheckoutOptionsDialog extends StatefulWidget {
     required this.subtotalPaise,
     required this.taxPaise,
     required this.taxInclusive,
+    required this.gstRateBasisPoints,
   });
 
   final int subtotalPaise;
   final int taxPaise;
   final bool taxInclusive;
+  final int gstRateBasisPoints;
 
   @override
   State<_CheckoutOptionsDialog> createState() => _CheckoutOptionsDialogState();
@@ -972,6 +984,7 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
             discountPaise: discountValue,
             serviceChargePaise: serviceValue,
             taxInclusive: widget.taxInclusive,
+            gstRateBasisPoints: widget.gstRateBasisPoints,
           );
 
     return AlertDialog(
