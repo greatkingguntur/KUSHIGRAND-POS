@@ -73,7 +73,7 @@ void main() {
       idempotencyKey: 'split-card', method: 'card', amountPaise: secondBill['total_paise'] as int);
     expect((await orders.getOrders()).single['payment_status'], 'paid');
     expect(await orders.getOrderPayments(order.id), hasLength(3));
-    expect((await billing.getSplitBills(order.id)).every((b) => b['status'] == 'paid'), isTrue);
+    expect((await billing.getSplitBills(order.id, actor: owner)).every((b) => b['status'] == 'paid'), isTrue);
   });
 
   test('rejects split allocations that omit or over-allocate source quantities', () async {
@@ -115,7 +115,7 @@ void main() {
       ),
       throwsA(isA<AuthException>()),
     );
-    expect(await billing.getSplitBills(order.id), isEmpty);
+    expect(await billing.getSplitBills(order.id, actor: owner), isEmpty);
   });
 
   test('records receipt print history and prevents duplicate print records', () async {
@@ -125,11 +125,11 @@ void main() {
       format: 'pdf', idempotencyKey: 'receipt-print-1');
     await billing.recordReceiptPrint(actor: owner, orderId: order.id,
       format: 'pdf', idempotencyKey: 'receipt-print-1');
-    expect(await billing.getReceiptPrintHistory(order.id), hasLength(1));
+    expect(await billing.getReceiptPrintHistory(order.id, actor: owner), hasLength(1));
     final queued = await (await database.database).query(
       'sync_queue',
       where: 'entity_type = ? AND entity_id = ?',
-      whereArgs: ['receipt_print', (await billing.getReceiptPrintHistory(order.id)).single['id']],
+      whereArgs: ['receipt_print', (await billing.getReceiptPrintHistory(order.id, actor: owner)).single['id']],
     );
     expect(queued, hasLength(1));
     expect(queued.single['status'], 'pending');
@@ -158,7 +158,62 @@ void main() {
       ),
       throwsA(isA<AuthException>()),
     );
-    expect(await billing.getReceiptPrintHistory(order.id), isEmpty);
+    expect(await billing.getReceiptPrintHistory(order.id, actor: owner), isEmpty);
+  });
+
+  test('blocks restricted staff from reading split bill and payment details', () async {
+    await auth.createStaff(
+      actor: owner,
+      displayName: 'Floor Server',
+      pin: '6789',
+      role: 'server',
+    );
+    final server = await auth.signIn(displayName: 'Floor Server', pin: '6789');
+    final order = await orders.createOrder(
+      actor: owner,
+      idempotencyKey: 'restricted-bill-read-order',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)],
+    );
+    final item = (await orders.getOrderItems(order.id)).single;
+    final bills = await billing.createSplitBills(
+      actor: owner,
+      orderId: order.id,
+      idempotencyKey: 'restricted-bill-read-split',
+      bills: [
+        [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
+        [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
+      ],
+    );
+    final billId = bills.first['id'] as String;
+    await billing.recordBillPayment(
+      actor: owner,
+      billId: billId,
+      idempotencyKey: 'restricted-bill-read-payment',
+      method: 'cash',
+      amountPaise: 100,
+    );
+
+    await expectLater(
+      billing.getSplitBills(order.id, actor: server),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      billing.getSplitBillItems(billId, actor: server),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      billing.getBillPayments(billId, actor: server),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      billing.getBillPaidPaise(billId, actor: server),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      billing.getReceiptPrintHistory(order.id, actor: server),
+      throwsA(isA<AuthException>()),
+    );
   });
 
   test('supports three independently allocated bills', () async {
@@ -192,8 +247,8 @@ void main() {
       method: 'cash',
       amountPaise: 100,
     );
-    expect(await billing.getBillPaidPaise(firstBill['id'] as String), 100);
-    expect(firstTotal - await billing.getBillPaidPaise(firstBill['id'] as String),
+    expect(await billing.getBillPaidPaise(firstBill['id'] as String, actor: owner), 100);
+    expect(firstTotal - await billing.getBillPaidPaise(firstBill['id'] as String, actor: owner),
       firstTotal - 100);
     await billing.recordBillPayment(
       actor: owner,
@@ -214,7 +269,7 @@ void main() {
       );
     }
     expect((await orders.getOrders()).single['payment_status'], 'paid');
-    expect((await billing.getSplitBills(order.id)).every((bill) => bill['status'] == 'paid'), isTrue);
+    expect((await billing.getSplitBills(order.id, actor: owner)).every((bill) => bill['status'] == 'paid'), isTrue);
     await billing.recordReceiptPrint(
       actor: owner,
       orderId: order.id,
@@ -222,7 +277,7 @@ void main() {
       format: 'thermal',
       idempotencyKey: 'e2e-thermal-receipt',
     );
-    expect(await billing.getReceiptPrintHistory(order.id), hasLength(1));
+    expect(await billing.getReceiptPrintHistory(order.id, actor: owner), hasLength(1));
   });
 
   test('distributes order discount, GST adjustment and service charge exactly across bills', () async {

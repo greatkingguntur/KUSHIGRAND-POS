@@ -195,11 +195,33 @@ class AdvancedBillingRepository {
     });
   }
 
-  Future<List<Map<String, Object?>>> getSplitBills(String orderId) async =>
-      (await database.database).query('split_bills', where: 'order_id = ?',
-        whereArgs: [orderId], orderBy: 'created_at_utc_ms ASC, bill_number ASC');
+  Future<void> _requireReadPermission(
+    AuthSession actor, {bool allowPaymentCollection = false}
+  ) async {
+    if (!actor.can(PosPermission.viewBillAmounts) &&
+        !(allowPaymentCollection && actor.can(PosPermission.collectPayments))) {
+      throw const AuthException('You do not have permission to view bill details.');
+    }
+    final db = await database.database;
+    final users = await db.query('users', columns: ['is_active'],
+      where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
+    if (users.isEmpty || users.single['is_active'] != 1) {
+      throw const AuthException('Your account is inactive. Sign in again.');
+    }
+  }
 
-  Future<List<Map<String, Object?>>> getSplitBillItems(String billId) async {
+  Future<List<Map<String, Object?>>> getSplitBills(
+    String orderId, {required AuthSession actor}
+  ) async {
+    await _requireReadPermission(actor, allowPaymentCollection: true);
+    return (await database.database).query('split_bills', where: 'order_id = ?',
+      whereArgs: [orderId], orderBy: 'created_at_utc_ms ASC, bill_number ASC');
+  }
+
+  Future<List<Map<String, Object?>>> getSplitBillItems(
+    String billId, {required AuthSession actor}
+  ) async {
+    await _requireReadPermission(actor);
     final db = await database.database;
     final rows = await db.rawQuery('''
       SELECT sbi.*, oi.item_name_snapshot, oi.unit_price_paise, oi.tax_rate_basis_points,
@@ -217,7 +239,8 @@ class AdvancedBillingRepository {
     return result;
   }
 
-  Future<int> getBillPaidPaise(String billId) async {
+  Future<int> getBillPaidPaise(String billId, {required AuthSession actor}) async {
+    await _requireReadPermission(actor, allowPaymentCollection: true);
     final db = await database.database;
     final rows = await db.rawQuery(
       "SELECT COALESCE(SUM(amount_paise), 0) AS paid FROM payments WHERE bill_id = ? AND status = 'captured'",
@@ -225,9 +248,13 @@ class AdvancedBillingRepository {
     return rows.single['paid'] as int;
   }
 
-  Future<List<Map<String, Object?>>> getBillPayments(String billId) async =>
-      (await database.database).query('payments', where: 'bill_id = ?',
-        whereArgs: [billId], orderBy: 'created_at_utc_ms ASC');
+  Future<List<Map<String, Object?>>> getBillPayments(
+    String billId, {required AuthSession actor}
+  ) async {
+    await _requireReadPermission(actor);
+    return (await database.database).query('payments', where: 'bill_id = ?',
+      whereArgs: [billId], orderBy: 'created_at_utc_ms ASC');
+  }
 
   Future<String> recordBillPayment({
     required AuthSession actor, required String billId, required String idempotencyKey,
@@ -358,7 +385,10 @@ class AdvancedBillingRepository {
     });
   }
 
-  Future<List<Map<String, Object?>>> getReceiptPrintHistory(String orderId) async {
+  Future<List<Map<String, Object?>>> getReceiptPrintHistory(
+    String orderId, {required AuthSession actor}
+  ) async {
+    await _requireReadPermission(actor);
     final db = await database.database;
     return db.query('receipt_prints', where: 'order_id = ?',
       whereArgs: [orderId], orderBy: 'created_at_utc_ms DESC');

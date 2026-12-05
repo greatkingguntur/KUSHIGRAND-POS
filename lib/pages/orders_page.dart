@@ -137,7 +137,7 @@ class _OrdersPageState extends State<OrdersPage> {
     // creating another payment flow while the first cashier action is pending.
     setState(() => updating.add(orderId));
     try {
-      final splitBills = await advancedBilling.getSplitBills(orderId);
+      final splitBills = await advancedBilling.getSplitBills(orderId, actor: widget.actor);
       if (splitBills.isNotEmpty) {
         if (mounted) messenger.showSnackBar(const SnackBar(
           content: Text('This order has split bills. Collect payment against each bill in Order Details.'),
@@ -597,7 +597,7 @@ class _OrdersPageState extends State<OrdersPage> {
     Map<String, Object?> order, Map<String, Object?> bill,
   ) async {
     final billId = bill['id'] as String;
-    final paid = await advancedBilling.getBillPaidPaise(billId);
+    final paid = await advancedBilling.getBillPaidPaise(billId, actor: widget.actor);
     final balance = (bill['total_paise'] as int) - paid;
     if (balance <= 0 || !mounted) return;
     final amount = TextEditingController(text: (balance / 100).toStringAsFixed(2));
@@ -663,8 +663,8 @@ class _OrdersPageState extends State<OrdersPage> {
   ) async {
     final billId = bill['id'] as String;
     try {
-      final items = await advancedBilling.getSplitBillItems(billId);
-      final payments = await advancedBilling.getBillPayments(billId);
+      final items = await advancedBilling.getSplitBillItems(billId, actor: widget.actor);
+      final payments = await advancedBilling.getBillPayments(billId, actor: widget.actor);
       final bytes = await receiptService.buildSplitBillReceiptPdf(
         order: order, bill: bill, items: items, payments: payments);
       final printed = await Printing.layoutPdf(
@@ -691,8 +691,8 @@ class _OrdersPageState extends State<OrdersPage> {
     final messenger = ScaffoldMessenger.of(context);
     final billId = bill['id'] as String;
     try {
-      final items = await advancedBilling.getSplitBillItems(billId);
-      final payments = await advancedBilling.getBillPayments(billId);
+      final items = await advancedBilling.getSplitBillItems(billId, actor: widget.actor);
+      final payments = await advancedBilling.getBillPayments(billId, actor: widget.actor);
       final settings = await thermalPrintService.readSettings();
       final paperWidth = int.tryParse(settings['paperWidth'] ?? '') ?? 80;
       final bytes = await thermalPrintService.buildSplitBillReceipt(
@@ -758,8 +758,12 @@ class _OrdersPageState extends State<OrdersPage> {
         }
         paymentRefunds = await repository.getPaymentRefundRecords(id);
       }
-      final splitBills = await advancedBilling.getSplitBills(id);
-      final receiptHistory = await advancedBilling.getReceiptPrintHistory(id);
+      final splitBills = (canViewBillAmounts || canCollectPayments)
+          ? await advancedBilling.getSplitBills(id, actor: widget.actor)
+          : <Map<String, Object?>>[];
+      final receiptHistory = canViewBillAmounts
+          ? await advancedBilling.getReceiptPrintHistory(id, actor: widget.actor)
+          : <Map<String, Object?>>[];
       if (!mounted) return;
       final detailsAction = await showDialog<String>(context: context, builder: (dialogContext) {
         return AlertDialog(
