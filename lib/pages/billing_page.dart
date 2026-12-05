@@ -271,7 +271,7 @@ class _BillingPageState extends State<BillingPage> {
 
   Future<void> loadGstSettings() async {
     try {
-      final profile = await profileRepository.getProfile();
+      final profile = await profileRepository.getProfile(actor: widget.actor);
       if (!mounted) return;
       setState(() {
         gstTreatment = profile['gst_treatment'] as String? ?? 'not_registered';
@@ -534,7 +534,7 @@ class _BillingPageState extends State<BillingPage> {
           var reference = (payment['reference_number'] as String?)?.trim();
           String? providerIntentId;
           if (provider == 'razorpay') {
-            final profile = await profileRepository.getProfile();
+            final profile = await profileRepository.getProfile(actor: widget.actor);
             final verified = await _onlinePaymentGateway.pay(
               amountPaise: payment['amount_paise'] as int,
               localOrderId: order.id,
