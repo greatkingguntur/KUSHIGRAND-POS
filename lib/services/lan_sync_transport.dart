@@ -149,7 +149,15 @@ class LanSyncServer {
         await _writeJson(request.response, {'error': 'Valid terminal pairing is required.'});
         return;
       }
-      final snapshot = await _inbox.getMenuCatalogueSnapshot();
+      final snapshot = await _inbox.getMenuCatalogueSnapshot(
+        sourceDeviceId: deviceId,
+        pairingToken: authorization.substring(7),
+      );
+      if (snapshot == null) {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await _writeJson(request.response, {'error': 'Terminal pairing was revoked.'});
+        return;
+      }
       request.response.statusCode = HttpStatus.ok;
       await _writeJson(request.response, {'protocol': 1, 'catalogue': snapshot});
       return;
@@ -166,7 +174,15 @@ class LanSyncServer {
         await _writeJson(request.response, {'error': 'Valid terminal pairing is required.'});
         return;
       }
-      final snapshot = await _inbox.getIngredientRecipeSnapshot();
+      final snapshot = await _inbox.getIngredientRecipeSnapshot(
+        sourceDeviceId: deviceId,
+        pairingToken: authorization.substring(7),
+      );
+      if (snapshot == null) {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await _writeJson(request.response, {'error': 'Terminal pairing was revoked.'});
+        return;
+      }
       request.response.statusCode = HttpStatus.ok;
       await _writeJson(request.response, {'protocol': 1, 'catalogue': snapshot});
       return;
@@ -183,7 +199,15 @@ class LanSyncServer {
         await _writeJson(request.response, {'error': 'Valid terminal pairing is required.'});
         return;
       }
-      final snapshot = await _inbox.getKitchenStationSnapshot();
+      final snapshot = await _inbox.getKitchenStationSnapshot(
+        sourceDeviceId: deviceId,
+        pairingToken: authorization.substring(7),
+      );
+      if (snapshot == null) {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await _writeJson(request.response, {'error': 'Terminal pairing was revoked.'});
+        return;
+      }
       request.response.statusCode = HttpStatus.ok;
       await _writeJson(request.response, {'protocol': 1, 'catalogue': snapshot});
       return;
@@ -200,7 +224,15 @@ class LanSyncServer {
         await _writeJson(request.response, {'error': 'Valid terminal pairing is required.'});
         return;
       }
-      final snapshot = await _inbox.getMenuCustomizationSnapshot();
+      final snapshot = await _inbox.getMenuCustomizationSnapshot(
+        sourceDeviceId: deviceId,
+        pairingToken: authorization.substring(7),
+      );
+      if (snapshot == null) {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await _writeJson(request.response, {'error': 'Terminal pairing was revoked.'});
+        return;
+      }
       request.response.statusCode = HttpStatus.ok;
       await _writeJson(request.response, {'protocol': 1, 'catalogue': snapshot});
       return;
