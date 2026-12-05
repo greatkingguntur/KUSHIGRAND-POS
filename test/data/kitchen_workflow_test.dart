@@ -46,13 +46,13 @@ void main() {
     expect((await orders.getKitchenTickets(actor: owner)).single['kot_status'], 'queued');
     await orders.updateKitchenTicketStatus(actor: owner, ticketId: ticketId, status: 'preparing');
     expect((await orders.getKitchenTickets(actor: owner)).single['kot_status'], 'preparing');
-    expect((await orders.getOrders()).single['status'], 'preparing');
+    expect((await orders.getOrders(actor: owner)).single['status'], 'preparing');
     expect((await orders.getKitchenTicketItems(actor: owner, ticketId: ticketId)).single['status'], 'preparing');
 
     await orders.updateKitchenTicketStatus(actor: owner, ticketId: ticketId, status: 'ready');
-    expect((await orders.getOrders()).single['status'], 'ready');
+    expect((await orders.getOrders(actor: owner)).single['status'], 'ready');
     await orders.updateKitchenTicketStatus(actor: owner, ticketId: ticketId, status: 'served');
-    expect((await orders.getOrders()).single['status'], 'served');
+    expect((await orders.getOrders(actor: owner)).single['status'], 'served');
     expect(await orders.getKitchenTickets(actor: owner), isEmpty);
     expect((await orders.getKitchenTickets(actor: owner, activeOnly: false)).single['kot_status'], 'served');
 
