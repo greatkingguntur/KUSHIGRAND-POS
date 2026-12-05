@@ -9,7 +9,7 @@ Deno.serve(async(req:Request)=>{
   const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const keyId=Deno.env.get("RAZORPAY_KEY_ID"),keySecret=Deno.env.get("RAZORPAY_KEY_SECRET");
   if(!url||!anon||!service||!keyId||!keySecret) return json(503,{error:"payment_service_not_configured"});
-  if(!keyId.startsWith("rzp_test_")) return json(503,{error:"razorpay_test_mode_required"});
+  if(!keyId.startsWith("rzp_test_")&&!keyId.startsWith("rzp_live_")) return json(503,{error:"invalid_razorpay_key_configuration"});
   const auth=req.headers.get("Authorization");
   if(!auth?.startsWith("Bearer ")) return json(401,{error:"authentication_required"});
   const user=createClient(url,anon,{global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}});
