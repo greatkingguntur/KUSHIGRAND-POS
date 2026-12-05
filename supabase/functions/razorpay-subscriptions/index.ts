@@ -48,27 +48,34 @@ Deno.serve(async(req:Request)=>{
       .eq("user_id",userData.user.id).eq("status","active").eq("role","owner");
     if(error) return json(500,{error:"restaurant_lookup_failed"});
     const {data:plans,error:planError}=await admin.from("subscription_plans")
-      .select("id,code,name,description,monthly_price_paise,annual_price_paise,max_devices,max_staff,features")
+      .select("id,code,name,description,monthly_price_paise,annual_price_paise,trial_days,trial_price_paise,max_devices,max_staff,features")
       .eq("is_active",true).order("monthly_price_paise");
     if(planError) return json(500,{error:"plan_lookup_failed"});
     return json(200,{restaurants:members??[],plans:plans??[]});
   }
   if(body.action!=="create_order"||typeof body.restaurant_id!=="string"||
-     typeof body.plan_id!=="string"||!["monthly","annual"].includes(String(body.billing_period)))
+     typeof body.plan_id!=="string"||!["trial","monthly","annual"].includes(String(body.billing_period)))
     return json(400,{error:"invalid_subscription_order"});
-  const restaurantId=body.restaurant_id,period=body.billing_period as "monthly"|"annual";
+  const restaurantId=body.restaurant_id,period=body.billing_period as "trial"|"monthly"|"annual";
   const {data:membership}=await admin.from("restaurant_memberships").select("id")
     .eq("restaurant_id",restaurantId).eq("user_id",userData.user.id).eq("role","owner").eq("status","active").maybeSingle();
   if(!membership) return json(403,{error:"restaurant_owner_required"});
   const {data:plan}=await admin.from("subscription_plans")
-    .select("id,monthly_price_paise,annual_price_paise,is_active")
+    .select("id,monthly_price_paise,annual_price_paise,trial_days,trial_price_paise,is_active")
     .eq("id",body.plan_id).eq("is_active",true).maybeSingle();
   if(!plan) return json(404,{error:"active_plan_not_found"});
-  const amount=period==="monthly"?plan.monthly_price_paise:plan.annual_price_paise;
+  const amount=period==="trial"?plan.trial_price_paise:(period==="monthly"?plan.monthly_price_paise:plan.annual_price_paise);
   if(!Number.isSafeInteger(amount)||amount<100) return json(400,{error:"plan_price_not_configured"});
+  if(period==="trial"&&(!Number.isInteger(plan.trial_days)||plan.trial_days<1)) return json(400,{error:"paid_trial_not_available"});
+  if(period==="trial"){
+    const {data:usedTrial,error:trialError}=await admin.from("subscription_payment_receipts").select("id")
+      .eq("restaurant_id",restaurantId).eq("purpose","paid_trial").eq("status","verified").limit(1).maybeSingle();
+    if(trialError) return json(500,{error:"trial_eligibility_check_failed"});
+    if(usedTrial) return json(409,{error:"paid_trial_already_used"});
+  }
   const {data:existing}=await admin.from("restaurant_subscriptions").select("id,status,current_period_ends_at")
     .eq("restaurant_id",restaurantId).maybeSingle();
-  if(existing?.status==="active"&&existing.current_period_ends_at&&new Date(existing.current_period_ends_at)>new Date())
+  if((existing?.status==="active"&&existing.current_period_ends_at&&new Date(existing.current_period_ends_at)>new Date())||(existing?.status==="trialing"&&existing.trial_ends_at&&new Date(existing.trial_ends_at)>new Date()))
     return json(409,{error:"subscription_already_active"});
   const {data:order,error:insertError}=await admin.from("razorpay_subscription_orders").insert({
     restaurant_id:restaurantId,plan_id:plan.id,billing_period:period,amount_paise:amount,
@@ -77,7 +84,7 @@ Deno.serve(async(req:Request)=>{
   if(insertError||!order) return json(500,{error:"payment_order_reservation_failed"});
   const response=await fetch("https://api.razorpay.com/v1/orders",{
     method:"POST",headers:{"Authorization":"Basic "+btoa(keyId+":"+keySecret),"Content-Type":"application/json"},
-    body:JSON.stringify({amount,currency:"INR",receipt:order.id,notes:{restaurant_id:restaurantId,plan_id:plan.id,billing_period:period,purpose:"funtastik_subscription"}})
+    body:JSON.stringify({amount,currency:"INR",receipt:order.id,notes:{restaurant_id:restaurantId,plan_id:plan.id,billing_period:period,purpose:period==="trial"?"funtastik_paid_trial":"funtastik_subscription"}})
   });
   const provider=await response.json().catch(()=>({}));
   if(!response.ok||typeof provider.id!=="string"){
