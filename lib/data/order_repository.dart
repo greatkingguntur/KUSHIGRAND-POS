@@ -864,6 +864,9 @@ class OrderRepository {
     required String kotItemId,
     required String reason,
   }) async {
+    if (!actor.can(PosPermission.updateKitchenStatus)) {
+      throw const AuthException('You do not have permission to cancel kitchen items.');
+    }
     final cleanReason = reason.trim();
     if (cleanReason.isEmpty) throw ArgumentError('A cancellation reason is required.');
     if (cleanReason.length > 500) throw ArgumentError('Cancellation reason is too long.');
@@ -931,6 +934,9 @@ class OrderRepository {
     required String reason,
     String? kitchenNote,
   }) async {
+    if (!actor.can(PosPermission.updateKitchenStatus)) {
+      throw const AuthException('You do not have permission to modify kitchen items.');
+    }
     final cleanReason = reason.trim();
     final cleanNote = kitchenNote?.trim();
     if (quantityMilli <= 0) throw ArgumentError('Quantity must be greater than zero.');
@@ -1256,6 +1262,9 @@ class OrderRepository {
   /// Completes only paid orders that have reached the appropriate kitchen state.
   /// Dine-in orders must be served; takeaway/delivery may complete when ready.
   Future<void> completeOrder({required AuthSession actor, required String orderId}) async {
+    if (!actor.can(PosPermission.completeOrders)) {
+      throw const AuthException('You do not have permission to complete orders.');
+    }
     final db = await _database.database;
     await db.transaction((txn) async {
       await _requireActiveActor(txn, actor);
@@ -1293,6 +1302,9 @@ class OrderRepository {
   /// Cancellation is allowed only before payment and before food is served.
   /// Paid/part-paid orders require a separate refund workflow, not cancellation.
   Future<void> cancelOrder({required AuthSession actor, required String orderId}) async {
+    if (!actor.can(PosPermission.takeOrders)) {
+      throw const AuthException('You do not have permission to cancel orders.');
+    }
     final db = await _database.database;
     await db.transaction((txn) async {
       await _requireActiveActor(txn, actor);

@@ -89,6 +89,7 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   bool canCancel(Map<String, Object?> order) =>
+      widget.actor.can(PosPermission.takeOrders) &&
       order['payment_status'] == 'unpaid' &&
       !['served', 'completed', 'cancelled'].contains(order['status']);
 
