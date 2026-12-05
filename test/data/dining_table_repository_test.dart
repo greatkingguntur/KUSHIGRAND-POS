@@ -42,7 +42,7 @@ void main() {
 
     final recreatedId = await tables.saveTable(actor: owner, name: 'T03', capacity: 4);
     expect(recreatedId, originalId);
-    final active = await tables.getTables();
+    final active = await tables.getTables(actor: owner, );
     expect(active.where((row) => row['name'] == 'T03'), hasLength(1));
     expect(active.single['capacity'], 4);
   });
@@ -56,18 +56,18 @@ void main() {
       {'name': 'T02', 'capacity': 2, 'shape': 'square', 'position_x': 0.5, 'position_y': 0.0},
     ]);
     expect(count, 2);
-    final active = await tables.getTables();
+    final active = await tables.getTables(actor: owner, );
     expect(active.map((row) => row['name']).toSet(), {'T01', 'T02'});
     expect(active.firstWhere((row) => row['name'] == 'T01')['id'], originalId);
   });
 
   test('owner can create, edit and deactivate a table with audit and sync records', () async {
     final id = await tables.saveTable(actor: owner, name: 'T1', capacity: 4);
-    expect((await tables.getTables()).single['name'], 'T1');
+    expect((await tables.getTables(actor: owner, )).single['name'], 'T1');
     await tables.saveTable(actor: owner, id: id, name: 'Window 1', capacity: 6);
-    expect((await tables.getTables()).single['capacity'], 6);
+    expect((await tables.getTables(actor: owner, )).single['capacity'], 6);
     await tables.setTableActive(actor: owner, tableId: id, active: false);
-    expect((await tables.getAvailableTables()), isEmpty);
+    expect((await tables.getAvailableTables(actor: owner)), isEmpty);
     final db = await database.database;
     expect(await db.query('audit_logs', where: 'entity_type = ?', whereArgs: ['dining_table']), hasLength(3));
     expect(await db.query('sync_queue', where: 'entity_type = ?', whereArgs: ['dining_table']), hasLength(3));
@@ -75,11 +75,11 @@ void main() {
 
   test('table with active order cannot be deactivated and is not available twice', () async {
     final id = await tables.saveTable(actor: owner, name: 'T2', capacity: 2);
-    expect((await tables.getAvailableTables()).map((row) => row['id']), contains(id));
+    expect((await tables.getAvailableTables(actor: owner)).map((row) => row['id']), contains(id));
     await orders.createOrder(actor: owner, idempotencyKey: 'table-order-1',
       orderType: 'dine_in', tableId: id,
       lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]);
-    expect(await tables.getAvailableTables(), isEmpty);
+    expect(await tables.getAvailableTables(actor: owner), isEmpty);
     await expectLater(tables.setTableActive(actor: owner, tableId: id, active: false),
       throwsA(isA<StateError>()));
   });
@@ -147,12 +147,12 @@ void main() {
     final sectionId = await tables.saveSection(actor: owner, name: 'Patio');
     final id = await tables.saveTable(actor: owner, name: 'P1', capacity: 4,
       sectionId: sectionId, shape: 'round', positionX: 0.35, positionY: 0.6);
-    final row = (await tables.getTables(sectionId: sectionId)).single;
+    final row = (await tables.getTables(actor: owner, sectionId: sectionId)).single;
     expect(row['section_name'], 'Patio');
     expect(row['shape'], 'round');
     expect((row['position_x'] as num).toDouble(), 0.35);
     await tables.setOperationalStatus(actor: owner, tableId: id, status: 'cleaning');
-    expect((await tables.getTables(sectionId: sectionId)).single['operational_status'], 'cleaning');
+    expect((await tables.getTables(actor: owner, sectionId: sectionId)).single['operational_status'], 'cleaning');
     await tables.setOperationalStatus(actor: owner, tableId: id, status: 'ready');
   });
 
@@ -171,7 +171,7 @@ void main() {
       reservationAt: at.add(const Duration(minutes: 30)), tableId: id),
       throwsA(isA<StateError>()));
     await tables.updateReservationStatus(actor: owner, reservationId: reservationId, status: 'seated');
-    expect((await tables.getReservations(from: at.subtract(const Duration(hours: 1)),
+    expect((await tables.getReservations(actor: owner, from: at.subtract(const Duration(hours: 1)),
       to: at.add(const Duration(hours: 1)))).single['status'], 'seated');
   });
 
@@ -195,14 +195,14 @@ void main() {
     final first = await tables.saveTable(actor: owner, name: 'M1', capacity: 4);
     final second = await tables.saveTable(actor: owner, name: 'M2', capacity: 4);
     await tables.assignServer(actor: owner, tableId: first, serverUserId: serverId);
-    expect((await tables.getTables()).firstWhere((row) => row['id'] == first)['assigned_server_user_id'], serverId);
+    expect((await tables.getTables(actor: owner, )).firstWhere((row) => row['id'] == first)['assigned_server_user_id'], serverId);
     await tables.mergeTables(actor: owner, primaryTableId: first, tableIds: [first, second]);
-    final merged = await tables.getTables();
+    final merged = await tables.getTables(actor: owner, );
     final group = merged.firstWhere((row) => row['id'] == first)['merge_group_id'];
     expect(group, isNotNull);
     expect(merged.firstWhere((row) => row['id'] == second)['merge_group_id'], group);
     await tables.splitTableGroup(actor: owner, tableId: second);
-    final split = await tables.getTables();
+    final split = await tables.getTables(actor: owner, );
     expect(split.every((row) => row['merge_group_id'] == null), isTrue);
   });
 
@@ -239,13 +239,13 @@ void main() {
       throwsA(isA<StateError>()));
     await expectLater(tables.setTableActive(actor: owner, tableId: second, active: false),
       throwsA(isA<StateError>()));
-    expect((await tables.getAvailableTables()).map((row) => row['id']), isNot(contains(second)));
+    expect((await tables.getAvailableTables(actor: owner)).map((row) => row['id']), isNot(contains(second)));
     await tables.transferActiveOrder(actor: owner, fromTableId: second, toTableId: destination);
     final db = await database.database;
     final active = await db.query('orders', columns: ['table_id'], where: "status NOT IN ('completed','cancelled')");
     expect(active.single['table_id'], destination);
-    expect((await tables.getAvailableTables()).map((row) => row['id']), contains(first));
-    expect((await tables.getAvailableTables()).map((row) => row['id']), contains(second));
+    expect((await tables.getAvailableTables(actor: owner)).map((row) => row['id']), contains(first));
+    expect((await tables.getAvailableTables(actor: owner)).map((row) => row['id']), contains(second));
   });
 
   test('reservation supports multiple tables and validates combined capacity and conflicts', () async {
@@ -256,7 +256,7 @@ void main() {
     final reservationId = await tables.createReservation(actor: owner,
       idempotencyKey: 'multi-table-reservation', guestName: 'Large Party', partySize: 7,
       reservationAt: at, tableIds: [first, second]);
-    final reservation = (await tables.getReservations(from: at.subtract(const Duration(hours: 1)),
+    final reservation = (await tables.getReservations(actor: owner, from: at.subtract(const Duration(hours: 1)),
       to: at.add(const Duration(hours: 1)))).single;
     expect(reservation['id'], reservationId);
     expect(reservation['table_ids'], containsAll([first, second]));
@@ -281,11 +281,11 @@ void main() {
       idempotencyKey: 'seated-reservation', guestName: 'Seated guest', partySize: 2,
       reservationAt: at, tableId: id);
     await tables.updateReservationStatus(actor: owner, reservationId: reservationId, status: 'seated');
-    final row = (await tables.getTables()).singleWhere((row) => row['id'] == id);
+    final row = (await tables.getTables(actor: owner, )).singleWhere((row) => row['id'] == id);
     expect(row['reservation_status'], 'seated');
     expect(row['reserved_guest'], 'Seated guest');
     await tables.updateReservationStatus(actor: owner, reservationId: reservationId, status: 'completed');
-    final completed = (await tables.getTables()).singleWhere((row) => row['id'] == id);
+    final completed = (await tables.getTables(actor: owner, )).singleWhere((row) => row['id'] == id);
     expect(completed['reservation_id'], isNull);
   });
 
