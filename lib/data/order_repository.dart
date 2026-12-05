@@ -1063,32 +1063,72 @@ class OrderRepository {
       where: 'id = ?', whereArgs: [orderId]);
   }
 
-  Future<List<Map<String, Object?>>> getOrders({String? status}) async {
-    final db = await _database.database;
-    final filter = status == null ? '' : 'WHERE o.status = ?';
-    return db.rawQuery('''
-      SELECT o.*, t.name AS table_name,
-        COALESCE((SELECT SUM(p.amount_paise) FROM payments p
-          WHERE p.order_id = o.id AND p.status = 'captured'), 0) AS paid_paise
-      FROM orders o
-      LEFT JOIN dining_tables t ON t.id = o.table_id
-      $filter
-      ORDER BY o.created_at_utc_ms DESC
-    ''', status == null ? [] : [status]);
+  Future<void> _requireOrderReadAccess(Transaction txn, AuthSession actor) async {
+    await _requireActiveActor(txn, actor);
+    if (!actor.isOwner && !actor.can(PosPermission.viewOrders)) {
+      throw const AuthException('You do not have permission to view orders.');
+    }
   }
 
-  Future<List<Map<String, Object?>>> getOrderItems(String orderId) async {
+  static const _orderFinancialFields = {
+    'subtotal_paise', 'discount_paise', 'tax_paise', 'cgst_paise',
+    'sgst_paise', 'igst_paise', 'service_charge_paise', 'total_paise',
+    'paid_paise',
+  };
+
+  static const _itemFinancialFields = {
+    'unit_price_paise', 'discount_paise', 'tax_rate_basis_points',
+    'line_total_paise',
+  };
+
+  Future<List<Map<String, Object?>>> getOrders({
+    required AuthSession actor,
+    String? status,
+  }) async {
     final db = await _database.database;
-    final rows = await db.query('order_items', where: 'order_id = ?',
-      whereArgs: [orderId], orderBy: 'created_at_utc_ms ASC');
-    final result = <Map<String, Object?>>[];
-    for (final row in rows) {
-      final modifiers = await db.query('order_item_modifiers',
-        where: 'order_item_id = ?', whereArgs: [row['id']],
-        orderBy: 'created_at_utc_ms ASC, id ASC');
-      result.add({...row, 'modifiers': modifiers});
-    }
-    return result;
+    return db.transaction((txn) async {
+      await _requireOrderReadAccess(txn, actor);
+      final filter = status == null ? '' : 'WHERE o.status = ?';
+      final rows = await txn.rawQuery('''
+        SELECT o.*, t.name AS table_name,
+          COALESCE((SELECT SUM(p.amount_paise) FROM payments p
+            WHERE p.order_id = o.id AND p.status = 'captured'), 0) AS paid_paise
+        FROM orders o
+        LEFT JOIN dining_tables t ON t.id = o.table_id
+        $filter
+        ORDER BY o.created_at_utc_ms DESC
+      ''', status == null ? [] : [status]);
+      if (actor.isOwner || actor.can(PosPermission.viewBillAmounts)) return rows;
+      return rows.map((row) => Map<String, Object?>.from(row)
+        ..removeWhere((key, _) => _orderFinancialFields.contains(key))).toList();
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getOrderItems(
+    String orderId, {required AuthSession actor}
+  ) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireOrderReadAccess(txn, actor);
+      final rows = await txn.query('order_items', where: 'order_id = ?',
+        whereArgs: [orderId], orderBy: 'created_at_utc_ms ASC');
+      final result = <Map<String, Object?>>[];
+      for (final row in rows) {
+        final modifiers = await txn.query('order_item_modifiers',
+          where: 'order_item_id = ?', whereArgs: [row['id']],
+          orderBy: 'created_at_utc_ms ASC, id ASC');
+        final safeRow = Map<String, Object?>.from(row);
+        final safeModifiers = modifiers.map(Map<String, Object?>.from).toList();
+        if (!actor.isOwner && !actor.can(PosPermission.viewBillAmounts)) {
+          safeRow.removeWhere((key, _) => _itemFinancialFields.contains(key));
+          for (final modifier in safeModifiers) {
+            modifier.remove('unit_price_delta_paise');
+          }
+        }
+        result.add({...safeRow, 'modifiers': safeModifiers});
+      }
+      return result;
+    });
   }
 
   Future<void> _requireBillReadPermission(AuthSession actor) async {
