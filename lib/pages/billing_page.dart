@@ -16,6 +16,21 @@ import '../data/restaurant_profile_repository.dart';
 import '../services/terminal_sync_runtime.dart';
 import '../services/razorpay_payment_gateway.dart';
 
+int? calculateBillingCartTaxPaise({
+  required List<int> lineBaseAmountsPaise,
+  required int gstRateBasisPoints,
+  required bool taxInclusive,
+}) {
+  if (gstRateBasisPoints < 0 || lineBaseAmountsPaise.any((amount) => amount < 0)) {
+    return null;
+  }
+  return lineBaseAmountsPaise.fold<int>(0, (total, amount) {
+    final denominator = taxInclusive ? 10000 + gstRateBasisPoints : 10000;
+    final numerator = amount * gstRateBasisPoints;
+    return total + (numerator + denominator ~/ 2) ~/ denominator;
+  });
+}
+
 /// Computes the amount due in the checkout dialog using the same inclusive
 /// versus exclusive tax treatment as order creation.
 int? calculateBillingCheckoutDuePaise({
@@ -313,14 +328,12 @@ class _BillingPageState extends State<BillingPage> {
   int get subtotalPaise => cartLines.fold<int>(
       0, (total, line) => total + (line.item.pricePaise + line.modifierPricePaise) * line.quantity);
 
-  int get taxPaise => gstRateBasisPoints == 0 ? 0
-      : cartLines.fold<int>(0, (total, line) {
-          final lineBase = (line.item.pricePaise + line.modifierPricePaise) * line.quantity;
-          final lineTax = taxMode == 'inclusive'
-              ? (lineBase * gstRateBasisPoints + (10000 + gstRateBasisPoints) ~/ 2) ~/ (10000 + gstRateBasisPoints)
-              : (lineBase * gstRateBasisPoints + 5000) ~/ 10000;
-          return total + lineTax;
-        });
+  int get taxPaise => calculateBillingCartTaxPaise(
+        lineBaseAmountsPaise: cartLines.map((line) =>
+          (line.item.pricePaise + line.modifierPricePaise) * line.quantity).toList(),
+        gstRateBasisPoints: gstRateBasisPoints,
+        taxInclusive: taxMode == 'inclusive',
+      ) ?? 0;
   int get cgstPaise => gstSupplyType == 'intra_state' ? taxPaise ~/ 2 : 0;
   int get sgstPaise => gstSupplyType == 'intra_state' ? taxPaise - cgstPaise : 0;
   int get igstPaise => gstSupplyType == 'inter_state' ? taxPaise : 0;
@@ -455,6 +468,7 @@ class _BillingPageState extends State<BillingPage> {
         subtotalPaise: subtotalPaise,
         taxPaise: taxPaise,
         taxInclusive: taxMode == 'inclusive',
+        gstRateBasisPoints: gstRateBasisPoints,
       ),
     );
   }
