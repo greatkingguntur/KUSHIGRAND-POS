@@ -50,7 +50,7 @@ void main() {
   test('splits all order quantities exactly and accepts mixed bill payments idempotently', () async {
     final order = await orders.createOrder(actor: owner, idempotencyKey: 'split-order',
       orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)]);
-    final item = (await orders.getOrderItems(order.id)).single;
+    final item = (await orders.getOrderItems(order.id, actor: owner)).single;
     final bills = await billing.createSplitBills(actor: owner, orderId: order.id,
       idempotencyKey: 'split-request-1', bills: [
         [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
@@ -72,7 +72,7 @@ void main() {
     final secondBill = bills.last;
     await billing.recordBillPayment(actor: owner, billId: secondBill['id'] as String,
       idempotencyKey: 'split-card', method: 'card', amountPaise: secondBill['total_paise'] as int);
-    expect((await orders.getOrders()).single['payment_status'], 'paid');
+    expect((await orders.getOrders(actor: owner)).single['payment_status'], 'paid');
     expect(await orders.getOrderPayments(order.id, actor: owner), hasLength(3));
     expect((await billing.getSplitBills(order.id, actor: owner)).every((b) => b['status'] == 'paid'), isTrue);
   });
@@ -80,7 +80,7 @@ void main() {
   test('rejects split allocations that omit or over-allocate source quantities', () async {
     final order = await orders.createOrder(actor: owner, idempotencyKey: 'invalid-split-order',
       orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)]);
-    final item = (await orders.getOrderItems(order.id)).single;
+    final item = (await orders.getOrderItems(order.id, actor: owner)).single;
     await expectLater(billing.createSplitBills(actor: owner, orderId: order.id,
       idempotencyKey: 'incomplete-split', bills: [
         [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
@@ -102,7 +102,7 @@ void main() {
       orderType: 'takeaway',
       lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)],
     );
-    final item = (await orders.getOrderItems(order.id)).single;
+    final item = (await orders.getOrderItems(order.id, actor: owner)).single;
 
     await expectLater(
       billing.createSplitBills(
@@ -176,7 +176,7 @@ void main() {
       orderType: 'takeaway',
       lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)],
     );
-    final item = (await orders.getOrderItems(order.id)).single;
+    final item = (await orders.getOrderItems(order.id, actor: owner)).single;
     final bills = await billing.createSplitBills(
       actor: owner,
       orderId: order.id,
@@ -224,7 +224,7 @@ void main() {
       orderType: 'takeaway',
       lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 3000)],
     );
-    final item = (await orders.getOrderItems(order.id)).single;
+    final item = (await orders.getOrderItems(order.id, actor: owner)).single;
     final bills = await billing.createSplitBills(
       actor: owner,
       orderId: order.id,
@@ -269,7 +269,7 @@ void main() {
         referenceNumber: 'CARD-E2E-$i',
       );
     }
-    expect((await orders.getOrders()).single['payment_status'], 'paid');
+    expect((await orders.getOrders(actor: owner)).single['payment_status'], 'paid');
     expect((await billing.getSplitBills(order.id, actor: owner)).every((bill) => bill['status'] == 'paid'), isTrue);
     await billing.recordReceiptPrint(
       actor: owner,
@@ -286,7 +286,7 @@ void main() {
       orderType: 'takeaway',
       lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)],
       discountPaise: 1000, serviceChargePaise: 500);
-    final item = (await orders.getOrderItems(order.id)).single;
+    final item = (await orders.getOrderItems(order.id, actor: owner)).single;
     final bills = await billing.createSplitBills(actor: owner, orderId: order.id,
       idempotencyKey: 'adjusted-split-request', bills: [
         [SplitBillLineInput(orderItemId: item['id'] as String, quantityMilli: 1000)],
