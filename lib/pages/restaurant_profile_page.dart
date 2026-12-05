@@ -38,7 +38,7 @@ class _RestaurantProfilePageState extends State<RestaurantProfilePage> {
 
   Future<void> _load() async {
     try {
-      final profile = await repository.getProfile();
+      final profile = await repository.getProfile(actor: widget.actor);
       if (!mounted) return;
       setState(() {
         nameController.text = profile['restaurant_name'] as String? ?? '';
@@ -60,6 +60,7 @@ class _RestaurantProfilePageState extends State<RestaurantProfilePage> {
     setState(() { saving = true; error = null; });
     try {
       await repository.saveProfile(
+        actor: widget.actor,
         restaurantName: nameController.text,
         businessType: businessType,
         taxMode: taxMode,
