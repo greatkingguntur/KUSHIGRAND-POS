@@ -71,14 +71,18 @@ class SyncInboxProcessor {
               whereArgs: [row['id']], limit: 1);
             if (current.isEmpty) return;
             final event = current.single;
-            if (event['operation'] != 'upsert') {
-              throw const FormatException('Unsupported sync operation. Only upserts are supported.');
-            }
             final decoded = jsonDecode(event['payload_json'] as String);
             if (decoded is! Map<String, dynamic>) {
               throw const FormatException('Sync payload must be a JSON object.');
             }
-            switch (event['entity_type']) {
+            if (event['operation'] == 'delete') {
+              await _applyDelete(txn, event, decoded);
+            } else if (event['operation'] == 'command') {
+              // Commands require an explicit, versioned command handler. Never
+              // acknowledge an unknown command as if it changed local state.
+              throw const FormatException('Unsupported cloud command. No command handler is registered.');
+            } else if (event['operation'] == 'upsert') {
+              switch (event['entity_type']) {
               case 'dining_table_section':
                 await _applyDiningTableSection(txn, event, decoded);
                 break;
@@ -136,6 +140,9 @@ class SyncInboxProcessor {
                 break;
               default:
                 throw const FormatException('Unsupported sync event type.');
+              }
+            } else {
+              throw const FormatException('Unsupported sync operation.');
             }
             await txn.update('sync_inbox', {
               'status': 'processed',
@@ -2091,6 +2098,58 @@ class SyncInboxProcessor {
       }),
       'created_at_utc_ms': now,
     });
+  }
+
+  /// Applies only reversible catalogue tombstones. Financial and historical
+  /// records are immutable: order/payment/refund deletion must use their
+  /// dedicated cancellation, void or refund lifecycle instead.
+  Future<void> _applyDelete(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final entityId = event['entity_id'];
+    final payloadId = payload['id'];
+    if (entityId is! String || entityId.isEmpty ||
+        (payloadId != null && payloadId != entityId)) {
+      throw const FormatException('Sync delete identity does not match its event.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    switch (event['entity_type']) {
+      case 'dining_table_section':
+        await txn.update('dining_table_sections', {
+          'is_active': 0, 'updated_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'dining_table':
+        await txn.update('dining_tables', {
+          'is_active': 0,
+        }, where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'kitchen_station':
+        await txn.update('kitchen_stations', {
+          'is_active': 0, 'updated_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'supplier':
+        await txn.update('suppliers', {
+          'is_active': 0, 'updated_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'menu_item':
+        await txn.update('menu_items', {
+          'is_available': 0, 'updated_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'menu_item_kitchen_station':
+        await txn.delete('menu_item_kitchen_stations',
+          where: 'menu_item_id = ?', whereArgs: [entityId]);
+        break;
+      default:
+        throw FormatException(
+          'Delete is not supported for ${event['entity_type']}. Use its business lifecycle action instead.',
+        );
+    }
   }
 
   Future<void> _reject(Database db, String id, String reason) async {
