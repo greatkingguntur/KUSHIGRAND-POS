@@ -5,9 +5,8 @@ const cors = {
 };
 const json = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
-const escapeHtml = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-}[char]!));
+const htmlEscapes: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const escapeHtml = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (char) => htmlEscapes[char] || char);
 
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -48,6 +47,7 @@ Deno.serve(async (request: Request) => {
   if (!Number.isInteger(outlets) || outlets < 1 || outlets > 500 || !Number.isInteger(terminals) || terminals < 1 || terminals > 2000) return json(400, { error: "invalid_outlet_or_terminal_count" });
   const products = Array.isArray(body.products) ? body.products.filter((v) => ["Master POS", "Billing POS", "Waiter POS", "Kitchen POS"].includes(String(v))) : [];
   if (!products.length || body.callback_consent !== true) return json(400, { error: "product_selection_and_callback_consent_required" });
+  if (String(body.city).length > 80 || String(body.state).length > 80 || String(body.notes ?? "").length > 1500 || String(body.restaurant_name).length > 120) return json(400, { error: "field_length_exceeded" });
   const gstin = String(body.gstin ?? "").trim().toUpperCase();
   if (gstin && !/^[0-9A-Z]{15}$/.test(gstin)) return json(400, { error: "invalid_gstin" });
   const details = [
