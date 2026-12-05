@@ -25,6 +25,7 @@ void main() {
           discountPaise: 1000,
           serviceChargePaise: 250,
           taxInclusive: true,
+          gstRateBasisPoints: 500,
         ),
         9750,
       );
@@ -52,6 +53,7 @@ void main() {
           discountPaise: 10001,
           serviceChargePaise: 0,
           taxInclusive: false,
+          gstRateBasisPoints: 500,
         ),
         isNull,
       );
@@ -62,6 +64,7 @@ void main() {
           discountPaise: 0,
           serviceChargePaise: -1,
           taxInclusive: false,
+          gstRateBasisPoints: 500,
         ),
         isNull,
       );
