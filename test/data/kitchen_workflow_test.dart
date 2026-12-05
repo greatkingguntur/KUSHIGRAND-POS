@@ -43,18 +43,18 @@ void main() {
     final ticket = (await db.query('kot_tickets')).single;
     final ticketId = ticket['id'] as String;
 
-    expect((await orders.getKitchenTickets()).single['kot_status'], 'queued');
+    expect((await orders.getKitchenTickets(actor: owner)).single['kot_status'], 'queued');
     await orders.updateKitchenTicketStatus(actor: owner, ticketId: ticketId, status: 'preparing');
-    expect((await orders.getKitchenTickets()).single['kot_status'], 'preparing');
+    expect((await orders.getKitchenTickets(actor: owner)).single['kot_status'], 'preparing');
     expect((await orders.getOrders()).single['status'], 'preparing');
-    expect((await orders.getKitchenTicketItems(ticketId)).single['status'], 'preparing');
+    expect((await orders.getKitchenTicketItems(actor: owner, ticketId: ticketId)).single['status'], 'preparing');
 
     await orders.updateKitchenTicketStatus(actor: owner, ticketId: ticketId, status: 'ready');
     expect((await orders.getOrders()).single['status'], 'ready');
     await orders.updateKitchenTicketStatus(actor: owner, ticketId: ticketId, status: 'served');
     expect((await orders.getOrders()).single['status'], 'served');
-    expect(await orders.getKitchenTickets(), isEmpty);
-    expect((await orders.getKitchenTickets(activeOnly: false)).single['kot_status'], 'served');
+    expect(await orders.getKitchenTickets(actor: owner), isEmpty);
+    expect((await orders.getKitchenTickets(actor: owner, activeOnly: false)).single['kot_status'], 'served');
 
     expect((await db.query('sync_queue', where: 'entity_type = ?', whereArgs: ['kot_ticket'])), hasLength(3));
     expect((await db.query('audit_logs', where: 'action = ?', whereArgs: ['kot_status_changed'])), hasLength(3));
@@ -114,7 +114,7 @@ void main() {
       orders.updateKitchenTicketStatus(actor: owner, ticketId: ticketId, status: 'ready'),
       throwsA(isA<StateError>()),
     );
-    expect((await orders.getKitchenTickets()).single['kot_status'], 'queued');
+    expect((await orders.getKitchenTickets(actor: owner)).single['kot_status'], 'queued');
     expect(await (await database.database).query('sync_queue',
       where: 'entity_type = ?', whereArgs: ['kot_ticket']), isEmpty);
   });
