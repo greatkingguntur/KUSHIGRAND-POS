@@ -6,6 +6,7 @@ import 'package:kushigrand_pos/data/auth_repository.dart';
 import 'package:kushigrand_pos/data/menu_repository.dart';
 import 'package:kushigrand_pos/data/order_repository.dart';
 import 'package:kushigrand_pos/data/sales_report_repository.dart';
+import 'package:kushigrand_pos/data/auth_repository.dart';
 
 void main() {
   late AppDatabase database;
@@ -64,7 +65,7 @@ void main() {
 
     final today = DateTime.now();
     final report = await SalesReportRepository(database).getReport(
-      startDate: today, endDate: today,
+      actor: owner, startDate: today, endDate: today,
     );
     expect(report['captured_paise'], first.totalPaise + second.totalPaise + third.totalPaise);
     expect(report['refunded_paise'], second.totalPaise);
@@ -81,11 +82,29 @@ void main() {
     expect(upi['net_paise'], 0);
   });
 
+  test('blocks staff without sales amount permission from reading reports', () async {
+    final auth = AuthRepository(database);
+    await auth.createStaff(
+      actor: owner,
+      displayName: 'Report Server',
+      pin: '6789',
+      role: 'server',
+    );
+    final server = await auth.signIn(displayName: 'Report Server', pin: '6789');
+    final today = DateTime.now();
+    await expectLater(
+      SalesReportRepository(database).getReport(
+        actor: server, startDate: today, endDate: today,
+      ),
+      throwsA(isA<AuthException>()),
+    );
+  });
+
   test('rejects an inverted date range', () async {
     final today = DateTime.now();
     await expectLater(
       SalesReportRepository(database).getReport(
-        startDate: today, endDate: today.subtract(const Duration(days: 1)),
+        actor: owner, startDate: today, endDate: today.subtract(const Duration(days: 1)),
       ),
       throwsArgumentError,
     );
