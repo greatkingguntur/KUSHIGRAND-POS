@@ -787,15 +787,17 @@ class _OrdersPageState extends State<OrdersPage> {
                       child: Row(children: [
                         Expanded(child: Text((bill['bill_number'] as String) + ' • ' +
                           (canViewBillAmounts ? money(bill['total_paise']) + ' • ' : '') + label(bill['status'] as String))),
-                        TextButton(onPressed: () {
-                          Navigator.pop(dialogContext);
-                          _printSplitBill(order, bill);
-                        }, child: const Text('Print')),
-                        TextButton(onPressed: () {
-                          Navigator.pop(dialogContext);
-                          _printSplitBillThermal(order, bill);
-                        }, child: const Text('Thermal')),
-                        if (bill['status'] == 'open' && widget.actor.can(PosPermission.viewBillAmounts))
+                        if (canViewBillAmounts) ...[
+                          TextButton(onPressed: () {
+                            Navigator.pop(dialogContext);
+                            _printSplitBill(order, bill);
+                          }, child: const Text('Print')),
+                          TextButton(onPressed: () {
+                            Navigator.pop(dialogContext);
+                            _printSplitBillThermal(order, bill);
+                          }, child: const Text('Thermal')),
+                        ],
+                        if (bill['status'] == 'open' && canCollectPayments)
                           TextButton(onPressed: () {
                             Navigator.pop(dialogContext);
                             _collectSplitBillPayment(order, bill);
@@ -830,7 +832,8 @@ class _OrdersPageState extends State<OrdersPage> {
                               (canViewBillAmounts ? 'Refund ${money(refund['amount_paise'])}' : 'Refund') +
                               ' • ${label(refund['status'] as String)}',
                             )),
-                            if (refund['status'] == 'pending' || refund['status'] == 'failed')
+                            if (['owner', 'manager'].contains(widget.actor.user.role) &&
+                                (refund['status'] == 'pending' || refund['status'] == 'failed'))
                               TextButton(onPressed: updating.contains(id) ? null : () {
                                 Navigator.pop(dialogContext, 'razorpay_retry:${refund['id']}');
                               }, child: Text(refund['status'] == 'pending'
