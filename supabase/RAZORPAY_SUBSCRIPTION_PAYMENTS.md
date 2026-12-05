@@ -1,15 +1,32 @@
-# Razorpay UPI subscription payments
+# Funtastik POS pricing and Razorpay subscription payments
 
-## Flow
-- The signed-in, email-verified restaurant owner loads active plans and their owned restaurants.
-- The backend calculates the INR amount from the active plan. The browser cannot supply or override the price.
-- The backend creates a Razorpay order. Checkout displays UPI only (UPI Intent/QR where supported).
-- The browser success handler sends the order, payment and signature to the backend. The backend verifies the HMAC using the server-held key secret, fetches the payment from Razorpay, and requires `captured`, matching order, amount and INR currency.
-- A verified payment activates/renews the subscription in a single database transaction. A signed `payment.captured` webhook provides recovery if the browser closes or callback fails.
-- The payment receipt is immediately recorded as verified for entitlement purposes, while `review_status=pending` remains for Super Admin post-payment review. Super Admin can list receipts and mark them reviewed or flagged through `review-subscription-payments`; review does not gate activation.
+## Published restaurant pricing
 
-## Supabase secrets
-Set these in the Supabase project Edge Function secrets (never in website JavaScript or Git):
+Prices are per restaurant outlet and exclude applicable taxes.
+
+| Plan | Monthly | Annual | Paid trial |
+|---|---:|---:|---:|
+| Starter | ₹599 | ₹5,990 | ₹99 / 7 days |
+| Growth | ₹899 | ₹8,990 | ₹99 / 7 days |
+| Professional | ₹1,399 | ₹13,990 | ₹99 / 7 days |
+| Enterprise | Custom | Custom | By agreement |
+
+Annual billing is priced at ten monthly payments, equivalent to two months free. There is no free plan. Enterprise is quoted separately.
+
+## Plan entitlements
+
+- Starter: Master POS, Billing POS and Kitchen POS (basic KOT); up to 2 devices and 5 staff.
+- Growth: all Starter apps plus Waiter POS, table/floor management, advanced KDS/KOT, inventory/stock, refunds and payment reconciliation; up to 5 devices and 15 staff.
+- Professional: all Growth apps plus advanced inventory, recipes/purchases, reservations, customer management, advanced analytics, staff permissions, audit history and priority support; up to 10 devices and 30 staff.
+- Enterprise: custom multi-outlet, integration, device/staff and onboarding scope.
+
+## Checkout behavior
+
+The backend calculates the amount from the active plan; browser-supplied prices are never trusted. Monthly, annual and one-time paid-trial orders are verified against the Razorpay signature and a server-side payment fetch. A paid trial activates a 7-day trialing subscription only after a captured ₹99 payment. The paid trial is limited to one verified trial per restaurant. Razorpay Checkout displays the payment methods enabled for the merchant account; no UPI-only display override is applied.
+
+## Supabase secrets and deployment
+
+Set these in Supabase Edge Function secrets (never in website JavaScript or Git):
 - `RAZORPAY_KEY_ID`: Razorpay test or live Key ID.
 - `RAZORPAY_KEY_SECRET`: matching server-side Key Secret.
 - `RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET`: webhook signing secret configured for the subscription webhook endpoint.
@@ -21,17 +38,16 @@ supabase db push
 supabase functions deploy razorpay-subscriptions
 supabase functions deploy razorpay-subscription-webhook
 supabase functions deploy review-subscription-payments
-``
+```
 
 Configure a Razorpay webhook pointing to:
 `https://<project-ref>.supabase.co/functions/v1/razorpay-subscription-webhook`
-Enable `payment.captured`. Use the exact same webhook secret in `RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET`. Keep payment capture enabled in Razorpay so activation is based on captured funds, not merely authorization.
+Enable `payment.captured` and use the exact same webhook secret in `RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET`. Keep payment capture enabled.
 
 ## Before accepting live payments
-- Configure non-zero monthly and annual INR prices and enabled POS apps in Super Admin plan management.
-- Use Razorpay test keys and complete UPI test-mode verification first.
-- Then replace with live keys and set the live webhook secret in Supabase secrets.
-- Confirm the merchant account is approved for UPI and that UPI Intent/QR is enabled.
-- Confirm tax/invoice requirements and plan pricing with the business before production launch.
 
-The payment implementation does not invent plan prices. If the selected plan has a zero price, checkout is blocked.
+- Apply the pricing seed migration and verify the three active plans and app entitlements in Supabase.
+- Use Razorpay test keys and complete paid-trial, monthly and annual test payments first.
+- Then use approved live credentials and configure the live webhook secret in Supabase Edge Function secrets.
+- Confirm the merchant account is approved for the enabled payment methods.
+- Confirm tax/invoice requirements before launch.

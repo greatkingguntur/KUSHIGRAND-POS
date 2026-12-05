@@ -79,7 +79,7 @@
       </section>
       <section class="purchase-enquiry" data-subscription-checkout hidden>
         <h2>Choose your Funtastik POS subscription</h2>
-        <p>Pay securely in INR using UPI through Razorpay. Your POS access activates automatically after payment is verified. Super Admin verification happens afterward.</p>
+        <p>Choose a monthly or annual subscription, or start with the ₹99 paid 7-day trial. Pay securely through Razorpay using the payment methods enabled for your account. Access activates only after payment verification.</p>
         <form data-subscription-form>
           <label for="billing_restaurant">Restaurant</label>
           <select id="billing_restaurant" name="restaurant_id" required></select>
@@ -87,14 +87,15 @@
           <select id="billing_plan" name="plan_id" required></select>
           <label for="billing_period">Billing period</label>
           <select id="billing_period" name="billing_period" required>
+            <option value="trial">7-day paid trial · ₹99</option>
             <option value="monthly">Monthly</option>
-            <option value="annual">Annual</option>
+            <option value="annual">Annual · save 2 months</option>
           </select>
           <p data-plan-price aria-live="polite"></p>
           <p class="notice" data-payment-message hidden role="status" aria-live="polite"></p>
-          <button type="submit">Pay securely with UPI</button>
+          <button type="submit">Continue to secure payment</button>
         </form>
-        <p class="hint">UPI apps and QR options shown by Razorpay depend on the customer’s device and bank. Never share your UPI PIN with anyone.</p>
+        <p class="hint">Razorpay will show the payment methods enabled for the merchant account. Never share your payment PIN, OTP or banking credentials with anyone.</p>
       </section>
       <p class="hint">Creating a profile does not activate POS access. Paid subscription verification is required before terminals can be enabled.</p>
       <p class="back"><button class="quiet" type="button" data-signout>Log out</button> · <a href="index.html">Back to Funtastik POS</a></p>
