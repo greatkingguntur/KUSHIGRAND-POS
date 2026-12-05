@@ -172,6 +172,28 @@ void main() {
     expect(await inbox.getReceived(), hasLength(2));
   });
 
+  test('catalogue snapshots recheck terminal credentials atomically', () async {
+    final beforeRevoke = await inbox.getMenuCatalogueSnapshot(
+      sourceDeviceId: deviceId,
+      pairingToken: pairingToken,
+    );
+    expect(beforeRevoke, isNotNull);
+    expect(beforeRevoke, contains('categories'));
+    expect(beforeRevoke, contains('items'));
+
+    final auth = AuthRepository(database);
+    final owner = await auth.signIn(displayName: 'Owner', pin: '1234');
+    await DeviceRepository(database).revokeTerminal(
+      actor: owner,
+      deviceId: deviceId,
+    );
+    final afterRevoke = await inbox.getMenuCatalogueSnapshot(
+      sourceDeviceId: deviceId,
+      pairingToken: pairingToken,
+    );
+    expect(afterRevoke, isNull);
+  });
+
   test('validates retrieval limit and reports inbox counters', () async {
     await inbox.receive(sourceDeviceId: deviceId, pairingToken: pairingToken,
       entityType: 'payment', entityId: 'payment-1', operation: 'upsert',
