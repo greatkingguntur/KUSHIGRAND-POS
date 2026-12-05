@@ -462,7 +462,8 @@ class _BillingPageState extends State<BillingPage> {
     } else {
       // Dine-in is pay-later: save and send the order to the kitchen without
       // opening the payment dialog or recording a payment at order placement.
-      final options = orderType == 'dine_in'
+      final options = orderType == 'dine_in' ||
+              !widget.actor.can(PosPermission.collectPayments)
           ? <String, Object?>{
               'discount_paise': 0,
               'service_charge_paise': 0,
@@ -706,14 +707,17 @@ class _BillingPageState extends State<BillingPage> {
             const Divider(height: 22),
             Expanded(child: _buildCartLines(scrollable: true)),
             const Divider(),
-            _totalRow('Subtotal', subtotalPaise),
-            const SizedBox(height: 5),
-            if (gstRateBasisPoints > 0 && gstSupplyType == 'intra_state') ...[
-              _totalRow('CGST (${(gstRateBasisPoints / 200).toStringAsFixed(2)}%)', cgstPaise),
-              _totalRow('SGST (${(gstRateBasisPoints / 200).toStringAsFixed(2)}%)', sgstPaise),
-            ] else if (gstRateBasisPoints > 0)
-              _totalRow('IGST (${(gstRateBasisPoints / 100).toStringAsFixed(2)}%)', igstPaise),
-            if (canViewBillAmounts) ...[const Divider(), _totalRow('Total', totalPaise, bold: true)],
+            if (canViewBillAmounts) ...[
+              _totalRow('Subtotal', subtotalPaise),
+              const SizedBox(height: 5),
+              if (gstRateBasisPoints > 0 && gstSupplyType == 'intra_state') ...[
+                _totalRow('CGST (${(gstRateBasisPoints / 200).toStringAsFixed(2)}%)', cgstPaise),
+                _totalRow('SGST (${(gstRateBasisPoints / 200).toStringAsFixed(2)}%)', sgstPaise),
+              ] else if (gstRateBasisPoints > 0)
+                _totalRow('IGST (${(gstRateBasisPoints / 100).toStringAsFixed(2)}%)', igstPaise),
+              const Divider(),
+              _totalRow('Total', totalPaise, bold: true),
+            ],
             if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
             const SizedBox(height: 10),
             SizedBox(
@@ -721,7 +725,7 @@ class _BillingPageState extends State<BillingPage> {
               child: FilledButton.icon(
                 onPressed: itemCount == 0 || submitting ? null : checkout,
                 icon: submitting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(orderType == 'dine_in' ? Icons.restaurant : Icons.payment),
-                label: Text(submitting ? 'Processing…' : pendingCheckout != null ? 'Retry saved order' : orderType == 'dine_in' ? 'Place Order • Send KOT' : 'Place Order & Collect Payment'),
+                label: Text(submitting ? 'Processing…' : pendingCheckout != null ? 'Retry saved order' : orderType == 'dine_in' ? 'Place Order • Send KOT' : widget.actor.can(PosPermission.collectPayments) ? 'Place Order & Collect Payment' : 'Place Order'),
               ),
             ),
             if (orderType == 'dine_in') Padding(padding: const EdgeInsets.only(top: 4), child: Text('Payment can be collected after the meal.', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall)),
@@ -822,8 +826,9 @@ class _BillingPageState extends State<BillingPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(line.item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-              Text('${line.quantity} × ${money(unitPrice)}',
-                style: Theme.of(context).textTheme.bodySmall),
+              if (canViewBillAmounts)
+                Text('${line.quantity} × ${money(unitPrice)}',
+                  style: Theme.of(context).textTheme.bodySmall),
               if (details.isNotEmpty) Text(details,
                 style: Theme.of(context).textTheme.bodySmall),
               if (widget.actor.user.role == 'server')
@@ -867,7 +872,7 @@ class _BillingPageState extends State<BillingPage> {
                 ? null : () => setState(() => line.quantity += 1),
             icon: const Icon(Icons.add_circle_outline, size: 19),
           ),
-          Text(money(unitPrice * line.quantity)),
+          if (canViewBillAmounts) Text(money(unitPrice * line.quantity)),
           IconButton(
             tooltip: 'Remove line',
             onPressed: submitting || pendingCheckout != null
