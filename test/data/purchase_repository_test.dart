@@ -71,7 +71,7 @@ void main() {
     expect(tea['stock_quantity_milli'], 15000);
     expect(coffee['stock_quantity_milli'], 5000);
 
-    final history = await purchases.getPurchases();
+    final history = await purchases.getPurchases(actor: owner);
     expect(history, hasLength(1));
     expect(history.single['id'], id);
     expect(history.single['supplier_name'], 'ABC Distributors');
@@ -79,7 +79,7 @@ void main() {
     expect(history.single['total_cost_paise'], 40000);
     expect(history.single['line_count'], 2);
 
-    final details = await purchases.getPurchaseItems(id);
+    final details = await purchases.getPurchaseItems(id, actor: owner);
     expect(details, hasLength(2));
     final db = await database.database;
     expect(await db.query('stock_movements',
@@ -103,7 +103,7 @@ void main() {
     expect(second, first);
     expect((await stock.getInventory(actor: owner)).singleWhere(
       (row) => row['id'] == teaId)['stock_quantity_milli'], 9000);
-    expect(await purchases.getPurchases(), hasLength(1));
+    expect(await purchases.getPurchases(actor: owner), hasLength(1));
   });
 
   test('rejects a duplicate supplier invoice even with a new idempotency key', () async {
@@ -115,7 +115,7 @@ void main() {
     await expectLater(purchases.receivePurchase(actor: owner,
       supplierId: supplierId, invoiceNumber: 'inv-dup',
       idempotencyKey: 'second-key', lines: lines), throwsA(isA<StateError>()));
-    expect(await purchases.getPurchases(), hasLength(1));
+    expect(await purchases.getPurchases(actor: owner), hasLength(1));
   });
 
   test('invalid purchase line rolls back the entire receipt without changing stock', () async {
@@ -129,7 +129,7 @@ void main() {
       ]), throwsA(isA<StateError>()));
     final inventory = await stock.getInventory(actor: owner);
     expect(inventory.singleWhere((row) => row['id'] == teaId)['stock_quantity_milli'], 5000);
-    expect(await purchases.getPurchases(), isEmpty);
+    expect(await purchases.getPurchases(actor: owner), isEmpty);
   });
 
   test('requires a valid supplier and inventory permission', () async {
@@ -146,6 +146,23 @@ void main() {
           quantityMilli: 1000, unitCostPaise: 100),
       ]), throwsA(isA<AuthException>()));
   });
+  test('blocks staff without inventory permission from reading supplier and purchase data', () async {
+    final purchaseId = await purchases.receivePurchase(actor: owner,
+      supplierId: supplierId, invoiceNumber: 'INV-PRIVATE',
+      idempotencyKey: 'private-purchase',
+      lines: [PurchaseLineInput(menuItemId: teaId,
+        quantityMilli: 1000, unitCostPaise: 100)]);
+    await auth.createStaff(actor: owner, displayName: 'Purchase Server',
+      pin: '6789', role: 'server');
+    final server = await auth.signIn(displayName: 'Purchase Server', pin: '6789');
+    await expectLater(purchases.getSuppliers(actor: server),
+      throwsA(isA<AuthException>()));
+    await expectLater(purchases.getPurchases(actor: server),
+      throwsA(isA<AuthException>()));
+    await expectLater(purchases.getPurchaseItems(purchaseId, actor: server),
+      throwsA(isA<AuthException>()));
+  });
+
   test('syncs supplier and complete purchase history to master idempotently', () async {
     final purchaseId = await purchases.receivePurchase(
       actor: owner,
@@ -219,13 +236,13 @@ void main() {
       expect(secondPass.rejected, 0);
 
       final masterPurchases = PurchaseRepository(masterDatabase);
-      final history = await masterPurchases.getPurchases();
+      final history = await masterPurchases.getPurchases(actor: masterOwner);
       expect(history, hasLength(1));
       expect(history.single['id'], purchaseId);
       expect(history.single['supplier_name'], 'ABC Distributors');
       expect(history.single['invoice_number'], 'INV-LAN-100');
       expect(history.single['total_cost_paise'], 13400);
-      final lines = await masterPurchases.getPurchaseItems(purchaseId);
+      final lines = await masterPurchases.getPurchaseItems(purchaseId, actor: masterOwner);
       expect(lines, hasLength(2));
       final masterCoffeeRows = await (await masterDatabase.database).query(
         'menu_items', columns: ['id'],
@@ -251,8 +268,8 @@ void main() {
         );
         expect(receipt.duplicate, isTrue);
       }
-      expect(await masterPurchases.getPurchases(), hasLength(1));
-      expect(await masterPurchases.getPurchaseItems(purchaseId), hasLength(2));
+      expect(await masterPurchases.getPurchases(actor: masterOwner), hasLength(1));
+      expect(await masterPurchases.getPurchaseItems(purchaseId, actor: masterOwner), hasLength(2));
     } finally {
       await masterDatabase.close();
       await databaseFactory.deleteDatabase(masterDatabasePath);
