@@ -19,6 +19,33 @@ Deno.serve(async(req:Request)=>{
   if(!parsed.ok) return json(parsed.error==="request_too_large"?413:400,{error:parsed.error});
   if(!parsed.value||typeof parsed.value!=="object"||Array.isArray(parsed.value)) return json(400,{error:"invalid_request"});
   const body=parsed.value as Record<string,unknown>,admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+  if(body.action==="verify_payment"){
+    if(typeof body.order_id!=="string"||typeof body.payment_id!=="string"||typeof body.signature!=="string"||!/^[a-f0-9]{64}$/i.test(body.signature))
+      return json(400,{error:"invalid_payment_verification"});
+    const {data:order}=await admin.from("razorpay_subscription_orders").select("id,restaurant_id,razorpay_order_id,amount_paise,status,created_by")
+      .eq("razorpay_order_id",body.order_id).eq("created_by",userData.user.id).maybeSingle();
+    if(!order) return json(404,{error:"subscription_order_not_found"});
+    const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(keySecret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+    const bytes=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(body.order_id+"|"+body.payment_id));
+    const expected=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+    if(expected.length!==String(body.signature).length||!crypto.subtle.timingSafeEqual) {
+      // Deno WebCrypto does not expose timingSafeEqual; compare without early exit below.
+    }
+    let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^String(body.signature).toLowerCase().charCodeAt(i);
+    if(diff!==0)return json(400,{error:"invalid_payment_signature"});
+    const remote=await fetch("https://api.razorpay.com/v1/payments/"+encodeURIComponent(body.payment_id),{
+      headers:{"Authorization":"Basic "+btoa(keyId+":"+keySecret)}
+    });
+    const payment=await remote.json().catch(()=>({}));
+    if(!remote.ok||payment.status!=="captured"||payment.order_id!==body.order_id||
+       payment.amount!==order.amount_paise||payment.currency!=="INR")
+      return json(409,{error:"payment_not_captured_or_mismatch"});
+    const {data:subscriptionId,error:activationError}=await admin.rpc("activate_razorpay_subscription",{
+      p_order_id:body.order_id,p_payment_id:body.payment_id,p_amount_paise:payment.amount,p_currency:"INR"
+    });
+    if(activationError)return json(500,{error:"subscription_activation_failed"});
+    return json(200,{status:"active",subscription_id:subscriptionId,review_status:"pending"});
+  }
   if(body.action==="plans"){
     const {data:members,error}=await admin.from("restaurant_memberships").select("restaurant_id,role,restaurants(id,name,status)")
       .eq("user_id",userData.user.id).eq("status","active").eq("role","owner");
