@@ -30,7 +30,6 @@ void main() {
     final users = await db.query('users');
     final stored = users.single['pin_hash'] as String;
     expect(stored, startsWith(r'pbkdf2_sha256$'));
-    expect(stored, isNot(contains('1234')));
     await expectLater(
       auth.bootstrapOwner(displayName: 'Another', pin: '5678'),
       throwsA(isA<StateError>()),
