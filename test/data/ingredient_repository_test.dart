@@ -49,7 +49,7 @@ void main() {
 
     final order = await orders.createOrder(actor: owner, idempotencyKey: 'recipe-order-1',
       orderType: 'takeaway', lines: [OrderLineInput(menuItemId: menuItemId, quantityMilli: 2000)]);
-    var rows = await ingredients.getIngredients();
+    var rows = await ingredients.getIngredients(actor: owner);
     expect(rows.singleWhere((r) => r['id'] == tea)['stock_quantity_milli'], 980000);
     expect(rows.singleWhere((r) => r['id'] == milk)['stock_quantity_milli'], 4700000);
     final db = await database.database;
@@ -58,7 +58,7 @@ void main() {
 
     await orders.cancelOrder(actor: owner, orderId: order.id);
     await orders.cancelOrder(actor: owner, orderId: order.id);
-    rows = await ingredients.getIngredients();
+    rows = await ingredients.getIngredients(actor: owner);
     expect(rows.singleWhere((r) => r['id'] == tea)['stock_quantity_milli'], 1000000);
     expect(rows.singleWhere((r) => r['id'] == milk)['stock_quantity_milli'], 5000000);
     expect(await db.query('ingredient_movements',
@@ -76,7 +76,7 @@ void main() {
       orderType: 'takeaway', lines: [OrderLineInput(menuItemId: menuItemId, quantityMilli: 1000)]),
       throwsA(isA<StateError>()));
     expect(await orders.getOrders(), isEmpty);
-    expect((await ingredients.getIngredients()).single['stock_quantity_milli'], 1000);
+    expect((await ingredients.getIngredients(actor: owner)).single['stock_quantity_milli'], 1000);
     final db = await database.database;
     expect(await db.query('ingredient_movements',
       where: "movement_type = 'recipe_sale'"), isEmpty);
@@ -120,6 +120,21 @@ void main() {
       whereArgs: [flour]), hasLength(1));
   });
 
+  test('blocks staff without inventory permission from reading ingredients and recipes', () async {
+    final spice = await ingredients.saveIngredient(actor: owner, name: 'Private spice',
+      unitCode: 'g', openingStockMilli: 5000, lowStockThresholdMilli: 1000);
+    await ingredients.saveRecipe(actor: owner, menuItemId: menuItemId, components: [
+      RecipeComponentInput(ingredientId: spice, quantityPerMenuUnitMilli: 100),
+    ]);
+    await auth.createStaff(actor: owner, displayName: 'Ingredient Server',
+      pin: '6790', role: 'server');
+    final server = await auth.signIn(displayName: 'Ingredient Server', pin: '6790');
+    await expectLater(ingredients.getIngredients(actor: server),
+      throwsA(isA<AuthException>()));
+    await expectLater(ingredients.getRecipe(menuItemId, actor: server),
+      throwsA(isA<AuthException>()));
+  });
+
   test('recipe requires active unique ingredients and positive quantities', () async {
     final salt = await ingredients.saveIngredient(actor: owner, name: 'Salt',
       unitCode: 'g', openingStockMilli: 50000, lowStockThresholdMilli: 1000);
@@ -131,6 +146,6 @@ void main() {
     await expectLater(ingredients.saveRecipe(actor: owner, menuItemId: menuItemId,
       components: [RecipeComponentInput(ingredientId: salt, quantityPerMenuUnitMilli: 0)]),
       throwsA(isA<ArgumentError>()));
-    expect(await ingredients.getRecipe(menuItemId), isEmpty);
+    expect(await ingredients.getRecipe(menuItemId, actor: owner), isEmpty);
   });
 }

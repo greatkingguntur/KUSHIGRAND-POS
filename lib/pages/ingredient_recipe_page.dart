@@ -37,7 +37,7 @@ class _IngredientRecipePageState extends State<IngredientRecipePage> {
     try {
       final results = await Future.wait([
         menuRepository.getMenuItems(),
-        repository.getIngredients(),
+        repository.getIngredients(actor: widget.actor),
       ]);
       if (!mounted) return;
       menuItems = results[0] as List<MenuItem>;
@@ -52,7 +52,7 @@ class _IngredientRecipePageState extends State<IngredientRecipePage> {
 
   Future<void> loadRecipe() async {
     final id = selectedMenuItemId;
-    recipe = id == null ? [] : await repository.getRecipe(id);
+    recipe = id == null ? [] : await repository.getRecipe(id, actor: widget.actor);
   }
 
   String formatQty(Object? value) =>
