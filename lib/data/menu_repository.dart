@@ -82,13 +82,32 @@ class MenuRepository {
     });
   }
 
-  Future<List<MenuCategory>> getCategories({bool activeOnly = false}) async {
-    final rows = await (await _database.database).query('categories',
+  Future<void> _authorizeMenuRead(Transaction txn, AuthSession actor) async {
+    final users = await txn.query('users', columns: ['role', 'is_active'],
+      where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
+    if (users.isEmpty || users.single['is_active'] != 1) {
+      throw const AuthException('Your account is inactive or no longer exists. Sign in again.');
+    }
+    if (users.single['role'] == 'owner') return;
+    final grants = await txn.query('user_permissions', columns: ['granted'],
+      where: 'user_id = ? AND permission = ?',
+      whereArgs: [actor.user.id, PosPermission.viewOrders.name], limit: 1);
+    if (grants.isEmpty || grants.single['granted'] != 1) {
+      throw const AuthException('Permission denied: viewOrders.');
+    }
+  }
+
+  Future<List<MenuCategory>> getCategories({required AuthSession actor, bool activeOnly = false}) async {
+    final db = await _database.database;
+    final rows = await db.transaction((txn) async {
+      await _authorizeMenuRead(txn, actor);
+      return txn.query('categories',
       where: activeOnly ? 'is_active = 1' : null, orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
+    });
     return rows.map(MenuCategory.fromMap).toList();
   }
 
-  Future<List<MenuItem>> getMenuItems({String? categoryId, bool availableOnly = false}) async {
+  Future<List<MenuItem>> getMenuItems({required AuthSession actor, String? categoryId, bool availableOnly = false}) async {
     final clauses = <String>[];
     final args = <Object?>[];
     if (categoryId != null) {
@@ -100,16 +119,24 @@ class MenuRepository {
     } else {
       clauses.add('needs_review = 0');
     }
-    final rows = await (await _database.database).query('menu_items',
-      where: clauses.join(' AND '), whereArgs: args.isEmpty ? null : args,
-      orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
+    final db = await _database.database;
+    final rows = await db.transaction((txn) async {
+      await _authorizeMenuRead(txn, actor);
+      return txn.query('menu_items',
+        where: clauses.join(' AND '), whereArgs: args.isEmpty ? null : args,
+        orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
+    });
     return rows.map(MenuItem.fromMap).toList();
   }
 
   /// Review queue is intentionally separate from the billable catalogue.
-  Future<List<MenuItem>> getItemsNeedingReview() async {
-    final rows = await (await _database.database).query('menu_items',
-      where: 'needs_review = 1', orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
+  Future<List<MenuItem>> getItemsNeedingReview({required AuthSession actor}) async {
+    final db = await _database.database;
+    final rows = await db.transaction((txn) async {
+      await _authorize(txn, actor, PosPermission.approveMenuItems);
+      return txn.query('menu_items',
+        where: 'needs_review = 1', orderBy: 'sort_order ASC, name COLLATE NOCASE ASC');
+    });
     return rows.map(MenuItem.fromMap).toList();
   }
 
