@@ -758,8 +758,12 @@ class _OrdersPageState extends State<OrdersPage> {
         }
         paymentRefunds = await repository.getPaymentRefundRecords(id);
       }
-      final splitBills = await advancedBilling.getSplitBills(id, actor: widget.actor);
-      final receiptHistory = await advancedBilling.getReceiptPrintHistory(id, actor: widget.actor);
+      final splitBills = (canViewBillAmounts || canCollectPayments)
+          ? await advancedBilling.getSplitBills(id, actor: widget.actor)
+          : <Map<String, Object?>>[];
+      final receiptHistory = canViewBillAmounts
+          ? await advancedBilling.getReceiptPrintHistory(id, actor: widget.actor)
+          : <Map<String, Object?>>[];
       if (!mounted) return;
       final detailsAction = await showDialog<String>(context: context, builder: (dialogContext) {
         return AlertDialog(
