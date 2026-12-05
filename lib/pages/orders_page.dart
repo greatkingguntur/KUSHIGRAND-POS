@@ -231,7 +231,10 @@ class _OrdersPageState extends State<OrdersPage> {
   ) async {
     final details = await showDialog<Map<String, Object?>>(
       context: context,
-      builder: (_) => _RazorpayRefundDialog(maxRefundablePaise: remainingPaise),
+      builder: (_) => _RazorpayRefundDialog(
+        maxRefundablePaise: remainingPaise,
+        showAmounts: canViewBillAmounts,
+      ),
     );
     if (details == null || !mounted) return;
     final paymentId = payment['id'] as String;
@@ -267,7 +270,8 @@ class _OrdersPageState extends State<OrdersPage> {
       );
       await refresh(showLoading: false);
       if (mounted) messenger.showSnackBar(SnackBar(content: Text(
-        status == 'processed' ? 'Razorpay refund processed: ${money(amount)}' :
+        status == 'processed' && canViewBillAmounts ? 'Razorpay refund processed: ${money(amount)}' :
+        status == 'processed' ? 'Razorpay refund processed.' :
         status == 'pending' ? 'Razorpay refund submitted and is pending confirmation.' :
         'Razorpay refund failed. Review the payment before retrying.',
       )));
@@ -320,7 +324,8 @@ class _OrdersPageState extends State<OrdersPage> {
       );
       await refresh(showLoading: false);
       if (mounted) messenger.showSnackBar(SnackBar(content: Text(
-        status == 'processed' ? 'Refund confirmed: ${money(remote['amount_paise'])}' :
+        status == 'processed' && canViewBillAmounts ? 'Refund confirmed: ${money(remote['amount_paise'])}' :
+        status == 'processed' ? 'Refund confirmed.' :
         status == 'pending' ? 'Refund is still pending confirmation.' :
         'Refund failed at the provider. You can now submit a new attempt.',
       )));
@@ -338,7 +343,9 @@ class _OrdersPageState extends State<OrdersPage> {
       context: context,
       useRootNavigator: true,
       builder: (_) => _RefundReasonDialog(
-        amountLabel: money(order['paid_paise']),
+        amountLabel: canViewBillAmounts
+            ? money(order['paid_paise'])
+            : 'the recorded payment amount',
       ),
     );
     if (reason == null || !mounted) return;
@@ -351,7 +358,9 @@ class _OrdersPageState extends State<OrdersPage> {
       await refresh();
       if (mounted) {
         messenger.showSnackBar(
-          SnackBar(content: Text('Refund recorded: ${money(amount)}')),
+          SnackBar(content: Text(canViewBillAmounts
+              ? 'Refund recorded: ${money(amount)}'
+              : 'Refund recorded successfully.')), 
         );
       }
     } catch (e) {
@@ -1177,8 +1186,12 @@ class _RefundReasonDialogState extends State<_RefundReasonDialog> {
   }
 }
 class _RazorpayRefundDialog extends StatefulWidget {
-  const _RazorpayRefundDialog({required this.maxRefundablePaise});
+  const _RazorpayRefundDialog({
+    required this.maxRefundablePaise,
+    required this.showAmounts,
+  });
   final int maxRefundablePaise;
+  final bool showAmounts;
 
   @override
   State<_RazorpayRefundDialog> createState() => _RazorpayRefundDialogState();
@@ -1216,7 +1229,8 @@ class _RazorpayRefundDialogState extends State<_RazorpayRefundDialog> {
       title: const Text('Razorpay refund'),
       content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 420),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('Remaining refundable amount: ₹${(widget.maxRefundablePaise / 100).toStringAsFixed(2)}'),
+          if (widget.showAmounts)
+            Text('Remaining refundable amount: ₹${(widget.maxRefundablePaise / 100).toStringAsFixed(2)}'),
           const SizedBox(height: 12),
           TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
             onChanged: (_) => setState(() {}),
