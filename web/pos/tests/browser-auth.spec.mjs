@@ -3,6 +3,7 @@ async function mockSupabase(page,{verified=true,oauth=false}={}){
  await page.route("https://esm.sh/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"export function createClient(){return window.__fakeSupabaseClient;}"}));
  await page.addInitScript(({verified,oauth})=>{
   window.FUNTASTIK_SUPABASE_CONFIG={url:"https://test.supabase.co",anonKey:"test-publishable-key"};
+  localStorage.setItem("funtastik.webpos.supabase.v1",JSON.stringify({url:"https://test.supabase.co",key:"test-publishable-key"}));
   const user={id:"user-1",email:"owner@example.com",email_confirmed_at:verified?"2026-12-07T00:00:00Z":null};
   const session={access_token:"test-access-token",user};
   const membership={restaurant_id:"restaurant-1",role:"owner",status:"active",restaurants:{id:"restaurant-1",name:"Demo Restaurant",status:"active"}};
