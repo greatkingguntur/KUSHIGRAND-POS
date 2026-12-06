@@ -1,0 +1,26 @@
+name: Public website validation
+
+on:
+  pull_request:
+    paths:
+      - "BalajiProduct/**"
+      - ".github/workflows/public-site-ci.yml"
+      - ".github/workflows/publish-public-pages.yml"
+  push:
+    branches: [main]
+    paths:
+      - "BalajiProduct/**"
+      - ".github/workflows/public-site-ci.yml"
+      - ".github/workflows/publish-public-pages.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Validate public website
+        run: node BalajiProduct/scripts/validate-public-site.mjs

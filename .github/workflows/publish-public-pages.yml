@@ -24,6 +24,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Validate public website links and assets
+        run: node BalajiProduct/scripts/validate-public-site.mjs
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
