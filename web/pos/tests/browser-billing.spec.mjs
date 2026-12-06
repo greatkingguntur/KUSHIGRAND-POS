@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 test("Billing POS verifies Razorpay capture before settling the bill",async({page})=>{
  await page.route("https://esm.sh/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"export function createClient(){return window.__fakeSupabaseClient;}"}));
+ await page.route("https://checkout.razorpay.com/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.Razorpay=window.Razorpay||class{constructor(options){this.options=options;this.handlers={};window.__razorpay=this;}on(name,handler){this.handlers[name]=handler;}open(){window.__gatewayOpened=true;}};"}));
  await page.addInitScript(()=>{
   const user={id:"owner-1",email:"owner@example.com",email_confirmed_at:"2026-12-07T00:00:00Z"};
   const session={access_token:"test-token",user};
@@ -10,7 +11,7 @@ test("Billing POS verifies Razorpay capture before settling the bill",async({pag
   const query=(table)=>({select(){return this;},eq(){return this;},not(){return this;},order(){return this;},limit(){return this;},then(resolve){resolve({data:table==="restaurant_orders"?[order]:[],error:null});}});
   window.__fakeSupabaseClient={
    auth:{getSession:async()=>({data:{session:window.__authSession||null},error:null}),signInWithPassword:async()=>{window.__authSession=session;return {data:{session},error:null};},getUser:async()=>({data:{user},error:null}),signInWithOAuth:async()=>({error:null}),signOut:async()=>({error:null}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},
-   from:table=>query(table),
+   from:table=>query(table),\n   channel:()=>({on(){return this;},subscribe(){return this;}}),\n   removeChannel:async()=>({}),
    rpc:async(name,args)=>{if(name==="complete_billing_checkout")window.__checkoutArgs=args;return {data:name==="restaurant_has_app_entitlement"?true:{status:"completed"},error:null};},
    functions:{invoke:async(name,{body})=>({data:body.action==="create_order"?{intent_id:"intent-1",razorpay_order_id:"rp-order-1",amount_paise:5000,key_id:"rzp_test_key"}:{status:"captured",intent_id:"intent-1"},error:null})}
   };
