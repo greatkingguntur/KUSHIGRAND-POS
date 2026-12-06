@@ -1,0 +1,48 @@
+import { test, expect } from "@playwright/test";
+async function mockSupabase(page,{verified=true,oauth=false}={}){
+ await page.route("https://esm.sh/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"export function createClient(){return window.__fakeSupabaseClient;}"}));
+ await page.addInitScript(({verified,oauth})=>{
+  const user={id:"user-1",email:"owner@example.com",email_confirmed_at:verified?"2026-12-07T00:00:00Z":null};
+  const session={access_token:"test-access-token",user};
+  const membership={restaurant_id:"restaurant-1",role:"owner",status:"active",restaurants:{id:"restaurant-1",name:"Demo Restaurant",status:"active"}};
+  const query={select(){return this;},eq(){return this;},order(){return this;},limit(){return this;},then(resolve){resolve({data:[membership],error:null});}};
+  window.__fakeSupabaseClient={
+   auth:{
+    getSession:async()=>({data:{session:null},error:null}),
+    signInWithPassword:async()=>({data:{session},error:null}),
+    getUser:async()=>({data:{user},error:null}),
+    signInWithOAuth:async({options})=>{window.__oauthRedirect=options.redirectTo;return {error:null};},
+    signOut:async()=>({error:null}),
+    onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})
+   },
+   from:()=>query,
+   rpc:async()=>({data:true,error:null})
+  };
+ },{verified,oauth});
+}
+test("Web POS displays the restaurant selector after verified login",async({page})=>{
+ await mockSupabase(page,{verified:true});
+ await page.goto("/web/pos/index.html");
+ await expect(page.locator("#login")).toBeVisible();
+ await page.locator("#email").fill("owner@example.com");
+ await page.locator("#password").fill("correct-password");
+ await page.locator("#loginButton").click();
+ await expect(page.locator("#restaurants")).toBeVisible();
+ await expect(page.getByText("Demo Restaurant")).toBeVisible();
+});
+test("Web POS rejects an unverified email session",async({page})=>{
+ await mockSupabase(page,{verified:false});
+ await page.goto("/web/pos/index.html");
+ await page.locator("#email").fill("owner@example.com");
+ await page.locator("#password").fill("unverified-password");
+ await page.locator("#loginButton").click();
+ await expect(page.locator("#loginMessage")).toContainText("Verify your email");
+ await expect(page.locator("#restaurants")).toBeHidden();
+});
+test("Google OAuth returns to the current Web POS URL",async({page})=>{
+ await mockSupabase(page,{verified:true});
+ await page.goto("/web/pos/index.html");
+ await page.locator("#googleLogin").click();
+ const redirect=await page.evaluate(()=>window.__oauthRedirect);
+ expect(redirect).toBe(page.url());
+});
