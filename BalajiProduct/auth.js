@@ -17,6 +17,21 @@
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
     });
   }
+  const pendingPlanKey = "funtastik.pendingPlanCode";
+  const validPlanCode = value => /^[a-z0-9_]{2,40}$/.test(String(value || ""));
+  function rememberSelectedPlan() {
+    const selected = new URLSearchParams(window.location.search).get("plan");
+    if (validPlanCode(selected)) {
+      try { window.localStorage.setItem(pendingPlanKey, selected); } catch (_) {}
+    }
+  }
+  function pendingPlan() {
+    try {
+      const value = window.localStorage.getItem(pendingPlanKey);
+      return validPlanCode(value) ? value : "";
+    } catch (_) { return ""; }
+  }
+  rememberSelectedPlan();
   const loginRedirect = new URL("login.html", window.location.href).href;
 
   async function routeAfterAuthentication() {
@@ -25,7 +40,10 @@
     if (userError || !userResult.user || !userResult.user.email_confirmed_at) { window.location.replace("login.html"); return; }
     const { data: memberships, error: membershipError } = await client.from("restaurant_memberships").select("restaurant_id").eq("user_id", userResult.user.id).eq("status", "active").limit(1);
     if (membershipError) { console.error("Unable to resolve restaurant membership", membershipError); window.location.replace("dashboard.html"); return; }
-    window.location.replace(memberships && memberships.length ? "dashboard.html" : "setup-restaurant.html");
+    const destination = new URL(memberships && memberships.length ? "dashboard.html" : "setup-restaurant.html", window.location.href);
+    const selectedPlan = pendingPlan();
+    if (selectedPlan) destination.searchParams.set("plan", selectedPlan);
+    window.location.replace(destination.href);
   }
   document.querySelectorAll("[data-google-auth]").forEach((button) => {
     button.addEventListener("click", async () => {
@@ -38,6 +56,7 @@
         }
         return;
       }
+      rememberSelectedPlan();
       button.disabled = true;
       try {
         const { error } = await client.auth.signInWithOAuth({
@@ -97,6 +116,7 @@
       try {
         const data = Object.fromEntries(new FormData(form).entries());
         if (form.dataset.auth === "signup") {
+          rememberSelectedPlan();
           if (data.password !== data.confirm_password) throw new Error("The passwords do not match.");
           const { data: result, error } = await client.auth.signUp({
             email: data.email.trim(), password: data.password,
