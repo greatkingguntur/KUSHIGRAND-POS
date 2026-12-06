@@ -273,7 +273,7 @@ void main() {
     final first = await tables.saveTable(actor: owner, name: 'R-M1', capacity: 4);
     final second = await tables.saveTable(actor: owner, name: 'R-M2', capacity: 4);
     final third = await tables.saveTable(actor: owner, name: 'R-M3', capacity: 2);
-    final at = DateTime.now().add(const Duration(days: 2));
+    final at = DateTime.now().add(const Duration(hours: 1));
     final reservationId = await tables.createReservation(actor: owner,
       idempotencyKey: 'multi-table-reservation', guestName: 'Large Party', partySize: 7,
       reservationAt: at, tableIds: [first, second]);
