@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { readBoundedJson } from "../sync-batch/request_body.ts";
+import { resolveRazorpayMode } from "../razorpay-payments/config.ts";
 
 const cors={"Access-Control-Allow-Origin":"https://funtastikpos.co.in","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type, x-supabase-api-version","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"};
 const json=(status:number,body:Record<string,unknown>)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
@@ -8,6 +9,7 @@ Deno.serve(async(req:Request)=>{
   if(req.method!=="POST") return json(405,{error:"method_not_allowed"});
   const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const keyId=Deno.env.get("RAZORPAY_KEY_ID"),keySecret=Deno.env.get("RAZORPAY_KEY_SECRET");
+  const razorpayMode=resolveRazorpayMode(Deno.env.get("RAZORPAY_MODE"),keyId);
   if(!url||!anon||!service) return json(503,{error:"server_not_configured"});
   const auth=req.headers.get("Authorization");
   if(!auth?.startsWith("Bearer ")) return json(401,{error:"authentication_required"});
@@ -19,6 +21,7 @@ Deno.serve(async(req:Request)=>{
   if(!parsed.value||typeof parsed.value!=="object"||Array.isArray(parsed.value)) return json(400,{error:"invalid_request"});
   const body=parsed.value as Record<string,unknown>,admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
   if(body.action==="verify_payment"){
+    if(!keyId||!keySecret||!razorpayMode) return json(503,{error:"payment_service_not_configured"});
     if(typeof body.order_id!=="string"||typeof body.payment_id!=="string"||typeof body.signature!=="string"||!/^[a-f0-9]{64}$/i.test(body.signature))
       return json(400,{error:"invalid_payment_verification"});
     const {data:order}=await admin.from("razorpay_subscription_orders").select("id,restaurant_id,razorpay_order_id,amount_paise,status,created_by,billing_period")
@@ -79,8 +82,7 @@ Deno.serve(async(req:Request)=>{
     if(planError) return json(500,{error:"plan_lookup_failed"});
     return json(200,{restaurants:members??[],plans:plans??[]});
   }
-  if(!keyId||!keySecret) return json(503,{error:"payment_service_not_configured"});
-  if(!keyId.startsWith("rzp_test_")&&!keyId.startsWith("rzp_live_")) return json(503,{error:"invalid_razorpay_key_configuration"});
+  if(!keyId||!keySecret||!razorpayMode) return json(503,{error:"payment_service_not_configured"});
   if(body.action!=="create_order"||typeof body.restaurant_id!=="string"||
      typeof body.plan_id!=="string"||!["trial","monthly","annual"].includes(String(body.billing_period)))
     return json(400,{error:"invalid_subscription_order"});
