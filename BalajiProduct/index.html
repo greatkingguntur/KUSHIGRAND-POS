@@ -2,45 +2,81 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Funtastik POS helps restaurants manage billing, orders, tables, kitchen operations and multiple POS terminals.">
-  <meta name="theme-color" content="#101827">
-  <title>Funtastik POS | Restaurant operations, made simpler</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Funtastik POS brings restaurant billing, waiter ordering, kitchen display and restaurant management together in one connected platform.">
+  <meta name="theme-color" content="#0b1220">
+  <title>Funtastik POS | One connected platform for every restaurant team</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    :root{color-scheme:dark;--bg:#101827;--panel:#182438;--text:#f4f7fb;--muted:#b7c4d6;--accent:#f7b84b;--line:#2a3a51}
-    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0%,#263a55 0,transparent 42%),var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-    a{color:var(--accent)}.wrap{width:min(1080px,calc(100% - 40px));margin:auto}.top{padding:20px 0;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
-    .brand{display:inline-flex;align-items:center;min-width:0}
-    .nav{display:flex;gap:22px;align-items:center}.nav a{text-decoration:none;color:var(--muted);font-size:.95rem}
-    .hero{padding:92px 0 76px;max-width:780px}.eyebrow{color:var(--accent);font-weight:700;text-transform:uppercase;letter-spacing:.14em;font-size:.78rem}
-    h1{font-size:clamp(2.6rem,7vw,5rem);line-height:1.04;letter-spacing:-.045em;margin:18px 0 22px}.hero p{font-size:1.18rem;color:var(--muted);max-width:680px}
-    .actions{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:30px}.primary{background:var(--accent);color:#1b2431;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:800}.subtle{color:var(--muted);text-decoration:none}
-    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:8px 0 72px}.tile{background:linear-gradient(145deg,var(--panel),#141f30);border:1px solid var(--line);border-radius:16px;padding:24px}.tile h2{margin:0 0 8px;font-size:1.15rem}.tile p{margin:0;color:var(--muted)}.tile-link{display:block;color:inherit;text-decoration:none;transition:transform .18s ease,border-color .18s ease}.tile-link:hover,.tile-link:focus-visible{transform:translateY(-3px);border-color:var(--accent);outline:none}.tile-link .learn{display:inline-block;margin-top:16px;color:var(--accent);font-weight:750}
-    footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);font-size:.9rem;display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap}
-    
-    @media(max-width:640px){.top{align-items:flex-start;gap:12px;flex-direction:column}.nav{gap:18px}.hero{padding:64px 0 54px}.grid{grid-template-columns:1fr}footer{display:block}.footer-brand{margin-bottom:16px}}
-   .brand-text{display:inline-flex;align-items:center;font-weight:800;font-size:1.35rem;letter-spacing:.02em;color:#f7b84b;text-decoration:none;white-space:nowrap}
-</style>
+    :root{color-scheme:dark;--bg:#0b1220;--surface:#111c2e;--surface2:#17243a;--text:#f7f8fb;--muted:#aab7ca;--gold:#e9b85c;--gold2:#f5d18b;--line:#293951;--green:#8fd5b2}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 78% -12%,#273b59 0,transparent 38%),var(--bg);color:var(--text);font:16px/1.65 "DM Sans",sans-serif}a{color:inherit}.wrap{width:min(1160px,calc(100% - 40px));margin:auto}
+    .top{height:82px;display:flex;align-items:center;justify-content:space-between;gap:24px;border-bottom:1px solid #ffffff12}.brand{display:flex;align-items:center;gap:11px;text-decoration:none;font:800 1.15rem Manrope,sans-serif;letter-spacing:-.03em}.brand img{width:42px;height:42px;object-fit:contain}.brand span span{color:var(--gold)}.nav{display:flex;align-items:center;gap:27px}.nav a{font-size:.92rem;color:var(--muted);text-decoration:none}.nav a:hover{color:var(--gold2)}.nav .nav-cta,.button{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--gold);border-radius:10px;padding:11px 17px;background:linear-gradient(135deg,var(--gold2),var(--gold));color:#172033;font-weight:800;text-decoration:none;box-shadow:0 8px 30px #e9b85c20}
+    .hero{display:grid;grid-template-columns:1.06fr .94fr;gap:55px;align-items:center;padding:88px 0 76px}.eyebrow{display:inline-flex;align-items:center;gap:9px;color:var(--gold2);font-size:.76rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase}.eyebrow:before{content:"";width:23px;height:1px;background:var(--gold)}h1,h2,h3{font-family:Manrope,sans-serif;letter-spacing:-.04em}h1{font-size:clamp(2.8rem,5.6vw,5.1rem);line-height:1.04;margin:20px 0 22px;max-width:720px}h1 em{font-style:normal;color:var(--gold2)}.hero-copy{font-size:1.12rem;color:var(--muted);max-width:590px}.actions{display:flex;gap:13px;align-items:center;flex-wrap:wrap;margin:30px 0}.button.secondary{background:#ffffff08;color:var(--text);border-color:#ffffff2b;box-shadow:none}.proof{display:flex;gap:20px;flex-wrap:wrap;color:#c1ccda;font-size:.84rem}.proof span:before{content:"✓";color:var(--green);font-weight:900;margin-right:8px}
+    .visual{position:relative;min-height:420px;border:1px solid #ffffff20;border-radius:24px;background:linear-gradient(145deg,#192942,#101a2a);padding:18px;box-shadow:0 30px 90px #0008;overflow:hidden}.visual:before{content:"";position:absolute;width:280px;height:280px;border-radius:50%;background:#dba94b22;filter:blur(55px);right:-80px;top:-90px}.window{position:relative;border:1px solid #ffffff18;border-radius:15px;background:#0c1524;overflow:hidden}.window-head{display:flex;justify-content:space-between;align-items:center;padding:15px 17px;border-bottom:1px solid #ffffff15;color:#dce5f0;font-size:.78rem}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#83d5aa;margin-right:7px}.dash{display:grid;grid-template-columns:1.2fr .8fr;gap:12px;padding:14px}.dash-card{border:1px solid #ffffff13;background:#15243a;border-radius:10px;padding:13px;min-height:96px}.dash-card small{color:#9aabc1}.dash-card strong{display:block;font:800 1.55rem Manrope;color:#fff;margin-top:6px}.bars{display:flex;align-items:end;gap:7px;height:62px;margin-top:8px}.bars i{display:block;flex:1;border-radius:4px 4px 0 0;background:linear-gradient(#f3d28c,#bd8c37)}.ticket{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #ffffff12;font-size:.75rem}.ticket b{color:var(--green);font-size:.7rem}.visual-note{position:absolute;bottom:24px;right:25px;background:#1d3048;border:1px solid #ffffff25;border-radius:12px;padding:12px 16px;font-size:.78rem;box-shadow:0 12px 30px #0006}
+    .section{padding:76px 0}.section-head{max-width:700px;margin-bottom:32px}.section-head h2{font-size:clamp(2rem,4vw,3.2rem);line-height:1.12;margin:12px 0}.section-head p{color:var(--muted);font-size:1.04rem}.workspace-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.workspace{padding:23px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,#15243a,#101a2a);min-height:235px;display:flex;flex-direction:column}.workspace .num{font:800 .78rem Manrope;color:var(--gold)}.workspace h3{font-size:1.23rem;margin:18px 0 8px}.workspace p{color:var(--muted);font-size:.91rem;margin:0 0 20px}.workspace a{margin-top:auto;color:var(--gold2);text-decoration:none;font-weight:750;font-size:.9rem}
+    .feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.feature{padding:23px;border:1px solid var(--line);border-radius:15px;background:#ffffff06}.feature .icon{width:38px;height:38px;border-radius:11px;background:#e9b85c18;color:var(--gold2);display:grid;place-items:center;font-size:1.1rem}.feature h3{font-size:1.08rem;margin:15px 0 7px}.feature p{margin:0;color:var(--muted);font-size:.91rem}
+    .band{border:1px solid #c79b4b55;border-radius:22px;padding:35px;background:linear-gradient(110deg,#1a2a40,#182337 65%,#302a21);display:flex;align-items:center;justify-content:space-between;gap:30px}.band h2{font-size:clamp(1.8rem,3.5vw,2.65rem);line-height:1.13;margin:8px 0}.band p{color:var(--muted);margin:0;max-width:620px}
+    footer{border-top:1px solid var(--line);padding:30px 0 38px;color:var(--muted);font-size:.88rem}.footer-row{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}.footer-links{display:flex;gap:18px;flex-wrap:wrap}.footer-links a{color:var(--muted);text-decoration:none}
+    @media(max-width:900px){.hero{grid-template-columns:1fr;gap:35px;padding:65px 0}.visual{max-width:650px;width:100%;margin:auto}.workspace-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.band{align-items:flex-start;flex-direction:column}}
+    @media(max-width:620px){.wrap{width:min(100% - 28px,1160px)}.top{height:auto;min-height:72px;align-items:flex-start;flex-direction:column;padding:15px 0}.nav{width:100%;gap:16px;overflow-x:auto;padding-bottom:5px}.nav a{white-space:nowrap;font-size:.84rem}.nav .nav-cta{padding:8px 12px}.hero{padding:54px 0}.visual{min-height:360px;padding:10px}.dash{padding:9px;gap:8px}.dash-card{padding:10px}.dash-card strong{font-size:1.2rem}.workspace-grid,.feature-grid{grid-template-columns:1fr}.section{padding:54px 0}.band{padding:25px}.footer-row{display:grid}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+  </style>
 </head>
 <body>
-  <header class="wrap top">
-    <a class="brand" href="index.html" aria-label="Funtastik POS home"><span class="brand-text">Funtastik POS</span></a>
-    <nav class="nav" aria-label="Main navigation"><a href="#platform">Platform</a><a href="pricing.html">Pricing</a><a href="login.html">Login</a><a href="signup.html">Create account</a><a href="privacy.html">Privacy</a></nav>
-  </header>
-  <main class="wrap">
-    <section class="hero">
-      <div class="eyebrow">Restaurant point of sale</div>
-      <h1>Run your restaurant with a little more fun.</h1>
-      <p>Funtastik POS brings everyday restaurant operations together—from billing and tables to waiter orders and kitchen tickets—with workflows designed for busy service.</p>
-      <div class="actions"><a class="primary" href="signup.html">Create restaurant account</a><a class="subtle" href="login.html">Already have an account? Log in</a><a class="subtle" href="mailto:support@funtastikpos.co.in">Contact support</a></div>
-    </section>
-    <section id="platform" class="grid" aria-label="Platform capabilities">
-      <a class="tile tile-link" href="master-pos.html"><h2>Master POS</h2><p>Manage restaurant setup, menus, tables, staff and operational settings from one place.</p><span class="learn">Explore Master POS →</span></a>
-      <a class="tile tile-link" href="billing-pos.html"><h2>Billing POS</h2><p>Build orders, apply bill-level taxes and discounts, record payments and issue receipts.</p><span class="learn">Explore Billing POS →</span></a>
-      <a class="tile tile-link" href="waiter-pos.html"><h2>Waiter POS</h2><p>Help service teams manage table orders and follow order progress.</p><span class="learn">Explore Waiter POS →</span></a>
-      <a class="tile tile-link" href="kitchen-pos.html"><h2>Kitchen POS</h2><p>Route kitchen tickets and track preparation status across kitchen stations.</p><span class="learn">Explore Kitchen POS →</span></a>
-    </section>
-  </main>
-  <footer class="wrap"><a class="footer-brand" href="index.html" aria-label="Funtastik POS home"><span class="brand-text">Funtastik POS</span></a><span>© 2026 Funtastik POS. All rights reserved.</span><span><a href="privacy.html">Privacy policy</a> · <a href="mailto:support@funtastikpos.co.in">support@funtastikpos.co.in</a></span></footer>
+<header class="wrap top">
+  <a class="brand" href="index.html" aria-label="Funtastik POS home"><img src="assets/funtastik-logo.webp" alt=""><span>Funtastik <span>POS</span></span></a>
+  <nav class="nav" aria-label="Main navigation"><a href="features.html">Features</a><a href="solutions.html">Solutions</a><a href="pricing.html">Pricing</a><a href="about.html">About</a><a href="contact.html">Contact</a><a href="login.html">Login</a><a class="nav-cta" href="signup.html">Get started</a></nav>
+</header>
+<main>
+  <section class="wrap hero">
+    <div>
+      <div class="eyebrow">One connected restaurant platform</div>
+      <h1>Every team in sync. Every service <em>running smoothly.</em></h1>
+      <p class="hero-copy">From the first order to the final bill, Funtastik POS brings your restaurant's management, service, billing and kitchen teams into one connected workflow.</p>
+      <div class="actions"><a class="button" href="signup.html">Start your restaurant setup <span aria-hidden="true">→</span></a><a class="button secondary" href="pricing.html">Explore plans</a></div>
+      <div class="proof"><span>One shared restaurant workspace</span><span>Built for busy service</span><span>Role-based access</span></div>
+    </div>
+    <div class="visual" aria-label="Illustrative restaurant operations dashboard">
+      <div class="window">
+        <div class="window-head"><span>FUNTASTIK · RESTAURANT OVERVIEW</span><span><i class="dot"></i>Live workspace</span></div>
+        <div class="dash">
+          <div class="dash-card"><small>Today's sales</small><strong>₹48,260</strong><div class="bars"><i style="height:32%"></i><i style="height:49%"></i><i style="height:40%"></i><i style="height:67%"></i><i style="height:54%"></i><i style="height:88%"></i><i style="height:76%"></i></div></div>
+          <div class="dash-card"><small>Active orders</small><strong>18</strong><small>Across service and kitchen</small></div>
+          <div class="dash-card"><small>Tables in service</small><strong>12 / 20</strong><small>Dining room overview</small></div>
+          <div class="dash-card"><small>Kitchen queue</small><div class="ticket"><span>Table 04 · 3 items</span><b>PREPARING</b></div><div class="ticket"><span>Table 09 · 2 items</span><b>NEW</b></div><div class="ticket"><span>Table 12 · 4 items</span><b>READY</b></div></div>
+        </div>
+      </div>
+      <div class="visual-note"><i class="dot"></i>One restaurant. Four connected workspaces.</div>
+    </div>
+  </section>
+  <section class="section" style="background:#ffffff04;border-top:1px solid #ffffff0b;border-bottom:1px solid #ffffff0b">
+    <div class="wrap">
+      <div class="section-head"><div class="eyebrow">A workspace for every role</div><h2>One restaurant. Four teams. One connected flow.</h2><p>Give owners, cashiers, waiters and kitchen teams focused tools while keeping restaurant information and order progress connected.</p></div>
+      <div class="workspace-grid">
+        <article class="workspace"><span class="num">01 / ADMINISTRATION</span><h3>Master POS</h3><p>Manage your restaurant, menus, tables, team, permissions and connected devices.</p><a href="master-pos.html">Explore Master POS →</a></article>
+        <article class="workspace"><span class="num">02 / CHECKOUT</span><h3>Billing POS</h3><p>Review orders, apply discounts and taxes, accept payments and manage receipts.</p><a href="billing-pos.html">Explore Billing POS →</a></article>
+        <article class="workspace"><span class="num">03 / TABLE SERVICE</span><h3>Waiter POS</h3><p>Manage tables, take orders, add customisations and follow service progress.</p><a href="waiter-pos.html">Explore Waiter POS →</a></article>
+        <article class="workspace"><span class="num">04 / PREPARATION</span><h3>Kitchen POS</h3><p>Receive KOTs, route tickets by station and track item preparation status.</p><a href="kitchen-pos.html">Explore Kitchen POS →</a></article>
+      </div>
+    </div>
+  </section>
+  <section class="wrap section">
+    <div class="section-head"><div class="eyebrow">Made for the full service cycle</div><h2>Less switching. More control over the shift.</h2><p>Bring everyday restaurant tasks together with a shared operational view and role-focused workflows.</p></div>
+    <div class="feature-grid">
+      <article class="feature"><div class="icon">▦</div><h3>Orders and billing</h3><p>Keep order details, quantities, discounts, bill-level GST and checkout in one flow.</p></article>
+      <article class="feature"><div class="icon">↔</div><h3>Flexible payments</h3><p>Support cash, UPI, card, split payments and the payment workflows enabled for your restaurant.</p></article>
+      <article class="feature"><div class="icon">✳</div><h3>Menu customisation</h3><p>Organise variants, add-ons, modifier pricing and special preparation instructions.</p></article>
+      <article class="feature"><div class="icon">⌑</div><h3>Kitchen coordination</h3><p>Route kitchen tickets and track preparation progress from new to ready.</p></article>
+      <article class="feature"><div class="icon">♙</div><h3>Staff and permissions</h3><p>Give each team member access to the workspace and actions that match their role.</p></article>
+      <article class="feature"><div class="icon">▤</div><h3>Restaurant visibility</h3><p>Manage restaurant operations, connected devices and subscription details centrally.</p></article>
+    </div>
+  </section>
+  <section class="wrap section">
+    <div class="band"><div><div class="eyebrow">Ready when your restaurant is</div><h2>Make every part of service work together.</h2><p>Set up your restaurant, choose a plan and bring your team into one connected POS environment.</p></div><a class="button" href="signup.html">Get started with Funtastik →</a></div>
+  </section>
+</main>
+<footer><div class="wrap footer-row"><a class="brand" href="index.html"><img src="assets/funtastik-logo.webp" alt=""><span>Funtastik <span>POS</span></span></a><div class="footer-links"><a href="features.html">Features</a><a href="solutions.html">Solutions</a><a href="pricing.html">Pricing</a><a href="privacy.html">Privacy</a><a href="mailto:support@funtastikpos.co.in">Support</a></div><span>© 2026 Funtastik POS TM. All rights reserved.</span></div></footer>
 </body>
 </html>
