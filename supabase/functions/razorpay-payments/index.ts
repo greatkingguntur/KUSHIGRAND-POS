@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isPaymentTerminalRole } from "./authorization.ts";
+import { resolveRazorpayMode } from "./config.ts";
 import { readBoundedJson } from "../sync-batch/request_body.ts";
 
 const cors = {
@@ -48,8 +49,10 @@ Deno.serve(async (request: Request) => {
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const keyId = Deno.env.get("RAZORPAY_KEY_ID");
   const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET");
-  if (!url || !service || !keyId || !keySecret) return json(503, { error: "razorpay_not_configured" });
-  if (!keyId.startsWith("rzp_test_")) return json(503, { error: "razorpay_test_mode_required" });
+  const razorpayMode = resolveRazorpayMode(Deno.env.get("RAZORPAY_MODE"), keyId);
+  if (!url || !service || !keySecret || !razorpayMode) {
+    return json(503, { error: "razorpay_configuration_invalid" });
+  }
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   // Payment commands contain only identifiers, amounts and short metadata.
   // Cap the streamed body to prevent unknown-length requests from being
