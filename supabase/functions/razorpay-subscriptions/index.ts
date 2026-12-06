@@ -18,6 +18,7 @@ Deno.serve(async(req:Request)=>{
   if(!parsed.ok) return json(parsed.error==="request_too_large"?413:400,{error:parsed.error});
   if(!parsed.value||typeof parsed.value!=="object"||Array.isArray(parsed.value)) return json(400,{error:"invalid_request"});
   const body=parsed.value as Record<string,unknown>,admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+  if(body.action==="verify_payment"&&(!keyId||!keySecret)) return json(503,{error:"payment_service_not_configured"});
   if(body.action==="verify_payment"){
     if(typeof body.order_id!=="string"||typeof body.payment_id!=="string"||typeof body.signature!=="string"||!/^[a-f0-9]{64}$/i.test(body.signature))
       return json(400,{error:"invalid_payment_verification"});
