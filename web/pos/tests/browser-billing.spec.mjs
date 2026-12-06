@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 test("Billing POS verifies Razorpay capture before settling the bill",async({page})=>{
  await page.route("https://esm.sh/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"export function createClient(){return window.__fakeSupabaseClient;}"}));
+ await page.route("**/BalajiProduct/supabase-config.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.FUNTASTIK_SUPABASE_CONFIG={url:\"https://demo.supabase.co\",anonKey:\"public-test-key\"};"}));
  await page.route("https://checkout.razorpay.com/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.Razorpay=window.Razorpay||class{constructor(options){this.options=options;this.handlers={};window.__razorpay=this;}on(name,handler){this.handlers[name]=handler;}open(){window.__gatewayOpened=true;}};"}));
  await page.addInitScript(()=>{
   const user={id:"owner-1",email:"owner@example.com",email_confirmed_at:"2026-12-07T00:00:00Z"};
