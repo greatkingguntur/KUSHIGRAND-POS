@@ -17,7 +17,16 @@
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
     });
   }
-  const oauthRedirect = new URL("dashboard.html", window.location.href).href;
+  const loginRedirect = new URL("login.html", window.location.href).href;
+
+  async function routeAfterAuthentication() {
+    if (!client) { window.location.replace("login.html"); return; }
+    const { data: userResult, error: userError } = await client.auth.getUser();
+    if (userError || !userResult.user || !userResult.user.email_confirmed_at) { window.location.replace("login.html"); return; }
+    const { data: memberships, error: membershipError } = await client.from("restaurant_memberships").select("restaurant_id").eq("user_id", userResult.user.id).eq("status", "active").limit(1);
+    if (membershipError) { console.error("Unable to resolve restaurant membership", membershipError); window.location.replace("dashboard.html"); return; }
+    window.location.replace(memberships && memberships.length ? "dashboard.html" : "setup-restaurant.html");
+  }
   document.querySelectorAll("[data-google-auth]").forEach((button) => {
     button.addEventListener("click", async () => {
       if (!client) {
@@ -33,7 +42,7 @@
       try {
         const { error } = await client.auth.signInWithOAuth({
           provider: "google",
-          options: { redirectTo: oauthRedirect, queryParams: { prompt: "select_account" } }
+          options: { redirectTo: loginRedirect, queryParams: { prompt: "select_account" } }
         });
         if (error) throw error;
       } catch (error) {
@@ -51,8 +60,8 @@
   if (window.location.pathname.endsWith("/login.html") ||
       window.location.pathname.endsWith("/signup.html")) {
     client?.auth.getSession().then(({ data, error }) => {
-      if (!error && data.session && window.location.hash.includes("access_token")) {
-        window.location.replace(oauthRedirect);
+      if (!error && data.session && true) {
+        routeAfterAuthentication();
       }
     });
   }
@@ -98,7 +107,7 @@
           });
           if (error) throw error;
           if (result.session) {
-            window.location.href = "dashboard.html";
+            await routeAfterAuthentication();
             return;
           }
           message(form, "Account created. Check your inbox and verify your email before logging in.", "success");
