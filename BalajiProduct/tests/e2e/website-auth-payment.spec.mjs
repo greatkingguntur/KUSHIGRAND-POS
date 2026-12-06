@@ -79,6 +79,7 @@ test("password reset gives a non-enumerating confirmation", async ({ page }) => 
 test("paid trial checkout creates one order and verifies before activation success", async ({ page }) => {
   await mockSupabaseCdn(page);
   await page.addInitScript(() => {
+    localStorage.setItem("mock-auth-session", "1");
     window.Razorpay = class {
       constructor(options) { window.__razorpayOptions = options; window.__razorpayInstance = this; this.handlers = {}; }
       on(name, handler) { this.handlers[name] = handler; }
@@ -87,10 +88,7 @@ test("paid trial checkout creates one order and verifies before activation succe
     };
   });
   await page.goto("/BalajiProduct/setup-restaurant.html");
-  await page.evaluate(() => {
-    window.__mockState.session = { access_token: "test-token", user: { id: "user-1" } };
-    window.dispatchEvent(new CustomEvent("funtastik:restaurant-created", { detail: { restaurantId: "restaurant-1", name: "Test Restaurant" } }));
-  });
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("funtastik:restaurant-created", { detail: { restaurantId: "restaurant-1", name: "Test Restaurant" } })));
   await expect(page.locator("[data-subscription-checkout]")).toBeVisible();
   await expect(page.locator("[data-plan-price]")).toContainText("₹39");
   await page.getByRole("button", { name: "Continue to secure payment" }).click();
