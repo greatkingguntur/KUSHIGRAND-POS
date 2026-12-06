@@ -4,24 +4,28 @@ const root=document.querySelector('[data-pos-workspace="master"]');if(!root)retu
 const config=window.FUNTASTIK_SUPABASE_CONFIG||{};
 const client=config.url&&config.anonKey&&window.supabase?.createClient?window.supabase.createClient(config.url,config.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((n||0)/100);
-let restaurantId="",categories=[],items=[],tables=[];
+let restaurantId="",categories=[],items=[],tables=[],options=[];
 function message(s,error=false){const el=$("[data-master-message]");if(el){el.textContent=s;el.dataset.error=error?"true":"false";el.hidden=!s;}}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 async function load(){
- const [c,i,t]=await Promise.all([
+ const [c,i,t,o]=await Promise.all([
   client.from("menu_categories").select("id,name,sort_order,is_active").eq("restaurant_id",restaurantId).order("sort_order"),
   client.from("menu_items").select("id,category_id,name,description,price_paise,is_available,sort_order").eq("restaurant_id",restaurantId).order("sort_order"),
-  client.from("dining_tables").select("id,name,section,capacity,status,sort_order").eq("restaurant_id",restaurantId).order("sort_order")
+  client.from("dining_tables").select("id,name,section,capacity,status,sort_order").eq("restaurant_id",restaurantId).order("sort_order"),
+  client.from("menu_item_options").select("id,menu_item_id,option_type,name,price_delta_paise,is_active,sort_order").eq("restaurant_id",restaurantId).order("sort_order")
  ]);
- for(const r of [c,i,t])if(r.error)throw r.error;
- categories=c.data||[];items=i.data||[];tables=t.data||[];render();
+ for(const r of [c,i,t,o])if(r.error)throw r.error;
+ categories=c.data||[];items=i.data||[];tables=t.data||[];options=o.data||[];render();
 }
 function render(){
- const cat=$("[data-category-list]"),item=$("[data-menu-list]"),table=$("[data-table-list]");
+ const cat=$("[data-category-list]"),item=$("[data-menu-list]"),table=$("[data-table-list]"),optionList=$("[data-option-list]");
  cat.innerHTML=categories.map(x=>'<div class="master-row"><span>'+esc(x.name)+'</span><button type="button" data-delete-category="'+x.id+'">Delete</button></div>').join("")||'<p class="muted">No categories yet.</p>';
  item.innerHTML=items.map(x=>'<div class="master-row"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+' · '+esc(categories.find(c=>c.id===x.category_id)?.name||"Uncategorised")+'</small></span><button type="button" data-toggle-item="'+x.id+'">'+(x.is_available?"Mark unavailable":"Make available")+'</button></div>').join("")||'<p class="muted">No menu items yet.</p>';
+ optionList.innerHTML=options.map(x=>{const item=items.find(i=>i.id===x.menu_item_id);return '<div class="master-row"><span>'+esc(item?.name||"Menu item")+" · "+esc(x.option_type)+" · "+esc(x.name)+" <small>+"+money(x.price_delta_paise)+"</small></span><button type=\"button\" data-delete-option=\""+x.id+"\">Delete</button></div>";}).join("")||'<p class="muted">No variants or add-ons yet.</p>';
  table.innerHTML=tables.map(x=>'<div class="master-row"><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.section)+' · '+x.capacity+' seats · '+esc(x.status)+'</small></span><button type="button" data-delete-table="'+x.id+'">Delete</button></div>').join("")||'<p class="muted">No tables configured yet.</p>';
+ const optionItem=$("[data-option-item]");optionItem.innerHTML=items.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("");
  const select=$("[name=category_id]");select.innerHTML='<option value="">No category</option>'+categories.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("");
+ root.querySelectorAll("[data-delete-option]").forEach(b=>b.onclick=()=>remove("menu_item_options",b.dataset.deleteOption,"Option"));
  root.querySelectorAll("[data-delete-category]").forEach(b=>b.onclick=()=>remove("menu_categories",b.dataset.deleteCategory,"Category"));
  root.querySelectorAll("[data-delete-table]").forEach(b=>b.onclick=()=>remove("dining_tables",b.dataset.deleteTable,"Table"));
  root.querySelectorAll("[data-toggle-item]").forEach(b=>b.onclick=async()=>{const x=items.find(v=>v.id===b.dataset.toggleItem);await save(client.from("menu_items").update({is_available:!x.is_available,updated_at:new Date().toISOString()}).eq("restaurant_id",restaurantId).eq("id",x.id),"Menu availability updated.");});
@@ -49,6 +53,7 @@ function init(){
   else{const capacity=Number(fd.get("capacity"));if(!Number.isInteger(capacity)||capacity<1||capacity>100){message("Capacity must be between 1 and 100.",true);return;}await save(client.from("dining_tables").insert({restaurant_id:restaurantId,name:String(fd.get("name")).trim(),section:String(fd.get("section")||"Main").trim(),capacity}),"Table created.");}
   form.reset();
  }));
+ $("[data-option-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget),price=Math.round(Number(fd.get("price_delta"))*100);if(!Number.isSafeInteger(price)){message("Enter a valid option price.",true);return;}await save(client.from("menu_item_options").insert({restaurant_id:restaurantId,menu_item_id:fd.get("menu_item_id"),option_type:fd.get("option_type"),name:String(fd.get("name")).trim(),price_delta_paise:price}),"Menu option created.");e.currentTarget.reset();});
  $("[data-staff-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);message("Sending staff invitation…");const {data,error}=await client.functions.invoke("invite-staff",{body:{restaurant_id:restaurantId,email:String(fd.get("email")).trim().toLowerCase(),role:fd.get("role")}});if(error||data?.error){message(data?.error||error?.message||"Invitation failed.",true);return;}message("Invitation sent. It expires in seven days.");e.currentTarget.reset();await loadAdminLists();});
  $("[data-device-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);message("Registering terminal…");const {data,error}=await client.rpc("register_pos_device",{p_restaurant_id:restaurantId,p_display_name:String(fd.get("display_name")).trim(),p_app_role:fd.get("app_role"),p_platform:fd.get("platform"),p_app_version:null});if(error){message(error.message,true);return;}message("Terminal registered and awaiting activation.");e.currentTarget.reset();await loadAdminLists();});
  Promise.all([load(),loadAdminLists()]).catch(e=>message(e.message||"Could not load restaurant administration.",true));
