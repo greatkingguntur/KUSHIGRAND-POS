@@ -344,4 +344,28 @@ void main() {
     expect(nextReservation, isNot(reservationId));
   });
 
+  test('every table in a multi-table reservation is protected from destructive changes', () async {
+    final first = await tables.saveTable(actor: owner, name: 'Protected-R1', capacity: 4);
+    final second = await tables.saveTable(actor: owner, name: 'Protected-R2', capacity: 4);
+    final third = await tables.saveTable(actor: owner, name: 'Protected-R3', capacity: 4);
+    final reservationId = await tables.createReservation(
+      actor: owner,
+      idempotencyKey: 'protect-secondary-reservation-table',
+      guestName: 'Large party',
+      partySize: 6,
+      reservationAt: DateTime.now().add(const Duration(days: 1)),
+      tableIds: [first, second],
+    );
+
+    // Secondary assignments live in table_ids_json and must be protected too.
+    await expectLater(tables.deleteTable(actor: owner, tableId: second), throwsA(isA<StateError>()));
+    await expectLater(tables.setTableActive(actor: owner, tableId: second, active: false), throwsA(isA<StateError>()));
+    await expectLater(tables.setOperationalStatus(actor: owner, tableId: second, status: 'cleaning'), throwsA(isA<StateError>()));
+    await expectLater(tables.mergeTables(actor: owner, primaryTableId: second, tableIds: [second, third]), throwsA(isA<StateError>()));
+
+    expect((await tables.getTables(actor: owner)).where((row) => row['id'] == second), hasLength(1));
+    await tables.updateReservationStatus(actor: owner, reservationId: reservationId, status: 'cancelled');
+  });
+
+
 }

@@ -268,9 +268,16 @@ class DiningTableRepository {
         where: "table_id IN ($placeholders) AND status NOT IN ('completed','cancelled')",
         whereArgs: ids.toList(), limit: 1);
       if (activeOrders.isNotEmpty) throw StateError('Complete or transfer active orders before merging tables.');
-      final reservations = await txn.query('dining_table_reservations', columns: ['id'],
-        where: "table_id IN ($placeholders) AND status IN ('booked','seated')",
-        whereArgs: ids.toList(), limit: 1);
+      final reservationIds = ids.toList();
+      final reservations = await txn.rawQuery("""
+        SELECT id FROM dining_table_reservations
+        WHERE status IN ('booked','seated') AND (
+          table_id IN ($placeholders) OR EXISTS (
+            SELECT 1 FROM json_each(COALESCE(table_ids_json, '[]')) assigned
+            WHERE assigned.value IN ($placeholders)
+          )
+        ) LIMIT 1
+      """, [...reservationIds, ...reservationIds]);
       if (reservations.isNotEmpty) throw StateError('Cancel, complete or reassign reservations before merging tables.');
       final groupId = _id(), now = _now();
       await txn.insert('dining_table_groups', {'id': groupId, 'primary_table_id': primaryTableId, 'name': null, 'created_by_user_id': actor.user.id, 'created_at_utc_ms': now, 'updated_at_utc_ms': now});
@@ -308,9 +315,15 @@ class DiningTableRepository {
         where: "table_id = ? AND status NOT IN ('completed','cancelled')",
         whereArgs: [tableId], limit: 1);
       if (occupied.isNotEmpty) throw StateError('Complete or transfer the active order before deleting this table.');
-      final reserved = await txn.query('dining_table_reservations', columns: ['id'],
-        where: "table_id = ? AND status IN ('booked','seated')",
-        whereArgs: [tableId], limit: 1);
+      final reserved = await txn.rawQuery("""
+        SELECT id FROM dining_table_reservations
+        WHERE status IN ('booked','seated') AND (
+          table_id = ? OR EXISTS (
+            SELECT 1 FROM json_each(COALESCE(table_ids_json, '[]')) assigned
+            WHERE assigned.value = ?
+          )
+        ) LIMIT 1
+      """, [tableId, tableId]);
       if (reserved.isNotEmpty) throw StateError('Cancel or complete the active reservation before deleting this table.');
       await txn.update('dining_tables', {'is_active': 0}, where: 'id = ?', whereArgs: [tableId]);
       await _auditAndQueue(txn, actor, action: 'dining_table_deleted',
@@ -334,10 +347,17 @@ class DiningTableRepository {
         """, [tableId, groupId, groupId]);
         if (occupied.isNotEmpty) throw StateError('Complete or transfer the merged group order before deactivating this table.');
         final reserved = await txn.rawQuery("""
-          SELECT id FROM dining_table_reservations WHERE status IN ('booked','seated')
-            AND table_id IN (SELECT id FROM dining_tables WHERE id = ? OR (? IS NOT NULL AND merge_group_id = ?))
-          LIMIT 1
-        """, [tableId, groupId, groupId]);
+          SELECT id FROM dining_table_reservations
+          WHERE status IN ('booked','seated') AND (
+            table_id IN (SELECT id FROM dining_tables WHERE id = ? OR (? IS NOT NULL AND merge_group_id = ?))
+            OR EXISTS (
+              SELECT 1 FROM json_each(COALESCE(table_ids_json, '[]')) assigned
+              WHERE assigned.value IN (
+                SELECT id FROM dining_tables WHERE id = ? OR (? IS NOT NULL AND merge_group_id = ?)
+              )
+            )
+          ) LIMIT 1
+        """, [tableId, groupId, groupId, tableId, groupId, groupId]);
         if (reserved.isNotEmpty) throw StateError('Cancel or complete the merged group reservation before deactivating this table.');
       }
       await txn.update('dining_tables', {'is_active': active ? 1 : 0}, where: 'id = ?', whereArgs: [tableId]);
@@ -362,10 +382,17 @@ class DiningTableRepository {
         """, [tableId, groupId, groupId]);
         if (occupied.isNotEmpty) throw StateError('An active order is attached to this table group. Complete or transfer it first.');
         final reserved = await txn.rawQuery("""
-          SELECT id FROM dining_table_reservations WHERE status IN ('booked','seated')
-            AND table_id IN (SELECT id FROM dining_tables WHERE id = ? OR (? IS NOT NULL AND merge_group_id = ?))
-          LIMIT 1
-        """, [tableId, groupId, groupId]);
+          SELECT id FROM dining_table_reservations
+          WHERE status IN ('booked','seated') AND (
+            table_id IN (SELECT id FROM dining_tables WHERE id = ? OR (? IS NOT NULL AND merge_group_id = ?))
+            OR EXISTS (
+              SELECT 1 FROM json_each(COALESCE(table_ids_json, '[]')) assigned
+              WHERE assigned.value IN (
+                SELECT id FROM dining_tables WHERE id = ? OR (? IS NOT NULL AND merge_group_id = ?)
+              )
+            )
+          ) LIMIT 1
+        """, [tableId, groupId, groupId, tableId, groupId, groupId]);
         if (reserved.isNotEmpty) throw StateError('A reservation is attached to this table group. Complete or reassign it first.');
       }
       await txn.update('dining_tables', {'operational_status': status}, where: 'id = ?', whereArgs: [tableId]);
