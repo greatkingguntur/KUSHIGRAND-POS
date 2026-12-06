@@ -17,3 +17,6 @@
 .choice-group label,.consent{display:flex;align-items:flex-start;gap:10px;font-weight:500}
 .choice-group input,.consent input{width:18px;min-width:18px;min-height:18px;margin:2px 0 0;accent-color:var(--accent)}
 .consent{margin:12px 0;color:var(--muted);font-size:.9rem}
+
+/* Ensure the native hidden attribute wins over component display rules. */
+[hidden]{display:none!important}
