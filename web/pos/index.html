@@ -73,7 +73,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 const CONFIG_KEY='funtastik.webpos.supabase.v1';
 const $=id=>document.getElementById(id);
-let supabase=null,session=null,selectedRestaurant=null,availableRoles=[],enrolledDevice=null;
+let supabase=null,session=null,selectedRestaurant=null,availableRoles=[],enrolledDevice=null,disposeWorkspace=null;
 const roleNames={master:'Master POS',billing:'Billing POS',waiter:'Waiter POS',kitchen:'Kitchen POS'};
 const allowedByRole={owner:['master','billing','waiter','kitchen'],manager:['master','billing','waiter','kitchen'],cashier:['billing'],server:['waiter'],kitchen:['kitchen']};
 function message(id,text,type='notice'){const el=$(id);el.className=type;el.textContent=text;}
@@ -135,16 +135,18 @@ $('enrollButton').addEventListener('click',async()=>{
   const result=await response.json();if(!response.ok)throw new Error(result.error||'Terminal registration failed.');
   enrolledDevice=result;
   const selectedRole=$('workspaceRole').value;
-  if(selectedRole==='master') { const { mountMasterWorkspace }=await import('./js/master-workspace.js'); await mountMasterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
-  if(selectedRole==='waiter') { const { mountWaiterWorkspace }=await import('./js/waiter-workspace.js'); await mountWaiterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
-  if(selectedRole==='kitchen') { const { mountKitchenWorkspace }=await import('./js/kitchen-workspace.js'); await mountKitchenWorkspace({client:supabase,restaurant:selectedRestaurant}); }
-  if(selectedRole==='billing') { const { mountBillingWorkspace }=await import('./js/billing-workspace.js'); await mountBillingWorkspace({client:supabase,restaurant:selectedRestaurant}); }
+  if(selectedRole==='master') { const { mountMasterWorkspace }=await import('./js/master-workspace.js'); disposeWorkspace=await mountMasterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
+  if(selectedRole==='waiter') { const { mountWaiterWorkspace }=await import('./js/waiter-workspace.js'); disposeWorkspace=await mountWaiterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
+  if(selectedRole==='kitchen') { const { mountKitchenWorkspace }=await import('./js/kitchen-workspace.js'); disposeWorkspace=await mountKitchenWorkspace({client:supabase,restaurant:selectedRestaurant}); }
+  if(selectedRole==='billing') { const { mountBillingWorkspace }=await import('./js/billing-workspace.js'); disposeWorkspace=await mountBillingWorkspace({client:supabase,restaurant:selectedRestaurant,device:{deviceId:result.device_id,deviceToken:result.device_token}}); }
   $('terminalDetails').textContent='Device ID: '+result.device_id+' · Expires: '+new Date(result.expires_at).toLocaleString();
   show('enrolled',true);message('terminalMessage','Server-side access checks passed.','success');
  }catch(error){const descriptions={master_terminal_required_first:'Register a Master POS terminal for this restaurant before connecting Waiter or Kitchen.',app_entitlement_required:'This workspace is not included in the active subscription.',role_not_permitted_for_terminal:'Your restaurant role cannot access this workspace.',active_subscription_required:'An active subscription is required.',device_limit_reached:'The subscription device limit has been reached.'};message('terminalMessage',descriptions[error.message]||error.message,'error');}
  finally{$('enrollButton').disabled=false;}
 });
-$('signOut').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;selectedRestaurant=null;show('terminal',false);show('restaurants',false);show('signOut',false);show('login',true);});
+function clearWorkspaceSession(){try{disposeWorkspace?.();}catch{}disposeWorkspace=null;session=null;selectedRestaurant=null;enrolledDevice=null;availableRoles=[];for(const id of ['terminal','restaurants','masterWorkspace','waiterWorkspace','billingWorkspace','kitchenWorkspace'])show(id,false);show('signOut',false);show('login',true);}
+$('signOut').addEventListener('click',async()=>{await supabase?.auth.signOut();clearWorkspaceSession();});
+supabase.auth.onAuthStateChange((event,nextSession)=>{if(event==='SIGNED_OUT')clearWorkspaceSession();else if(nextSession)session=nextSession;});
 let config=null;
 try{config=JSON.parse(localStorage.getItem(CONFIG_KEY)||"null");}catch{}
 if(!config?.url||!(config.key||config.anonKey)){
