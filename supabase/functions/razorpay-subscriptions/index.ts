@@ -55,7 +55,18 @@ Deno.serve(async(req:Request)=>{
       admin.from("subscription_plans").select("id,code,name,description,monthly_price_paise,annual_price_paise,trial_days,trial_price_paise,max_devices,max_staff,features").eq("is_active",true).order("monthly_price_paise"),
       admin.from("pos_devices").select("id,restaurant_id,display_name,app_role,platform,status,last_seen_at,created_at").in("restaurant_id",ids).order("created_at",{ascending:false})
     ]);
-    if(subscriptionResult.error||planResult.error||deviceResult.error) return json(500,{error:"dashboard_data_unavailable"});
+    if(subscriptionResult.error) {
+      console.error("Dashboard subscription query failed",subscriptionResult.error);
+      return json(500,{error:"dashboard_subscription_lookup_failed"});
+    }
+    if(planResult.error) {
+      console.error("Dashboard plan query failed",planResult.error);
+      return json(500,{error:"dashboard_plan_lookup_failed"});
+    }
+    if(deviceResult.error) {
+      console.error("Dashboard device query failed",deviceResult.error);
+      return json(500,{error:"dashboard_device_lookup_failed"});
+    }
     return json(200,{restaurants:memberships,subscriptions:subscriptionResult.data??[],plans:planResult.data??[],devices:deviceResult.data??[]});
   }
   if(body.action==="plans"){
