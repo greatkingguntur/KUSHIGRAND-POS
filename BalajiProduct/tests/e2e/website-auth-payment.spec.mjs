@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 const mockSupabase = `
-window.__mockState = { session: localStorage.getItem("mock-auth-session") ? { access_token: "test-token", user: { id: "user-1", email: "owner@example.com" } } : null, confirmed: true, orderCalls: 0, verified: false, verifyCalls: 0, failFirstVerify: localStorage.getItem("mock-fail-first-verify") === "1" };
+window.__mockState = { session: localStorage.getItem("mock-auth-session") ? { access_token: "test-token", user: { id: "user-1", email: "owner@example.com" } } : null, confirmed: localStorage.getItem("mock-unconfirmed") !== "1", orderCalls: 0, verified: false, verifyCalls: 0, failFirstVerify: localStorage.getItem("mock-fail-first-verify") === "1" };
 window.__mockClient = {
   auth: {
     getSession: async () => ({ data: { session: window.__mockState.session }, error: null }),
@@ -17,7 +17,16 @@ window.__mockClient = {
     signOut: async () => { window.__mockState.session = null; return { error: null }; },
     signInWithOAuth: async () => { window.__mockState.oauthCalls = (window.__mockState.oauthCalls || 0) + 1; return { error: null }; }
   },
-  from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) }),
+  from: () => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      order: () => query,
+      limit: async () => ({ data: [], error: null }),
+      then: (resolve, reject) => Promise.resolve({ data: [], error: null }).then(resolve, reject)
+    };
+    return query;
+  },
   functions: {
     invoke: async (_name, { body }) => {
       if (body.action === "plans") return { data: { restaurants: [{ restaurant_id: "restaurant-1", restaurants: { name: "Test Restaurant", status: "active" } }], plans: [{ id: "starter-id", code: "starter", name: "Starter", trial_days: 7, trial_price_paise: 3900, monthly_price_paise: 39900, annual_price_paise: 399000 }] }, error: null };
@@ -164,4 +173,27 @@ test("Web POS reuses website Supabase config and exposes shared login recovery",
   await expect(page.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "../../BalajiProduct/forgot-password.html");
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect.poll(() => page.evaluate(() => window.__mockState.oauthCalls)).toBe(1);
+});
+
+test("unverified email cannot complete sign-in", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.addInitScript(() => localStorage.setItem("mock-unconfirmed", "1"));
+  await page.goto("/BalajiProduct/login.html");
+  await page.locator("#email").fill("owner@example.com");
+  await page.locator("#password").fill("CorrectPass123!");
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page).toHaveURL(/login\.html$/);
+  await expect(page.locator("[data-message]")).toContainText("verify your email");
+});
+
+test("Web POS keeps the signed-in session after a browser reload", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
+  await page.goto("/web/pos/index.html");
+  await expect(page.locator("#login")).toBeHidden();
+  await expect(page.locator("#restaurants")).toBeVisible();
+  await expect(page.locator("#restaurantMessage")).toContainText("No active restaurant membership");
+  await page.reload();
+  await expect(page.locator("#login")).toBeHidden();
+  await expect(page.locator("#restaurants")).toBeVisible();
 });
