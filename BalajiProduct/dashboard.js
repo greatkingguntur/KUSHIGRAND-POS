@@ -52,8 +52,13 @@ function renderRestaurant(id){
  const apps=roleApps(role);$("[data-pos-grid]").innerHTML=apps.map(a=>'<article class="pos-card"><h3>'+a[0]+'</h3><p>'+a[2]+'</p><a href="'+a[1]+'">Open workspace →</a></article>').join("")||'<p class="muted">No POS workspace is assigned to this role.</p>';
  const canManage=role==="owner";
  $("[data-plan-grid]").innerHTML=data.plans.map(p=>'<article class="plan-card"><h3>'+safe(p.name)+'</h3><p>'+safe(p.description)+'</p><div class="plan-price">'+money(p.monthly_price_paise)+'</div><p>per outlet / month</p><p>'+money(p.annual_price_paise)+' per year · 2 months free</p><ul><li>Up to '+p.max_devices+' devices</li><li>Up to '+p.max_staff+' staff</li><li>'+safe((p.features?.enabled_apps||[]).join(", ").toUpperCase())+'</li></ul>'+(canManage?'<button type="button" data-select-plan="'+p.id+'">'+(plan?.id===p.id?"Current plan":"Choose "+safe(p.name))+'</button>':'')+'</article>').join("");
+ const requestedCode=new URLSearchParams(window.location.search).get("plan");
+ let savedCode="";try{savedCode=window.localStorage.getItem("funtastik.pendingPlanCode")||"";}catch(_){}
+ const preferredCode=/^[a-z0-9_]{2,40}$/.test(requestedCode||"")?requestedCode:savedCode;
+ selectedPlan=data.plans.find(p=>p.code===preferredCode)||null;
  root.querySelectorAll("[data-select-plan]").forEach(btn=>btn.addEventListener("click",()=>{selectedPlan=data.plans.find(p=>p.id===btn.dataset.selectPlan);$("[data-checkout-form]").hidden=false;$("[data-checkout-form] [name=plan_id]").value=selectedPlan.id;updateCheckoutPrice();$("[data-checkout-form]").scrollIntoView({behavior:"smooth",block:"center"});}));
- $("[data-checkout-form]").hidden=!canManage;
+ $("[data-checkout-form]").hidden=!canManage||!selectedPlan;
+ if(selectedPlan){$("[data-checkout-form] [name=plan_id]").value=selectedPlan.id;updateCheckoutPrice();}
  $("[data-device-list]").innerHTML=devices.length?devices.map(d=>'<div class="device-row"><span><strong>'+safe(d.display_name)+'</strong><br><small class="muted">'+safe(d.app_role)+' · '+safe(d.platform)+'</small></span><span class="status">'+safe(d.status)+'</span></div>').join(""):'<p class="muted">No POS devices registered yet. Register terminals from Master POS.</p>';
 }
 function updateCheckoutPrice(){if(!selectedPlan)return;const period=$("[name=billing_period]").value;const amount=period==="trial"?selectedPlan.trial_price_paise:period==="annual"?selectedPlan.annual_price_paise:selectedPlan.monthly_price_paise;$("[data-checkout-price]").textContent=money(amount)+(period==="trial"?" for "+selectedPlan.trial_days+" days":" / "+(period==="annual"?"year":"month"));}
@@ -97,6 +102,8 @@ $("[data-checkout-form]").addEventListener("submit",async e=>{
     try{
      await invoke({action:"verify_payment",order_id:response.razorpay_order_id,payment_id:response.razorpay_payment_id,signature:response.razorpay_signature});
      notice("Payment verified. Refreshing your subscription details…","success");
+     try{window.localStorage.removeItem("funtastik.pendingPlanCode");}catch(_){}
+     const cleanUrl=new URL(window.location.href);cleanUrl.searchParams.delete("plan");window.history.replaceState({}, "", cleanUrl.href);
      await load();
      resetCheckoutButton(button);
     }catch(err){
