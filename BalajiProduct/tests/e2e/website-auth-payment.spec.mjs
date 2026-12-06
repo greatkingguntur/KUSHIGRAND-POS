@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 const mockSupabase = `
-window.__mockState = { session: null, confirmed: true, orderCalls: 0, verified: false };
+window.__mockState = { session: window.__testAuthenticated ? { access_token: "test-token", user: { id: "user-1", email: "owner@example.com" } } : null, confirmed: true, orderCalls: 0, verified: false };
 window.__mockClient = {
   auth: {
     getSession: async () => ({ data: { session: window.__mockState.session }, error: null }),
@@ -94,7 +94,7 @@ test("paid trial checkout creates one order and verifies before activation succe
   await expect(page.locator("[data-subscription-checkout]")).toBeVisible();
   await expect(page.locator("[data-plan-price]")).toContainText("₹39");
   await page.getByRole("button", { name: "Continue to secure payment" }).click();
-  await expect(page.locator("button[type=submit]")).toBeDisabled();
+  await expect(page.locator("[data-subscription-form] button[type=submit]")).toBeDisabled();
   await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(1);
   await page.evaluate(() => window.__razorpayInstance.complete());
   await expect(page.locator("[data-payment-message]")).toContainText("paid trial is active");
