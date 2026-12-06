@@ -14,6 +14,7 @@ export async function mountWaiterWorkspace({client,restaurant}) {
   const heading=node("div",undefined,"row between");heading.append(node("div","WAITER POS · "+restaurant.name,"eyebrow"));
   const refreshButton=node("button","Refresh","secondary");heading.append(refreshButton);root.append(heading);
   const message=node("div","Loading tables and menu…","notice");message.setAttribute("aria-live","polite");root.append(message);
+  const setMessage=(value,type="notice")=>{message.className=type;message.textContent=value;};
   const grid=node("div",undefined,"workspace-grid");root.append(grid);
   const orderPanel=node("div",undefined,"workspace");const orderHeading=node("strong","Create table order");orderPanel.append(orderHeading);
   const form=node("form");grid.append(orderPanel);orderPanel.append(form);
@@ -60,19 +61,19 @@ export async function mountWaiterWorkspace({client,restaurant}) {
       queue.replaceChildren(node("strong","Active orders"));
       for(const order of ordersResult.data||[]){const table=tables.find(t=>t.id===order.table_id);const row=node("div",undefined,"restaurant");row.append(node("div","#"+order.order_number+" · "+(table?.name||"Takeaway")),node("span",order.status,"tag"));queue.append(row);}
       if(!ordersResult.data?.length)queue.append(node("p","No active orders.","muted"));
-      message("Tables, menu and active orders are up to date.","success");
-    }catch(error){message(error.message||"Unable to load Waiter POS.","error");}
+      setMessage("Tables, menu and active orders are up to date.","success");
+    }catch(error){setMessage(error.message||"Unable to load Waiter POS.","error");}
   };
   form.addEventListener("submit",async event=>{
     event.preventDefault();const selected=itemRows.filter(row=>Number(row.qty.value)>0);
-    if(!tableSelect.value){message("Select an available table.","error");return;}
-    if(!selected.length){message("Add at least one menu item.","error");return;}
+    if(!tableSelect.value){setMessage("Select an available table.","error");return;}
+    if(!selected.length){setMessage("Add at least one menu item.","error");return;}
     for(const row of selected){
       for(const control of row.groupControls){
         const count=control.options.selectedOptions.length;
         const minimum=Math.max(control.group.min_selections,control.group.is_required?1:0);
         if(count<minimum||count>control.group.max_selections){
-          message("Select "+minimum+" to "+control.group.max_selections+" options in "+control.group.name+" for "+row.item.name+".","error");return;
+          setMessage("Select "+minimum+" to "+control.group.max_selections+" options in "+control.group.name+" for "+row.item.name+".","error");return;
         }
       }
     }
@@ -81,8 +82,8 @@ export async function mountWaiterWorkspace({client,restaurant}) {
       const payload=selected.map(row=>({menu_item_id:row.item.id,quantity:Number(row.qty.value),option_ids:row.groupControls.flatMap(control=>Array.from(control.options.selectedOptions).map(o=>o.value)),special_instructions:""}));
       const {data,error}=await client.rpc("place_waiter_order",{p_restaurant_id:restaurant.id,p_table_id:tableSelect.value,p_guest_count:Number(guests.value),p_customer_name:customer.value.trim(),p_notes:notes.value.trim(),p_items:payload});
       if(error)throw error;
-      message("Order submitted to kitchen. Order reference: "+data,"success");form.reset();guests.value="2";await load();
-    }catch(error){message(error.message||"Order could not be submitted.","error");}
+      setMessage("Order submitted to kitchen. Order reference: "+data,"success");form.reset();guests.value="2";await load();
+    }catch(error){setMessage(error.message||"Order could not be submitted.","error");}
     finally{submit.disabled=false;}
   });
   refreshButton.addEventListener("click",load);
