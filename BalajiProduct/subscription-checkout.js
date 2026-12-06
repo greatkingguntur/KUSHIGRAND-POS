@@ -19,6 +19,7 @@
    if(sessionError||!session.session){section.hidden=true;return;}
    const data=await invoke({action:"plans"});
    const restaurants=(data.restaurants||[]).filter(x=>x.restaurants?.status==="active");
+   if(data.subscription_exempt){section.hidden=true;const note=document.querySelector("[data-founder-exemption]");if(note)note.hidden=false;return;}
    plans=data.plans||[];
    if(!restaurants.length||!plans.length){section.hidden=true;return;}
    restaurant.innerHTML=restaurants.map(x=>'<option value="'+x.restaurant_id+'">'+String(x.restaurants.name).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</option>').join("");
