@@ -87,7 +87,7 @@
       const activeRestaurants = memberships.filter((membership) => {
         const linked = Array.isArray(membership.restaurants)
           ? membership.restaurants[0] : membership.restaurants;
-        return membership.status === "active" && linked?.status === "active";
+        return linked?.status === "active";
       });
       plans = Array.isArray(data.plans) ? data.plans : [];
 
