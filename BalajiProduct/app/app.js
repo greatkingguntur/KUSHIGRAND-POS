@@ -4,7 +4,7 @@ const config=window.FUNTASTIK_SUPABASE_CONFIG||{};
 const client=config.url&&config.anonKey&&window.supabase?.createClient
   ?window.supabase.createClient(config.url,config.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
 const $=s=>document.querySelector(s);
-const state={user:null,restaurants:[],restaurant:null,membership:null,section:"overview",entitlements:{},terminal:null,sync:{cursor:0,count:0,lastSync:null,error:null}};
+const state={user:null,restaurants:[],restaurant:null,membership:null,section:"overview",entitlements:{},terminal:null,sync:{cursor:0,count:0,lastSync:null,error:null,changes:[]}};
 const modules=[
  {id:"overview",label:"Overview",roles:["owner","manager","cashier","server","kitchen"],app:null},
  {id:"billing",label:"Billing & Orders",roles:["owner","manager","cashier"],app:"billing"},
@@ -71,6 +71,8 @@ async function loadEntitlements(){
 async function connectWebTerminal(appRoleOverride){
  const appRole=appRoleOverride||mappedAppRole(state.membership.role);
  const storageKey="funtastik-web-terminal:"+state.restaurant.id+":"+appRole;
+ const cursorKey=storageKey+":cursor";
+ state.sync.cursor=Number(sessionStorage.getItem(cursorKey)||0)||0;
  try{
   const cached=JSON.parse(sessionStorage.getItem(storageKey)||"null");
   if(cached?.device_id&&cached?.device_token&&cached?.expires_at&&Date.parse(cached.expires_at)>Date.now()+60000){state.terminal=cached;await syncNow();return;}
@@ -86,7 +88,7 @@ async function syncNow(){
   const {data,error}=await client.functions.invoke("sync-changes",{body:{restaurant_id:state.restaurant.id,device_id:state.terminal.device_id,after_sequence_id:state.sync.cursor,limit:100},headers:{"x-pos-device-token":state.terminal.device_token}});
   if(error)throw new Error(error.message||"Cloud sync request failed");
   if(!data||!Array.isArray(data.changes))throw new Error(data?.error||"Invalid cloud change-feed response");
-  state.sync.count=data.changes.length;state.sync.cursor=Number(data.next_cursor)||state.sync.cursor;state.sync.lastSync=new Date();state.sync.error=null;
+  state.sync.count=data.count??data.changes.length;state.sync.changes=data.changes;state.sync.cursor=Number(data.next_cursor)||state.sync.cursor;sessionStorage.setItem("funtastik-web-terminal:"+state.restaurant.id+":"+state.terminal.app_role+":cursor",String(state.sync.cursor));state.sync.lastSync=new Date();state.sync.error=null;
   renderSection();
  }catch(error){state.sync.error=error.message||"Cloud sync failed";notice("Cloud sync: "+state.sync.error);}
 }
@@ -120,6 +122,11 @@ function renderSection(){
  };
  $("#workspace").innerHTML=content[state.section]||content.overview;
  if(state.section==="overview"){
+  const feed=document.createElement("div");feed.className="card";
+  const feedTitle=document.createElement("h2");feedTitle.textContent="Recent cloud activity";feed.append(feedTitle);
+  if(!state.sync.changes.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No new cloud events in this sync batch.";feed.append(empty);}
+  else {const list=document.createElement("div");list.className="cloud-event-list";state.sync.changes.slice().reverse().forEach(event=>{const row=document.createElement("div");row.className="cloud-event";const heading=document.createElement("strong");heading.textContent=(event.entity_type||"Update")+" · "+(event.operation||"event");const detail=document.createElement("p");detail.className="muted";detail.textContent="Sequence "+event.sequence_id+" · "+(event.created_at?new Date(event.created_at).toLocaleString():"time unavailable");row.append(heading,detail);list.append(row)});feed.append(list);}
+  $("#workspace").append(feed);
   const panel=document.createElement("div");panel.className="card";
   panel.innerHTML="<h2>Cloud terminal</h2><p class=\"muted\"></p><button type=\"button\">Sync now</button>";
   const p=panel.querySelector("p");p.textContent=state.sync.error?"Sync error: "+state.sync.error:(state.terminal?"Connected · "+state.terminal.app_role+" · "+state.sync.count+" change events received":"Connecting browser terminal…");
