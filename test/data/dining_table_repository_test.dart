@@ -470,4 +470,65 @@ void main() {
   });
 
 
+
+  test('available tables exclude booked and seated reservations across multi-table assignments', () async {
+    final primary = await tables.saveTable(actor: owner, name: 'Avail-R1', capacity: 2);
+    final secondary = await tables.saveTable(actor: owner, name: 'Avail-R2', capacity: 2);
+    final free = await tables.saveTable(actor: owner, name: 'Avail-R3', capacity: 2);
+    await tables.createReservation(
+      actor: owner,
+      idempotencyKey: 'availability-booked-multi',
+      guestName: 'Booked party',
+      partySize: 4,
+      reservationAt: DateTime.now().add(const Duration(minutes: 30)),
+      tableIds: [primary, secondary],
+    );
+
+    var availableIds = (await tables.getAvailableTables(actor: owner))
+        .map((row) => row['id']).toSet();
+    expect(availableIds, isNot(contains(primary)));
+    expect(availableIds, isNot(contains(secondary)));
+    expect(availableIds, contains(free));
+
+    final reservation = (await tables.getReservations(
+      actor: owner,
+      from: DateTime.now().subtract(const Duration(minutes: 1)),
+      to: DateTime.now().add(const Duration(hours: 2)),
+    )).single;
+    await tables.updateReservationStatus(
+      actor: owner,
+      reservationId: reservation['id'] as String,
+      status: 'seated',
+    );
+    availableIds = (await tables.getAvailableTables(actor: owner))
+        .map((row) => row['id']).toSet();
+    expect(availableIds, isNot(contains(primary)));
+    expect(availableIds, isNot(contains(secondary)));
+
+    await tables.updateReservationStatus(
+      actor: owner,
+      reservationId: reservation['id'] as String,
+      status: 'completed',
+    );
+    availableIds = (await tables.getAvailableTables(actor: owner))
+        .map((row) => row['id']).toSet();
+    expect(availableIds, containsAll([primary, secondary, free]));
+  });
+
+  test('available tables remain listed for reservations outside the next dining window', () async {
+    final tableId = await tables.saveTable(actor: owner, name: 'Avail-Future', capacity: 2);
+    await tables.createReservation(
+      actor: owner,
+      idempotencyKey: 'availability-far-future',
+      guestName: 'Later party',
+      partySize: 2,
+      reservationAt: DateTime.now().add(const Duration(hours: 3)),
+      tableId: tableId,
+    );
+    expect(
+      (await tables.getAvailableTables(actor: owner)).map((row) => row['id']),
+      contains(tableId),
+    );
+  });
+
 }
