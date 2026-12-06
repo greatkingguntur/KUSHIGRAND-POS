@@ -283,6 +283,7 @@ class MenuRepository {
       await txn.delete('menu_items', where: 'id = ?', whereArgs: [id]);
       await _audit(txn, actor, 'menu_item_deleted', 'menu_item', id,
         {'name': rows.single['name']}, now);
+      await _enqueueSync(txn, entityType: 'menu_item', entityId: id, operation: 'delete', now: now, payload: {'id': id});
     });
   }
 
@@ -317,6 +318,15 @@ class MenuRepository {
       if (changed == 0) throw StateError('Item is not awaiting review.');
       await _audit(txn, actor, 'menu_item_approved', 'menu_item', id,
         {'price_paise': pricePaise, 'tax_rate_basis_points': taxRateBasisPoints}, now);
+      final rows = await txn.query('menu_items', where: 'id = ?', whereArgs: [id], limit: 1);
+      final item = rows.single;
+      await _enqueueSync(txn, entityType: 'menu_item', entityId: id, operation: 'upsert', now: now, payload: {
+        'id': id, 'category_id': item['category_id'], 'name': item['name'],
+        'description': item['description'], 'sku': item['sku'], 'price_paise': pricePaise,
+        'tax_rate_basis_points': taxRateBasisPoints, 'is_vegetarian': item['is_vegetarian'] == 1,
+        'is_available': item['is_available'] == 1, 'sort_order': item['sort_order'],
+        'created_at_utc_ms': item['created_at_utc_ms'], 'updated_at_utc_ms': now,
+      });
     });
   }
 }
