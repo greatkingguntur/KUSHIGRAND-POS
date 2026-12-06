@@ -2152,7 +2152,7 @@ class SyncInboxProcessor {
     }
     if (categoryId is String) {
       final category = await txn.query('categories', columns: ['id'],
-        where: 'id = ? AND is_active = 1', whereArgs: [categoryId], limit: 1);
+        where: 'id = ?', whereArgs: [categoryId], limit: 1);
       if (category.isEmpty) {
         throw const SyncDependencyPending('Waiting for the menu category before applying its item.');
       }
