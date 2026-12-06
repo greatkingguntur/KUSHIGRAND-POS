@@ -15,7 +15,7 @@ window.__mockClient = {
     resetPasswordForEmail: async () => ({ error: null }),
     updateUser: async () => ({ error: null }),
     signOut: async () => { window.__mockState.session = null; return { error: null }; },
-    signInWithOAuth: async () => ({ error: null })
+    signInWithOAuth: async () => { window.__mockState.oauthCalls = (window.__mockState.oauthCalls || 0) + 1; return { error: null }; }
   },
   from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) }),
   functions: {
@@ -35,9 +35,11 @@ async function mockSupabaseCdn(page) {
   await page.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2", route =>
     route.fulfill({ status: 200, contentType: "text/javascript", body: mockSupabase }));
   await page.route("**/supabase-config.js", route =>
-    route.fulfill({ status: 200, contentType: "text/javascript", body: "window.FUNTASTIK_SUPABASE_CONFIG={url:'https://test.supabase.co',anonKey:'sb_publishable_test'};" }));
+    route.fulfill({ status: 200, contentType: "text/javascript", body: mockSupabase + "window.FUNTASTIK_SUPABASE_CONFIG={url:'https://test.supabase.co',anonKey:'sb_publishable_test'};" }));
   await page.route("https://checkout.razorpay.com/v1/checkout.js", route =>
     route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
+  await page.route("https://esm.sh/@supabase/supabase-js@2.49.8", route =>
+    route.fulfill({ status: 200, contentType: "text/javascript", body: "export const createClient = () => window.__mockClient;" }));
 }
 
 test("owner can sign in and unconfirmed accounts are not admitted", async ({ page }) => {
@@ -151,4 +153,15 @@ test("dashboard payment verification retry does not create a duplicate subscript
   await expect(page.locator("[data-dashboard-message]")).toContainText("Payment verified");
   await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(1);
   await expect.poll(() => page.evaluate(() => window.__mockState.verifyCalls)).toBe(2);
+});
+
+test("Web POS reuses website Supabase config and exposes shared login recovery", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.goto("/web/pos/index.html");
+  await expect(page.locator("#setup")).toBeHidden();
+  await expect(page.locator("#login")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "../../BalajiProduct/signup.html");
+  await expect(page.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "../../BalajiProduct/forgot-password.html");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect.poll(() => page.evaluate(() => window.__mockState.oauthCalls)).toBe(1);
 });
