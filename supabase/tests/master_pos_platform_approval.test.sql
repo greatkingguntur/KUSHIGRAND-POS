@@ -2,14 +2,14 @@ begin;
 select plan(10);
 
 select ok(
-  (select column_default like '%pending%' from information_schema.columns
+  (select column_default like '%active%' from information_schema.columns
    where table_schema='public' and table_name='restaurants' and column_name='status'),
-  'new restaurants default to pending platform approval'
+  'new restaurants are active immediately without manual approval'
 );
 select ok(
-  (select pg_get_constraintdef(oid) like '%pending%'
+  (select pg_get_constraintdef(oid) not like '%pending%'
    from pg_constraint where conrelid='public.restaurants'::regclass and conname='restaurants_status_check'),
-  'restaurant status constraint supports pending approval'
+  'restaurant status constraint excludes the obsolete pending approval state'
 );
 select ok(
   has_function_privilege('service_role','public.set_restaurant_platform_status(uuid,uuid,text,text)','EXECUTE'),
