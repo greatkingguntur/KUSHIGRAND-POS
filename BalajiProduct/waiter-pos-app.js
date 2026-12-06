@@ -32,6 +32,7 @@ function renderCart(){
 function init(){
  if(!client){msg("Account service unavailable.",true);return;}
  rid=root.dataset.restaurantId||"";if(!rid)return;
+ window.addEventListener("funtastik:workspace-refresh",()=>refresh().catch(e=>msg(e.message||"Realtime refresh failed.",true)));
  $("[data-menu-select]").onchange=renderOptionChoices;
  $("[data-add-item]").onclick=()=>{const id=$("[data-menu-select]").value,x=menu.find(v=>v.id===id);if(!x){msg("Choose an available menu item.",true);return;}const chosen=[...$("[data-option-select]").selectedOptions].map(o=>options.find(v=>v.id===o.value)).filter(Boolean),ids=chosen.map(o=>o.id).sort(),instructions=$("[data-item-instructions]").value.trim(),key=id+"|"+ids.join(",")+"|"+instructions;const existing=cart.find(v=>v.key===key);if(existing)existing.quantity++;else cart.push({...x,key,price_paise:x.price_paise+chosen.reduce((n,o)=>n+o.price_delta_paise,0),options:chosen,option_ids:ids,special_instructions:instructions,quantity:1});$("[data-option-select]").selectedIndex=-1;$("[data-item-instructions]").value="";renderCart();};
  $("[data-order-form]").onsubmit=async e=>{
