@@ -285,7 +285,7 @@ async function mountBrowserWorkspace(page, role) {
         };
         return query;
       },
-      rpc: async () => ({ data: "order-1", error: null }),
+      rpc: async (name, args) => { window.__workspaceRpcCalls = [...(window.__workspaceRpcCalls || []), { name, args }]; return { data: "order-1", error: null }; },
       channel: () => ({ on() { return this; }, subscribe() { return this; } }),
       removeChannel: async () => ({})
     };
@@ -302,7 +302,26 @@ async function mountBrowserWorkspace(page, role) {
       const { mountKitchenWorkspace } = await import("/web/pos/js/kitchen-workspace.js");
       await mountKitchenWorkspace({ client, restaurant });
     }
-    return document.body.innerText;
+    const root = document.getElementById({ master: "masterWorkspace", waiter: "waiterWorkspace", billing: "billingWorkspace", kitchen: "kitchenWorkspace" }[workspaceRole]);
+    if (workspaceRole === "waiter") {
+      root.querySelector("select").value = "table-1";
+      root.querySelector('input[aria-label="Quantity for Masala Tea"]').value = "1";
+      root.querySelector('select[aria-label="Size for Masala Tea"]').value = "option-1";
+      root.querySelector("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    if (workspaceRole === "billing") {
+      [...root.querySelectorAll("button")].find(button => button.textContent.includes("#101")).click();
+      const amount = root.querySelector('input[aria-label="Payment amount in rupees"]');
+      amount.value = "30"; amount.dispatchEvent(new Event("input", { bubbles: true }));
+      [...root.querySelectorAll("button")].find(button => button.textContent === "Complete checkout").click();
+      await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    if (workspaceRole === "kitchen") {
+      [...root.querySelectorAll("button")].find(button => button.textContent === "Start").click();
+      await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    return { text: document.body.innerText, rpcCalls: window.__workspaceRpcCalls || [] };
   }, role);
 }
 
@@ -310,7 +329,10 @@ for (const role of ["master", "waiter", "billing", "kitchen"]) {
   test(role + " browser workspace mounts and renders restaurant data", async ({ page }) => {
     const text = await mountBrowserWorkspace(page, role);
     const heading = { master: "Master POS", waiter: "WAITER POS", billing: "BILLING POS", kitchen: "KITCHEN POS" }[role];
-    expect(text).toContain(heading);
-    expect(text.toUpperCase()).toContain("TEST RESTAURANT");
+    expect(text.text).toContain(heading);
+    expect(text.text.toUpperCase()).toContain("TEST RESTAURANT");
+    if (role === "waiter") expect(text.rpcCalls.some(call => call.name === "place_waiter_order" && call.args.p_items[0].option_ids.includes("option-1"))).toBe(true);
+    if (role === "billing") expect(text.rpcCalls.some(call => call.name === "complete_billing_checkout")).toBe(true);
+    if (role === "kitchen") expect(text.rpcCalls.some(call => call.name === "update_kitchen_item_status")).toBe(true);
   });
 }
