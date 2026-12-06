@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="Invite staff to your Funtastik POS restaurant.">
+  <title>Invite staff | Funtastik POS</title>
+  <link rel="stylesheet" href="auth.css">
+</head>
+<body>
+  <main class="shell">
+    <a class="brand" href="index.html"><img src="assets/funtastik-logo.webp" alt="Funtastik POS"></a>
+    <section class="panel">
+      <p class="eyebrow">Restaurant team</p>
+      <h1>Invite a staff member</h1>
+      <p class="intro">Send a secure, single-use invitation. The staff member will join with the role you select.</p>
+      <form data-staff-invite>
+        <label for="restaurant_id">Restaurant</label>
+        <select id="restaurant_id" name="restaurant_id" required></select>
+        <label for="email">Staff email address</label>
+        <input id="email" name="email" type="email" autocomplete="email" required maxlength="254">
+        <label for="role">Staff role</label>
+        <select id="role" name="role" required>
+          <option value="manager">Manager</option>
+          <option value="cashier">Cashier</option>
+          <option value="server">Waiter / Server</option>
+          <option value="kitchen">Kitchen</option>
+        </select>
+        <p class="hint">Invitations expire after 7 days. Owners and managers can invite staff. Staff permissions are limited by the selected role and restaurant membership.</p>
+        <p class="notice" data-message hidden role="status" aria-live="polite"></p>
+        <button type="submit">Send invitation</button>
+      </form>
+      <p class="back"><a href="setup-restaurant.html">Back to restaurant setup</a> · <a href="login.html">Log out and sign in</a></p>
+    </section>
+    <footer><a href="mailto:support@funtastikpos.co.in">support@funtastikpos.co.in</a></footer>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script src="staff-invitations.js"></script>
+</body>
+</html>

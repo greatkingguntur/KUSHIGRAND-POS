@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="Accept your Funtastik POS restaurant team invitation.">
+  <title>Accept invitation | Funtastik POS</title>
+  <link rel="stylesheet" href="auth.css">
+</head>
+<body>
+  <main class="shell">
+    <a class="brand" href="index.html"><img src="assets/funtastik-logo.webp" alt="Funtastik POS"></a>
+    <section class="panel">
+      <p class="eyebrow">Restaurant team access</p>
+      <h1>Complete your invitation</h1>
+      <p class="intro">Verify your invited email, choose a password and activate your restaurant staff account.</p>
+      <form data-accept-invitation>
+        <label for="full_name">Your name</label>
+        <input id="full_name" name="full_name" autocomplete="name" required minlength="2" maxlength="100">
+        <label for="mobile_number">Mobile number (with country code)</label>
+        <input id="mobile_number" name="mobile_number" type="tel" autocomplete="tel" placeholder="+91 98765 43210" required minlength="8" maxlength="20" pattern="^[+0-9() -]{8,20}$">
+        <label for="password">Create password</label>
+        <input id="password" name="password" type="password" autocomplete="new-password" required minlength="8">
+        <label for="confirm_password">Confirm password</label>
+        <input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" required minlength="8">
+        <p class="notice" data-message hidden role="status" aria-live="polite"></p>
+        <button type="submit">Accept invitation</button>
+      </form>
+      <p class="back"><a href="login.html">Already activated? Log in</a></p>
+    </section>
+    <footer><a href="mailto:support@funtastikpos.co.in">support@funtastikpos.co.in</a></footer>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script src="accept-invitation.js"></script>
+</body>
+</html>
