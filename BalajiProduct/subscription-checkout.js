@@ -62,6 +62,12 @@
    }
    if(!plans.length)throw new Error("No subscription plans are currently available. Please contact support at support@funtastikpos.co.in.");
    plan.replaceChildren(...plans.map(x=>option(x.id,x.name)));
+   const requestedCode = new URLSearchParams(window.location.search).get("plan");
+   let savedCode = "";
+   try { savedCode = window.localStorage.getItem("funtastik.pendingPlanCode") || ""; } catch (_) {}
+   const preferredCode = /^[a-z0-9_]{2,40}$/.test(requestedCode || "") ? requestedCode : savedCode;
+   const preferredPlan = plans.find(x => x.code === preferredCode);
+   if (preferredPlan) plan.value = preferredPlan.id;
    plan.disabled=false;
    period.disabled=false;
    updatePrice();
@@ -90,6 +96,7 @@
       await invoke({action:"verify_payment",order_id:response.razorpay_order_id,payment_id:response.razorpay_payment_id,signature:response.razorpay_signature});
       say(period.value==="trial"?"₹39 payment verified. Your 7-day paid trial is active.":"Payment verified. Your subscription is active and POS access is enabled.","success");
       button.textContent="Subscription activated";
+      try { window.localStorage.removeItem("funtastik.pendingPlanCode"); } catch (_) {}
      }catch(err){
       say("Payment submitted. We are confirming it securely; access will activate automatically after Razorpay verification. Please do not pay again. Refresh this page shortly to check status.","success");
      }
