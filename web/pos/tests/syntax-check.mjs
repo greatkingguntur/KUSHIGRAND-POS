@@ -14,8 +14,8 @@ for (const file of modules) {
 
 const html = readFileSync(join(root, "index.html"), "utf8");
 assert.match(html, /type="module"/, "Web POS entry point must use an ES module");
-assert.match(html, /checkout\\.razorpay\\.com\\/v1\\/checkout\\.js/, "Web POS must load Razorpay Checkout for browser payments");
-assert.match(html, /deviceToken:result\\.device_token/, "Web POS must pass the ephemeral terminal credential to Billing POS");
+assert.ok(html.includes("https://checkout.razorpay.com/v1/checkout.js"), "Web POS must load Razorpay Checkout for browser payments");
+assert.match(html, /deviceToken:result\.device_token/, "Web POS must pass the ephemeral terminal credential to Billing POS");
 assert.doesNotMatch(html, /service[_ -]?role\\s*[:=]\\s*["\x27][^"\x27]+/i, "Browser entry point must not embed a service-role credential");
 const inline = html.match(/<script type="module">([\s\S]*?)<\/script>/);
 assert.ok(inline, "Expected browser module script");
