@@ -7,6 +7,7 @@
  const form=section.querySelector("[data-subscription-form]");
  const restaurant=form.elements.restaurant_id,plan=form.elements.plan_id,period=form.elements.billing_period;
  const price=section.querySelector("[data-plan-price]"),message=section.querySelector("[data-payment-message]");
+ const button=form.querySelector('button[type="submit"]');
  let plans=[];
  const say=(value,kind="error")=>{message.textContent=value;message.dataset.kind=kind;message.hidden=!value;};
  const selectedPlan=()=>plans.find(p=>p.id===plan.value);
@@ -21,13 +22,28 @@
  };
  async function invoke(body){
   const {data,error}=await client.functions.invoke("razorpay-subscriptions",{body});
-  if(error)throw error;
-  if(data?.error)throw new Error(data.error);
+  if(error){
+   let detail=error.message||"Subscription service request failed.";
+   // Supabase FunctionsHttpError carries the Edge Function Response in error.context.
+   // Surface only the function's safe error code, never response headers or credentials.
+   try{
+    const response=error.context;
+    if(response&&typeof response.clone==="function"){
+     const payload=await response.clone().json();
+     if(typeof payload?.error==="string"&&/^[a-z0-9_]{1,80}$/i.test(payload.error))
+      detail="Subscription service error: "+payload.error;
+    }
+   }catch(_){}
+   throw new Error(detail);
+  }
+  if(data?.error)throw new Error("Subscription service error: "+String(data.error).slice(0,80));
   return data;
  }
  async function init(createdRestaurant){
   section.hidden=false;
   say("");
+  button.disabled=true;
+  plan.disabled=true;
   try{
    const {data:sessionData,error:sessionError}=await client.auth.getSession();
    if(sessionError)throw sessionError;
@@ -49,6 +65,7 @@
    plan.disabled=false;
    period.disabled=false;
    updatePrice();
+   button.disabled=false;
    section.scrollIntoView({behavior:"smooth",block:"start"});
   }catch(error){
    console.error("Subscription checkout initialization failed",error);
@@ -58,7 +75,8 @@
  }
  plan.addEventListener("change",updatePrice);period.addEventListener("change",updatePrice);
  form.addEventListener("submit",async e=>{
-  e.preventDefault();const button=form.querySelector('button[type="submit"]');
+  e.preventDefault();
+  if(button.disabled||!selectedPlan()){say("Subscription plans are still loading. Please refresh and try again.");return;}
   button.disabled=true;button.textContent="Preparing secure checkout…";say("");
   try{
    if(!window.Razorpay)throw new Error("Razorpay Checkout could not load. Please refresh and try again.");
@@ -82,7 +100,7 @@
    checkout.on("payment.failed",()=>say("Payment was not completed. You can retry safely."));
    checkout.open();
   }catch(err){say(err?.message||"Unable to start payment. Please try again.");}
-  finally{button.disabled=false;button.textContent="Continue to secure payment";}
+  finally{button.disabled=!selectedPlan();button.textContent="Continue to secure payment";}
  });
  window.addEventListener("funtastik:restaurant-created",event=>init(event.detail));
  init();
