@@ -21,21 +21,41 @@ export async function loadMenu(client, restaurantId, { includeUnavailable = fals
   if (categoryError) throw categoryError;
   if (itemsResult.error) throw itemsResult.error;
   const items = itemsResult.data || [];
-  const { data: options, error: optionsError } = await client.from("menu_item_options")
-    .select("id,restaurant_id,menu_item_id,option_type,name,price_delta_paise,is_active,sort_order")
-    .eq("restaurant_id", restaurantId)
-    .in("menu_item_id", items.map((item) => item.id).length ? items.map((item) => item.id) : ["00000000-0000-0000-0000-000000000000"])
-    .order("sort_order").order("name");
-  if (optionsError) throw optionsError;
-  const optionsByItem = new Map();
-  for (const option of options || []) {
+  const itemIds = items.map((item) => item.id);
+  const filterIds = itemIds.length ? itemIds : ["00000000-0000-0000-0000-000000000000"];
+  const [optionsResult, groupsResult] = await Promise.all([
+    client.from("menu_item_options")
+      .select("id,restaurant_id,menu_item_id,option_group_id,option_type,name,price_delta_paise,is_active,sort_order")
+      .eq("restaurant_id", restaurantId).in("menu_item_id", filterIds)
+      .order("sort_order").order("name"),
+    client.from("menu_option_groups")
+      .select("id,restaurant_id,menu_item_id,name,option_type,selection_mode,is_required,min_selections,max_selections,sort_order,is_active")
+      .eq("restaurant_id", restaurantId).in("menu_item_id", filterIds)
+      .order("sort_order").order("name"),
+  ]);
+  if (optionsResult.error) throw optionsResult.error;
+  if (groupsResult.error) throw groupsResult.error;
+  const optionsByGroup = new Map();
+  for (const option of optionsResult.data || []) {
     if (!includeUnavailable && !option.is_active) continue;
-    const list = optionsByItem.get(option.menu_item_id) || [];
-    list.push(option); optionsByItem.set(option.menu_item_id, list);
+    const list = optionsByGroup.get(option.option_group_id) || [];
+    list.push(option);
+    optionsByGroup.set(option.option_group_id, list);
+  }
+  const groupsByItem = new Map();
+  for (const group of groupsResult.data || []) {
+    if (!includeUnavailable && !group.is_active) continue;
+    const list = groupsByItem.get(group.menu_item_id) || [];
+    list.push({ ...group, options: optionsByGroup.get(group.id) || [] });
+    groupsByItem.set(group.menu_item_id, list);
   }
   return {
     categories: categories || [],
-    items: items.map((item) => ({ ...item, options: optionsByItem.get(item.id) || [] })),
+    items: items.map((item) => ({
+      ...item,
+      optionGroups: groupsByItem.get(item.id) || [],
+      options: (groupsByItem.get(item.id) || []).flatMap((group) => group.options),
+    })),
   };
 }
 
