@@ -12,17 +12,17 @@ for (const file of htmlFiles) {
   const source = await readFile(file, "utf8");
   const relative = path.relative(root, file);
   for (const [label, pattern] of [
-    ["language", /<html\\b[^>]*\\blang=["'][^"']+["']/i],
-    ["title", /<title>\\s*[^<]+<\\/title>/i],
-    ["description", /<meta\\b[^>]*name=["']description["'][^>]*content=["'][^"']+["']/i],
-    ["viewport", /<meta\\b[^>]*name=["']viewport["']/i],
+    ["language", /<html\b[^>]*\blang=["'][^"']+["']/i],
+    ["title", /<title>\s*[^<]+<\/title>/i],
+    ["description", /<meta\b[^>]*name=["']description["'][^>]*content=["'][^"']+["']/i],
+    ["viewport", /<meta\b[^>]*name=["']viewport["']/i],
   ]) {
     if (!pattern.test(source)) errors.push(`${relative}: missing or empty ${label} metadata`);
   }
-  if (/<img\\b(?![^>]*\\balt=)[^>]*>/i.test(source)) errors.push(`${relative}: image missing alt attribute`);
+  if (/<img\b(?![^>]*\balt=)[^>]*>/i.test(source)) errors.push(`${relative}: image missing alt attribute`);
 
-  const ids = new Set([...source.matchAll(/\\bid=["']([^"']+)["']/gi)].map((match) => match[1]));
-  for (const match of source.matchAll(/\\b(?:href|src)=["']([^"']+)["']/gi)) {
+  const ids = new Set([...source.matchAll(/\bid=["']([^"']+)["']/gi)].map((match) => match[1]));
+  for (const match of source.matchAll(/\b(?:href|src)=["']([^"']+)["']/gi)) {
     const value = match[1].trim();
     if (!value || /^(?:https?:|mailto:|tel:|data:|javascript:|#)/i.test(value)) {
       if (value.startsWith("#") && value.length > 1 && !ids.has(decodeURIComponent(value.slice(1)))) {
@@ -37,7 +37,7 @@ for (const file of htmlFiles) {
       await access(target);
       if (fragment && target.endsWith(".html")) {
         const targetSource = await readFile(target, "utf8");
-        const targetIds = new Set([...targetSource.matchAll(/\\bid=["']([^"']+)["']/gi)].map((item) => item[1]));
+        const targetIds = new Set([...targetSource.matchAll(/\bid=["']([^"']+)["']/gi)].map((item) => item[1]));
         if (!targetIds.has(decodeURIComponent(fragment))) errors.push(`${relative}: ${value} points to a missing fragment`);
       }
     } catch {
