@@ -79,6 +79,8 @@ test("password reset gives a non-enumerating confirmation", async ({ page }) => 
 });
 
 test("paid trial checkout creates one order and verifies before activation success", async ({ page }) => {
+  page.on("pageerror", error => console.log("BROWSER_PAGE_ERROR: " + error.message));
+  page.on("console", message => { if (message.type() === "error") console.log("BROWSER_CONSOLE_ERROR: " + message.text()); });
   await mockSupabaseCdn(page);
   await page.addInitScript(() => {
     localStorage.setItem("mock-auth-session", "1");
@@ -90,6 +92,7 @@ test("paid trial checkout creates one order and verifies before activation succe
     };
   });
   await page.goto("/BalajiProduct/setup-restaurant.html");
+  await expect.poll(() => page.evaluate(() => Boolean(window.__mockClient && window.FUNTASTIK_SUPABASE_CONFIG))).toBe(true);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("funtastik:restaurant-created", { detail: { restaurantId: "restaurant-1", name: "Test Restaurant" } })));
   await expect(page.locator("[data-subscription-checkout]")).toBeVisible();
   await expect(page.locator("[data-plan-price]")).toContainText("₹39");
