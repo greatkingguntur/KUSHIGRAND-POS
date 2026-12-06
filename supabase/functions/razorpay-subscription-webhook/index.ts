@@ -12,7 +12,17 @@ Deno.serve(async(req:Request)=>{
  const eventId=req.headers.get("x-razorpay-event-id");if(!eventId||eventId.length>128||typeof event.event!=="string")return new Response("invalid_event",{status:400});
  const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
  const {error:saveError}=await admin.from("razorpay_subscription_webhook_events").insert({event_id:eventId,event_type:event.event,payload:event});
- if(saveError&&saveError.code!=="23505")return new Response("event_persist_failed",{status:500});
+ if(saveError){
+   if(saveError.code!=="23505")return new Response("event_persist_failed",{status:500});
+   const {data:existing,error:lookupError}=await admin.from("razorpay_subscription_webhook_events")
+     .select("event_type,payload,processed_at").eq("event_id",eventId).maybeSingle();
+   if(lookupError||!existing)return new Response("event_lookup_failed",{status:500});
+   if(existing.event_type!==event.event)return new Response("event_id_conflict",{status:409});
+   if(existing.processed_at)return new Response("accepted",{status:200});
+   // Retry only the originally persisted signed payload, never a replacement body
+   // that reuses an existing provider event ID.
+   event=existing.payload as Record<string,unknown>;
+ }
  if(event.event==="payment.captured"){
    const payload=event.payload as Record<string,unknown>|undefined;
    const box=payload?.payment as Record<string,unknown>|undefined;
