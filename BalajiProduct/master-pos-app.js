@@ -1,0 +1,54 @@
+(function(){
+"use strict";
+const root=document.querySelector('[data-pos-workspace="master"]');if(!root)return;
+const config=window.FUNTASTIK_SUPABASE_CONFIG||{};
+const client=config.url&&config.anonKey&&window.supabase?.createClient?window.supabase.createClient(config.url,config.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
+const $=s=>root.querySelector(s), money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((n||0)/100);
+let restaurantId="",categories=[],items=[],tables=[];
+function message(s,error=false){const el=$("[data-master-message]");if(el){el.textContent=s;el.dataset.error=error?"true":"false";el.hidden=!s;}}
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function load(){
+ const [c,i,t]=await Promise.all([
+  client.from("menu_categories").select("id,name,sort_order,is_active").eq("restaurant_id",restaurantId).order("sort_order"),
+  client.from("menu_items").select("id,category_id,name,description,price_paise,is_available,sort_order").eq("restaurant_id",restaurantId).order("sort_order"),
+  client.from("dining_tables").select("id,name,section,capacity,status,sort_order").eq("restaurant_id",restaurantId).order("sort_order")
+ ]);
+ for(const r of [c,i,t])if(r.error)throw r.error;
+ categories=c.data||[];items=i.data||[];tables=t.data||[];render();
+}
+function render(){
+ const cat=$("[data-category-list]"),item=$("[data-menu-list]"),table=$("[data-table-list]");
+ cat.innerHTML=categories.map(x=>'<div class="master-row"><span>'+esc(x.name)+'</span><button type="button" data-delete-category="'+x.id+'">Delete</button></div>').join("")||'<p class="muted">No categories yet.</p>';
+ item.innerHTML=items.map(x=>'<div class="master-row"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+' · '+esc(categories.find(c=>c.id===x.category_id)?.name||"Uncategorised")+'</small></span><button type="button" data-toggle-item="'+x.id+'">'+(x.is_available?"Mark unavailable":"Make available")+'</button></div>').join("")||'<p class="muted">No menu items yet.</p>';
+ table.innerHTML=tables.map(x=>'<div class="master-row"><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.section)+' · '+x.capacity+' seats · '+esc(x.status)+'</small></span><button type="button" data-delete-table="'+x.id+'">Delete</button></div>').join("")||'<p class="muted">No tables configured yet.</p>';
+ const select=$("[name=item_category]");select.innerHTML='<option value="">No category</option>'+categories.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("");
+ root.querySelectorAll("[data-delete-category]").forEach(b=>b.onclick=()=>remove("menu_categories",b.dataset.deleteCategory,"Category"));
+ root.querySelectorAll("[data-delete-table]").forEach(b=>b.onclick=()=>remove("dining_tables",b.dataset.deleteTable,"Table"));
+ root.querySelectorAll("[data-toggle-item]").forEach(b=>b.onclick=async()=>{const x=items.find(v=>v.id===b.dataset.toggleItem);await save(client.from("menu_items").update({is_available:!x.is_available,updated_at:new Date().toISOString()}).eq("restaurant_id",restaurantId).eq("id",x.id),"Menu availability updated.");});
+}
+async function save(query,success){message("Saving…");const {error}=await query;if(error){message(error.message,true);return;}message(success);await load();}
+async function remove(table,id,label){if(!window.confirm("Delete this "+label.toLowerCase()+"?"))return;await save(client.from(table).delete().eq("restaurant_id",restaurantId).eq("id",id),label+" deleted.");}
+function init(){
+ if(!client){message("Account service unavailable.",true);return;}
+ restaurantId=root.dataset.restaurantId||"";
+ if(!restaurantId)return;
+ ["[data-category-form]","[data-item-form]","[data-table-form]"].forEach(sel=>$(sel).addEventListener("submit",async e=>{
+  e.preventDefault();const form=e.currentTarget,fd=new FormData(form);
+  if(sel==="[data-category-form]"){
+   await save(client.from("menu_categories").insert({restaurant_id:restaurantId,name:String(fd.get("name")).trim()}),"Category created.");
+  }else if(sel==="[data-item-form]"){
+   const price=Math.round(Number(fd.get("price"))*100);
+   if(!Number.isSafeInteger(price)||price<0){message("Enter a valid item price.",true);return;}
+   await save(client.from("menu_items").insert({restaurant_id:restaurantId,category_id:fd.get("category_id")||null,name:String(fd.get("name")).trim(),description:String(fd.get("description")||""),price_paise:price}),"Menu item created.");
+  }else{
+   const capacity=Number(fd.get("capacity"));
+   if(!Number.isInteger(capacity)||capacity<1||capacity>100){message("Capacity must be between 1 and 100.",true);return;}
+   await save(client.from("dining_tables").insert({restaurant_id:restaurantId,name:String(fd.get("name")).trim(),section:String(fd.get("section")||"Main").trim(),capacity}),"Table created.");
+  }
+  form.reset();
+ }));
+ load().catch(e=>message(e.message||"Could not load restaurant setup.",true));
+}
+document.addEventListener("funtastik:workspace-ready",init);
+if(root.dataset.restaurantId)init();
+})();
