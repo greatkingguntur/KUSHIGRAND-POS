@@ -269,6 +269,29 @@ void main() {
     expect((await tables.getAvailableTables(actor: owner)).map((row) => row['id']), contains(second));
   });
 
+  test('reservation cannot be created on a table or merged group with an active order', () async {
+    final first = await tables.saveTable(actor: owner, name: 'Occupied-R1', capacity: 4);
+    final second = await tables.saveTable(actor: owner, name: 'Occupied-R2', capacity: 4);
+    final third = await tables.saveTable(actor: owner, name: 'Free-R3', capacity: 4);
+    await tables.mergeTables(actor: owner, primaryTableId: first, tableIds: [first, second]);
+    await orders.createOrder(actor: owner, idempotencyKey: 'occupied-reservation-order',
+      orderType: 'dine_in', tableId: first,
+      lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]);
+    final at = DateTime.now().add(const Duration(hours: 2));
+
+    await expectLater(tables.createReservation(actor: owner,
+      idempotencyKey: 'reserve-occupied-primary', guestName: 'Guest', partySize: 2,
+      reservationAt: at, tableId: first), throwsA(isA<StateError>()));
+    await expectLater(tables.createReservation(actor: owner,
+      idempotencyKey: 'reserve-occupied-secondary', guestName: 'Guest', partySize: 2,
+      reservationAt: at, tableId: second), throwsA(isA<StateError>()));
+
+    final availableReservation = await tables.createReservation(actor: owner,
+      idempotencyKey: 'reserve-free-table', guestName: 'Free Guest', partySize: 2,
+      reservationAt: at, tableId: third);
+    expect(availableReservation, isNotEmpty);
+  });
+
   test('reservation supports multiple tables and validates combined capacity and conflicts', () async {
     final first = await tables.saveTable(actor: owner, name: 'R-M1', capacity: 4);
     final second = await tables.saveTable(actor: owner, name: 'R-M2', capacity: 4);

@@ -464,6 +464,23 @@ class DiningTableRepository {
           "SELECT id, capacity FROM dining_tables WHERE id IN ($placeholders) AND is_active = 1 AND operational_status = 'ready'",
           selectedIds);
         if (selected.length != selectedIds.length) throw StateError('One or more selected tables are unavailable.');
+        final selectedPlaceholders = List.filled(selectedIds.length, '?').join(',');
+        final occupied = await txn.rawQuery('''
+          SELECT id FROM orders
+          WHERE status NOT IN ('completed', 'cancelled')
+            AND table_id IN (
+              SELECT id FROM dining_tables
+              WHERE id IN ($selectedPlaceholders)
+                OR merge_group_id IN (
+                  SELECT merge_group_id FROM dining_tables
+                  WHERE id IN ($selectedPlaceholders) AND merge_group_id IS NOT NULL
+                )
+            )
+          LIMIT 1
+        ''', [...selectedIds, ...selectedIds]);
+        if (occupied.isNotEmpty) {
+          throw StateError('One or more selected tables already have an active order.');
+        }
         final capacity = selected.fold<int>(0, (sum, row) => sum + (row['capacity'] as int));
         if (capacity < partySize) throw StateError('Selected tables seat $capacity guests, but this reservation needs $partySize. Select another table.');
         final start = reservationAt.toUtc().millisecondsSinceEpoch;
