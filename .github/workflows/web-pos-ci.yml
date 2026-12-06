@@ -1,4 +1,5 @@
 name: Web POS CI
+# Validate the updated browser payment recovery branch
 
 on:
   pull_request:
