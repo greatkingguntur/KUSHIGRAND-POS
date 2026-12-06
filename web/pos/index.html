@@ -11,6 +11,7 @@
 </head>
 <body>
 <header class="top"><div class="brand">FUNTASTIK POS<small>WEB WORKSPACE</small></div><button id="signOut" class="secondary hidden">Sign out</button></header>
+<script src="../../BalajiProduct/supabase-config.js"></script>
 <main class="wrap">
 <section id="setup" class="card narrow">
 <div class="eyebrow">Secure connection</div><h1>Connect Funtastik</h1>
@@ -25,7 +26,10 @@
 <div class="field"><label for="email">Email</label><input id="email" type="email" required autocomplete="username"></div>
 <div class="field"><label for="password">Password</label><input id="password" type="password" required autocomplete="current-password"></div>
 <button id="loginButton" type="submit" style="width:100%">Sign in</button>
-</form><div id="loginMessage" aria-live="polite"></div>
+</form>
+<button id="googleLogin" type="button" class="secondary" style="width:100%;margin-top:10px">Continue with Google</button>
+<p class="muted">New to Funtastik? <a href="../../BalajiProduct/signup.html">Create an account</a> · <a href="../../BalajiProduct/forgot-password.html">Forgot password?</a></p>
+<div id="loginMessage" aria-live="polite"></div>
 </section>
 <section id="restaurants" class="card hidden">
 <div class="eyebrow">Your account</div><h1>Select a restaurant</h1><p>Only active restaurant memberships are listed.</p><div id="restaurantList"></div><div id="restaurantMessage" aria-live="polite"></div>
@@ -103,6 +107,10 @@ $('loginForm').addEventListener('submit',async event=>{
  }catch(error){message('loginMessage',error.message||'Sign-in failed.','error');}
  finally{$('loginButton').disabled=false;}
 });
+$('googleLogin').addEventListener('click',async()=>{
+ $('googleLogin').disabled=true;message('loginMessage','Redirecting to secure Google sign-in…','notice');
+ try{const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:new URL('../../BalajiProduct/login.html',window.location.href).href,queryParams:{prompt:'select_account'}}});if(error)throw error;}catch(error){message('loginMessage',error.message||'Google sign-in could not start.','error');$('googleLogin').disabled=false;}
+});
 $('enrollButton').addEventListener('click',async()=>{
  $('enrollButton').disabled=true;show('enrolled',false);message('terminalMessage','Validating access and registering browser terminal…','notice');
  try{
@@ -122,8 +130,24 @@ $('enrollButton').addEventListener('click',async()=>{
  finally{$('enrollButton').disabled=false;}
 });
 $('signOut').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;selectedRestaurant=null;show('terminal',false);show('restaurants',false);show('signOut',false);show('login',true);});
-const saved=localStorage.getItem(CONFIG_KEY);
-if(saved){try{const config=JSON.parse(saved);configure(config.url,config.key);show('setup',false);const {data}=await supabase.auth.getSession();session=data.session;if(session?.user?.email_confirmed_at){showSignedIn();await loadRestaurants();}else show('login',true);}catch{localStorage.removeItem(CONFIG_KEY);}}
+let config=null;
+try{config=JSON.parse(localStorage.getItem(CONFIG_KEY)||"null");}catch{}
+if(!config?.url||!(config.key||config.anonKey)){
+ const websiteConfig=window.FUNTASTIK_SUPABASE_CONFIG||{};
+ if(websiteConfig.url&&websiteConfig.anonKey)config={url:websiteConfig.url,key:websiteConfig.anonKey};
+}
+if(config?.url&&(config.key||config.anonKey)){
+ const key=config.key||config.anonKey;
+ try{
+  configure(config.url,key);
+  localStorage.setItem(CONFIG_KEY,JSON.stringify({url:config.url,key}));
+  show('setup',false);
+  const {data,error}=await supabase.auth.getSession();if(error)throw error;
+  session=data.session;
+  if(session?.user?.email_confirmed_at){showSignedIn();await loadRestaurants();}
+  else show('login',true);
+ }catch(error){message('setupMessage',error.message||'Unable to connect to Funtastik account services.','error');show('setup',true);}
+}
 </script>
 </body>
 </html>
