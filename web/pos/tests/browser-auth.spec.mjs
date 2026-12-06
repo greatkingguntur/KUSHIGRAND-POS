@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-async function mockSupabase(page,{verified=true,oauth=false}={}){
+async function mockSupabase(page,{verified=true,oauth=false,persisted=false}={}){
  await page.route("https://esm.sh/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"export function createClient(){return window.__fakeSupabaseClient;}"}));
  await page.addInitScript(({verified,oauth})=>{
   const user={id:"user-1",email:"owner@example.com",email_confirmed_at:verified?"2026-12-07T00:00:00Z":null};
@@ -8,7 +8,7 @@ async function mockSupabase(page,{verified=true,oauth=false}={}){
   const query={select(){return this;},eq(){return this;},order(){return this;},limit(){return this;},then(resolve){resolve({data:[membership],error:null});}};
   window.__fakeSupabaseClient={
    auth:{
-    getSession:async()=>({data:{session:null},error:null}),
+    getSession:async()=>({data:{session:persisted?session:null},error:null}),
     signInWithPassword:async()=>({data:{session},error:null}),
     getUser:async()=>({data:{user},error:null}),
     signInWithOAuth:async({options})=>{window.__oauthRedirect=options.redirectTo;return {error:null};},
@@ -53,4 +53,13 @@ test("Google OAuth returns to the current Web POS URL",async({page})=>{
  await page.locator("#googleLogin").click();
  const redirect=await page.evaluate(()=>window.__oauthRedirect);
  expect(redirect).toBe(page.url());
+});
+
+test("Web POS restores a verified persistent Supabase session without asking for login",async({page})=>{
+ await mockSupabase(page,{verified:true,persisted:true});
+ await page.goto("/web/pos/index.html");
+ await connectWebPos(page);
+ await expect(page.locator("#login")).toBeHidden();
+ await expect(page.locator("#restaurants")).toBeVisible();
+ await expect(page.getByText("Demo Restaurant")).toBeVisible();
 });
