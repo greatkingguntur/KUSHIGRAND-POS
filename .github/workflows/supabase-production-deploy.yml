@@ -74,6 +74,7 @@ jobs:
             super-admin-restaurants
             sync-batch
             sync-changes
+            web-pos-terminal
           )
           for function in "${functions[@]}"; do
             echo "Deploying $function"
