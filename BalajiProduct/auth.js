@@ -17,7 +17,7 @@
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
     });
   }
-  const oauthRedirect = new URL("setup-restaurant.html", window.location.href).href;
+  const oauthRedirect = new URL("dashboard.html", window.location.href).href;
   document.querySelectorAll("[data-google-auth]").forEach((button) => {
     button.addEventListener("click", async () => {
       if (!client) {
@@ -98,7 +98,7 @@
           });
           if (error) throw error;
           if (result.session) {
-            window.location.href = "setup-restaurant.html";
+            window.location.href = "dashboard.html";
             return;
           }
           message(form, "Account created. Check your inbox and verify your email before logging in.", "success");
@@ -112,7 +112,7 @@
             await client.auth.signOut();
             throw new Error("Please verify your email using the link we sent you.");
           }
-          window.location.href = "setup-restaurant.html";
+          window.location.href = "dashboard.html";
         } else if (form.dataset.auth === "reset") {
           const { error } = await client.auth.resetPasswordForEmail(data.email.trim(), {
             redirectTo: new URL("update-password.html", window.location.href).href
