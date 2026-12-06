@@ -28,6 +28,7 @@ function init(){
  if(initialized)return;initialized=true;
  if(!client){message("Account service unavailable.",true);return;}
  rid=root.dataset.restaurantId||"";if(!rid)return;
+ window.addEventListener("funtastik:workspace-refresh",()=>load().catch(e=>message(e.message||"Realtime refresh failed.",true)));
  $("[data-kitchen-queue]").addEventListener("click",e=>{const b=e.target.closest("button[data-item]");if(b)update(b.dataset.item,b.dataset.status);});
  $("[data-kitchen-refresh]").onclick=()=>load().then(()=>message("Kitchen queue refreshed.")).catch(e=>message(e.message,true));
  load().catch(e=>message(e.message||"Could not load kitchen tickets.",true));

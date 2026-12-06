@@ -18,6 +18,7 @@ function selectOrder(id){selected=orders.find(x=>x.id===id)||null;if(!selected)r
 async function refresh(){const {data,error}=await client.from("restaurant_orders").select("id,order_number,status,table_id,subtotal_paise,discount_paise,tax_paise,total_paise,created_at,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,status,special_instructions)").eq("restaurant_id",rid).in("status",["submitted","accepted","preparing","ready","served"]).order("created_at",{ascending:true}).limit(100);if(error)throw error;orders=data||[];renderOrders();if(selected&&!orders.some(x=>x.id===selected.id)){selected=null;$("[data-selected-order]").hidden=true;}else if(selected){selected=orders.find(x=>x.id===selected.id);renderItems();}}
 function resetWorkspace(){selected=null;payments=[];$("[data-selected-order]").hidden=true;renderOrders();}
 async function init(){if(!client){msg("Account service unavailable.",true);return;}rid=root.dataset.restaurantId||"";if(!rid)return;
+window.addEventListener("funtastik:workspace-refresh",()=>refresh().catch(e=>msg(e.message||"Realtime refresh failed.",true)));
 $("[name=discount]").oninput=updateTotals;$("[name=tax_mode]").onchange=()=>{$("[name=tax_rate]").disabled=$("[name=tax_mode]").value==="none";updateTotals();};$("[name=tax_rate]").oninput=updateTotals;
 $("[data-add-payment]").onclick=()=>{payments.push({method:"upi",amount_paise:0});renderPayments();};
 $("[data-refresh-billing]").onclick=()=>refresh().then(()=>msg("Orders refreshed.")).catch(e=>msg(e.message,true));
