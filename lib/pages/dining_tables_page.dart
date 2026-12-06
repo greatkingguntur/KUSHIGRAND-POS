@@ -71,9 +71,44 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
     }
   }
 
+  (double, double) _nextFloorPlanPosition({String? targetSectionId}) {
+    final occupied = tables.where((t) =>
+      (t['section_id'] as String? ?? 'default-main-floor') ==
+      (targetSectionId ?? 'default-main-floor')).map((t) => (
+        (t['position_x'] as num?)?.toDouble() ?? 0,
+        (t['position_y'] as num?)?.toDouble() ?? 0,
+      )).toList();
+
+    // New tables use a spaced grid rather than sharing the default (0, 0)
+    // position. Keep coordinates normalized so the floor plan remains
+    // responsive and can expand its canvas when more rows are needed.
+    for (var row = 0; row < 100; row++) {
+      for (var column = 0; column < 4; column++) {
+        final x = 0.06 + column * 0.22;
+        final y = 0.06 + row * 0.18;
+        if (y > 0.94) break;
+        final overlaps = occupied.any((point) =>
+          (point.$1 - x).abs() < 0.12 && (point.$2 - y).abs() < 0.12);
+        if (!overlaps) return (x, y);
+      }
+    }
+    // A full normalized grid is exceptionally large; preserve a valid
+    // position and let the user reposition it with the floor-plan drag UI.
+    return (0.06, 0.06);
+  }
+
   Future<void> editTable({Map<String, Object?>? table}) async {
+    final targetSectionId = table?['section_id'] as String? ??
+      sectionId ?? (sections.isEmpty ? 'default-main-floor' : sections.first['id'] as String);
+    final initialPosition = table == null
+      ? _nextFloorPlanPosition(targetSectionId: targetSectionId)
+      : (
+          (table['position_x'] as num?)?.toDouble() ?? 0.06,
+          (table['position_y'] as num?)?.toDouble() ?? 0.06,
+        );
     final result = await showDialog<_TableForm>(context: context,
-      builder: (_) => _TableEditor(table: table, sections: sections));
+      builder: (_) => _TableEditor(table: table, sections: sections,
+        initialX: initialPosition.$1, initialY: initialPosition.$2));
     if (!mounted || result == null) return;
     try {
       await repository.saveTable(actor: widget.actor, id: table?['id'] as String?,
@@ -474,8 +509,9 @@ class _TableForm {
 }
 
 class _TableEditor extends StatefulWidget {
-  const _TableEditor({this.table, required this.sections});
+  const _TableEditor({this.table, required this.sections, required this.initialX, required this.initialY});
   final Map<String, Object?>? table; final List<Map<String, Object?>> sections;
+  final double initialX, initialY;
   @override State<_TableEditor> createState() => _TableEditorState();
 }
 class _TableEditorState extends State<_TableEditor> {
@@ -486,8 +522,8 @@ class _TableEditorState extends State<_TableEditor> {
     final t = widget.table;
     name = TextEditingController(text: t?['name'] as String? ?? '');
     capacity = TextEditingController(text: (t?['capacity'] as int? ?? 2).toString());
-    x = TextEditingController(text: ((t?['position_x'] as num?)?.toDouble() ?? 0).toString());
-    y = TextEditingController(text: ((t?['position_y'] as num?)?.toDouble() ?? 0).toString());
+    x = TextEditingController(text: ((t?['position_x'] as num?)?.toDouble() ?? widget.initialX).toString());
+    y = TextEditingController(text: ((t?['position_y'] as num?)?.toDouble() ?? widget.initialY).toString());
     section = t?['section_id'] as String? ?? (widget.sections.isEmpty ? null : widget.sections.first['id'] as String);
     shape = t?['shape'] as String? ?? 'rectangle';
   }
