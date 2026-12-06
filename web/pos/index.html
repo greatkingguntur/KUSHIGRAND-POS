@@ -25,7 +25,10 @@
 <div class="field"><label for="email">Email</label><input id="email" type="email" required autocomplete="username"></div>
 <div class="field"><label for="password">Password</label><input id="password" type="password" required autocomplete="current-password"></div>
 <button id="loginButton" type="submit" style="width:100%">Sign in</button>
-</form><div id="loginMessage" aria-live="polite"></div>
+</form>
+<button id="googleLogin" type="button" class="secondary" style="width:100%;margin-top:10px">Continue with Google</button>
+<p class="muted">New to Funtastik? <a href="../../BalajiProduct/signup.html">Create an account</a> · <a href="../../BalajiProduct/forgot-password.html">Forgot password?</a></p>
+<div id="loginMessage" aria-live="polite"></div>
 </section>
 <section id="restaurants" class="card hidden">
 <div class="eyebrow">Your account</div><h1>Select a restaurant</h1><p>Only active restaurant memberships are listed.</p><div id="restaurantList"></div><div id="restaurantMessage" aria-live="polite"></div>
@@ -49,7 +52,8 @@
   <div class="workspace"><strong>Menu items</strong><form id="itemForm"><div class="field"><label for="itemName">Item name</label><input id="itemName" maxlength="120" required></div><div class="field"><label for="itemPrice">Price (₹)</label><input id="itemPrice" type="number" min="0" step="0.01" required></div><div class="field"><label for="itemCategory">Category</label><select id="itemCategory"></select></div><button type="submit">Add menu item</button></form><div id="itemList"></div></div>
   <div class="workspace"><strong>Dining floor</strong><form id="tableForm"><div class="field"><label for="tableName">Table name</label><input id="tableName" maxlength="40" required></div><div class="field"><label for="tableSection">Section</label><input id="tableSection" maxlength="60" value="Main"></div><div class="field"><label for="tableCapacity">Seats</label><input id="tableCapacity" type="number" min="1" max="100" value="2" required></div><button type="submit">Add table</button></form><div id="tableList"></div></div>
  </div>
-</section>\n</main>
+</section>
+</main>
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 const CONFIG_KEY='funtastik.webpos.supabase.v1';
@@ -102,6 +106,10 @@ $('loginForm').addEventListener('submit',async event=>{
   showSignedIn();await loadRestaurants();
  }catch(error){message('loginMessage',error.message||'Sign-in failed.','error');}
  finally{$('loginButton').disabled=false;}
+});
+$('googleLogin').addEventListener('click',async()=>{
+ $('googleLogin').disabled=true;message('loginMessage','Redirecting to secure Google sign-in…','notice');
+ try{const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:new URL('../../BalajiProduct/login.html',window.location.href).href,queryParams:{prompt:'select_account'}}});if(error)throw error;}catch(error){message('loginMessage',error.message||'Google sign-in could not start.','error');$('googleLogin').disabled=false;}
 });
 $('enrollButton').addEventListener('click',async()=>{
  $('enrollButton').disabled=true;show('enrolled',false);message('terminalMessage','Validating access and registering browser terminal…','notice');
