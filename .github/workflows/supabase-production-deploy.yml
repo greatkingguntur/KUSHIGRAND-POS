@@ -105,5 +105,5 @@ jobs:
             "RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET=$RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET" \
             --project-ref "$SUPABASE_PROJECT_REF" \
             --yes
-          supabase functions deploy razorpay-subscriptions --project-ref "$SUPABASE_PROJECT_REF"
-          supabase functions deploy razorpay-subscription-webhook --project-ref "$SUPABASE_PROJECT_REF"
+          supabase functions deploy razorpay-subscriptions --project-ref "$SUPABASE_PROJECT_REF" --yes
+          supabase functions deploy razorpay-subscription-webhook --project-ref "$SUPABASE_PROJECT_REF" --yes
