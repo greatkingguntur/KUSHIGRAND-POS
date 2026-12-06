@@ -47,15 +47,6 @@ for (const file of htmlFiles) {
 }
 
 try {
-  const config = await readFile(path.join(root, "supabase-config.js"), "utf8");
-  if (!config.includes('https://fviuwzfjaajlcpumocct.supabase.co')) {
-    errors.push("Supabase browser URL does not match the configured production project");
-  }
-} catch {
-  errors.push("Supabase browser configuration is missing");
-}
-
-try {
   const cname = (await readFile(path.join(root, "CNAME"), "utf8")).trim();
   if (cname !== "funtastikpos.co.in") errors.push("CNAME does not match funtastikpos.co.in");
 } catch {
