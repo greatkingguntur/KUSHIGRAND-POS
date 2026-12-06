@@ -109,7 +109,7 @@ create table if not exists public.restaurant_order_items (
   updated_at timestamptz not null default now(),
   unique (restaurant_id,id),
   foreign key (restaurant_id,order_id) references public.restaurant_orders(restaurant_id,id) on delete cascade,
-  foreign key (menu_item_id) references public.menu_items(id) on delete set null
+  foreign key (restaurant_id,menu_item_id) references public.menu_items(restaurant_id,id) on delete restrict
 );
 create index if not exists restaurant_order_items_order_idx on public.restaurant_order_items(restaurant_id,order_id,status);
 
