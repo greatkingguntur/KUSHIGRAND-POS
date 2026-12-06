@@ -83,6 +83,12 @@ class SyncInboxProcessor {
               throw const FormatException('Unsupported cloud command. No command handler is registered.');
             } else if (event['operation'] == 'upsert') {
               switch (event['entity_type']) {
+              case 'menu_category':
+                await _applyMenuCategory(txn, decoded);
+                break;
+              case 'menu_item':
+                await _applyMenuItem(txn, decoded);
+                break;
               case 'dining_table_section':
                 await _applyDiningTableSection(txn, event, decoded);
                 break;
@@ -2103,6 +2109,74 @@ class SyncInboxProcessor {
   /// Applies only reversible catalogue tombstones. Financial and historical
   /// records are immutable: order/payment/refund deletion must use their
   /// dedicated cancellation, void or refund lifecycle instead.
+  Future<void> _applyMenuCategory(Transaction txn, Map<String, dynamic> payload) async {
+    final id = payload['id'];
+    final name = payload['name'];
+    final sortOrder = payload['sort_order'];
+    final created = payload['created_at_utc_ms'];
+    final updated = payload['updated_at_utc_ms'];
+    if (id is! String || id.isEmpty || name is! String || name.trim().isEmpty ||
+        sortOrder is! int || updated is! int) {
+      throw const FormatException('Menu category sync payload is invalid.');
+    }
+    final existing = await txn.query('categories', where: 'id = ?', whereArgs: [id], limit: 1);
+    final values = {
+      'name': name.trim(), 'sort_order': sortOrder,
+      'is_active': payload['is_active'] == false ? 0 : 1,
+      'updated_at_utc_ms': updated,
+    };
+    if (existing.isEmpty) {
+      await txn.insert('categories', {
+        'id': id, ...values, 'created_at_utc_ms': created is int ? created : updated,
+      });
+    } else {
+      await txn.update('categories', values, where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
+  Future<void> _applyMenuItem(Transaction txn, Map<String, dynamic> payload) async {
+    final id = payload['id'];
+    final name = payload['name'];
+    final price = payload['price_paise'];
+    final tax = payload['tax_rate_basis_points'];
+    final sortOrder = payload['sort_order'];
+    final updated = payload['updated_at_utc_ms'];
+    if (id is! String || id.isEmpty || name is! String || name.trim().isEmpty ||
+        price is! int || price < 0 || tax is! int || tax < 0 || tax > 10000 ||
+        sortOrder is! int || updated is! int) {
+      throw const FormatException('Menu item sync payload is invalid.');
+    }
+    final categoryId = payload['category_id'];
+    if (categoryId != null && categoryId is! String) {
+      throw const FormatException('Menu item category identity is invalid.');
+    }
+    if (categoryId is String) {
+      final category = await txn.query('categories', columns: ['id'],
+        where: 'id = ? AND is_active = 1', whereArgs: [categoryId], limit: 1);
+      if (category.isEmpty) {
+        throw const SyncDependencyPending('Waiting for the menu category before applying its item.');
+      }
+    }
+    final created = payload['created_at_utc_ms'];
+    final values = {
+      'category_id': categoryId, 'name': name.trim(),
+      'description': payload['description'], 'sku': payload['sku'],
+      'price_paise': price, 'tax_rate_basis_points': tax,
+      'is_vegetarian': payload['is_vegetarian'] == true ? 1 : 0,
+      'is_available': payload['is_available'] == false ? 0 : 1,
+      'sort_order': sortOrder, 'needs_review': 0,
+      'updated_at_utc_ms': updated,
+    };
+    final existing = await txn.query('menu_items', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (existing.isEmpty) {
+      await txn.insert('menu_items', {
+        'id': id, ...values, 'created_at_utc_ms': created is int ? created : updated,
+      });
+    } else {
+      await txn.update('menu_items', values, where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
   Future<void> _applyDelete(
     Transaction txn,
     Map<String, Object?> event,
