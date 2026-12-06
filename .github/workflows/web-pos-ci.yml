@@ -26,3 +26,12 @@ jobs:
         run: node web/pos/tests/syntax-check.mjs
       - name: Test Web POS menu repositories
         run: node --test web/pos/tests/*.test.mjs
+      - name: Install browser test dependency
+        working-directory: web/pos
+        run: npm install --no-save --no-package-lock --no-audit --no-fund @playwright/test@1.55.0
+      - name: Install Chromium
+        working-directory: web/pos
+        run: npx playwright install --with-deps chromium
+      - name: Run Web POS browser authentication tests
+        working-directory: web/pos
+        run: npx playwright test
