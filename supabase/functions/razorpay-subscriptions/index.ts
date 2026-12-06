@@ -8,8 +8,7 @@ Deno.serve(async(req:Request)=>{
   if(req.method!=="POST") return json(405,{error:"method_not_allowed"});
   const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const keyId=Deno.env.get("RAZORPAY_KEY_ID"),keySecret=Deno.env.get("RAZORPAY_KEY_SECRET");
-  if(!url||!anon||!service||!keyId||!keySecret) return json(503,{error:"payment_service_not_configured"});
-  if(!keyId.startsWith("rzp_test_")&&!keyId.startsWith("rzp_live_")) return json(503,{error:"invalid_razorpay_key_configuration"});
+  if(!url||!anon||!service) return json(503,{error:"server_not_configured"});
   const auth=req.headers.get("Authorization");
   if(!auth?.startsWith("Bearer ")) return json(401,{error:"authentication_required"});
   const user=createClient(url,anon,{global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}});
@@ -51,8 +50,12 @@ Deno.serve(async(req:Request)=>{
       .select("id,code,name,description,monthly_price_paise,annual_price_paise,trial_days,trial_price_paise,max_devices,max_staff,features")
       .eq("is_active",true).order("monthly_price_paise");
     if(planError) return json(500,{error:"plan_lookup_failed"});
-    return json(200,{restaurants:members??[],plans:plans??[]});
+    const subscriptionExempt=(members??[]).some((m:any)=>m.restaurants?.status==="active" && m.role==="owner" && (m as any).restaurant_id);
+    const isFounder=String(userData.user.email??"").toLowerCase()==="yashvelamala@gmail.com";
+    return json(200,{restaurants:members??[],plans:plans??[],subscription_exempt:isFounder && subscriptionExempt});
   }
+  if(!keyId||!keySecret) return json(503,{error:"payment_service_not_configured"});
+  if(!keyId.startsWith("rzp_test_")&&!keyId.startsWith("rzp_live_")) return json(503,{error:"invalid_razorpay_key_configuration"});
   if(body.action!=="create_order"||typeof body.restaurant_id!=="string"||
      typeof body.plan_id!=="string"||!["trial","monthly","annual"].includes(String(body.billing_period)))
     return json(400,{error:"invalid_subscription_order"});
