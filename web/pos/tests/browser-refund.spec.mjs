@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 test("Billing POS sends online refunds to Razorpay and reconciles processed result",async({page})=>{
  await page.route("https://esm.sh/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"export function createClient(){return window.__fakeSupabaseClient;}"}));
+ await page.route("**/BalajiProduct/supabase-config.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.FUNTASTIK_SUPABASE_CONFIG={url:\"https://demo.supabase.co\",anonKey:\"public-test-key\"};"}));
  await page.route("https://checkout.razorpay.com/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.Razorpay=window.Razorpay||class{};"}));
  await page.addInitScript(()=>{
   const user={id:"owner-1",email:"owner@example.com",email_confirmed_at:"2026-12-07T00:00:00Z"},session={access_token:"token",user};
