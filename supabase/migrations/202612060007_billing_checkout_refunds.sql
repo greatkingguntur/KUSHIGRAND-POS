@@ -67,9 +67,9 @@ begin
  if exists(select 1 from public.payment_transactions where restaurant_id=p_restaurant_id and idempotency_key like p_idempotency_key||':%') then
    raise exception 'Checkout reference already used' using errcode='23505';
  end if;
- for v_payment in select value from jsonb_array_elements(p_payments) loop
+ for v_payment in select value,ordinality from jsonb_array_elements(p_payments) with ordinality as p(value,ordinality) loop
    v_method:=v_payment.value->>'method'; v_amount:=(v_payment.value->>'amount_paise')::integer;
-   v_key:=p_idempotency_key||':'||substr(md5(v_method||':'||v_amount::text||':'||coalesce(v_payment.value->>'reference','')),1,24);
+   v_key:=p_idempotency_key||':'||substr(md5(v_payment.ordinality::text||':'||v_method||':'||v_amount::text||':'||coalesce(v_payment.value->>'reference','')),1,24);
    insert into public.payment_transactions(restaurant_id,order_id,method,amount_paise,status,reference,idempotency_key,received_by,paid_at)
    values(p_restaurant_id,p_order_id,v_method,v_amount,'paid',nullif(left(coalesce(v_payment.value->>'reference',''),120),''),v_key,v_user,now());
  end loop;
