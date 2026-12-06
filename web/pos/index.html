@@ -49,7 +49,26 @@
   <div class="workspace"><strong>Menu items</strong><form id="itemForm"><div class="field"><label for="itemName">Item name</label><input id="itemName" maxlength="120" required></div><div class="field"><label for="itemPrice">Price (₹)</label><input id="itemPrice" type="number" min="0" step="0.01" required></div><div class="field"><label for="itemCategory">Category</label><select id="itemCategory"></select></div><button type="submit">Add menu item</button></form><div id="itemList"></div></div>
   <div class="workspace"><strong>Dining floor</strong><form id="tableForm"><div class="field"><label for="tableName">Table name</label><input id="tableName" maxlength="40" required></div><div class="field"><label for="tableSection">Section</label><input id="tableSection" maxlength="60" value="Main"></div><div class="field"><label for="tableCapacity">Seats</label><input id="tableCapacity" type="number" min="1" max="100" value="2" required></div><button type="submit">Add table</button></form><div id="tableList"></div></div>
  </div>
-</section>\n</main>
+</section>
+<section id="billingWorkspace" class="card hidden">
+ <div class="row between"><div><div class="eyebrow">Billing POS</div><h1 id="billingTitle">Checkout</h1><p>Review open orders, apply bill-level discount and GST, and accept split or mixed payments.</p></div><button id="refreshBilling" class="secondary">Refresh orders</button></div>
+ <div id="billingMessage" aria-live="polite" class="notice"></div>
+ <div class="workspace-grid">
+  <div class="workspace"><strong>Open orders</strong><div id="billingOrderList"></div></div>
+  <div class="workspace"><strong>Selected order</strong><div id="billingOrderItems"><p class="muted">Select an order to review its items.</p></div><div class="row between"><strong>Subtotal</strong><strong id="billingSubtotal">—</strong></div>
+   <div id="billingCheckout" class="hidden">
+    <div class="field"><label for="billingDiscount">Bill discount (₹)</label><input id="billingDiscount" type="number" min="0" step="0.01" value="0"></div>
+    <div class="field"><label for="billingTaxMode">GST mode</label><select id="billingTaxMode"><option value="none">No GST</option><option value="cgst_sgst">CGST + SGST</option><option value="igst">IGST</option></select></div>
+    <div class="field"><label for="billingTaxRate">GST rate (%)</label><input id="billingTaxRate" type="number" min="0" max="100" step="0.01" value="0"></div>
+    <div class="row between"><strong>Bill total</strong><strong id="billingTotal">₹0.00</strong></div>
+    <div class="divider"></div><strong>Split / mixed payments</strong><div id="billingPayments"></div><button id="addPaymentLine" type="button" class="secondary">Add payment method</button>
+    <button id="completeCheckout" type="button" style="width:100%;margin-top:12px">Complete payment</button>
+   </div>
+  </div>
+ </div>
+ <div id="billingReceipt" class="workspace hidden"></div>
+</section>
+</main>
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 const CONFIG_KEY='funtastik.webpos.supabase.v1';
@@ -112,6 +131,7 @@ $('enrollButton').addEventListener('click',async()=>{
   const result=await response.json();if(!response.ok)throw new Error(result.error||'Terminal registration failed.');
   enrolledDevice=result;
   if($('workspaceRole').value==='master') { const { mountMasterWorkspace }=await import('./js/master-workspace.js'); await mountMasterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
+  if($('workspaceRole').value==='billing') { const { mountBillingWorkspace }=await import('./js/billing-workspace.js'); await mountBillingWorkspace({client:supabase,restaurant:selectedRestaurant}); }
   $('terminalDetails').textContent='Device ID: '+result.device_id+' · Expires: '+new Date(result.expires_at).toLocaleString();
   show('enrolled',true);message('terminalMessage','Server-side access checks passed.','success');
  }catch(error){const descriptions={master_terminal_required_first:'Register a Master POS terminal for this restaurant before connecting Waiter or Kitchen.',app_entitlement_required:'This workspace is not included in the active subscription.',role_not_permitted_for_terminal:'Your restaurant role cannot access this workspace.',active_subscription_required:'An active subscription is required.',device_limit_reached:'The subscription device limit has been reached.'};message('terminalMessage',descriptions[error.message]||error.message,'error');}
