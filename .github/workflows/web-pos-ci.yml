@@ -1,0 +1,37 @@
+name: Web POS validation
+
+on:
+  pull_request:
+    paths:
+      - "BalajiProduct/**"
+      - ".github/workflows/web-pos-ci.yml"
+  push:
+    branches: [main, "feature/complete-web-pos"]
+    paths:
+      - "BalajiProduct/**"
+      - ".github/workflows/web-pos-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate Web POS JavaScript syntax
+        run: |
+          node --check BalajiProduct/app/app.js
+          node --check BalajiProduct/subscription-checkout.js
+          node --check BalajiProduct/auth.js
+
+      - name: Verify Web POS deployment files
+        run: |
+          test -s BalajiProduct/app/index.html
+          test -s BalajiProduct/app/app.css
+          test -s BalajiProduct/app/app.js
+          test -s BalajiProduct/supabase-config.js
+          grep -q 'path: BalajiProduct' .github/workflows/publish-public-pages.yml
+          grep -q 'data-subscription-checkout' BalajiProduct/setup-restaurant.html
