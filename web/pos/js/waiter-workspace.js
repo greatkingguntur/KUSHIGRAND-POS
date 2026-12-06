@@ -31,9 +31,19 @@ export async function mountWaiterWorkspace({client,restaurant}) {
     for(const item of menu.items.filter(x=>x.is_available)){
       const row=node("div",undefined,"restaurant"),info=node("div");info.append(node("strong",item.name),node("div",money(item.price_paise),"muted"));
       const qty=node("input");qty.type="number";qty.min="0";qty.max="100";qty.value="0";qty.setAttribute("aria-label","Quantity for "+item.name);
-      const options=node("select");options.multiple=true;options.size=2;options.setAttribute("aria-label","Options for "+item.name);
-      for(const option of item.options.filter(x=>x.is_active)){const opt=new Option(option.name+" ("+(option.price_delta_paise>=0?"+":"")+money(option.price_delta_paise)+")",option.id);options.append(opt);}
-      row.append(info,qty,options);itemsWrap.append(row);itemRows.push({item,qty,options});
+      const groupControls=[];
+      for(const group of (item.optionGroups||[])){
+        const groupWrap=node("div",undefined,"field");
+        const label=node("label",group.name+(group.is_required?" · Required":" · Optional"));
+        const options=node("select");options.multiple=group.selection_mode==="multiple";options.size=options.multiple?Math.min(4,Math.max(2,group.max_selections)):1;
+        options.setAttribute("aria-label",group.name+" for "+item.name);
+        for(const option of group.options.filter(x=>x.is_active)){
+          const suffix=option.price_delta_paise===0?"":" ("+(option.price_delta_paise>0?"+":"")+money(option.price_delta_paise)+")";
+          options.append(new Option(option.name+suffix,option.id));
+        }
+        groupWrap.append(label,options);row.append(groupWrap);groupControls.push({group,options});
+      }
+      row.append(info,qty);itemsWrap.append(row);itemRows.push({item,qty,groupControls});
     }
   };
   const load=async()=>{
@@ -57,9 +67,18 @@ export async function mountWaiterWorkspace({client,restaurant}) {
     event.preventDefault();const selected=itemRows.filter(row=>Number(row.qty.value)>0);
     if(!tableSelect.value){message("Select an available table.","error");return;}
     if(!selected.length){message("Add at least one menu item.","error");return;}
+    for(const row of selected){
+      for(const control of row.groupControls){
+        const count=control.options.selectedOptions.length;
+        const minimum=Math.max(control.group.min_selections,control.group.is_required?1:0);
+        if(count<minimum||count>control.group.max_selections){
+          message("Select "+minimum+" to "+control.group.max_selections+" options in "+control.group.name+" for "+row.item.name+".","error");return;
+        }
+      }
+    }
     submit.disabled=true;
     try{
-      const payload=selected.map(row=>({menu_item_id:row.item.id,quantity:Number(row.qty.value),option_ids:Array.from(row.options.selectedOptions).map(o=>o.value),special_instructions:""}));
+      const payload=selected.map(row=>({menu_item_id:row.item.id,quantity:Number(row.qty.value),option_ids:row.groupControls.flatMap(control=>Array.from(control.options.selectedOptions).map(o=>o.value)),special_instructions:""}));
       const {data,error}=await client.rpc("place_waiter_order",{p_restaurant_id:restaurant.id,p_table_id:tableSelect.value,p_guest_count:Number(guests.value),p_customer_name:customer.value.trim(),p_notes:notes.value.trim(),p_items:payload});
       if(error)throw error;
       message("Order submitted to kitchen. Order reference: "+data,"success");form.reset();guests.value="2";await load();

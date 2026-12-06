@@ -24,3 +24,5 @@ jobs:
           node-version: 22
       - name: Validate browser modules and entry point
         run: node web/pos/tests/syntax-check.mjs
+      - name: Test Web POS menu repositories
+        run: node --test web/pos/tests/*.test.mjs
