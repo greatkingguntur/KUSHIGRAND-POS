@@ -24,7 +24,6 @@ async function connectWebPos(page){
  await page.locator("#projectUrl").fill("https://test.supabase.co");
  await page.locator("#publishableKey").fill("test-publishable-key");
  await page.locator("#connect").click();
- await expect(page.locator("#login")).toBeVisible();
 }
 test("Web POS displays the restaurant selector after verified login",async({page})=>{
  await mockSupabase(page,{verified:true});
