@@ -14,6 +14,7 @@ for (const file of modules) {
 
 const html = readFileSync(join(root, "index.html"), "utf8");
 assert.match(html, /type="module"/, "Web POS entry point must use an ES module");
+assert.match(html, /redirectTo:window\.location\.href/, "Google OAuth must return to the Web POS route that initiated sign-in");
 assert.doesNotMatch(html, /service[_ -]?role\\s*[:=]\\s*["\x27][^"\x27]+/i, "Browser entry point must not embed a service-role credential");
 const inline = html.match(/<script type="module">([\s\S]*?)<\/script>/);
 assert.ok(inline, "Expected browser module script");
