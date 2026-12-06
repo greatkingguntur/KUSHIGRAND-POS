@@ -12,6 +12,7 @@
 <body>
 <header class="top"><div class="brand">FUNTASTIK POS<small>WEB WORKSPACE</small></div><button id="signOut" class="secondary hidden">Sign out</button></header>
 <script src="../../BalajiProduct/supabase-config.js"></script>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <main class="wrap">
 <section id="setup" class="card narrow">
 <div class="eyebrow">Secure connection</div><h1>Connect Funtastik</h1>
@@ -138,7 +139,7 @@ $('enrollButton').addEventListener('click',async()=>{
   if(selectedRole==='master') { const { mountMasterWorkspace }=await import('./js/master-workspace.js'); await mountMasterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
   if(selectedRole==='waiter') { const { mountWaiterWorkspace }=await import('./js/waiter-workspace.js'); await mountWaiterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
   if(selectedRole==='kitchen') { const { mountKitchenWorkspace }=await import('./js/kitchen-workspace.js'); await mountKitchenWorkspace({client:supabase,restaurant:selectedRestaurant}); }
-  if(selectedRole==='billing') { const { mountBillingWorkspace }=await import('./js/billing-workspace.js'); await mountBillingWorkspace({client:supabase,restaurant:selectedRestaurant}); }
+  if(selectedRole==='billing') { const { mountBillingWorkspace }=await import('./js/billing-workspace.js'); await mountBillingWorkspace({client:supabase,restaurant:selectedRestaurant,device:{deviceId:result.device_id,deviceToken:result.device_token}}); }
   $('terminalDetails').textContent='Device ID: '+result.device_id+' · Expires: '+new Date(result.expires_at).toLocaleString();
   show('enrolled',true);message('terminalMessage','Server-side access checks passed.','success');
  }catch(error){const descriptions={master_terminal_required_first:'Register a Master POS terminal for this restaurant before connecting Waiter or Kitchen.',app_entitlement_required:'This workspace is not included in the active subscription.',role_not_permitted_for_terminal:'Your restaurant role cannot access this workspace.',active_subscription_required:'An active subscription is required.',device_limit_reached:'The subscription device limit has been reached.'};message('terminalMessage',descriptions[error.message]||error.message,'error');}
