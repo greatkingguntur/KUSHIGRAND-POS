@@ -11,7 +11,8 @@
 </head>
 <body>
 <header class="top"><div class="brand">FUNTASTIK POS<small>WEB WORKSPACE</small></div><button id="signOut" class="secondary hidden">Sign out</button></header>
-<script src="../../BalajiProduct/supabase-config.js"></script>\n<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script src="../../BalajiProduct/supabase-config.js"></script>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <main class="wrap">
 <section id="setup" class="card narrow">
 <div class="eyebrow">Secure connection</div><h1>Connect Funtastik</h1>
@@ -124,7 +125,7 @@ $('loginForm').addEventListener('submit',async event=>{
 });
 $('googleLogin').addEventListener('click',async()=>{
  $('googleLogin').disabled=true;message('loginMessage','Redirecting to secure Google sign-in…','notice');
- try{const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:new URL('../../BalajiProduct/login.html',window.location.href).href,queryParams:{prompt:'select_account'}}});if(error)throw error;}catch(error){message('loginMessage',error.message||'Google sign-in could not start.','error');$('googleLogin').disabled=false;}
+ try{const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.href,queryParams:{prompt:'select_account'}}});if(error)throw error;}catch(error){message('loginMessage',error.message||'Google sign-in could not start.','error');$('googleLogin').disabled=false;}
 });
 $('enrollButton').addEventListener('click',async()=>{
  $('enrollButton').disabled=true;show('enrolled',false);message('terminalMessage','Validating access and registering browser terminal…','notice');
