@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadMenu } from "../js/menu-repository.js";
+import { loadMenu, saveMenuOptionGroup, saveMenuOption } from "../js/menu-repository.js";
 
 const rows = {
   menu_categories: [{ id: "cat-1", restaurant_id: "restaurant-1", name: "Drinks", sort_order: 0, is_active: true }],
@@ -57,4 +57,45 @@ test("loadMenu includes inactive option groups only for management views", async
   assert.equal(item.optionGroups.length, 3);
   assert.equal(item.optionGroups[2].name, "Hidden");
   assert.equal(item.optionGroups[2].options[0].is_active, false);
+});
+
+test("saveMenuOptionGroup enforces single and required group constraints", async () => {
+  const client = { from: () => { throw new Error("Invalid group must fail before writing."); } };
+  await assert.rejects(
+    () => saveMenuOptionGroup(client, "restaurant-1", { menu_item_id: "item-1", name: "Size", option_type: "variant", selection_mode: "single", min_selections: 0, max_selections: 2 }),
+    /Single-select groups must have a maximum of one choice/
+  );
+  await assert.rejects(
+    () => saveMenuOptionGroup(client, "restaurant-1", { menu_item_id: "item-1", name: "Size", option_type: "variant", selection_mode: "multiple", is_required: true, min_selections: 0, max_selections: 3 }),
+    /required option group must require at least one/
+  );
+});
+
+test("saveMenuOptionGroup and saveMenuOption write tenant-scoped group relationships", async () => {
+  const writes = [];
+  const client = {
+    from(table) {
+      const query = {
+        insert(payload) { writes.push({ table, payload }); return this; },
+        update(payload) { writes.push({ table, payload }); return this; },
+        eq() { return this; },
+        select() { return this; },
+        single: async () => ({ data: writes.at(-1).payload, error: null })
+      };
+      return query;
+    }
+  };
+  const group = await saveMenuOptionGroup(client, "restaurant-1", {
+    menu_item_id: "item-1", name: "Size", option_type: "variant",
+    selection_mode: "single", is_required: true, min_selections: 1, max_selections: 1
+  });
+  assert.equal(group.restaurant_id, "restaurant-1");
+  assert.equal(group.max_selections, 1);
+  const option = await saveMenuOption(client, "restaurant-1", {
+    menu_item_id: "item-1", option_group_id: "group-1", option_type: "variant",
+    name: "Large", price_delta_paise: 500
+  });
+  assert.equal(option.option_group_id, "group-1");
+  assert.equal(option.price_delta_paise, 500);
+  assert.deepEqual(writes.map(write => write.table), ["menu_option_groups", "menu_item_options"]);
 });

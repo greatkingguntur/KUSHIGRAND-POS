@@ -14,6 +14,13 @@ export async function mountMasterWorkspace({ client, restaurant }) {
   const list=(target,rows,renderRow,empty)=>{target.replaceChildren();if(!rows.length)target.append(node("p",empty,"muted"));for(const row of rows)target.append(renderRow(row));};
   const action=(label,handler,secondary=true)=>{const button=node("button",label,secondary?"secondary":"");button.type="button";button.addEventListener("click",handler);return button;};
   const runAction=async(label,work)=>{try{setMessage(label+"…");await work();await refresh();}catch(error){setMessage(error.message||"The change could not be saved.","error");}};
+  const updateOptionGroupChoices=()=>{
+    const itemId=el("optionItem").value;
+    const groups=state.groups.filter(group=>group.menu_item_id===itemId);
+    const select=el("optionGroup"),previous=select.value;select.replaceChildren();
+    for(const group of groups)select.append(new Option(group.name+" · "+group.option_type,group.id));
+    if(groups.some(group=>group.id===previous))select.value=previous;
+  };
   const render=()=>{
     list(el("categoryList"),state.categories,(category)=>{
       const row=node("div",undefined,"restaurant");const details=node("div");details.append(node("strong",category.name),node("div",category.is_active?"Visible in menu":"Hidden from menu","muted"));
@@ -51,6 +58,9 @@ export async function mountMasterWorkspace({ client, restaurant }) {
     const form=el(formId);if(form.dataset.bound==="true")continue;form.dataset.bound="true";
     form.addEventListener("submit",async event=>{event.preventDefault();const button=event.submitter;if(button)button.disabled=true;try{await handler();await refresh();}catch(error){setMessage(error.message||"Unable to save changes.","error");}finally{if(button)button.disabled=false;}});
   }
+  const optionItemSelect=el("optionItem");if(optionItemSelect.dataset.bound!=="true"){optionItemSelect.dataset.bound="true";optionItemSelect.addEventListener("change",updateOptionGroupChoices);}
+  const groupMode=el("optionGroupMode");if(groupMode.dataset.bound!=="true"){groupMode.dataset.bound="true";groupMode.addEventListener("change",()=>{if(groupMode.value==="single")el("optionGroupMax").value="1";else if(Number(el("optionGroupMax").value)===1)el("optionGroupMax").value="20";});}
+  const groupRequired=el("optionGroupRequired");if(groupRequired.dataset.bound!=="true"){groupRequired.dataset.bound="true";groupRequired.addEventListener("change",()=>{if(groupRequired.checked&&Number(el("optionGroupMin").value)<1)el("optionGroupMin").value="1";});}
   const refreshButton=el("refreshMaster");if(refreshButton.dataset.bound!=="true"){refreshButton.dataset.bound="true";refreshButton.addEventListener("click",refresh);}
   const unsubscribe=subscribeRestaurantChanges(client,restaurant.id,change=>{if(!state.disposed&&["menu_categories","menu_items","menu_item_options","dining_tables"].includes(change.table))void refresh();},["menu_categories","menu_items","menu_item_options","dining_tables"]);
   await refresh();
