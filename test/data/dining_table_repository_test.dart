@@ -282,6 +282,10 @@ void main() {
     expect(reservation['id'], reservationId);
     expect(reservation['table_ids'], containsAll([first, second]));
     expect(reservation['table_names'], containsAll(['R-M1', 'R-M2']));
+    final firstTableRow = (await tables.getTables(actor: owner)).singleWhere((row) => row['id'] == first);
+    final secondTableRow = (await tables.getTables(actor: owner)).singleWhere((row) => row['id'] == second);
+    expect(firstTableRow['reservation_id'], reservationId);
+    expect(secondTableRow['reservation_id'], reservationId);
     await expectLater(tables.createReservation(actor: owner,
       idempotencyKey: 'multi-table-too-small', guestName: 'Too Large', partySize: 9,
       reservationAt: at, tableIds: [first, second]), throwsA(isA<StateError>()));
