@@ -1,0 +1,66 @@
+(function(){
+"use strict";
+const root=document.querySelector("[data-dashboard]");if(!root)return;
+const config=window.FUNTASTIK_SUPABASE_CONFIG||{};
+const client=config.url&&config.anonKey&&window.supabase?.createClient?window.supabase.createClient(config.url,config.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
+window.funtastikDashboardClient=client;
+const $=s=>root.querySelector(s),money=p=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0}).format((p||0)/100);
+const date=v=>v?new Intl.DateTimeFormat("en-IN",{dateStyle:"medium"}).format(new Date(v)):"—";
+const safe=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let data=null,current=null,selectedPlan=null;
+function notice(text,kind="error"){const el=$("[data-dashboard-message]");el.textContent=text;el.dataset.kind=kind;el.hidden=!text;}
+async function invoke(body){const {data:result,error}=await client.functions.invoke("razorpay-subscriptions",{body});if(error)throw error;if(result?.error)throw new Error(result.error);return result;}
+function showEmpty(){ $("[data-create-state]").hidden=false;$("[data-workspace]").hidden=true; }
+function showWorkspace(){ $("[data-create-state]").hidden=true;$("[data-workspace]").hidden=false; }
+function roleApps(role){
+ if(role==="owner"||role==="manager")return [["Master POS","master-pos.html","Manage restaurant, menu, tables and staff"],["Billing POS","billing-pos.html","Orders, checkout, payments and receipts"],["Waiter POS","waiter-pos.html","Tables, service and order progress"],["Kitchen POS","kitchen-pos.html","KOT tickets and preparation status"]];
+ if(role==="cashier")return [["Billing POS","billing-pos.html","Orders, checkout, payments and receipts"]];
+ if(role==="server")return [["Waiter POS","waiter-pos.html","Tables, service and order progress"]];
+ if(role==="kitchen")return [["Kitchen POS","kitchen-pos.html","KOT tickets and preparation status"]];
+ return [];
+}
+function renderRestaurant(id){
+ current=data.restaurants.find(x=>x.restaurant_id===id)||data.restaurants[0];if(!current)return;
+ const restaurant=current.restaurants,role=current.role,sub=data.subscriptions.find(x=>x.restaurant_id===current.restaurant_id),plan=sub?.subscription_plans;
+ const devices=data.devices.filter(x=>x.restaurant_id===current.restaurant_id);
+ $("[data-stat-name]").textContent=restaurant.name;$("[data-stat-status]").textContent=restaurant.status;
+ $("[data-stat-plan]").textContent=plan?.name||"No active plan";$("[data-stat-period]").textContent=sub?((sub.status==="trialing"?"Trial ends ":"Renews / ends ")+date(sub.trial_ends_at||sub.current_period_ends_at)):"Choose a plan to activate POS";
+ $("[data-stat-devices]").textContent=String(devices.length);$("[data-stat-role]").textContent=role[0].toUpperCase()+role.slice(1);
+ $("[data-detail-name]").textContent=restaurant.name;$("[data-detail-status]").innerHTML='<span class="status">'+safe(restaurant.status)+'</span>';
+ $("[data-detail-currency]").textContent=restaurant.currency_code||"INR";$("[data-detail-timezone]").textContent=restaurant.timezone||"Asia/Kolkata";
+ $("[data-detail-id]").textContent=restaurant.id;$("[data-detail-created]").textContent=date(restaurant.created_at);
+ $("[data-sub-plan]").textContent=plan?.name||"Not subscribed";$("[data-sub-status]").textContent=sub?.status||"Payment required";
+ $("[data-sub-until]").textContent=date(sub?.trial_ends_at||sub?.current_period_ends_at);
+ $("[data-sub-limits]").textContent=plan?plan.max_devices+" devices · "+plan.max_staff+" staff":"Select a plan";
+ $("[data-sub-description]").textContent=plan?.description||"Choose a subscription below. POS access activates after payment verification.";
+ const apps=roleApps(role);$("[data-pos-grid]").innerHTML=apps.map(a=>'<article class="pos-card"><h3>'+a[0]+'</h3><p>'+a[2]+'</p><a href="'+a[1]+'">Open workspace →</a></article>').join("")||'<p class="muted">No POS workspace is assigned to this role.</p>';
+ const canManage=role==="owner";
+ $("[data-plan-grid]").innerHTML=data.plans.map(p=>'<article class="plan-card"><h3>'+safe(p.name)+'</h3><p>'+safe(p.description)+'</p><div class="plan-price">'+money(p.monthly_price_paise)+'</div><p>per outlet / month</p><p>'+money(p.annual_price_paise)+' per year · 2 months free</p><ul><li>Up to '+p.max_devices+' devices</li><li>Up to '+p.max_staff+' staff</li><li>'+safe((p.features?.enabled_apps||[]).join(", ").toUpperCase())+'</li></ul>'+(canManage?'<button type="button" data-select-plan="'+p.id+'">'+(plan?.id===p.id?"Current plan":"Choose "+safe(p.name))+'</button>':'')+'</article>').join("");
+ root.querySelectorAll("[data-select-plan]").forEach(btn=>btn.addEventListener("click",()=>{selectedPlan=data.plans.find(p=>p.id===btn.dataset.selectPlan);$("[data-checkout-form]").hidden=false;$("[data-checkout-form] [name=plan_id]").value=selectedPlan.id;updateCheckoutPrice();$("[data-checkout-form]").scrollIntoView({behavior:"smooth",block:"center"});}));
+ $("[data-checkout-form]").hidden=!canManage;
+ $("[data-device-list]").innerHTML=devices.length?devices.map(d=>'<div class="device-row"><span><strong>'+safe(d.display_name)+'</strong><br><small class="muted">'+safe(d.app_role)+' · '+safe(d.platform)+'</small></span><span class="status">'+safe(d.status)+'</span></div>').join(""):'<p class="muted">No POS devices registered yet. Register terminals from Master POS.</p>';
+}
+function updateCheckoutPrice(){if(!selectedPlan)return;const period=$("[name=billing_period]").value;const amount=period==="trial"?selectedPlan.trial_price_paise:period==="annual"?selectedPlan.annual_price_paise:selectedPlan.monthly_price_paise;$("[data-checkout-price]").textContent=money(amount)+(period==="trial"?" for "+selectedPlan.trial_days+" days":" / "+(period==="annual"?"year":"month"));}
+async function load(){
+ if(!client){notice("Account services are not configured. Please contact support.");return;}
+ const {data:s,error}=await client.auth.getSession();if(error||!s.session){window.location.replace("login.html");return;}
+ const result=await invoke({action:"dashboard"});data=result;
+ if(!data.restaurants?.length){showEmpty();return;}
+ const select=$("[data-restaurant-select]");select.innerHTML=data.restaurants.map(m=>'<option value="'+m.restaurant_id+'">'+safe(m.restaurants.name)+' · '+safe(m.role)+'</option>').join("");select.hidden=data.restaurants.length<2;
+ select.addEventListener("change",()=>renderRestaurant(select.value));
+ showWorkspace();renderRestaurant(select.value||data.restaurants[0].restaurant_id);
+}
+$("[data-create-restaurant]").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget,button=form.querySelector("button");button.disabled=true;button.textContent="Creating restaurant…";notice("");
+ try{const {data:id,error}=await client.rpc("create_restaurant",{p_name:new FormData(form).get("restaurant_name").trim(),p_timezone:"Asia/Kolkata",p_currency_code:"INR"});if(error)throw error;notice("Restaurant profile created. Loading your dashboard…","success");await load();}
+ catch(err){notice(err.message||"Could not create restaurant.");}finally{button.disabled=false;button.textContent="Create restaurant profile";}});
+ $("[name=billing_period]").addEventListener("change",updateCheckoutPrice);
+ $("[data-checkout-form]").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget,button=form.querySelector("button");button.disabled=true;button.textContent="Preparing secure checkout…";notice("");
+ try{if(!window.Razorpay)throw new Error("Secure checkout could not load. Refresh and try again.");
+ const order=await invoke({action:"create_order",restaurant_id:current.restaurant_id,plan_id:selectedPlan.id,billing_period:form.elements.billing_period.value});
+ const checkout=new Razorpay({key:order.key_id,amount:order.amount,currency:"INR",name:"Funtastik POS",description:"Restaurant subscription · "+order.billing_period,order_id:order.order_id,
+ handler:async response=>{try{await invoke({action:"verify_payment",order_id:response.razorpay_order_id,payment_id:response.razorpay_payment_id,signature:response.razorpay_signature});notice("Payment verified. Refreshing your subscription details…","success");await load();}catch(err){notice("Payment submitted. We are confirming it securely. Do not pay again; refresh shortly.");}},
+ modal:{ondismiss:()=>{button.disabled=false;button.textContent="Continue to secure payment";}},theme:{color:"#f7b84b"}});
+ checkout.on("payment.failed",()=>notice("Payment was not completed. You can retry safely."));checkout.open();
+ }catch(err){notice(err.message||"Unable to start payment.");}finally{button.disabled=false;button.textContent="Continue to secure payment";}});
+ load().catch(err=>{console.error(err);notice(err.message||"Unable to load your restaurant dashboard.");});
+})();

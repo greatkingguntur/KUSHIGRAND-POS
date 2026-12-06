@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Your Funtastik POS restaurant dashboard, subscription and connected POS workspace.">
+<meta name="theme-color" content="#101827"><title>Restaurant Dashboard | Funtastik POS</title>
+<link rel="stylesheet" href="auth.css">
+<style>
+.dashboard-shell{width:min(1180px,calc(100% - 32px));margin:0 auto;padding:22px 0 40px}
+.dash-header{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:26px}
+.dash-header .brand{margin:0}.dash-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.dash-actions a{color:var(--accent);text-decoration:none}.dash-actions button{margin:0}
+.dash-title{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;margin:24px 0}
+.dash-title h1{margin:4px 0}.dash-title p{color:var(--muted);margin:0}
+.dash-select{min-width:230px;min-height:46px;padding:10px 12px;border:1px solid #42516a;border-radius:9px;background:#0e1725;color:var(--text);font:inherit}
+.dash-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:20px 0}
+.dash-card,.dash-section,.pos-card{background:linear-gradient(145deg,var(--panel),#141f30);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
+.dash-card .kicker{color:var(--muted);font-size:.85rem}.dash-card strong{display:block;font-size:1.55rem;margin-top:8px;overflow-wrap:anywhere}
+.dash-card small{color:var(--muted)}.dash-layout{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;margin:18px 0}
+.dash-section h2{margin:0 0 14px;font-size:1.2rem}.detail-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.detail-list div{min-width:0}.detail-list span{display:block;color:var(--muted);font-size:.82rem}.detail-list strong{display:block;overflow-wrap:anywhere}
+.status{display:inline-block;padding:4px 9px;border:1px solid #3a8c68;border-radius:99px;color:#b9f2d5;font-size:.8rem}
+.pos-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:14px 0 24px}
+.pos-card h3{margin:0 0 6px}.pos-card p{color:var(--muted);font-size:.9rem;min-height:44px}.pos-card a{display:inline-block;color:var(--accent);font-weight:800;text-decoration:none}
+.plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0}
+.plan-card{background:#111c2c;border:1px solid var(--line);border-radius:12px;padding:18px}
+.plan-card h3{margin:0}.plan-price{font-size:1.7rem;font-weight:850;margin:12px 0 0}.plan-card p,.plan-card li{color:var(--muted);font-size:.88rem}.plan-card ul{padding-left:18px;min-height:90px}
+.plan-card button{width:100%;margin-top:10px}.muted{color:var(--muted)}.dash-notice{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:9px;background:#0e1725}.dash-notice[data-kind=success]{border-color:#3a8c68;color:#b9f2d5}.dash-notice[data-kind=error]{border-color:#a64d4d;color:#ffd0d0}
+.device-list{display:grid;gap:10px}.device-row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.device-row:last-child{border:0}
+.empty-state{max-width:650px;margin:60px auto}.empty-state .panel{padding:clamp(22px,5vw,36px)}
+@media(max-width:900px){.dash-grid,.pos-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-layout{grid-template-columns:1fr}}
+@media(max-width:620px){.dash-grid,.pos-grid,.plan-grid,.detail-list{grid-template-columns:1fr}.dashboard-shell{width:min(100% - 24px,1180px)}.dash-title{align-items:stretch}.dash-select{width:100%}}
+</style>
+</head>
+<body>
+<main class="dashboard-shell" data-dashboard>
+<header class="dash-header">
+<a class="brand" href="index.html" aria-label="Funtastik POS home"><img src="assets/funtastik-logo.webp" alt="Funtastik POS"><span class="brand-fallback" hidden>Funtastik POS</span></a>
+<div class="dash-actions"><a href="pricing.html">Public pricing</a><button class="quiet" type="button" data-signout>Log out</button></div>
+</header>
+<div class="dash-title"><div><p class="eyebrow">Restaurant workspace</p><h1>Dashboard</h1><p>Restaurant operations, connected POS and subscription in one place.</p></div><select class="dash-select" data-restaurant-select aria-label="Select restaurant" hidden></select></div>
+<p class="dash-notice" data-dashboard-message role="status" aria-live="polite" hidden></p>
+<section class="empty-state" data-create-state hidden>
+<div class="panel"><p class="eyebrow">Welcome to Funtastik POS</p><h1>Set up your restaurant</h1><p class="intro">Create your restaurant profile once. Your restaurant name and details will then appear automatically whenever you log in.</p>
+<form data-create-restaurant><label for="restaurant_name">Restaurant name</label><input id="restaurant_name" name="restaurant_name" required minlength="2" maxlength="120" autocomplete="organization"><button type="submit">Create restaurant profile</button></form></div>
+</section>
+<section data-workspace hidden>
+<div class="dash-grid">
+<article class="dash-card"><span class="kicker">Restaurant</span><strong data-stat-name>—</strong><small data-stat-status>—</small></article>
+<article class="dash-card"><span class="kicker">Subscription</span><strong data-stat-plan>—</strong><small data-stat-period>—</small></article>
+<article class="dash-card"><span class="kicker">Connected devices</span><strong data-stat-devices>—</strong><small>Registered terminals</small></article>
+<article class="dash-card"><span class="kicker">Your access</span><strong data-stat-role>—</strong><small>Restaurant membership</small></article>
+</div>
+<div class="dash-layout">
+<section class="dash-section"><h2>Restaurant details</h2><div class="detail-list">
+<div><span>Restaurant name</span><strong data-detail-name>—</strong></div><div><span>Restaurant status</span><strong data-detail-status>—</strong></div>
+<div><span>Currency</span><strong data-detail-currency>—</strong></div><div><span>Time zone</span><strong data-detail-timezone>—</strong></div>
+<div><span>Restaurant ID</span><strong data-detail-id>—</strong></div><div><span>Created</span><strong data-detail-created>—</strong></div>
+</div></section>
+<section class="dash-section"><h2>Subscription overview</h2><div class="detail-list">
+<div><span>Current plan</span><strong data-sub-plan>—</strong></div><div><span>Subscription status</span><strong data-sub-status>—</strong></div>
+<div><span>Valid until</span><strong data-sub-until>—</strong></div><div><span>Device / staff allowance</span><strong data-sub-limits>—</strong></div>
+</div><p class="muted" data-sub-description></p></section>
+</div>
+<section class="dash-section"><h2>Your POS workspaces</h2><p class="muted">Open the workspace allowed for your restaurant role and subscription.</p><div class="pos-grid" data-pos-grid></div></section>
+<section class="dash-section"><h2>Plans and pricing</h2><p class="muted">INR pricing per outlet. Annual billing includes two months free. Paid trial: ₹39 for 7 days, once per outlet.</p><div class="plan-grid" data-plan-grid></div>
+<form data-checkout-form hidden><input type="hidden" name="plan_id"><label for="billing-period">Billing period</label><select class="dash-select" id="billing-period" name="billing_period"><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="trial">7-day paid trial · ₹39</option></select><p class="muted" data-checkout-price></p><button type="submit">Continue to secure payment</button></form>
+</section>
+<section class="dash-section"><h2>Registered POS devices</h2><div class="device-list" data-device-list><p class="muted">No devices registered yet.</p></div></section>
+</section>
+<footer><a href="privacy.html">Privacy policy</a><a href="mailto:support@funtastikpos.co.in">support@funtastikpos.co.in</a><span>© 2026 Funtastik POS</span></footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="dashboard.js"></script>
+<script>document.querySelectorAll("[data-signout]").forEach(button=>button.addEventListener("click",async()=>{const c=window.funtastikDashboardClient;if(c)await c.auth.signOut();window.location.href="login.html";}));</script>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</body></html>
