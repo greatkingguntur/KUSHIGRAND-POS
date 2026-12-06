@@ -2,8 +2,6 @@ import { test, expect } from "@playwright/test";
 async function mockSupabase(page,{verified=true,oauth=false}={}){
  await page.route("https://esm.sh/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"export function createClient(){return window.__fakeSupabaseClient;}"}));
  await page.addInitScript(({verified,oauth})=>{
-  window.FUNTASTIK_SUPABASE_CONFIG={url:"https://test.supabase.co",anonKey:"test-publishable-key"};
-  localStorage.setItem("funtastik.webpos.supabase.v1",JSON.stringify({url:"https://test.supabase.co",key:"test-publishable-key"}));
   const user={id:"user-1",email:"owner@example.com",email_confirmed_at:verified?"2026-12-07T00:00:00Z":null};
   const session={access_token:"test-access-token",user};
   const membership={restaurant_id:"restaurant-1",role:"owner",status:"active",restaurants:{id:"restaurant-1",name:"Demo Restaurant",status:"active"}};
@@ -22,10 +20,16 @@ async function mockSupabase(page,{verified=true,oauth=false}={}){
   };
  },{verified,oauth});
 }
+async function connectWebPos(page){
+ await page.locator("#projectUrl").fill("https://test.supabase.co");
+ await page.locator("#publishableKey").fill("test-publishable-key");
+ await page.locator("#connect").click();
+ await expect(page.locator("#login")).toBeVisible();
+}
 test("Web POS displays the restaurant selector after verified login",async({page})=>{
  await mockSupabase(page,{verified:true});
  await page.goto("/web/pos/index.html");
- await expect(page.locator("#login")).toBeVisible();
+ await connectWebPos(page);
  await page.locator("#email").fill("owner@example.com");
  await page.locator("#password").fill("correct-password");
  await page.locator("#loginButton").click();
@@ -35,6 +39,7 @@ test("Web POS displays the restaurant selector after verified login",async({page
 test("Web POS rejects an unverified email session",async({page})=>{
  await mockSupabase(page,{verified:false});
  await page.goto("/web/pos/index.html");
+ await connectWebPos(page);
  await page.locator("#email").fill("owner@example.com");
  await page.locator("#password").fill("unverified-password");
  await page.locator("#loginButton").click();
@@ -44,6 +49,7 @@ test("Web POS rejects an unverified email session",async({page})=>{
 test("Google OAuth returns to the current Web POS URL",async({page})=>{
  await mockSupabase(page,{verified:true});
  await page.goto("/web/pos/index.html");
+ await connectWebPos(page);
  await page.locator("#googleLogin").click();
  const redirect=await page.evaluate(()=>window.__oauthRedirect);
  expect(redirect).toBe(page.url());
