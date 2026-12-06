@@ -76,11 +76,44 @@ $("[data-create-restaurant]").addEventListener("submit",async e=>{e.preventDefau
  catch(err){notice(err.message||"Could not create restaurant.");}finally{button.disabled=false;button.textContent="Create restaurant profile";}});
  $("[name=billing_period]").addEventListener("change",updateCheckoutPrice);
  let checkoutInProgress=false;
+ let verificationPending=false;
+ let paymentRetryButton=null;
 function resetCheckoutButton(button){
  checkoutInProgress=false;
+ verificationPending=false;
  button.disabled=false;
  button.textContent="Continue to secure payment";
+ if(paymentRetryButton){paymentRetryButton.remove();paymentRetryButton=null;}
 }
+async function verifyCheckoutPayment(response,button){
+ verificationPending=true;
+ button.disabled=true;
+ button.textContent="Verifying payment…";
+ try{
+  const verified=await invoke({action:"verify_payment",order_id:response.razorpay_order_id,payment_id:response.razorpay_payment_id,signature:response.razorpay_signature});
+  if(!verified||!["active","trialing"].includes(verified.status))throw new Error("Payment verification is still pending.");
+  notice("Payment verified. Refreshing your subscription details…","success");
+  try{window.localStorage.removeItem("funtastik.pendingPlanCode");}catch(_){}
+  const cleanUrl=new URL(window.location.href);cleanUrl.searchParams.delete("plan");window.history.replaceState({}, "", cleanUrl.href);
+  await load();
+  resetCheckoutButton(button);
+ }catch(err){
+  console.error("Subscription payment verification pending",err);
+  notice("Payment submitted, but confirmation is still pending. Do not pay again. Use Check payment status to retry verification safely.");
+  button.disabled=true;
+  button.textContent="Payment confirmation pending";
+  if(!paymentRetryButton){
+   paymentRetryButton=document.createElement("button");
+   paymentRetryButton.type="button";
+   paymentRetryButton.className="secondary";
+   paymentRetryButton.textContent="Check payment status";
+   paymentRetryButton.addEventListener("click",()=>verifyCheckoutPayment(response,button));
+   formRetryHost(button).append(paymentRetryButton);
+  }
+  paymentRetryButton.disabled=false;
+ }finally{verificationPending=false;}
+}
+function formRetryHost(button){return button.parentElement;}
 $("[data-checkout-form]").addEventListener("submit",async e=>{
  e.preventDefault();
  const form=e.currentTarget,button=form.querySelector("button");
@@ -97,22 +130,8 @@ $("[data-checkout-form]").addEventListener("submit",async e=>{
   const checkout=new Razorpay({
    key:order.key_id,amount:order.amount,currency:"INR",name:"Funtastik POS",
    description:"Restaurant subscription · "+order.billing_period,order_id:order.order_id,
-   handler:async response=>{
-    button.textContent="Verifying payment…";
-    try{
-     await invoke({action:"verify_payment",order_id:response.razorpay_order_id,payment_id:response.razorpay_payment_id,signature:response.razorpay_signature});
-     notice("Payment verified. Refreshing your subscription details…","success");
-     try{window.localStorage.removeItem("funtastik.pendingPlanCode");}catch(_){}
-     const cleanUrl=new URL(window.location.href);cleanUrl.searchParams.delete("plan");window.history.replaceState({}, "", cleanUrl.href);
-     await load();
-     resetCheckoutButton(button);
-    }catch(err){
-     console.error("Subscription payment verification pending",err);
-     notice("Payment submitted, but confirmation is still pending. Do not pay again. Refresh your dashboard or contact support with your payment ID.");
-     resetCheckoutButton(button);
-    }
-   },
-   modal:{ondismiss:()=>resetCheckoutButton(button)},
+   handler:response=>verifyCheckoutPayment(response,button),
+   modal:{ondismiss:()=>{if(!verificationPending)resetCheckoutButton(button);}},
    theme:{color:"#f7b84b"}
   });
   checkout.on("payment.failed",response=>{
