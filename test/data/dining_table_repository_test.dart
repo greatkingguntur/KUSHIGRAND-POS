@@ -144,6 +144,85 @@ void main() {
     expect(await (await database.database).query('orders'), hasLength(1));
   });
 
+
+  test('booked reservations protect tables from walk-in orders during the dining window', () async {
+    final reservedTable = await tables.saveTable(actor: owner, name: 'R1', capacity: 2);
+    final freeTable = await tables.saveTable(actor: owner, name: 'R2', capacity: 2);
+    await tables.createReservation(
+      actor: owner,
+      idempotencyKey: 'walk-in-reservation-protection',
+      guestName: 'Reserved Guest',
+      partySize: 2,
+      reservationAt: DateTime.now().add(const Duration(minutes: 30)),
+      tableId: reservedTable,
+    );
+
+    await expectLater(
+      orders.createOrder(
+        actor: owner,
+        idempotencyKey: 'walk-in-on-reserved-table',
+        orderType: 'dine_in',
+        tableId: reservedTable,
+        lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)],
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    final allowed = await orders.createOrder(
+      actor: owner,
+      idempotencyKey: 'walk-in-on-free-table',
+      orderType: 'dine_in',
+      tableId: freeTable,
+      lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)],
+    );
+    expect(allowed.id, isNotEmpty);
+  });
+
+  test('multi-table reservation protects every assigned table from walk-in orders', () async {
+    final primary = await tables.saveTable(actor: owner, name: 'M1', capacity: 2);
+    final secondary = await tables.saveTable(actor: owner, name: 'M2', capacity: 2);
+    await tables.createReservation(
+      actor: owner,
+      idempotencyKey: 'multi-table-walk-in-protection',
+      guestName: 'Large Party',
+      partySize: 4,
+      reservationAt: DateTime.now().add(const Duration(minutes: 45)),
+      tableIds: [primary, secondary],
+    );
+
+    await expectLater(
+      orders.createOrder(
+        actor: owner,
+        idempotencyKey: 'walk-in-on-secondary-reserved-table',
+        orderType: 'dine_in',
+        tableId: secondary,
+        lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)],
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+  test('walk-in order is allowed when the booked reservation is outside its dining window', () async {
+    final tableId = await tables.saveTable(actor: owner, name: 'R3', capacity: 2);
+    await tables.createReservation(
+      actor: owner,
+      idempotencyKey: 'distant-reservation-does-not-block',
+      guestName: 'Later Guest',
+      partySize: 2,
+      reservationAt: DateTime.now().add(const Duration(hours: 3)),
+      tableId: tableId,
+    );
+
+    final order = await orders.createOrder(
+      actor: owner,
+      idempotencyKey: 'walk-in-before-distant-reservation',
+      orderType: 'dine_in',
+      tableId: tableId,
+      lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)],
+    );
+    expect(order.id, isNotEmpty);
+  });
+
   test('inactive staff cannot create tables', () async {
     final staffId = await auth.createStaff(
       actor: owner, displayName: 'Manager', pin: '5678', role: 'manager',
