@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 async function mockSupabase(page,{verified=true,oauth=false,persisted=false}={}){
  await page.route("https://esm.sh/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"export function createClient(){return window.__fakeSupabaseClient;}"}));
- await page.addInitScript(({verified,oauth})=>{
+ await page.addInitScript(({verified,oauth,persisted})=>{
   const user={id:"user-1",email:"owner@example.com",email_confirmed_at:verified?"2026-12-07T00:00:00Z":null};
   const session={access_token:"test-access-token",user};
   const membership={restaurant_id:"restaurant-1",role:"owner",status:"active",restaurants:{id:"restaurant-1",name:"Demo Restaurant",status:"active"}};
@@ -18,7 +18,7 @@ async function mockSupabase(page,{verified=true,oauth=false,persisted=false}={})
    from:()=>query,
    rpc:async()=>({data:true,error:null})
   };
- },{verified,oauth});
+ },{verified,oauth,persisted});
 }
 async function connectWebPos(page){
  await page.locator("#projectUrl").fill("https://test.supabase.co");
