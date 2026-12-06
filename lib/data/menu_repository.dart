@@ -82,6 +82,16 @@ class MenuRepository {
     });
   }
 
+  Future<void> _enqueueSync(Transaction txn, {required String entityType, required String entityId, required String operation, required Map<String, Object?> payload, required int now}) async {
+    await txn.insert('sync_queue', {
+      'id': _newId(), 'entity_type': entityType, 'entity_id': entityId,
+      'operation': operation, 'payload_json': jsonEncode(payload),
+      'idempotency_key': 'menu:$entityType:$entityId:$now:${_newId()}',
+      'status': 'pending', 'attempt_count': 0,
+      'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
   Future<void> _authorizeMenuRead(Transaction txn, AuthSession actor) async {
     final users = await txn.query('users', columns: ['role', 'is_active'],
       where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
@@ -163,6 +173,11 @@ class MenuRepository {
       }
       await _audit(txn, actor, id == null ? 'category_created' : 'category_updated',
         'category', categoryId, {'name': cleanName, 'sort_order': sortOrder, 'is_active': isActive}, now);
+      await _enqueueSync(txn, entityType: 'menu_category', entityId: categoryId, operation: 'upsert', now: now, payload: {
+        'id': categoryId, 'name': cleanName, 'sort_order': sortOrder,
+        'is_active': isActive, 'created_at_utc_ms': id == null ? now : null,
+        'updated_at_utc_ms': now,
+      });
     });
     return categoryId;
   }
@@ -177,6 +192,13 @@ class MenuRepository {
       if (changed == 0) throw StateError('Category no longer exists.');
       await _audit(txn, actor, active ? 'category_activated' : 'category_deactivated',
         'category', id, {'is_active': active}, now);
+      final rows = await txn.query('categories', where: 'id = ?', whereArgs: [id], limit: 1);
+      final category = rows.single;
+      await _enqueueSync(txn, entityType: 'menu_category', entityId: id, operation: 'upsert', now: now, payload: {
+        'id': id, 'name': category['name'], 'sort_order': category['sort_order'],
+        'is_active': active, 'created_at_utc_ms': category['created_at_utc_ms'],
+        'updated_at_utc_ms': now,
+      });
     });
   }
 
@@ -236,6 +258,15 @@ class MenuRepository {
       await _audit(txn, actor, id == null ? 'menu_item_created' : 'menu_item_updated',
         'menu_item', itemId, {'name': cleanName, 'sku': cleanSku, 'price_paise': pricePaise,
           'tax_rate_basis_points': taxRateBasisPoints, 'price_or_tax_changed': priceChanged}, now);
+      await _enqueueSync(txn, entityType: 'menu_item', entityId: itemId, operation: 'upsert', now: now, payload: {
+        'id': itemId, 'category_id': categoryId, 'name': cleanName,
+        'description': description?.trim().isEmpty ?? true ? null : description!.trim(),
+        'sku': cleanSku, 'price_paise': pricePaise,
+        'tax_rate_basis_points': taxRateBasisPoints, 'is_vegetarian': isVegetarian,
+        'is_available': isAvailable, 'sort_order': sortOrder,
+        'created_at_utc_ms': id == null ? now : existing.single['created_at_utc_ms'],
+        'updated_at_utc_ms': now,
+      });
     });
     return itemId;
   }
