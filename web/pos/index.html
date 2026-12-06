@@ -51,6 +51,21 @@
  <div class="workspace-grid">
   <div class="workspace"><strong>Menu categories</strong><form id="categoryForm"><div class="field"><label for="categoryName">Category name</label><input id="categoryName" maxlength="80" required></div><button type="submit">Add category</button></form><div id="categoryList"></div></div>
   <div class="workspace"><strong>Menu items</strong><form id="itemForm"><div class="field"><label for="itemName">Item name</label><input id="itemName" maxlength="120" required></div><div class="field"><label for="itemPrice">Price (₹)</label><input id="itemPrice" type="number" min="0" step="0.01" required></div><div class="field"><label for="itemCategory">Category</label><select id="itemCategory"></select></div><button type="submit">Add menu item</button></form><div id="itemList"></div></div>
+  <div class="workspace"><strong>Menu option groups</strong><form id="optionGroupForm">
+   <div class="field"><label for="optionGroupItem">Menu item</label><select id="optionGroupItem" required></select></div>
+   <div class="field"><label for="optionGroupName">Group name</label><input id="optionGroupName" maxlength="80" required></div>
+   <div class="field"><label for="optionGroupType">Type</label><select id="optionGroupType"><option value="variant">Variant</option><option value="addon">Add-on</option></select></div>
+   <div class="field"><label for="optionGroupMode">Selection mode</label><select id="optionGroupMode"><option value="single">Single choice</option><option value="multiple">Multiple choices</option></select></div>
+   <div class="field"><label><input id="optionGroupRequired" type="checkbox"> Required</label></div>
+   <div class="field"><label for="optionGroupMin">Minimum selections</label><input id="optionGroupMin" type="number" min="0" max="20" value="0" required></div>
+   <div class="field"><label for="optionGroupMax">Maximum selections</label><input id="optionGroupMax" type="number" min="1" max="20" value="1" required></div>
+   <button type="submit">Add option group</button></form><div id="optionGroupList"></div></div>
+  <div class="workspace"><strong>Menu options</strong><form id="optionForm">
+   <div class="field"><label for="optionItem">Menu item</label><select id="optionItem" required></select></div>
+   <div class="field"><label for="optionGroup">Option group</label><select id="optionGroup" required></select></div>
+   <div class="field"><label for="optionName">Option name</label><input id="optionName" maxlength="80" required></div>
+   <div class="field"><label for="optionPriceDelta">Price adjustment (₹)</label><input id="optionPriceDelta" type="number" step="0.01" value="0" required></div>
+   <button type="submit">Add option</button></form><div id="optionList"></div></div>
   <div class="workspace"><strong>Dining floor</strong><form id="tableForm"><div class="field"><label for="tableName">Table name</label><input id="tableName" maxlength="40" required></div><div class="field"><label for="tableSection">Section</label><input id="tableSection" maxlength="60" value="Main"></div><div class="field"><label for="tableCapacity">Seats</label><input id="tableCapacity" type="number" min="1" max="100" value="2" required></div><button type="submit">Add table</button></form><div id="tableList"></div></div>
  </div>
 </section>\n</main>
