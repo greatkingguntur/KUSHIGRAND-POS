@@ -29,4 +29,9 @@ try {
 } finally {
   try { unlinkSync(temp); } catch {}
 }
+const browserTests = readdirSync(join(root, "tests")).filter((name) => name.startsWith("browser-") && name.endsWith(".spec.mjs"));
+for (const file of browserTests) {
+ const result = spawnSync(process.execPath, ["--check", join(root, "tests", file)], { encoding: "utf8" });
+ assert.equal(result.status, 0, file + " must parse: " + result.stderr);
+}
 console.log("Web POS JavaScript syntax and browser-secret checks passed.");
