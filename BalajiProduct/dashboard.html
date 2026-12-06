@@ -30,12 +30,13 @@
 .empty-state{max-width:650px;margin:60px auto}.empty-state .panel{padding:clamp(22px,5vw,36px)}
 @media(max-width:900px){.dash-grid,.pos-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-layout{grid-template-columns:1fr}}
 @media(max-width:620px){.dash-grid,.pos-grid,.plan-grid,.detail-list{grid-template-columns:1fr}.dashboard-shell{width:min(100% - 24px,1180px)}.dash-title{align-items:stretch}.dash-select{width:100%}}
+ .brand-text{display:inline-flex;align-items:center;font-weight:800;font-size:1.35rem;letter-spacing:.02em;color:#f7b84b;text-decoration:none;white-space:nowrap}
 </style>
 </head>
 <body>
 <main class="dashboard-shell" data-dashboard>
 <header class="dash-header">
-<a class="brand" href="index.html" aria-label="Funtastik POS home"><img src="assets/funtastik-logo.webp" alt="Funtastik POS"><span class="brand-fallback" hidden>Funtastik POS</span></a>
+<a class="brand" href="index.html" aria-label="Funtastik POS home"><span class="brand-text">Funtastik POS</span></a>
 <div class="dash-actions"><a href="pricing.html">Public pricing</a><button class="quiet" type="button" data-signout>Log out</button></div>
 </header>
 <div class="dash-title"><div><p class="eyebrow">Restaurant workspace</p><h1>Dashboard</h1><p>Restaurant operations, connected POS and subscription in one place.</p></div><select class="dash-select" data-restaurant-select aria-label="Select restaurant" hidden></select></div>
