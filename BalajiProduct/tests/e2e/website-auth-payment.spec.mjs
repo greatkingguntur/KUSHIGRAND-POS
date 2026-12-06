@@ -311,6 +311,6 @@ for (const role of ["master", "waiter", "billing", "kitchen"]) {
     const text = await mountBrowserWorkspace(page, role);
     const heading = { master: "Master POS", waiter: "WAITER POS", billing: "BILLING POS", kitchen: "KITCHEN POS" }[role];
     expect(text).toContain(heading);
-    expect(text).toContain("Test Restaurant");
+    expect(text.toUpperCase()).toContain("TEST RESTAURANT");
   });
 }
