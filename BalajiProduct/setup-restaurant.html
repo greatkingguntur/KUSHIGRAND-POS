@@ -32,7 +32,7 @@
         <p class="hint">You can safely leave this page. Do not submit the restaurant form again for this profile.</p>
 
       </section>
-      <section class="purchase-enquiry" data-subscription-checkout hidden>
+      <section class="purchase-enquiry" data-subscription-checkout>
         <h2>Choose your Funtastik POS subscription</h2>
         <p>Choose a monthly or annual subscription, or start with the ₹39 paid 7-day trial. Pay securely through Razorpay using the payment methods enabled for your account. Access activates only after payment verification.</p>
         <form data-subscription-form>
@@ -47,8 +47,8 @@
             <option value="annual">Annual · save 2 months</option>
           </select>
           <p data-plan-price aria-live="polite"></p>
-          <p class="notice" data-payment-message hidden role="status" aria-live="polite"></p>
-          <button type="submit">Continue to secure payment</button>
+          <p class="notice" data-payment-message role="status" aria-live="polite">Loading subscription plans…</p>
+          <button type="submit" disabled>Loading subscription plans…</button>
         </form>
         <p class="hint">Razorpay will show the payment methods enabled for the merchant account. Never share your payment PIN, OTP or banking credentials with anyone.</p>
       </section>
@@ -61,6 +61,6 @@
   <script src="supabase-config.js"></script>
   <script src="auth.js"></script>
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-  <script src="subscription-checkout.js"></script>
+  <script src="subscription-checkout.js?v=20261206-1"></script>
 </body>
 </html>
