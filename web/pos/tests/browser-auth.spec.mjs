@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 async function mockSupabase(page,{verified=true,oauth=false}={}){
  await page.route("https://esm.sh/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"export function createClient(){return window.__fakeSupabaseClient;}"}));
+ await page.route("**/BalajiProduct/supabase-config.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:'window.FUNTASTIK_SUPABASE_CONFIG={url:"https://fviuwzfjaajlcpmucoct.supabase.co",anonKey:"sb_publishable_test"};'}));
  await page.addInitScript(({verified,oauth})=>{
   const user={id:"user-1",email:"owner@example.com",email_confirmed_at:verified?"2026-12-07T00:00:00Z":null};
   const session={access_token:"test-access-token",user};
