@@ -1,14 +1,14 @@
 import { test, expect } from "@playwright/test";
 
 const mockSupabase = `
-window.__mockState = { session: window.__testAuthenticated ? { access_token: "test-token", user: { id: "user-1", email: "owner@example.com" } } : null, confirmed: true, orderCalls: 0, verified: false };
+window.__mockState = { session: localStorage.getItem("mock-auth-session") ? { access_token: "test-token", user: { id: "user-1", email: "owner@example.com" } } : null, confirmed: true, orderCalls: 0, verified: false };
 window.__mockClient = {
   auth: {
     getSession: async () => ({ data: { session: window.__mockState.session }, error: null }),
     getUser: async () => ({ data: { user: window.__mockState.session ? { id: "user-1", email: "owner@example.com", email_confirmed_at: window.__mockState.confirmed ? "2026-01-01T00:00:00Z" : null } : null }, error: null }),
     signInWithPassword: async ({ email, password }) => {
       if (email !== "owner@example.com" || password !== "CorrectPass123!") return { data: {}, error: { message: "Invalid login credentials" } };
-      window.__mockState.session = { access_token: "test-token", user: { id: "user-1", email } };
+      window.__mockState.session = { access_token: "test-token", user: { id: "user-1", email } };\n      localStorage.setItem("mock-auth-session", "1");
       return { data: { session: window.__mockState.session }, error: null };
     },
     signUp: async () => ({ data: { session: null }, error: null }),
