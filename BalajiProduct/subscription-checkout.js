@@ -8,7 +8,9 @@
  const restaurant=form.elements.restaurant_id,plan=form.elements.plan_id,period=form.elements.billing_period;
  const price=section.querySelector("[data-plan-price]"),message=section.querySelector("[data-payment-message]");
  const button=form.querySelector('button[type="submit"]');
- let plans=[];\n let checkoutOpen=false;\n let paymentVerifying=false;
+ let plans=[];
+ let checkoutOpen=false;
+ let paymentVerifying=false;
  const say=(value,kind="error")=>{message.textContent=value;message.dataset.kind=kind;message.hidden=!value;};
  const selectedPlan=()=>plans.find(p=>p.id===plan.value);
  const money=paise=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(paise/100);
@@ -84,6 +86,8 @@
   e.preventDefault();
   if(button.disabled||checkoutOpen||paymentVerifying||!selectedPlan()){say("Subscription plans are still loading. Please refresh and try again.");return;}
   button.disabled=true;button.textContent="Preparing secure checkout…";say("");
+  const selectedPeriod=period.value;
+  let opened=false;
   try{
    if(!window.Razorpay)throw new Error("Razorpay Checkout could not load. Please refresh and try again.");
    const order=await invoke({action:"create_order",restaurant_id:restaurant.value,plan_id:plan.value,billing_period:period.value});
@@ -92,22 +96,26 @@
     description:selectedPeriod==="trial"?"Funtastik POS · 7-day paid trial":"Restaurant subscription · "+selectedPeriod,
     order_id:order.order_id,
     handler:async response=>{
+     paymentVerifying=true;
      try{
-      await invoke({action:"verify_payment",order_id:response.razorpay_order_id,payment_id:response.razorpay_payment_id,signature:response.razorpay_signature});
-      say(period.value==="trial"?"₹39 payment verified. Your 7-day paid trial is active.":"Payment verified. Your subscription is active and POS access is enabled.","success");
+      const verified=await invoke({action:"verify_payment",order_id:response.razorpay_order_id,payment_id:response.razorpay_payment_id,signature:response.razorpay_signature});
+      if(!verified||!["active","trialing"].includes(verified.status))throw new Error("Payment verification is still pending.");
+      say(selectedPeriod==="trial"?"₹39 payment verified. Your 7-day paid trial is active.":"Payment verified. Your subscription is active and POS access is enabled.","success");
       button.textContent="Subscription activated";
       try { window.localStorage.removeItem("funtastik.pendingPlanCode"); } catch (_) {}
      }catch(err){
-      say("Payment submitted. We are confirming it securely; access will activate automatically after Razorpay verification. Please do not pay again. Refresh this page shortly to check status.","success");
-     }
+      say("Payment was submitted but verification is not confirmed yet. Do not pay again. Contact support if access does not activate.","notice");
+      button.disabled=true;button.textContent="Payment verification pending";
+     } finally { paymentVerifying=false;checkoutOpen=false; }
     },
     modal:{ondismiss:()=>{checkoutOpen=false;if(!paymentVerifying){button.disabled=false;button.textContent="Continue to secure payment";}}},
     theme:{color:"#d4a84f"}
    });
-   checkout.on("payment.failed",()=>say("Payment was not completed. You can retry safely."));
+   checkout.on("payment.failed",()=>{checkoutOpen=false;button.disabled=false;button.textContent="Continue to secure payment";say("Payment was not completed. You can retry safely.");});
+   checkoutOpen=true;opened=true;
    checkout.open();
   }catch(err){say(err?.message||"Unable to start payment. Please try again.");}
-  finally{button.disabled=!selectedPlan();button.textContent="Continue to secure payment";}
+  finally{if(!opened){checkoutOpen=false;button.disabled=!selectedPlan();button.textContent="Continue to secure payment";}}
  });
  window.addEventListener("funtastik:restaurant-created",event=>init(event.detail));
  init();
