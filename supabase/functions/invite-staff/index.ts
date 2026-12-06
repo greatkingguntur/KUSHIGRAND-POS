@@ -78,11 +78,44 @@ Deno.serve(async (request: Request) => {
     data: { funtastik_invitation_id: invitation.id },
   });
   if (inviteError) {
-    await admin.from("restaurant_staff_invitations").delete().eq("id", invitation.id);
     const alreadyRegistered = /already.*registered|already.*exists/i.test(inviteError.message);
-    return json(alreadyRegistered ? 409 : 502, {
-      error: alreadyRegistered ? "email_already_registered_use_existing_account_invitation_flow" : "invitation_email_failed",
-    });
+    if (alreadyRegistered) {
+      // Existing Funtastik users receive a one-time magic link rather than a
+      // second account. Send it with Resend; never expose the generated link
+      // to the browser or return it in the API response.
+      const resendKey = Deno.env.get("RESEND_API_KEY");
+      if (!resendKey) {
+        await admin.from("restaurant_staff_invitations").delete().eq("id", invitation.id);
+        return json(503, { error: "existing_user_invitation_email_not_configured" });
+      }
+      const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
+        type: "magiclink",
+        email,
+        options: { redirectTo: redirectTo.toString() },
+      });
+      if (linkError || !linkData.properties?.action_link) {
+        await admin.from("restaurant_staff_invitations").delete().eq("id", invitation.id);
+        return json(502, { error: "invitation_link_generation_failed" });
+      }
+      const from = Deno.env.get("FUNTASTIK_EMAIL_FROM") ?? "Funtastik POS <support@funtastikpos.co.in>";
+      const emailResponse = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from,
+          to: [email],
+          subject: "You’re invited to join Funtastik POS",
+          html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:28px;color:#172033"><h1>Funtastik POS</h1><h2>You’re invited!</h2><p>You’ve been invited to join a restaurant team on Funtastik POS. Use the secure link below to sign in and activate your staff access.</p><p><a href="${linkData.properties.action_link}" style="display:inline-block;padding:14px 24px;background:#159b52;color:#fff;text-decoration:none;border-radius:8px">Accept invitation</a></p><p>If you weren’t expecting this invitation, you can ignore this email.</p></div>`,
+        }),
+      });
+      if (!emailResponse.ok) {
+        await admin.from("restaurant_staff_invitations").delete().eq("id", invitation.id);
+        return json(502, { error: "invitation_email_failed" });
+      }
+    } else {
+      await admin.from("restaurant_staff_invitations").delete().eq("id", invitation.id);
+      return json(502, { error: "invitation_email_failed" });
+    }
   }
 
   await admin.from("audit_events").insert({
