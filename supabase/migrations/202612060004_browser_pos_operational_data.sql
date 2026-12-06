@@ -148,7 +148,11 @@ create table if not exists public.payment_transactions (
   unique (restaurant_id,idempotency_key),
   foreign key (restaurant_id,order_id) references public.restaurant_orders(restaurant_id,id) on delete restrict
 );
-create index if not exists payment_transactions_order_idx on public.payment_transactions(restaurant_id,order_id,created_at);\n\n-- Identity columns need sequence access for authenticated inserts.\ngrant usage, select on sequence public.restaurant_orders_order_number_seq to authenticated;\ngrant usage, select on sequence public.kitchen_tickets_ticket_number_seq to authenticated;
+create index if not exists payment_transactions_order_idx on public.payment_transactions(restaurant_id,order_id,created_at);
+
+-- Identity columns need sequence access for authenticated inserts.
+grant usage, select on sequence public.restaurant_orders_order_number_seq to authenticated;
+grant usage, select on sequence public.kitchen_tickets_ticket_number_seq to authenticated;
 
 -- RLS: members can read the shared operational state; writes are limited by role.
 do $$
