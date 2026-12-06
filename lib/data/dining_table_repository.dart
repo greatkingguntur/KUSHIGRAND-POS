@@ -572,6 +572,8 @@ class DiningTableRepository {
       if (!actor.can(PosPermission.viewTables)) {
         throw const AuthException('You do not have permission to view available tables.');
       }
+      final now = _now();
+      final walkInWindowEnd = now + 90 * 60 * 1000;
       return txn.rawQuery("""
       SELECT t.id, t.name, t.capacity FROM dining_tables t
       WHERE t.is_active = 1 AND t.operational_status = 'ready'
@@ -582,8 +584,28 @@ class DiningTableRepository {
                 OR (selected.merge_group_id IS NOT NULL AND member.merge_group_id = selected.merge_group_id)
               WHERE selected.id = t.id)
         )
+        AND NOT EXISTS (
+          SELECT 1 FROM dining_table_reservations r
+          WHERE r.status = 'seated'
+            OR (r.status = 'booked'
+              AND r.reservation_at_utc_ms < ?
+              AND r.reservation_at_utc_ms + r.duration_minutes * 60000 > ?)
+            AND (
+              r.table_id IN (SELECT member.id FROM dining_tables selected
+                JOIN dining_tables member ON member.id = selected.id
+                  OR (selected.merge_group_id IS NOT NULL AND member.merge_group_id = selected.merge_group_id)
+                WHERE selected.id = t.id)
+              OR EXISTS (
+                SELECT 1 FROM json_each(COALESCE(r.table_ids_json, '[]')) assigned
+                WHERE assigned.value IN (SELECT member.id FROM dining_tables selected
+                  JOIN dining_tables member ON member.id = selected.id
+                    OR (selected.merge_group_id IS NOT NULL AND member.merge_group_id = selected.merge_group_id)
+                  WHERE selected.id = t.id)
+              )
+            )
+        )
       ORDER BY t.sort_order, t.name
-    """);
+    """, [walkInWindowEnd, now]);
     });
   }
-}
+}}
