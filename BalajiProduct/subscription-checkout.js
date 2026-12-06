@@ -8,7 +8,7 @@
  const restaurant=form.elements.restaurant_id,plan=form.elements.plan_id,period=form.elements.billing_period;
  const price=section.querySelector("[data-plan-price]"),message=section.querySelector("[data-payment-message]");
  const button=form.querySelector('button[type="submit"]');
- let plans=[];
+ let plans=[];\n let checkoutOpen=false;\n let paymentVerifying=false;
  const say=(value,kind="error")=>{message.textContent=value;message.dataset.kind=kind;message.hidden=!value;};
  const selectedPlan=()=>plans.find(p=>p.id===plan.value);
  const money=paise=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(paise/100);
@@ -82,14 +82,14 @@
  plan.addEventListener("change",updatePrice);period.addEventListener("change",updatePrice);
  form.addEventListener("submit",async e=>{
   e.preventDefault();
-  if(button.disabled||!selectedPlan()){say("Subscription plans are still loading. Please refresh and try again.");return;}
+  if(button.disabled||checkoutOpen||paymentVerifying||!selectedPlan()){say("Subscription plans are still loading. Please refresh and try again.");return;}
   button.disabled=true;button.textContent="Preparing secure checkout…";say("");
   try{
    if(!window.Razorpay)throw new Error("Razorpay Checkout could not load. Please refresh and try again.");
    const order=await invoke({action:"create_order",restaurant_id:restaurant.value,plan_id:plan.value,billing_period:period.value});
    const checkout=new Razorpay({
     key:order.key_id,amount:order.amount,currency:"INR",name:"Funtastik POS",
-    description:period.value==="trial"?"Funtastik POS · 7-day paid trial":"Restaurant subscription · "+period.value,
+    description:selectedPeriod==="trial"?"Funtastik POS · 7-day paid trial":"Restaurant subscription · "+selectedPeriod,
     order_id:order.order_id,
     handler:async response=>{
      try{
@@ -101,7 +101,7 @@
       say("Payment submitted. We are confirming it securely; access will activate automatically after Razorpay verification. Please do not pay again. Refresh this page shortly to check status.","success");
      }
     },
-    modal:{ondismiss:()=>{button.disabled=false;button.textContent="Continue to secure payment";}},
+    modal:{ondismiss:()=>{checkoutOpen=false;if(!paymentVerifying){button.disabled=false;button.textContent="Continue to secure payment";}}},
     theme:{color:"#d4a84f"}
    });
    checkout.on("payment.failed",()=>say("Payment was not completed. You can retry safely."));
