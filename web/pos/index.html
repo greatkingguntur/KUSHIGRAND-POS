@@ -111,6 +111,7 @@ $('enrollButton').addEventListener('click',async()=>{
   const response=await fetch(config.url+'/functions/v1/web-pos-terminal',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.access_token,'apikey':config.key},body:JSON.stringify({restaurant_id:selectedRestaurant.id,app_role:$('workspaceRole').value,display_name:$('terminalName').value.trim()})});
   const result=await response.json();if(!response.ok)throw new Error(result.error||'Terminal registration failed.');
   enrolledDevice=result;
+  if($('workspaceRole').value==='master') { const { mountMasterWorkspace }=await import('./js/master-workspace.js'); await mountMasterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
   $('terminalDetails').textContent='Device ID: '+result.device_id+' · Expires: '+new Date(result.expires_at).toLocaleString();
   show('enrolled',true);message('terminalMessage','Server-side access checks passed.','success');
  }catch(error){const descriptions={master_terminal_required_first:'Register a Master POS terminal for this restaurant before connecting Waiter or Kitchen.',app_entitlement_required:'This workspace is not included in the active subscription.',role_not_permitted_for_terminal:'Your restaurant role cannot access this workspace.',active_subscription_required:'An active subscription is required.',device_limit_reached:'The subscription device limit has been reached.'};message('terminalMessage',descriptions[error.message]||error.message,'error');}
