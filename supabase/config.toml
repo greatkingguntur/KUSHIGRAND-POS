@@ -34,3 +34,6 @@ verify_jwt = false
 verify_jwt = false
 [functions.purchase-enquiry]
 verify_jwt = false
+
+[functions.public-subscription-plans]
+verify_jwt = false
