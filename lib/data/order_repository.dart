@@ -213,6 +213,41 @@ class OrderRepository {
         if (occupiedRows.isNotEmpty) {
           throw StateError('The selected dining table already has an active order. Choose another table.');
         }
+        // A walk-in order must not claim a table during an upcoming booked
+        // reservation. Use the standard 90-minute dining window and include
+        // every member of a merged group and every table assigned to a
+        // multi-table reservation. Seated reservations are allowed so the
+        // reserved guests can place their order after being seated.
+        final now = _now();
+        final reservationRows = await txn.rawQuery("""
+          SELECT r.id FROM dining_table_reservations r
+          WHERE r.status = 'booked'
+            AND r.reservation_at_utc_ms < ?
+            AND r.reservation_at_utc_ms + r.duration_minutes * 60000 > ?
+            AND (
+              r.table_id IN (
+                SELECT member.id FROM dining_tables selected
+                JOIN dining_tables member
+                  ON member.id = selected.id
+                  OR (selected.merge_group_id IS NOT NULL AND member.merge_group_id = selected.merge_group_id)
+                WHERE selected.id = ?
+              )
+              OR EXISTS (
+                SELECT 1 FROM json_each(COALESCE(r.table_ids_json, '[]')) assigned
+                WHERE assigned.value IN (
+                  SELECT member.id FROM dining_tables selected
+                  JOIN dining_tables member
+                    ON member.id = selected.id
+                    OR (selected.merge_group_id IS NOT NULL AND member.merge_group_id = selected.merge_group_id)
+                  WHERE selected.id = ?
+                )
+              )
+            )
+          LIMIT 1
+        """, [now + 90 * 60000, now, cleanTableId, cleanTableId]);
+        if (reservationRows.isNotEmpty) {
+          throw StateError('The selected dining table is reserved during this dining window. Choose another table.');
+        }
       } else if (tableId != null) {
         throw ArgumentError('Only dine-in orders can be assigned to a dining table.');
       }
