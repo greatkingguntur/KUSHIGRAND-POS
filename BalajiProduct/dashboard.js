@@ -111,7 +111,7 @@ async function verifyCheckoutPayment(response,button){
    formRetryHost(button).append(paymentRetryButton);
   }
   paymentRetryButton.disabled=false;
- }finally{verificationPending=false;}
+ }
 }
 function formRetryHost(button){return button.parentElement;}
 $("[data-checkout-form]").addEventListener("submit",async e=>{
