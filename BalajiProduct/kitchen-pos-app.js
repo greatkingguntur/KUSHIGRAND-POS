@@ -3,7 +3,7 @@
 const root=document.querySelector('[data-pos-workspace="kitchen"]');if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((n||0)/100);
-let rid="",busy=false;
+let rid="",busy=false,initialized=false;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function message(s,error=false){const e=$("[data-kitchen-message]");e.textContent=s;e.hidden=!s;e.dataset.error=error?"true":"false";}
 function label(s){return ({new:"New",accepted:"Accepted",preparing:"Preparing",ready:"Ready",served:"Served",cancelled:"Cancelled",pending:"Pending"})[s]||s;}
@@ -25,6 +25,7 @@ async function update(item,status){
  finally{busy=false;}
 }
 function init(){
+ if(initialized)return;initialized=true;
  if(!client){message("Account service unavailable.",true);return;}
  rid=root.dataset.restaurantId||"";if(!rid)return;
  $("[data-kitchen-queue]").addEventListener("click",e=>{const b=e.target.closest("button[data-item]");if(b)update(b.dataset.item,b.dataset.status);});
