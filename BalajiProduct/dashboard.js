@@ -9,7 +9,23 @@ const date=v=>v?new Intl.DateTimeFormat("en-IN",{dateStyle:"medium"}).format(new
 const safe=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let data=null,current=null,selectedPlan=null;
 function notice(text,kind="error"){const el=$("[data-dashboard-message]");el.textContent=text;el.dataset.kind=kind;el.hidden=!text;}
-async function invoke(body){const {data:result,error}=await client.functions.invoke("razorpay-subscriptions",{body});if(error)throw error;if(result?.error)throw new Error(result.error);return result;}
+async function invoke(body){
+ const {data:result,error}=await client.functions.invoke("razorpay-subscriptions",{body});
+ if(error){
+  let detail=error.message||"Subscription service request failed.";
+  try{
+   const response=error.context;
+   if(response&&typeof response.clone==="function"){
+    const payload=await response.clone().json();
+    if(typeof payload?.error==="string"&&/^[a-z0-9_]{1,80}$/i.test(payload.error))
+     detail="Subscription service error: "+payload.error;
+   }
+  }catch(_){}
+  throw new Error(detail);
+ }
+ if(result?.error)throw new Error("Subscription service error: "+String(result.error).slice(0,80));
+ return result;
+}
 function showEmpty(){ $("[data-create-state]").hidden=false;$("[data-workspace]").hidden=true; }
 function showWorkspace(){ $("[data-create-state]").hidden=true;$("[data-workspace]").hidden=false; }
 function roleApps(role){
