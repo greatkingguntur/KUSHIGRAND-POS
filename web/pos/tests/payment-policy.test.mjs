@@ -1,0 +1,18 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { analyzePaymentBreakdown } from "../js/payment-policy.js";
+test("accepts exact cash-only and mixed cash plus one gateway payment",()=>{
+ assert.equal(analyzePaymentBreakdown([{method:"cash",amount_paise:5000}],5000).valid,true);
+ const result=analyzePaymentBreakdown([{method:"cash",amount_paise:2000},{method:"upi",amount_paise:3000}],5000);
+ assert.equal(result.valid,true);assert.equal(result.onlinePayment.method,"upi");
+});
+test("rejects mismatch, invalid methods, unsafe amounts and multiple gateway methods",()=>{
+ assert.equal(analyzePaymentBreakdown([{method:"cash",amount_paise:100}],101).valid,false);
+ assert.equal(analyzePaymentBreakdown([{method:"bitcoin",amount_paise:100}],100).valid,false);
+ assert.equal(analyzePaymentBreakdown([{method:"cash",amount_paise:0}],0).valid,false);
+ assert.equal(analyzePaymentBreakdown([{method:"upi",amount_paise:100},{method:"card",amount_paise:100}],200).valid,false);
+ assert.equal(analyzePaymentBreakdown([{method:"upi",amount_paise:99}],99).valid,false);
+});
+test("supports at most ten payment rows",()=>{
+ assert.equal(analyzePaymentBreakdown(Array.from({length:11},()=>({method:"cash",amount_paise:100})),1100).valid,false);
+});
