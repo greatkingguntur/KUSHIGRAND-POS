@@ -105,7 +105,11 @@ class DiningTableRepository {
         (o.table_id = t.id OR (t.merge_group_id IS NOT NULL AND o.table_id IN
           (SELECT member.id FROM dining_tables member WHERE member.merge_group_id = t.merge_group_id)))
         AND o.status NOT IN ('completed', 'cancelled')
-      LEFT JOIN dining_table_reservations r ON r.table_id = t.id
+      LEFT JOIN dining_table_reservations r ON
+        (r.table_id = t.id OR EXISTS (
+          SELECT 1 FROM json_each(COALESCE(r.table_ids_json, '[]')) assigned
+          WHERE assigned.value = t.id
+        ))
         AND (r.status = 'seated' OR
           (r.status = 'booked' AND r.reservation_at_utc_ms BETWEEN ? AND ?))
       WHERE t.is_active = 1 AND (? IS NULL OR t.section_id = ?)
