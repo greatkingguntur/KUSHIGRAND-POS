@@ -210,3 +210,23 @@ test("active subscriber can open dashboard without being sent through payment ag
   await expect(page.locator("[data-checkout-form]")).toBeHidden();
   await expect(page.locator("[data-pos-grid]")).toContainText("Billing POS");
 });
+
+test("public pricing displays the locked monthly annual and paid-trial amounts", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.route("https://test.supabase.co/functions/v1/public-subscription-plans", route =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ plans: [
+      { id: "starter", code: "starter", name: "Starter", description: "Starter plan", monthly_price_paise: 39900, annual_price_paise: 399000, trial_days: 7, trial_price_paise: 3900, max_devices: 2, max_staff: 5, features: {} },
+      { id: "growth", code: "growth", name: "Growth", description: "Growth plan", monthly_price_paise: 69900, annual_price_paise: 699000, trial_days: 7, trial_price_paise: 3900, max_devices: 5, max_staff: 15, features: {} },
+      { id: "professional", code: "professional", name: "Professional", description: "Professional plan", monthly_price_paise: 99900, annual_price_paise: 999000, trial_days: 7, trial_price_paise: 3900, max_devices: 10, max_staff: 30, features: {} }
+    ] }) }));
+  await page.goto("/BalajiProduct/pricing.html");
+  const plans=page.locator("[data-pricing-plans] .plan");
+  await expect(plans).toHaveCount(3);
+  await expect(plans.nth(0)).toContainText("₹399");
+  await expect(plans.nth(0)).toContainText("₹3,990");
+  await expect(plans.nth(0)).toContainText("7-day paid trial: ₹39");
+  await expect(plans.nth(1)).toContainText("₹699");
+  await expect(plans.nth(1)).toContainText("₹6,990");
+  await expect(plans.nth(2)).toContainText("₹999");
+  await expect(plans.nth(2)).toContainText("₹9,990");
+});
