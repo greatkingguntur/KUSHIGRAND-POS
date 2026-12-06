@@ -88,3 +88,50 @@ export async function saveMenuItem(client, restaurantId, item) {
   if (error) throw error;
   return data;
 }
+
+export async function saveMenuOptionGroup(client, restaurantId, group) {
+  requireRestaurantId(restaurantId);
+  const name = String(group.name || "").trim();
+  const selectionMode = group.selection_mode === "single" ? "single" : "multiple";
+  const min = Number(group.min_selections ?? 0);
+  const max = Number(group.max_selections ?? (selectionMode === "single" ? 1 : 20));
+  const required = Boolean(group.is_required);
+  if (!group.menu_item_id || !name || !["variant", "addon"].includes(group.option_type)) throw new Error("Choose a menu item and enter a valid option group.");
+  if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || max < 1 || max > 20 || min > max) throw new Error("Option group selections must be between 0 and 20.");
+  if (required && min < 1) throw new Error("A required option group must require at least one selection.");
+  if (selectionMode === "single" && max !== 1) throw new Error("Single-select groups must have a maximum of one choice.");
+  const payload = {
+    restaurant_id: restaurantId, menu_item_id: group.menu_item_id, name,
+    option_type: group.option_type, selection_mode: selectionMode,
+    is_required: required, min_selections: min, max_selections: max,
+    sort_order: Number.isInteger(group.sort_order) ? group.sort_order : 0,
+    is_active: group.is_active ?? true,
+  };
+  const query = group.id
+    ? client.from("menu_option_groups").update(payload).eq("id", group.id).eq("restaurant_id", restaurantId)
+    : client.from("menu_option_groups").insert(payload);
+  const { data, error } = await query.select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function saveMenuOption(client, restaurantId, option) {
+  requireRestaurantId(restaurantId);
+  const name = String(option.name || "").trim();
+  const delta = Number(option.price_delta_paise ?? 0);
+  if (!option.menu_item_id || !option.option_group_id || !name || !Number.isSafeInteger(delta) || Math.abs(delta) > 100000000) {
+    throw new Error("Choose an option group and enter a valid option name and price adjustment.");
+  }
+  const payload = {
+    restaurant_id: restaurantId, menu_item_id: option.menu_item_id,
+    option_group_id: option.option_group_id, option_type: option.option_type,
+    name, price_delta_paise: delta, is_active: option.is_active ?? true,
+    sort_order: Number.isInteger(option.sort_order) ? option.sort_order : 0,
+  };
+  const query = option.id
+    ? client.from("menu_item_options").update(payload).eq("id", option.id).eq("restaurant_id", restaurantId)
+    : client.from("menu_item_options").insert(payload);
+  const { data, error } = await query.select().single();
+  if (error) throw error;
+  return data;
+}
