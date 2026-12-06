@@ -43,7 +43,7 @@ Deno.serve(async(req:Request)=>{
     return json(200,{status:order.billing_period==="trial"?"trialing":"active",subscription_id:subscriptionId,review_status:"pending"});
   }
   if(body.action==="plans"){
-    const {data:members,error}=await admin.from("restaurant_memberships").select("restaurant_id,role,restaurants(id,name,status)")
+    const {data:members,error}=await admin.from("restaurant_memberships").select("restaurant_id,role,status,restaurants(id,name,status)")
       .eq("user_id",userData.user.id).eq("status","active").eq("role","owner");
     if(error) return json(500,{error:"restaurant_lookup_failed"});
     const {data:plans,error:planError}=await admin.from("subscription_plans")
