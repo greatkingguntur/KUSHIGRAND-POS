@@ -40,7 +40,16 @@
 <div class="notice">This confirms account access, role permission, subscription entitlement and terminal registration. Operational workspace screens are delivered in the next implementation increments.</div>
 </div>
 </section>
-</main>
+
+<section id="masterWorkspace" class="card hidden">
+ <div class="row between"><div><div class="eyebrow">Master POS</div><h1 id="masterTitle">Restaurant management</h1><p>Manage your menu and dining floor. Changes are saved to the restaurant account.</p></div><button id="refreshMaster" class="secondary">Refresh</button></div>
+ <div id="masterMessage" aria-live="polite"></div>
+ <div class="workspace-grid">
+  <div class="workspace"><strong>Menu categories</strong><form id="categoryForm"><div class="field"><label for="categoryName">Category name</label><input id="categoryName" maxlength="80" required></div><button type="submit">Add category</button></form><div id="categoryList"></div></div>
+  <div class="workspace"><strong>Menu items</strong><form id="itemForm"><div class="field"><label for="itemName">Item name</label><input id="itemName" maxlength="120" required></div><div class="field"><label for="itemPrice">Price (₹)</label><input id="itemPrice" type="number" min="0" step="0.01" required></div><div class="field"><label for="itemCategory">Category</label><select id="itemCategory"></select></div><button type="submit">Add menu item</button></form><div id="itemList"></div></div>
+  <div class="workspace"><strong>Dining floor</strong><form id="tableForm"><div class="field"><label for="tableName">Table name</label><input id="tableName" maxlength="40" required></div><div class="field"><label for="tableSection">Section</label><input id="tableSection" maxlength="60" value="Main"></div><div class="field"><label for="tableCapacity">Seats</label><input id="tableCapacity" type="number" min="1" max="100" value="2" required></div><button type="submit">Add table</button></form><div id="tableList"></div></div>
+ </div>
+</section>\n</main>
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 const CONFIG_KEY='funtastik.webpos.supabase.v1';
