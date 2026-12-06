@@ -586,10 +586,10 @@ class DiningTableRepository {
         )
         AND NOT EXISTS (
           SELECT 1 FROM dining_table_reservations r
-          WHERE r.status = 'seated'
+          WHERE (r.status = 'seated'
             OR (r.status = 'booked'
               AND r.reservation_at_utc_ms < ?
-              AND r.reservation_at_utc_ms + r.duration_minutes * 60000 > ?)
+              AND r.reservation_at_utc_ms + r.duration_minutes * 60000 > ?))
             AND (
               r.table_id IN (SELECT member.id FROM dining_tables selected
                 JOIN dining_tables member ON member.id = selected.id
