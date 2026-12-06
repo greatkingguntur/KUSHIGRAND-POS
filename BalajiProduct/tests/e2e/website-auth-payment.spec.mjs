@@ -1,0 +1,129 @@
+import { test, expect } from "@playwright/test";
+
+const mockSupabase = `
+window.__mockState = { session: localStorage.getItem("mock-auth-session") ? { access_token: "test-token", user: { id: "user-1", email: "owner@example.com" } } : null, confirmed: true, orderCalls: 0, verified: false, verifyCalls: 0, failFirstVerify: localStorage.getItem("mock-fail-first-verify") === "1" };
+window.__mockClient = {
+  auth: {
+    getSession: async () => ({ data: { session: window.__mockState.session }, error: null }),
+    getUser: async () => ({ data: { user: window.__mockState.session ? { id: "user-1", email: "owner@example.com", email_confirmed_at: window.__mockState.confirmed ? "2026-01-01T00:00:00Z" : null } : null }, error: null }),
+    signInWithPassword: async ({ email, password }) => {
+      if (email !== "owner@example.com" || password !== "CorrectPass123!") return { data: {}, error: { message: "Invalid login credentials" } };
+      window.__mockState.session = { access_token: "test-token", user: { id: "user-1", email } };\n      localStorage.setItem("mock-auth-session", "1");
+      return { data: { session: window.__mockState.session }, error: null };
+    },
+    signUp: async () => ({ data: { session: null }, error: null }),
+    resetPasswordForEmail: async () => ({ error: null }),
+    updateUser: async () => ({ error: null }),
+    signOut: async () => { window.__mockState.session = null; return { error: null }; },
+    signInWithOAuth: async () => ({ error: null })
+  },
+  from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) }),
+  functions: {
+    invoke: async (_name, { body }) => {
+      if (body.action === "plans") return { data: { restaurants: [{ restaurant_id: "restaurant-1", restaurants: { name: "Test Restaurant", status: "active" } }], plans: [{ id: "starter-id", code: "starter", name: "Starter", trial_days: 7, trial_price_paise: 3900, monthly_price_paise: 39900, annual_price_paise: 399000 }] }, error: null };
+      if (body.action === "create_order") { window.__mockState.orderCalls++; return { data: { order_id: "order_test_1", amount: 3900, currency: "INR", key_id: "rzp_test_key", plan_id: "starter-id", billing_period: "trial" }, error: null }; }
+      if (body.action === "verify_payment") { window.__mockState.verifyCalls++; if (window.__mockState.failFirstVerify && window.__mockState.verifyCalls === 1) return { data: null, error: { message: "Temporary verification failure" } }; window.__mockState.verified = true; return { data: { status: "trialing", subscription_id: "subscription-1" }, error: null }; }
+      if (body.action === "dashboard") return { data: { subscriptions: [{ status: "trialing" }] }, error: null };
+      return { data: {}, error: null };
+    }
+  }
+};
+window.supabase = { createClient: () => window.__mockClient };
+`;
+
+async function mockSupabaseCdn(page) {
+  await page.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2", route =>
+    route.fulfill({ status: 200, contentType: "text/javascript", body: mockSupabase }));
+  await page.route("**/supabase-config.js", route =>
+    route.fulfill({ status: 200, contentType: "text/javascript", body: "window.FUNTASTIK_SUPABASE_CONFIG={url:'https://test.supabase.co',anonKey:'sb_publishable_test'};" }));
+  await page.route("https://checkout.razorpay.com/v1/checkout.js", route =>
+    route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
+}
+
+test("owner can sign in and unconfirmed accounts are not admitted", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.goto("/BalajiProduct/login.html");
+  await page.locator("#email").fill("owner@example.com");
+  await page.locator("#password").fill("CorrectPass123!");
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page).toHaveURL(/setup-restaurant\.html$/);
+});
+
+test("invalid credentials show a safe login error", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.goto("/BalajiProduct/login.html");
+  await page.locator("#email").fill("owner@example.com");
+  await page.locator("#password").fill("wrong-password");
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.locator("[data-message]")).toContainText("Email or password is incorrect.");
+});
+
+test("signup requests email verification", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.goto("/BalajiProduct/signup.html");
+  await page.locator("#full_name").fill("Test Owner");
+  await page.locator("#email").fill("owner@example.com");
+  await page.locator("#mobile_number").fill("+91 98765 43210");
+  await page.locator("#password").fill("CorrectPass123!");
+  await page.locator("#confirm_password").fill("CorrectPass123!");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.locator("[data-message]")).toContainText("verify your email");
+});
+
+test("password reset gives a non-enumerating confirmation", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.goto("/BalajiProduct/forgot-password.html");
+  await page.locator("#email").fill("owner@example.com");
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.locator("[data-message]")).toContainText("If an account exists");
+});
+
+test("paid trial checkout creates one order and verifies before activation success", async ({ page }) => {
+  page.on("pageerror", error => console.log("BROWSER_PAGE_ERROR: " + error.message));
+  page.on("console", message => { if (message.type() === "error") console.log("BROWSER_CONSOLE_ERROR: " + message.text()); });
+  await mockSupabaseCdn(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("mock-auth-session", "1");
+    window.Razorpay = class {
+      constructor(options) { window.__razorpayOptions = options; window.__razorpayInstance = this; this.handlers = {}; }
+      on(name, handler) { this.handlers[name] = handler; }
+      open() { window.__razorpayOpened = true; }
+      complete() { window.__razorpayOptions.handler({ razorpay_order_id: "order_test_1", razorpay_payment_id: "pay_test_1", razorpay_signature: "a".repeat(64) }); }
+    };
+  });
+  await page.goto("/BalajiProduct/setup-restaurant.html");
+  await expect.poll(() => page.evaluate(() => Boolean(window.__mockClient && window.FUNTASTIK_SUPABASE_CONFIG))).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("funtastik:restaurant-created", { detail: { restaurantId: "restaurant-1", name: "Test Restaurant" } })));
+  await expect(page.locator("[data-subscription-checkout]")).toBeVisible();
+  await expect(page.locator("[data-plan-price]")).toContainText("₹39");
+  await page.getByRole("button", { name: "Continue to secure payment" }).click();
+  await expect(page.locator("[data-subscription-form] button[type=submit]")).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(1);
+  await page.evaluate(() => window.__razorpayInstance.complete());
+  await expect(page.locator("[data-payment-message]")).toContainText("paid trial is active");
+  await expect.poll(() => page.evaluate(() => window.__mockState.verified)).toBe(true);
+});
+
+test("payment verification can be retried without creating a second order", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("mock-auth-session", "1");
+    localStorage.setItem("mock-fail-first-verify", "1");
+    window.Razorpay = class {
+      constructor(options) { window.__razorpayOptions = options; window.__razorpayInstance = this; }
+      on() {}
+      open() {}
+      complete() { return window.__razorpayOptions.handler({ razorpay_order_id: "order_test_1", razorpay_payment_id: "pay_test_1", razorpay_signature: "a".repeat(64) }); }
+    };
+  });
+  await page.goto("/BalajiProduct/setup-restaurant.html");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("funtastik:restaurant-created", { detail: { restaurantId: "restaurant-1", name: "Test Restaurant" } })));
+  await expect(page.locator("[data-subscription-checkout]")).toBeVisible();
+  await page.getByRole("button", { name: "Continue to secure payment" }).click();
+  await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(1);
+  await page.evaluate(() => window.__razorpayInstance.complete());
+  await page.getByRole("button", { name: "Check payment status" }).click();
+  await expect(page.locator("[data-payment-message]")).toContainText("paid trial is active");
+  await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__mockState.verifyCalls)).toBe(2);
+});

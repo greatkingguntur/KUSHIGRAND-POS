@@ -1,0 +1,30 @@
+name: Website Auth and Payment E2E
+on:
+  pull_request:
+    paths:
+      - "BalajiProduct/**"
+      - ".github/workflows/website-auth-payment-e2e.yml"
+  push:
+    branches: [main]
+    paths:
+      - "BalajiProduct/**"
+      - ".github/workflows/website-auth-payment-e2e.yml"
+permissions:
+  contents: read
+jobs:
+  auth-payment-e2e:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: BalajiProduct
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install browser test dependencies
+        run: npm install
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run login and payment browser tests
+        run: npm run test:e2e
