@@ -72,11 +72,12 @@
 </section>\n</main>
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
+import { isVerifiedSession, workspaceRolesForRole, isValidSupabaseConfig } from './js/auth-policy.js';
 const CONFIG_KEY='funtastik.webpos.supabase.v1';
 const $=id=>document.getElementById(id);
-let supabase=null,session=null,selectedRestaurant=null,availableRoles=[],enrolledDevice=null;
+let supabase=null,session=null,selectedRestaurant=null,availableRoles=[],enrolledDevice=null,disposeWorkspace=null;
 const roleNames={master:'Master POS',billing:'Billing POS',waiter:'Waiter POS',kitchen:'Kitchen POS'};
-const allowedByRole={owner:['master','billing','waiter','kitchen'],manager:['master','billing','waiter','kitchen'],cashier:['billing'],server:['waiter'],kitchen:['kitchen']};
+
 function message(id,text,type='notice'){const el=$(id);el.className=type;el.textContent=text;}
 function show(id,on=true){$(id).classList.toggle('hidden',!on);}
 function configure(url,key){supabase=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});}
@@ -97,7 +98,7 @@ async function loadRestaurants(){
 }
 async function selectRestaurant(restaurant){
  selectedRestaurant=restaurant;availableRoles=[];
- const candidates=allowedByRole[restaurant.role]||[];
+ const candidates=workspaceRolesForRole(restaurant.role);
  for(const role of candidates){
   const {data,error}=await supabase.rpc('restaurant_has_app_entitlement',{p_restaurant_id:restaurant.id,p_app_role:role});
   if(!error&&data===true)availableRoles.push(role);
@@ -110,7 +111,7 @@ async function selectRestaurant(restaurant){
 }
 $('connect').addEventListener('click',()=>{
  const url=$('projectUrl').value.trim().replace(/\/$/,'');const key=$('publishableKey').value.trim();
- if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)||!key){message('setupMessage','Enter a valid HTTPS Supabase project URL and publishable key.','error');return;}
+ if(!isValidSupabaseConfig({url,key})){message('setupMessage','Enter a valid HTTPS Supabase project URL and publishable key.','error');return;}
  localStorage.setItem(CONFIG_KEY,JSON.stringify({url,key}));configure(url,key);show('setup',false);show('login',true);
 });
 $('loginForm').addEventListener('submit',async event=>{
@@ -118,7 +119,7 @@ $('loginForm').addEventListener('submit',async event=>{
  try{
   const {data,error}=await supabase.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
   if(error)throw error;session=data.session;
-  if(!session?.user?.email_confirmed_at){await supabase.auth.signOut();throw new Error('Verify your email address before using Web POS.');}
+  if(!isVerifiedSession(session)){await supabase.auth.signOut();throw new Error('Verify your email address before using Web POS.');}
   showSignedIn();await loadRestaurants();
  }catch(error){message('loginMessage',error.message||'Sign-in failed.','error');}
  finally{$('loginButton').disabled=false;}
@@ -136,23 +137,25 @@ $('enrollButton').addEventListener('click',async()=>{
   const result=await response.json();if(!response.ok)throw new Error(result.error||'Terminal registration failed.');
   enrolledDevice=result;
   const selectedRole=$('workspaceRole').value;
-  if(selectedRole==='master') { const { mountMasterWorkspace }=await import('./js/master-workspace.js'); await mountMasterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
-  if(selectedRole==='waiter') { const { mountWaiterWorkspace }=await import('./js/waiter-workspace.js'); await mountWaiterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
-  if(selectedRole==='kitchen') { const { mountKitchenWorkspace }=await import('./js/kitchen-workspace.js'); await mountKitchenWorkspace({client:supabase,restaurant:selectedRestaurant}); }
-  if(selectedRole==='billing') { const { mountBillingWorkspace }=await import('./js/billing-workspace.js'); await mountBillingWorkspace({client:supabase,restaurant:selectedRestaurant,device:{deviceId:result.device_id,deviceToken:result.device_token}}); }
+  if(selectedRole==='master') { const { mountMasterWorkspace }=await import('./js/master-workspace.js'); disposeWorkspace=await mountMasterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
+  if(selectedRole==='waiter') { const { mountWaiterWorkspace }=await import('./js/waiter-workspace.js'); disposeWorkspace=await mountWaiterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
+  if(selectedRole==='kitchen') { const { mountKitchenWorkspace }=await import('./js/kitchen-workspace.js'); disposeWorkspace=await mountKitchenWorkspace({client:supabase,restaurant:selectedRestaurant}); }
+  if(selectedRole==='billing') { const { mountBillingWorkspace }=await import('./js/billing-workspace.js'); disposeWorkspace=await mountBillingWorkspace({client:supabase,restaurant:selectedRestaurant,device:{deviceId:result.device_id,deviceToken:result.device_token}}); }
   $('terminalDetails').textContent='Device ID: '+result.device_id+' · Expires: '+new Date(result.expires_at).toLocaleString();
   show('enrolled',true);message('terminalMessage','Server-side access checks passed.','success');
  }catch(error){const descriptions={master_terminal_required_first:'Register a Master POS terminal for this restaurant before connecting Waiter or Kitchen.',app_entitlement_required:'This workspace is not included in the active subscription.',role_not_permitted_for_terminal:'Your restaurant role cannot access this workspace.',active_subscription_required:'An active subscription is required.',device_limit_reached:'The subscription device limit has been reached.'};message('terminalMessage',descriptions[error.message]||error.message,'error');}
  finally{$('enrollButton').disabled=false;}
 });
-$('signOut').addEventListener('click',async()=>{await supabase?.auth.signOut();session=null;selectedRestaurant=null;show('terminal',false);show('restaurants',false);show('signOut',false);show('login',true);});
+function clearWorkspaceSession(){try{disposeWorkspace?.();}catch{}disposeWorkspace=null;session=null;selectedRestaurant=null;enrolledDevice=null;availableRoles=[];for(const id of ['terminal','restaurants','masterWorkspace','waiterWorkspace','billingWorkspace','kitchenWorkspace'])show(id,false);show('signOut',false);show('login',true);}
+$('signOut').addEventListener('click',async()=>{await supabase?.auth.signOut();clearWorkspaceSession();});
+supabase.auth.onAuthStateChange((event,nextSession)=>{if(event==='SIGNED_OUT')clearWorkspaceSession();else if(nextSession)session=nextSession;});
 let config=null;
 try{config=JSON.parse(localStorage.getItem(CONFIG_KEY)||"null");}catch{}
 if(!config?.url||!(config.key||config.anonKey)){
  const websiteConfig=window.FUNTASTIK_SUPABASE_CONFIG||{};
  if(websiteConfig.url&&websiteConfig.anonKey)config={url:websiteConfig.url,key:websiteConfig.anonKey};
 }
-if(config?.url&&(config.key||config.anonKey)){
+if(isValidSupabaseConfig({url:config?.url,key:config?.key||config?.anonKey})){
  const key=config.key||config.anonKey;
  try{
   configure(config.url,key);
@@ -160,7 +163,7 @@ if(config?.url&&(config.key||config.anonKey)){
   show('setup',false);
   const {data,error}=await supabase.auth.getSession();if(error)throw error;
   session=data.session;
-  if(session?.user?.email_confirmed_at){showSignedIn();await loadRestaurants();}
+  if(isVerifiedSession(session)){showSignedIn();await loadRestaurants();}
   else show('login',true);
  }catch(error){message('setupMessage',error.message||'Unable to connect to Funtastik account services.','error');show('setup',true);}
 }
