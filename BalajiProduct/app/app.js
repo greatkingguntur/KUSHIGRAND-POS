@@ -68,8 +68,8 @@ async function loadEntitlements(){
  return true;
 }
 
-async function connectWebTerminal(){
- const appRole=mappedAppRole(state.membership.role);
+async function connectWebTerminal(appRoleOverride){
+ const appRole=appRoleOverride||mappedAppRole(state.membership.role);
  const storageKey="funtastik-web-terminal:"+state.restaurant.id+":"+appRole;
  try{
   const cached=JSON.parse(sessionStorage.getItem(storageKey)||"null");
@@ -102,7 +102,7 @@ function renderNavigation(){
  const visible=modules.filter(canOpen);
  if(!visible.some(x=>x.id===state.section))state.section="overview";
  $("#navigation").innerHTML=visible.map(x=>'<button data-section="'+x.id+'" class="'+(x.id===state.section?"active":"")+'">'+x.label+'</button>').join("");
- $("#navigation").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{state.section=b.dataset.section;renderNavigation();renderSection();$(".sidebar").classList.remove("open")}));
+ $("#navigation").querySelectorAll("button").forEach(b=>b.addEventListener("click",async()=>{state.section=b.dataset.section;const item=modules.find(x=>x.id===state.section);if(item?.app&&state.entitlements[item.app])await connectWebTerminal(item.app);renderNavigation();renderSection();$(".sidebar").classList.remove("open")}));
 }
 function renderSection(){
  const item=modules.find(x=>x.id===state.section);
@@ -126,7 +126,7 @@ function renderSection(){
   panel.querySelector("button").addEventListener("click",syncNow);$("#workspace").prepend(panel);
  }
 }
-$("#signout").addEventListener("click",async()=>{await client?.auth.signOut();window.location.href="../login.html"});
+$("#signout").addEventListener("click",async()=>{for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key?.startsWith("funtastik-web-terminal:"))sessionStorage.removeItem(key);}await client?.auth.signOut();window.location.href="../login.html"});
 $("#mobile-menu").addEventListener("click",()=>$(".sidebar").classList.toggle("open"));
 boot().catch(e=>notice(e.message||"Unable to start Web POS"));
 })();
