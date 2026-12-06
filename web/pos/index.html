@@ -98,7 +98,7 @@ $('enrollButton').addEventListener('click',async()=>{
  $('enrollButton').disabled=true;show('enrolled',false);message('terminalMessage','Validating access and registering browser terminal…','notice');
  try{
   const {data:{session:current}}=await supabase.auth.getSession();if(!current)throw new Error('Your session expired. Sign in again.');
-  const response=await fetch(current.supabaseUrl+'/functions/v1/web-pos-terminal',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.access_token,'apikey':JSON.parse(localStorage.getItem(CONFIG_KEY)).key},body:JSON.stringify({restaurant_id:selectedRestaurant.id,app_role:$('workspaceRole').value,display_name:$('terminalName').value.trim()})});
+  const config=JSON.parse(localStorage.getItem(CONFIG_KEY));\n  const response=await fetch(config.url+'/functions/v1/web-pos-terminal',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.access_token,'apikey':config.key},body:JSON.stringify({restaurant_id:selectedRestaurant.id,app_role:$('workspaceRole').value,display_name:$('terminalName').value.trim()})});
   const result=await response.json();if(!response.ok)throw new Error(result.error||'Terminal registration failed.');
   enrolledDevice=result;
   $('terminalDetails').textContent='Device ID: '+result.device_id+' · Expires: '+new Date(result.expires_at).toLocaleString();
