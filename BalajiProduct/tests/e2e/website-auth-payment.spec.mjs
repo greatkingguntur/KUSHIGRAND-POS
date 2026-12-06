@@ -36,6 +36,8 @@ async function mockSupabaseCdn(page) {
     route.fulfill({ status: 200, contentType: "text/javascript", body: mockSupabase }));
   await page.route("**/supabase-config.js", route =>
     route.fulfill({ status: 200, contentType: "text/javascript", body: "window.FUNTASTIK_SUPABASE_CONFIG={url:'https://test.supabase.co',anonKey:'sb_publishable_test'};" }));
+  await page.route("https://checkout.razorpay.com/v1/checkout.js", route =>
+    route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
 }
 
 test("owner can sign in and unconfirmed accounts are not admitted", async ({ page }) => {
