@@ -3,11 +3,11 @@
 begin;
 insert into public.subscription_plans (code,name,description,monthly_price_paise,annual_price_paise,trial_days,trial_price_paise,max_devices,max_staff,features,is_active)
 values
-('starter','Starter','Core restaurant operations: Master POS, Billing POS and Kitchen POS with basic KOT.',59900,599000,7,9900,2,5,
+('starter','Starter','Core restaurant operations: Master POS, Billing POS and Kitchen POS with basic KOT.',39900,399000,7,3900,2,5,
  jsonb_build_object('enabled_apps',jsonb_build_array('master','billing','kitchen'),'features',jsonb_build_array('menu_management','variants_addons','bill_level_gst','split_payments','discounts','receipts','basic_reports','basic_kot')),true),
-('growth','Growth','Connected service operations with all four POS apps, table management and advanced kitchen workflows.',89900,899000,7,9900,5,15,
+('growth','Growth','Connected service operations with all four POS apps, table management and advanced kitchen workflows.',69900,699000,7,3900,5,15,
  jsonb_build_object('enabled_apps',jsonb_build_array('master','billing','waiter','kitchen'),'features',jsonb_build_array('all_starter_features','waiter_pos','table_floor_management','advanced_kds_kot','inventory_stock','refunds','payment_reconciliation')),true),
-('professional','Professional','Advanced restaurant management, reporting, inventory workflows and staff governance.',139900,1399000,7,9900,10,30,
+('professional','Professional','Advanced restaurant management, reporting, inventory workflows and staff governance.',99900,999000,7,3900,10,30,
  jsonb_build_object('enabled_apps',jsonb_build_array('master','billing','waiter','kitchen'),'features',jsonb_build_array('all_growth_features','advanced_inventory','recipes_purchases','reservations','customer_management','advanced_analytics','staff_permissions','audit_history','priority_support')),true)
 on conflict(code) do update set name=excluded.name,description=excluded.description,monthly_price_paise=excluded.monthly_price_paise,annual_price_paise=excluded.annual_price_paise,trial_days=excluded.trial_days,trial_price_paise=excluded.trial_price_paise,max_devices=excluded.max_devices,max_staff=excluded.max_staff,features=excluded.features,is_active=true,updated_at=now();
 

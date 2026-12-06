@@ -167,59 +167,11 @@
         const hint = setupForm.parentElement.querySelector(".hint");
         if (hint) hint.hidden = true;
         successPanel.dataset.restaurantId = restaurantId;
+        window.dispatchEvent(new CustomEvent("funtastik:restaurant-created", { detail: { restaurantId, name } }));
       } catch (error) {
         message(setupForm, friendly(error));
       } finally {
         button.disabled = false; button.textContent = "Create restaurant profile";
-      }
-    });
-  }
-
-  const enquiryForm = document.querySelector('form[data-auth="purchase-enquiry"]');
-  if (enquiryForm && client) {
-    client.auth.getUser().then(({ data, error }) => {
-      if (!error && data.user?.user_metadata?.mobile_number) {
-        enquiryForm.elements.mobile_number.value = data.user.user_metadata.mobile_number;
-      }
-    });
-    enquiryForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const button = enquiryForm.querySelector('button[type="submit"]');
-      button.disabled = true;
-      const original = button.textContent;
-      button.textContent = "Sending securely…";
-      message(enquiryForm, "");
-      try {
-        const { data: userResult, error: userError } = await client.auth.getUser();
-        if (userError || !userResult.user?.email_confirmed_at) throw new Error("Please sign in with your verified owner account before requesting a callback.");
-        const values = Object.fromEntries(new FormData(enquiryForm).entries());
-        const products = new FormData(enquiryForm).getAll("products");
-        if (!products.length) throw new Error("Select at least one POS product, or tell our team in the notes what you need.");
-        const payload = {
-          restaurant_name: (values.restaurant_name || document.querySelector("[data-restaurant-name]")?.textContent || "").trim(),
-          owner_name: userResult.user.user_metadata?.full_name || "",
-          email: userResult.user.email || "",
-          mobile_number: values.mobile_number.trim(),
-          city: values.city.trim(),
-          state: values.state.trim(),
-          outlet_count: Number(values.outlet_count),
-          terminal_count: Number(values.terminal_count),
-          plan_scope: values.plan_scope,
-          billing_preference: values.billing_preference,
-          products,
-          gstin: (values.gstin || "").trim().toUpperCase(),
-          notes: (values.notes || "").trim(),
-          callback_consent: values.callback_consent === "yes"
-        };
-        const { error } = await client.functions.invoke("purchase-enquiry", { body: payload });
-        if (error) throw error;
-        message(enquiryForm, "Your purchase enquiry has been sent to Funtastik POS support. Our team will contact you using the mobile number provided.", "success");
-        button.textContent = "Enquiry sent";
-        button.disabled = true;
-      } catch (error) {
-        message(enquiryForm, friendly(error));
-        button.disabled = false;
-        button.textContent = original;
       }
     });
   }

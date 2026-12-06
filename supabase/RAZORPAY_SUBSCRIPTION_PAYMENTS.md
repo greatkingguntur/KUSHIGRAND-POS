@@ -6,9 +6,9 @@ Prices are per restaurant outlet and exclude applicable taxes.
 
 | Plan | Monthly | Annual | Paid trial |
 |---|---:|---:|---:|
-| Starter | ₹599 | ₹5,990 | ₹99 / 7 days |
-| Growth | ₹899 | ₹8,990 | ₹99 / 7 days |
-| Professional | ₹1,399 | ₹13,990 | ₹99 / 7 days |
+| Starter | ₹399 | ₹3,990 | ₹39 / 7 days |
+| Growth | ₹699 | ₹6,990 | ₹39 / 7 days |
+| Professional | ₹999 | ₹9,990 | ₹39 / 7 days |
 | Enterprise | Custom | Custom | By agreement |
 
 Annual billing is priced at ten monthly payments, equivalent to two months free. There is no free plan. Enterprise is quoted separately.
@@ -22,7 +22,7 @@ Annual billing is priced at ten monthly payments, equivalent to two months free.
 
 ## Checkout behavior
 
-The backend calculates the amount from the active plan; browser-supplied prices are never trusted. Monthly, annual and one-time paid-trial orders are verified against the Razorpay signature and a server-side payment fetch. A paid trial activates a 7-day trialing subscription only after a captured ₹99 payment. The paid trial is limited to one verified trial per restaurant. Razorpay Checkout displays the payment methods enabled for the merchant account; no UPI-only display override is applied.
+The backend calculates the amount from the active plan; browser-supplied prices are never trusted. Monthly, annual and one-time paid-trial orders are verified against the Razorpay signature and a server-side payment fetch. A paid trial activates a 7-day trialing subscription only after a captured ₹39 payment. The paid trial is limited to one verified trial per restaurant. Razorpay Checkout displays the payment methods enabled for the merchant account; no UPI-only display override is applied.
 
 ## Supabase secrets and deployment
 
