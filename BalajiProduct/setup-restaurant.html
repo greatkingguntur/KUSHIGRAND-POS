@@ -28,14 +28,13 @@
         <p class="success-mark" aria-hidden="true">✓</p>
         <h2>Restaurant profile created</h2>
         <p class="success-name" data-restaurant-name></p>
-        <p>Your restaurant is linked to this owner account. Subscription requirements depend on your account eligibility and restaurant approval.</p>
+        <p>Your restaurant is linked to this owner account. Choose a subscription plan after creating your restaurant. POS access is enabled after payment verification and restaurant approval.</p>
         <p class="hint">You can safely leave this page. Do not submit the restaurant form again for this profile.</p>
 
       </section>
-      <p class="notice" data-founder-exemption hidden role="status">Founder account recognised. No paid plan or subscription is required for this owner account. Restaurant approval and normal security checks still apply.</p>
       <section class="purchase-enquiry" data-subscription-checkout hidden>
         <h2>Choose your Funtastik POS subscription</h2>
-        <p>Choose a monthly or annual subscription, or start with the ₹99 paid 7-day trial. Pay securely through Razorpay using the payment methods enabled for your account. Access activates only after payment verification.</p>
+        <p>Choose a monthly or annual subscription, or start with the ₹39 paid 7-day trial. Pay securely through Razorpay using the payment methods enabled for your account. Access activates only after payment verification.</p>
         <form data-subscription-form>
           <label for="billing_restaurant">Restaurant</label>
           <select id="billing_restaurant" name="restaurant_id" required></select>
@@ -43,7 +42,7 @@
           <select id="billing_plan" name="plan_id" required></select>
           <label for="billing_period">Billing period</label>
           <select id="billing_period" name="billing_period" required>
-            <option value="trial">7-day paid trial · ₹99</option>
+            <option value="trial">7-day paid trial · ₹39</option>
             <option value="monthly">Monthly</option>
             <option value="annual">Annual · save 2 months</option>
           </select>

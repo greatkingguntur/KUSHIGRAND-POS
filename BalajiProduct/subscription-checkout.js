@@ -19,7 +19,6 @@
    if(sessionError||!session.session){section.hidden=true;return;}
    const data=await invoke({action:"plans"});
    const restaurants=(data.restaurants||[]).filter(x=>x.restaurants?.status==="active");
-   if(data.subscription_exempt){section.hidden=true;const note=document.querySelector("[data-founder-exemption]");if(note)note.hidden=false;return;}
    plans=data.plans||[];
    if(!restaurants.length||!plans.length){section.hidden=true;return;}
    restaurant.innerHTML=restaurants.map(x=>'<option value="'+x.restaurant_id+'">'+String(x.restaurants.name).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</option>').join("");
@@ -41,7 +40,7 @@
     handler:async response=>{
      try{
       const verified=await invoke({action:"verify_payment",order_id:response.razorpay_order_id,payment_id:response.razorpay_payment_id,signature:response.razorpay_signature});
-      say(period.value==="trial"?"₹99 payment verified. Your 7-day paid trial is active.":"Payment verified. Your subscription is active and POS access is enabled.","success");
+      say(period.value==="trial"?"₹39 payment verified. Your 7-day paid trial is active.":"Payment verified. Your subscription is active and POS access is enabled.","success");
       button.textContent="Subscription activated";
      }catch(err){say("Payment submitted. We are confirming it securely; access will activate automatically after Razorpay verification. Please do not pay again. Refresh this page shortly to check status.","success");}
     },

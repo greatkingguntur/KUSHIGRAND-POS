@@ -50,9 +50,7 @@ Deno.serve(async(req:Request)=>{
       .select("id,code,name,description,monthly_price_paise,annual_price_paise,trial_days,trial_price_paise,max_devices,max_staff,features")
       .eq("is_active",true).order("monthly_price_paise");
     if(planError) return json(500,{error:"plan_lookup_failed"});
-    const subscriptionExempt=(members??[]).some((m:any)=>m.restaurants?.status==="active" && m.role==="owner" && (m as any).restaurant_id);
-    const isFounder=String(userData.user.email??"").toLowerCase()==="yashvelamala@gmail.com";
-    return json(200,{restaurants:members??[],plans:plans??[],subscription_exempt:isFounder && subscriptionExempt});
+    return json(200,{restaurants:members??[],plans:plans??[]});
   }
   if(!keyId||!keySecret) return json(503,{error:"payment_service_not_configured"});
   if(!keyId.startsWith("rzp_test_")&&!keyId.startsWith("rzp_live_")) return json(503,{error:"invalid_razorpay_key_configuration"});
