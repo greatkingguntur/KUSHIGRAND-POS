@@ -38,6 +38,8 @@ async function mockSupabaseCdn(page) {
     route.fulfill({ status: 200, contentType: "text/javascript", body: "window.FUNTASTIK_SUPABASE_CONFIG={url:'https://test.supabase.co',anonKey:'sb_publishable_test'};" }));
   await page.route("https://checkout.razorpay.com/v1/checkout.js", route =>
     route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
+  await page.route("https://esm.sh/@supabase/supabase-js@2.49.8", route =>
+    route.fulfill({ status: 200, contentType: "text/javascript", body: "export const createClient = () => window.__mockClient;" }));
 }
 
 test("owner can sign in and unconfirmed accounts are not admitted", async ({ page }) => {
