@@ -60,7 +60,7 @@
   if (window.location.pathname.endsWith("/login.html") ||
       window.location.pathname.endsWith("/signup.html")) {
     client?.auth.getSession().then(({ data, error }) => {
-      if (!error && data.session && true) {
+      if (!error && data.session) {
         routeAfterAuthentication();
       }
     });
@@ -121,7 +121,7 @@
             await client.auth.signOut();
             throw new Error("Please verify your email using the link we sent you.");
           }
-          window.location.href = "dashboard.html";
+          await routeAfterAuthentication();
         } else if (form.dataset.auth === "reset") {
           const { error } = await client.auth.resetPasswordForEmail(data.email.trim(), {
             redirectTo: new URL("update-password.html", window.location.href).href
