@@ -4,7 +4,7 @@ const config=window.FUNTASTIK_SUPABASE_CONFIG||{};
 const client=config.url&&config.anonKey&&window.supabase?.createClient
   ?window.supabase.createClient(config.url,config.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
 const $=s=>document.querySelector(s);
-const state={user:null,restaurants:[],restaurant:null,membership:null,section:"overview",entitlements:{}};
+const state={user:null,restaurants:[],restaurant:null,membership:null,section:"overview",entitlements:{},terminal:null,sync:{cursor:0,count:0,lastSync:null,error:null}};
 const modules=[
  {id:"overview",label:"Overview",roles:["owner","manager","cashier","server","kitchen"],app:null},
  {id:"billing",label:"Billing & Orders",roles:["owner","manager","cashier"],app:"billing"},
@@ -42,7 +42,8 @@ async function selectRestaurant(id){
  const m=state.restaurants.find(x=>x.restaurant_id===id);if(!m)return;
  state.restaurant=m.restaurants;state.membership=m;state.section="overview";state.entitlements={};
  $("#role-label").textContent=(m.role||"staff").toUpperCase()+" WORKSPACE";
- await loadEntitlements();
+ const entitled=await loadEntitlements();
+ if(entitled) await connectWebTerminal();
  renderNavigation();renderSection();
 }
 async function loadEntitlements(){
@@ -66,6 +67,30 @@ async function loadEntitlements(){
  notice("");
  return true;
 }
+
+async function connectWebTerminal(){
+ const appRole=mappedAppRole(state.membership.role);
+ const storageKey="funtastik-web-terminal:"+state.restaurant.id+":"+appRole;
+ try{
+  const cached=JSON.parse(sessionStorage.getItem(storageKey)||"null");
+  if(cached?.device_id&&cached?.device_token&&cached?.expires_at&&Date.parse(cached.expires_at)>Date.now()+60000){state.terminal=cached;await syncNow();return;}
+  const {data,error}=await client.functions.invoke("web-pos-terminal",{body:{restaurant_id:state.restaurant.id,app_role:appRole,display_name:"Funtastik Web POS"}});
+  if(error)throw new Error(error.message||"Web terminal registration failed");
+  if(!data?.device_id||!data?.device_token||!data?.expires_at)throw new Error(data?.error||"Invalid terminal registration response");
+  state.terminal=data;sessionStorage.setItem(storageKey,JSON.stringify(data));await syncNow();
+ }catch(error){state.sync.error=error.message||"Web terminal unavailable";notice("Web terminal connection: "+state.sync.error);}
+}
+async function syncNow(){
+ if(!state.terminal)return;
+ try{
+  const {data,error}=await client.functions.invoke("sync-changes",{body:{restaurant_id:state.restaurant.id,device_id:state.terminal.device_id,after_sequence_id:state.sync.cursor,limit:100},headers:{"x-pos-device-token":state.terminal.device_token}});
+  if(error)throw new Error(error.message||"Cloud sync request failed");
+  if(!data||!Array.isArray(data.changes))throw new Error(data?.error||"Invalid cloud change-feed response");
+  state.sync.count=data.changes.length;state.sync.cursor=Number(data.next_cursor)||state.sync.cursor;state.sync.lastSync=new Date();state.sync.error=null;
+  renderSection();
+ }catch(error){state.sync.error=error.message||"Cloud sync failed";notice("Cloud sync: "+state.sync.error);}
+}
+
 function mappedAppRole(role){return ({owner:"master",manager:"master",cashier:"billing",server:"waiter",kitchen:"kitchen"})[role]||"master"}
 function canOpen(item){
  if(!item.roles.includes(state.membership.role))return false;
@@ -94,6 +119,12 @@ function renderSection(){
  settings:'<div class="card"><h2>Restaurant Settings</h2><p class="muted">Restaurant identity and subscription access are shared with Android. Sensitive terminal and billing settings remain server controlled.</p></div>'
  };
  $("#workspace").innerHTML=content[state.section]||content.overview;
+ if(state.section==="overview"){
+  const panel=document.createElement("div");panel.className="card";
+  panel.innerHTML="<h2>Cloud terminal</h2><p class=\"muted\"></p><button type=\"button\">Sync now</button>";
+  const p=panel.querySelector("p");p.textContent=state.sync.error?"Sync error: "+state.sync.error:(state.terminal?"Connected · "+state.terminal.app_role+" · "+state.sync.count+" change events received":"Connecting browser terminal…");
+  panel.querySelector("button").addEventListener("click",syncNow);$("#workspace").prepend(panel);
+ }
 }
 $("#signout").addEventListener("click",async()=>{await client?.auth.signOut();window.location.href="../login.html"});
 $("#mobile-menu").addEventListener("click",()=>$(".sidebar").classList.toggle("open"));
