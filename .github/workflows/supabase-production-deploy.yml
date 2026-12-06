@@ -9,7 +9,12 @@ on:
         type: boolean
         default: false
       deploy_functions:
-        description: "Deploy approved non-payment Supabase Edge Functions; Razorpay functions remain excluded"
+        description: "Deploy approved non-payment Supabase Edge Functions"
+        required: true
+        type: boolean
+        default: false
+      deploy_payment_functions:
+        description: "Deploy Razorpay subscription checkout and webhook functions (requires Razorpay secrets below)"
         required: true
         type: boolean
         default: false
@@ -24,13 +29,16 @@ concurrency:
 jobs:
   deploy:
     name: Deploy selected Supabase components
-    if: github.ref == 'refs/heads/main' && (inputs.deploy_migrations || inputs.deploy_functions)
+    if: github.ref == 'refs/heads/main' && (inputs.deploy_migrations || inputs.deploy_functions || inputs.deploy_payment_functions)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+      RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+      RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET }}
 
     steps:
       - name: Check out main
@@ -44,6 +52,12 @@ jobs:
           test -n "$SUPABASE_PROJECT_REF" || { echo "::error::Missing repository variable SUPABASE_PROJECT_REF"; exit 1; }
           if [[ "${{ inputs.deploy_migrations }}" == "true" ]]; then
             test -n "$SUPABASE_DB_PASSWORD" || { echo "::error::Missing repository secret SUPABASE_DB_PASSWORD"; exit 1; }
+          fi
+          if [[ "${{ inputs.deploy_payment_functions }}" == "true" ]]; then
+            test -n "$RAZORPAY_KEY_ID" || { echo "::error::Missing repository secret RAZORPAY_KEY_ID"; exit 1; }
+            test -n "$RAZORPAY_KEY_SECRET" || { echo "::error::Missing repository secret RAZORPAY_KEY_SECRET"; exit 1; }
+            test -n "$RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET" || { echo "::error::Missing repository secret RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET"; exit 1; }
+            [[ "$RAZORPAY_KEY_ID" == rzp_test_* || "$RAZORPAY_KEY_ID" == rzp_live_* ]] || { echo "::error::RAZORPAY_KEY_ID must be a Razorpay test or live key"; exit 1; }
           fi
 
       - name: Set up Supabase CLI
@@ -79,3 +93,16 @@ jobs:
             echo "Deploying $function"
             supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF"
           done
+
+      - name: Deploy Razorpay subscription checkout and webhook
+        if: inputs.deploy_payment_functions
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase secrets set \
+            "RAZORPAY_KEY_ID=$RAZORPAY_KEY_ID" \
+            "RAZORPAY_KEY_SECRET=$RAZORPAY_KEY_SECRET" \
+            "RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET=$RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET" \
+            --project-ref "$SUPABASE_PROJECT_REF"
+          supabase functions deploy razorpay-subscriptions --project-ref "$SUPABASE_PROJECT_REF"
+          supabase functions deploy razorpay-subscription-webhook --project-ref "$SUPABASE_PROJECT_REF"
