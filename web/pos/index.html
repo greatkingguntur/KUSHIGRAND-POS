@@ -114,6 +114,7 @@ $('enrollButton').addEventListener('click',async()=>{
   const selectedRole=$('workspaceRole').value;
   if(selectedRole==='master') { const { mountMasterWorkspace }=await import('./js/master-workspace.js'); await mountMasterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
   if(selectedRole==='waiter') { const { mountWaiterWorkspace }=await import('./js/waiter-workspace.js'); await mountWaiterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
+  if(selectedRole==='kitchen') { const { mountKitchenWorkspace }=await import('./js/kitchen-workspace.js'); await mountKitchenWorkspace({client:supabase,restaurant:selectedRestaurant}); }
   if(selectedRole==='billing') { const { mountBillingWorkspace }=await import('./js/billing-workspace.js'); await mountBillingWorkspace({client:supabase,restaurant:selectedRestaurant}); }
   $('terminalDetails').textContent='Device ID: '+result.device_id+' · Expires: '+new Date(result.expires_at).toLocaleString();
   show('enrolled',true);message('terminalMessage','Server-side access checks passed.','success');
