@@ -39,11 +39,7 @@ Deno.serve(async (request: Request) => {
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const role = body.role;
   const permissions = body.permissions ?? {};
-  if (typeof restaurantId !== "string" || !emailPattern.test(email) || email.length > 254 ||
-      typeof role !== "string" || !roles.has(role) ||
-      !permissions || typeof permissions !== "object" || Array.isArray(permissions)) {
-    return json(400, { error: "invalid_invitation_details" });
-  }
+  if (typeof restaurantId !== "string") return json(400, { error: "invalid_restaurant_id" });
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: membership } = await admin.from("restaurant_memberships")
@@ -55,6 +51,17 @@ Deno.serve(async (request: Request) => {
   const { data: restaurant } = await admin.from("restaurants").select("id,status")
     .eq("id", restaurantId).eq("status", "active").maybeSingle();
   if (!restaurant) return json(404, { error: "restaurant_not_found_or_inactive" });
+  if (body.action === "list") {
+    const { data, error } = await admin.from("restaurant_staff_invitations")
+      .select("id,email,role,status,expires_at,created_at").eq("restaurant_id", restaurantId)
+      .order("created_at", { ascending: false }).limit(50);
+    if (error) return json(500, { error: "invitation_list_failed" });
+    return json(200, { invitations: data ?? [] });
+  }
+  if (!emailPattern.test(email) || email.length > 254 || typeof role !== "string" || !roles.has(role) ||
+      !permissions || typeof permissions !== "object" || Array.isArray(permissions)) {
+    return json(400, { error: "invalid_invitation_details" });
+  }
 
   const { data: invitation, error: insertError } = await admin
     .from("restaurant_staff_invitations")

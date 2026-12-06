@@ -3,7 +3,7 @@
 const root=document.querySelector('[data-pos-workspace="master"]');if(!root)return;
 const config=window.FUNTASTIK_SUPABASE_CONFIG||{};
 const client=config.url&&config.anonKey&&window.supabase?.createClient?window.supabase.createClient(config.url,config.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
-const $=s=>root.querySelector(s), money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((n||0)/100);
+const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((n||0)/100);
 let restaurantId="",categories=[],items=[],tables=[];
 function message(s,error=false){const el=$("[data-master-message]");if(el){el.textContent=s;el.dataset.error=error?"true":"false";el.hidden=!s;}}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -26,29 +26,32 @@ function render(){
  root.querySelectorAll("[data-delete-table]").forEach(b=>b.onclick=()=>remove("dining_tables",b.dataset.deleteTable,"Table"));
  root.querySelectorAll("[data-toggle-item]").forEach(b=>b.onclick=async()=>{const x=items.find(v=>v.id===b.dataset.toggleItem);await save(client.from("menu_items").update({is_available:!x.is_available,updated_at:new Date().toISOString()}).eq("restaurant_id",restaurantId).eq("id",x.id),"Menu availability updated.");});
 }
-async function save(query,success){message("Saving…");const {error}=await query;if(error){message(error.message,true);return;}message(success);await load();}
+async function save(query,success){message("Saving…");const {error}=await query;if(error){message(error.message,true);return false;}message(success);await load();return true;}
 async function remove(table,id,label){if(!window.confirm("Delete this "+label.toLowerCase()+"?"))return;await save(client.from(table).delete().eq("restaurant_id",restaurantId).eq("id",id),label+" deleted.");}
+async function loadAdminLists(){
+ const [inv,dev]=await Promise.all([
+  client.functions.invoke("invite-staff",{body:{action:"list",restaurant_id:restaurantId}}),
+  client.from("pos_devices").select("id,display_name,app_role,platform,status,last_seen_at,created_at").eq("restaurant_id",restaurantId).order("created_at",{ascending:false}).limit(50)
+ ]);
+ const staff=$("[data-staff-list]"),devices=$("[data-device-list]");
+ staff.innerHTML=inv.error||inv.data?.error?'<p class="muted">Staff invitations are unavailable.</p>':(inv.data?.invitations||[]).map(x=>'<div class="master-row"><span><strong>'+esc(x.email)+'</strong><small>'+esc(x.role)+' · '+esc(x.status)+' · expires '+new Date(x.expires_at).toLocaleDateString('en-IN')+'</small></span></div>').join("")||'<p class="muted">No staff invitations yet.</p>';
+ devices.innerHTML=dev.error?'<p class="muted">Terminal list is unavailable.</p>':(dev.data||[]).map(x=>'<div class="master-row"><span><strong>'+esc(x.display_name)+'</strong><small>'+esc(x.app_role)+' · '+esc(x.platform)+' · '+esc(x.status)+'</small></span>'+(x.status==="pending"?'<button type="button" data-activate-device="'+x.id+'">Activate</button>':x.status==="active"?'<button type="button" data-issue-token="'+x.id+'">Issue token</button>':'')+'</div>').join("")||'<p class="muted">No terminals registered yet.</p>';
+ root.querySelectorAll("[data-activate-device]").forEach(b=>b.onclick=async()=>{message("Activating terminal…");const {data,error}=await client.rpc("activate_pos_device",{p_restaurant_id:restaurantId,p_device_id:b.dataset.activateDevice});if(error||data!==true){message(error?.message||"Terminal could not be activated.",true);return;}message("Terminal activated.");await loadAdminLists();});
+ root.querySelectorAll("[data-issue-token]").forEach(b=>b.onclick=async()=>{message("Creating one-time terminal credential…");const {data,error}=await client.functions.invoke("manage-device-credential",{body:{action:"issue",restaurant_id:restaurantId,device_id:b.dataset.issueToken}});if(error||!data?.token){message(data?.error||error?.message||"Credential could not be issued.",true);return;}window.prompt("Copy this terminal token now. It will not be shown again:",data.token);message("Credential issued. Store it securely; it is displayed only once.");});
+}
 function init(){
  if(!client){message("Account service unavailable.",true);return;}
- restaurantId=root.dataset.restaurantId||"";
- if(!restaurantId)return;
+ restaurantId=root.dataset.restaurantId||"";if(!restaurantId)return;
  ["[data-category-form]","[data-item-form]","[data-table-form]"].forEach(sel=>$(sel).addEventListener("submit",async e=>{
   e.preventDefault();const form=e.currentTarget,fd=new FormData(form);
-  if(sel==="[data-category-form]"){
-   await save(client.from("menu_categories").insert({restaurant_id:restaurantId,name:String(fd.get("name")).trim()}),"Category created.");
-  }else if(sel==="[data-item-form]"){
-   const price=Math.round(Number(fd.get("price"))*100);
-   if(!Number.isSafeInteger(price)||price<0){message("Enter a valid item price.",true);return;}
-   await save(client.from("menu_items").insert({restaurant_id:restaurantId,category_id:fd.get("category_id")||null,name:String(fd.get("name")).trim(),description:String(fd.get("description")||""),price_paise:price}),"Menu item created.");
-  }else{
-   const capacity=Number(fd.get("capacity"));
-   if(!Number.isInteger(capacity)||capacity<1||capacity>100){message("Capacity must be between 1 and 100.",true);return;}
-   await save(client.from("dining_tables").insert({restaurant_id:restaurantId,name:String(fd.get("name")).trim(),section:String(fd.get("section")||"Main").trim(),capacity}),"Table created.");
-  }
+  if(sel==="[data-category-form]")await save(client.from("menu_categories").insert({restaurant_id:restaurantId,name:String(fd.get("name")).trim()}),"Category created.");
+  else if(sel==="[data-item-form]"){const price=Math.round(Number(fd.get("price"))*100);if(!Number.isSafeInteger(price)||price<0){message("Enter a valid item price.",true);return;}await save(client.from("menu_items").insert({restaurant_id:restaurantId,category_id:fd.get("category_id")||null,name:String(fd.get("name")).trim(),description:String(fd.get("description")||""),price_paise:price}),"Menu item created.");}
+  else{const capacity=Number(fd.get("capacity"));if(!Number.isInteger(capacity)||capacity<1||capacity>100){message("Capacity must be between 1 and 100.",true);return;}await save(client.from("dining_tables").insert({restaurant_id:restaurantId,name:String(fd.get("name")).trim(),section:String(fd.get("section")||"Main").trim(),capacity}),"Table created.");}
   form.reset();
  }));
- load().catch(e=>message(e.message||"Could not load restaurant setup.",true));
+ $("[data-staff-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);message("Sending staff invitation…");const {data,error}=await client.functions.invoke("invite-staff",{body:{restaurant_id:restaurantId,email:String(fd.get("email")).trim().toLowerCase(),role:fd.get("role")}});if(error||data?.error){message(data?.error||error?.message||"Invitation failed.",true);return;}message("Invitation sent. It expires in seven days.");e.currentTarget.reset();await loadAdminLists();});
+ $("[data-device-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);message("Registering terminal…");const {data,error}=await client.rpc("register_pos_device",{p_restaurant_id:restaurantId,p_display_name:String(fd.get("display_name")).trim(),p_app_role:fd.get("app_role"),p_platform:fd.get("platform"),p_app_version:null});if(error){message(error.message,true);return;}message("Terminal registered and awaiting activation.");e.currentTarget.reset();await loadAdminLists();});
+ Promise.all([load(),loadAdminLists()]).catch(e=>message(e.message||"Could not load restaurant administration.",true));
 }
-document.addEventListener("funtastik:workspace-ready",init);
-if(root.dataset.restaurantId)init();
+document.addEventListener("funtastik:workspace-ready",init);if(root.dataset.restaurantId)init();
 })();
