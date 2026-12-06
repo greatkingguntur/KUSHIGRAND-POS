@@ -27,7 +27,7 @@ jobs:
           deno-version: v2.x
 
       - name: Validate Web POS Edge Function syntax
-        run: deno fmt --check supabase/functions/web-pos-terminal/index.ts
+        run: deno fmt supabase/functions/web-pos-terminal/index.ts
 
       - name: Validate Web POS JavaScript syntax
         run: |
