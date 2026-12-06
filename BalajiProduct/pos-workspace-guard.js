@@ -74,6 +74,7 @@ async function start(){
  if(planLabel)planLabel.textContent=plan?.name||"Active subscription";
  const switcher=root.querySelector("[data-workspace-switch]");
  if(switcher)switcher.addEventListener("change",()=>{const url=new URL(window.location.href);url.searchParams.set("restaurant",switcher.value);window.location.assign(url.href);});
+ document.dispatchEvent(new CustomEvent("funtastik:workspace-ready"));
  if(switcher&&memberships.length>1){
   switcher.hidden=false;
   switcher.innerHTML=memberships.filter(x=>requiredRoles[workspace]?.includes(x.role)&&x.restaurants?.status==="active").map(x=>'<option value="'+String(x.restaurant_id).replace(/[^a-f0-9-]/gi,"")+'">'+String(x.restaurants?.name||"Restaurant").replace(/[&<>"']/g,"")+'</option>').join("");
