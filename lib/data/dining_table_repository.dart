@@ -608,4 +608,4 @@ class DiningTableRepository {
     """, [walkInWindowEnd, now]);
     });
   }
-}}
+}
