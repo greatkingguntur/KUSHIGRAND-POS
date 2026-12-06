@@ -54,13 +54,55 @@ $("[data-create-restaurant]").addEventListener("submit",async e=>{e.preventDefau
  try{const {data:id,error}=await client.rpc("create_restaurant",{p_name:new FormData(form).get("restaurant_name").trim(),p_timezone:"Asia/Kolkata",p_currency_code:"INR"});if(error)throw error;notice("Restaurant profile created. Loading your dashboard…","success");await load();}
  catch(err){notice(err.message||"Could not create restaurant.");}finally{button.disabled=false;button.textContent="Create restaurant profile";}});
  $("[name=billing_period]").addEventListener("change",updateCheckoutPrice);
- $("[data-checkout-form]").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget,button=form.querySelector("button");button.disabled=true;button.textContent="Preparing secure checkout…";notice("");
- try{if(!window.Razorpay)throw new Error("Secure checkout could not load. Refresh and try again.");
- const order=await invoke({action:"create_order",restaurant_id:current.restaurant_id,plan_id:selectedPlan.id,billing_period:form.elements.billing_period.value});
- const checkout=new Razorpay({key:order.key_id,amount:order.amount,currency:"INR",name:"Funtastik POS",description:"Restaurant subscription · "+order.billing_period,order_id:order.order_id,
- handler:async response=>{try{await invoke({action:"verify_payment",order_id:response.razorpay_order_id,payment_id:response.razorpay_payment_id,signature:response.razorpay_signature});notice("Payment verified. Refreshing your subscription details…","success");await load();}catch(err){notice("Payment submitted. We are confirming it securely. Do not pay again; refresh shortly.");}},
- modal:{ondismiss:()=>{button.disabled=false;button.textContent="Continue to secure payment";}},theme:{color:"#f7b84b"}});
- checkout.on("payment.failed",()=>notice("Payment was not completed. You can retry safely."));checkout.open();
- }catch(err){notice(err.message||"Unable to start payment.");}finally{button.disabled=false;button.textContent="Continue to secure payment";}});
+ let checkoutInProgress=false;
+function resetCheckoutButton(button){
+ checkoutInProgress=false;
+ button.disabled=false;
+ button.textContent="Continue to secure payment";
+}
+$("[data-checkout-form]").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const form=e.currentTarget,button=form.querySelector("button");
+ if(checkoutInProgress)return;
+ if(!current||!selectedPlan){notice("Choose a subscription plan before continuing.");return;}
+ if(!client){notice("Account services are not configured. Please contact support.");return;}
+ checkoutInProgress=true;
+ button.disabled=true;
+ button.textContent="Preparing secure checkout…";
+ notice("");
+ try{
+  if(!window.Razorpay)throw new Error("Secure checkout could not load. Refresh and try again.");
+  const order=await invoke({action:"create_order",restaurant_id:current.restaurant_id,plan_id:selectedPlan.id,billing_period:form.elements.billing_period.value});
+  const checkout=new Razorpay({
+   key:order.key_id,amount:order.amount,currency:"INR",name:"Funtastik POS",
+   description:"Restaurant subscription · "+order.billing_period,order_id:order.order_id,
+   handler:async response=>{
+    button.textContent="Verifying payment…";
+    try{
+     await invoke({action:"verify_payment",order_id:response.razorpay_order_id,payment_id:response.razorpay_payment_id,signature:response.razorpay_signature});
+     notice("Payment verified. Refreshing your subscription details…","success");
+     await load();
+     resetCheckoutButton(button);
+    }catch(err){
+     console.error("Subscription payment verification pending",err);
+     notice("Payment submitted, but confirmation is still pending. Do not pay again. Refresh your dashboard or contact support with your payment ID.");
+     resetCheckoutButton(button);
+    }
+   },
+   modal:{ondismiss:()=>resetCheckoutButton(button)},
+   theme:{color:"#f7b84b"}
+  });
+  checkout.on("payment.failed",response=>{
+   const description=response?.error?.description;
+   notice(description?"Payment was not completed: "+description:"Payment was not completed. You can retry safely.");
+   resetCheckoutButton(button);
+  });
+  checkout.open();
+  button.textContent="Complete payment in Razorpay…";
+ }catch(err){
+  notice(err.message||"Unable to start payment.");
+  resetCheckoutButton(button);
+ }
+});
  load().catch(err=>{console.error(err);notice(err.message||"Unable to load your restaurant dashboard.");});
 })();
