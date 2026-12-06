@@ -21,6 +21,14 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Set up Deno for Edge Function validation
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Validate Web POS Edge Function syntax
+        run: deno fmt --check supabase/functions/web-pos-terminal/index.ts
+
       - name: Validate Web POS JavaScript syntax
         run: |
           node --check BalajiProduct/app/app.js
@@ -33,5 +41,6 @@ jobs:
           test -s BalajiProduct/app/app.css
           test -s BalajiProduct/app/app.js
           test -s BalajiProduct/supabase-config.js
+          test -s supabase/functions/web-pos-terminal/index.ts
           grep -q 'path: BalajiProduct' .github/workflows/publish-public-pages.yml
           grep -q 'data-subscription-checkout' BalajiProduct/setup-restaurant.html
