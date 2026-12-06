@@ -210,3 +210,27 @@ test("active subscriber can open dashboard without being sent through payment ag
   await expect(page.locator("[data-checkout-form]")).toBeHidden();
   await expect(page.locator("[data-pos-grid]")).toContainText("Billing POS");
 });
+
+test("failed Razorpay attempt unlocks a safe retry without overlapping orders", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("mock-auth-session", "1");
+    window.Razorpay = class {
+      constructor(options) { window.__razorpayOptions = options; window.__razorpayInstance = this; this.handlers = {}; }
+      on(name, handler) { this.handlers[name] = handler; }
+      open() {}
+      fail() { this.handlers["payment.failed"]?.({ error: { description: "Payment declined" } }); }
+    };
+  });
+  await page.goto("/BalajiProduct/setup-restaurant.html");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("funtastik:restaurant-created", { detail: { restaurantId: "restaurant-1", name: "Test Restaurant" } })));
+  await expect(page.locator("[data-subscription-checkout]")).toBeVisible();
+  const payButton=page.locator("[data-subscription-form] button[type=submit]");
+  await payButton.click();
+  await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(1);
+  await page.evaluate(() => window.__razorpayInstance.fail());
+  await expect(page.locator("[data-payment-message]")).toContainText("Payment was not completed");
+  await expect(payButton).toBeEnabled();
+  await payButton.click();
+  await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(2);
+});
