@@ -37,3 +37,6 @@ verify_jwt = false
 
 [functions.public-subscription-plans]
 verify_jwt = false
+
+[functions.razorpay-browser-refunds]
+verify_jwt = false
