@@ -33,7 +33,9 @@ async function start(){
  if(error||!data){block("Unable to verify your restaurant access right now. Please try again.");return;}
  const memberships=data.restaurants||[];
  const requested=new URLSearchParams(window.location.search).get("restaurant");
- const membership=memberships.find(x=>x.restaurant_id===requested)||memberships.find(x=>requiredRoles[workspace]?.includes(x.role));
+ const membership=requested
+  ? memberships.find(x=>x.restaurant_id===requested&&requiredRoles[workspace]?.includes(x.role))
+  : memberships.find(x=>requiredRoles[workspace]?.includes(x.role));
  if(!membership){block("Your account does not have permission to open "+(titles[workspace]||"this workspace")+". Ask your restaurant owner to assign the correct role.");return;}
  if(!requiredRoles[workspace]?.includes(membership.role)){
   block("Your assigned role ("+membership.role+") cannot access "+(titles[workspace]||"this workspace")+".");
