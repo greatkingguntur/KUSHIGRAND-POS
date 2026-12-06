@@ -9,7 +9,7 @@ function message(s,error=false){const e=$("[data-kitchen-message]");e.textConten
 function label(s){return ({new:"New",accepted:"Accepted",preparing:"Preparing",ready:"Ready",served:"Served",cancelled:"Cancelled",pending:"Pending"})[s]||s;}
 async function load(){
  if(!client||!rid)throw new Error("Kitchen account service is unavailable.");
- const {data,error}=await client.from("kitchen_tickets").select("id,ticket_number,status,station,received_at,restaurant_orders!inner(id,order_number,status,table_id,customer_name,notes,created_at,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,special_instructions,status))").eq("restaurant_id",rid).in("status",["new","accepted","preparing"]).order("received_at",{ascending:true});
+ const {data,error}=await client.from("kitchen_tickets").select("id,ticket_number,status,station,received_at,restaurant_orders!inner(id,order_number,status,table_id,customer_name,notes,created_at,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,special_instructions,status,options))").eq("restaurant_id",rid).in("status",["new","accepted","preparing"]).order("received_at",{ascending:true});
  if(error)throw error;
  const tickets=data||[];
  $("[data-kitchen-queue]").innerHTML=tickets.map(t=>{
