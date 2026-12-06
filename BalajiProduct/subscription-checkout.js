@@ -11,6 +11,7 @@
  let plans=[];
  let checkoutOpen=false;
  let paymentVerifying=false;
+ let retryButton=null;
  const say=(value,kind="error")=>{message.textContent=value;message.dataset.kind=kind;message.hidden=!value;};
  const selectedPlan=()=>plans.find(p=>p.id===plan.value);
  const money=paise=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(paise/100);
@@ -106,6 +107,25 @@
      }catch(err){
       say("Payment was submitted but verification is not confirmed yet. Do not pay again. Contact support if access does not activate.","notice");
       button.disabled=true;button.textContent="Payment verification pending";
+      if(!retryButton){
+       retryButton=document.createElement("button");
+       retryButton.type="button";
+       retryButton.textContent="Check payment status";
+       retryButton.addEventListener("click",async()=>{
+        retryButton.disabled=true;paymentVerifying=true;
+        try{
+         const confirmed=await invoke({action:"verify_payment",order_id:response.razorpay_order_id,payment_id:response.razorpay_payment_id,signature:response.razorpay_signature});
+         if(!confirmed||!["active","trialing"].includes(confirmed.status))throw new Error("Payment verification is still pending.");
+         say(selectedPeriod==="trial"?"₹39 payment verified. Your 7-day paid trial is active.":"Payment verified. Your subscription is active and POS access is enabled.","success");
+         button.textContent="Subscription activated";retryButton.remove();retryButton=null;
+         try{window.localStorage.removeItem("funtastik.pendingPlanCode");}catch(_){}
+        }catch(retryError){
+         say("Payment verification is still pending. Do not pay again. Check again shortly or contact support.","notice");
+         retryButton.disabled=false;
+        }finally{paymentVerifying=false;}
+       });
+       form.append(retryButton);
+      }else retryButton.disabled=false;
      } finally { paymentVerifying=false;checkoutOpen=false; }
     },
     modal:{ondismiss:()=>{checkoutOpen=false;if(!paymentVerifying){button.disabled=false;button.textContent="Continue to secure payment";}}},
