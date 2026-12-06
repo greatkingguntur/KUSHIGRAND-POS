@@ -40,7 +40,16 @@
 <div class="notice">This confirms account access, role permission, subscription entitlement and terminal registration. Operational workspace screens are delivered in the next implementation increments.</div>
 </div>
 </section>
-</main>
+
+<section id="masterWorkspace" class="card hidden">
+ <div class="row between"><div><div class="eyebrow">Master POS</div><h1 id="masterTitle">Restaurant management</h1><p>Manage your menu and dining floor. Changes are saved to the restaurant account.</p></div><button id="refreshMaster" class="secondary">Refresh</button></div>
+ <div id="masterMessage" aria-live="polite"></div>
+ <div class="workspace-grid">
+  <div class="workspace"><strong>Menu categories</strong><form id="categoryForm"><div class="field"><label for="categoryName">Category name</label><input id="categoryName" maxlength="80" required></div><button type="submit">Add category</button></form><div id="categoryList"></div></div>
+  <div class="workspace"><strong>Menu items</strong><form id="itemForm"><div class="field"><label for="itemName">Item name</label><input id="itemName" maxlength="120" required></div><div class="field"><label for="itemPrice">Price (₹)</label><input id="itemPrice" type="number" min="0" step="0.01" required></div><div class="field"><label for="itemCategory">Category</label><select id="itemCategory"></select></div><button type="submit">Add menu item</button></form><div id="itemList"></div></div>
+  <div class="workspace"><strong>Dining floor</strong><form id="tableForm"><div class="field"><label for="tableName">Table name</label><input id="tableName" maxlength="40" required></div><div class="field"><label for="tableSection">Section</label><input id="tableSection" maxlength="60" value="Main"></div><div class="field"><label for="tableCapacity">Seats</label><input id="tableCapacity" type="number" min="1" max="100" value="2" required></div><button type="submit">Add table</button></form><div id="tableList"></div></div>
+ </div>
+</section>\n</main>
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 const CONFIG_KEY='funtastik.webpos.supabase.v1';
@@ -102,6 +111,7 @@ $('enrollButton').addEventListener('click',async()=>{
   const response=await fetch(config.url+'/functions/v1/web-pos-terminal',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.access_token,'apikey':config.key},body:JSON.stringify({restaurant_id:selectedRestaurant.id,app_role:$('workspaceRole').value,display_name:$('terminalName').value.trim()})});
   const result=await response.json();if(!response.ok)throw new Error(result.error||'Terminal registration failed.');
   enrolledDevice=result;
+  if($('workspaceRole').value==='master') { const { mountMasterWorkspace }=await import('./js/master-workspace.js'); await mountMasterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
   $('terminalDetails').textContent='Device ID: '+result.device_id+' · Expires: '+new Date(result.expires_at).toLocaleString();
   show('enrolled',true);message('terminalMessage','Server-side access checks passed.','success');
  }catch(error){const descriptions={master_terminal_required_first:'Register a Master POS terminal for this restaurant before connecting Waiter or Kitchen.',app_entitlement_required:'This workspace is not included in the active subscription.',role_not_permitted_for_terminal:'Your restaurant role cannot access this workspace.',active_subscription_required:'An active subscription is required.',device_limit_reached:'The subscription device limit has been reached.'};message('terminalMessage',descriptions[error.message]||error.message,'error');}
