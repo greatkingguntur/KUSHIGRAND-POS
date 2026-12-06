@@ -439,7 +439,7 @@ class DiningTableRepository {
         final end = start + durationMinutes * 60000;
         final overlapping = await txn.query('dining_table_reservations',
           columns: ['id', 'table_id', 'table_ids_json'],
-          where: "status = 'booked' AND reservation_at_utc_ms < ? AND reservation_at_utc_ms + duration_minutes * 60000 > ?",
+          where: "status IN ('booked', 'seated') AND reservation_at_utc_ms < ? AND reservation_at_utc_ms + duration_minutes * 60000 > ?",
           whereArgs: [end, start]);
         for (final reservation in overlapping) {
           final assigned = <String>{

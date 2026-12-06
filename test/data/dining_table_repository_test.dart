@@ -320,4 +320,24 @@ void main() {
     expect(serverId, isNotEmpty);
   });
 
+  test('seated reservation blocks an overlapping reservation on the same table until completed', () async {
+    final id = await tables.saveTable(actor: owner, name: 'Seated-Conflict', capacity: 4);
+    final at = DateTime.now().add(const Duration(hours: 2));
+    final reservationId = await tables.createReservation(actor: owner,
+      idempotencyKey: 'seated-conflict-original', guestName: 'First guest', partySize: 2,
+      reservationAt: at, durationMinutes: 90, tableId: id);
+    await tables.updateReservationStatus(actor: owner, reservationId: reservationId, status: 'seated');
+
+    await expectLater(tables.createReservation(actor: owner,
+      idempotencyKey: 'seated-conflict-overlap', guestName: 'Second guest', partySize: 2,
+      reservationAt: at.add(const Duration(minutes: 30)), durationMinutes: 60, tableId: id),
+      throwsA(isA<StateError>()));
+
+    await tables.updateReservationStatus(actor: owner, reservationId: reservationId, status: 'completed');
+    final nextReservation = await tables.createReservation(actor: owner,
+      idempotencyKey: 'seated-conflict-after-completion', guestName: 'Third guest', partySize: 2,
+      reservationAt: at.add(const Duration(minutes: 30)), durationMinutes: 60, tableId: id);
+    expect(nextReservation, isNot(reservationId));
+  });
+
 }
