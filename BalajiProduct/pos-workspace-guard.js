@@ -32,8 +32,8 @@ async function start(){
  // Provision a private restaurant workspace for a signed-in owner when one does not exist.
  const {data,error}=await client.functions.invoke("restaurant-dashboard",{body:{}});
  if(error||!data){
-  console.error("Restaurant trial/workspace lookup failed",error);
-  block("Your free 3-day trial is being set up. Open your dashboard and retry in a moment.");
+  console.error("Restaurant workspace lookup failed",error);
+  block("Your private restaurant workspace is being created. Open your dashboard and retry in a moment.");
   return;
  }
  const memberships=data.restaurants||[];
