@@ -4,7 +4,7 @@ export function beginMasterRefresh(state){
  state.loading=true;return true;
 }
 export function finishMasterRefresh(state){
- if(!state)return false;
+ if(!state||!state.loading)return false;
  state.loading=false;
  const shouldRefresh=Boolean(state.refreshQueued&&!state.disposed);
  state.refreshQueued=false;
