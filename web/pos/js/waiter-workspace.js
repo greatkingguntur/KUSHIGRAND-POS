@@ -1,3 +1,4 @@
+import { selectedOptionIds, validateOptionSelection } from "./waiter-option-policy.js";
 import { loadMenu } from "./menu-repository.js";
 import { loadDiningTables } from "./table-repository.js";
 import { subscribeRestaurantChanges } from "./realtime.js";
@@ -36,7 +37,7 @@ export async function mountWaiterWorkspace({client,restaurant}) {
       for(const group of (item.optionGroups||[])){
         const groupWrap=node("div",undefined,"field");
         const label=node("label",group.name+(group.is_required?" · Required":" · Optional"));
-        const options=node("select");options.multiple=group.selection_mode==="multiple";options.size=options.multiple?Math.min(4,Math.max(2,group.max_selections)):1;
+        const options=node("select");options.multiple=group.selection_mode==="multiple";options.size=options.multiple?Math.min(4,Math.max(2,group.max_selections)):1;if(!options.multiple){options.append(new Option("Choose "+group.name,""));options.required=Boolean(group.is_required);}
         options.setAttribute("aria-label",group.name+" for "+item.name);
         for(const option of group.options.filter(x=>x.is_active)){
           const suffix=option.price_delta_paise===0?"":" ("+(option.price_delta_paise>0?"+":"")+money(option.price_delta_paise)+")";
@@ -70,16 +71,13 @@ export async function mountWaiterWorkspace({client,restaurant}) {
     if(!selected.length){setMessage("Add at least one menu item.","error");return;}
     for(const row of selected){
       for(const control of row.groupControls){
-        const count=control.options.selectedOptions.length;
-        const minimum=Math.max(control.group.min_selections,control.group.is_required?1:0);
-        if(count<minimum||count>control.group.max_selections){
-          setMessage("Select "+minimum+" to "+control.group.max_selections+" options in "+control.group.name+" for "+row.item.name+".","error");return;
-        }
+        const ids=selectedOptionIds(control.options);const issue=validateOptionSelection(control.group,ids.length);
+        if(issue){setMessage(issue+" in "+control.group.name+" for "+row.item.name+".","error");return;}
       }
     }
     submit.disabled=true;
     try{
-      const payload=selected.map(row=>({menu_item_id:row.item.id,quantity:Number(row.qty.value),option_ids:row.groupControls.flatMap(control=>Array.from(control.options.selectedOptions).map(o=>o.value)),special_instructions:""}));
+      const payload=selected.map(row=>({menu_item_id:row.item.id,quantity:Number(row.qty.value),option_ids:row.groupControls.flatMap(control=>selectedOptionIds(control.options)),special_instructions:""}));
       const {data,error}=await client.rpc("place_waiter_order",{p_restaurant_id:restaurant.id,p_table_id:tableSelect.value,p_guest_count:Number(guests.value),p_customer_name:customer.value.trim(),p_notes:notes.value.trim(),p_items:payload});
       if(error)throw error;
       setMessage("Order submitted to kitchen. Order reference: "+data,"success");form.reset();guests.value="2";await load();
