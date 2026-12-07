@@ -183,12 +183,12 @@ as $$
       join public.subscription_plans p on p.id = s.plan_id
      where r.id = p_restaurant_id
        and r.status = 'active'
-       and p.is_active = true
        and lower(trim(coalesce(p_app_role, ''))) in ('master', 'billing', 'waiter', 'kitchen')
        and (
          (s.status = 'trialing' and s.trial_ends_at is not null and s.trial_ends_at > now())
          or
-         (s.status = 'active' and (s.current_period_ends_at is null or s.current_period_ends_at > now())
+         (s.status = 'active' and p.is_active = true
+           and (s.current_period_ends_at is null or s.current_period_ends_at > now())
            and jsonb_typeof(p.features->'enabled_apps') = 'array'
            and (p.features->'enabled_apps') ? lower(trim(coalesce(p_app_role, ''))))
        )
