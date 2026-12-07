@@ -21,9 +21,9 @@ async function mockSupabase(page,{verified=true,oauth=false,persisted=false}={})
  },{verified,oauth,persisted});
 }
 async function connectWebPos(page){
- await page.locator("#projectUrl").fill("https://test.supabase.co");
- await page.locator("#publishableKey").fill("test-publishable-key");
- await page.locator("#connect").click();
+ // CI serves the same public Supabase config file as production. Startup should
+ // consume it automatically and show login; the manual setup form is only a fallback.
+ await expect(page.locator("#login")).toBeVisible();
 }
 test("Web POS displays the restaurant selector after verified login",async({page})=>{
  await mockSupabase(page,{verified:true});
