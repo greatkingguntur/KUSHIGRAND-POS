@@ -97,7 +97,7 @@ class _AuthGateState extends State<AuthGate> {
   @override
   void initState() {
     super.initState();
-    _cloudAuthSubscription = sb.sb.Supabase.instance.client.auth.onAuthStateChange.listen((event) {
+    _cloudAuthSubscription = sb.Supabase.instance.client.auth.onAuthStateChange.listen((event) {
       if (event.event == sb.AuthChangeEvent.signedIn && event.session != null) _completeCloudOwnerSignIn();
     });
     _load();
