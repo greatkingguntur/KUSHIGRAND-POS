@@ -37,6 +37,8 @@ test("Billing POS verifies Razorpay capture before settling the bill",async({pag
  await bill.locator('input[aria-label="Payment amount in rupees"]').fill("50.00");
  await bill.getByRole("button",{name:"Complete checkout"}).click();
  await expect.poll(()=>page.evaluate(()=>window.__gatewayOpened)).toBe(true);
+ const pending=await page.evaluate(()=>JSON.parse(localStorage.getItem("funtastik.webpos.pending-checkout.restaurant-1")));
+ expect(pending).toMatchObject({orderId:"order-1",onlineAmount:5000,checkoutKey:expect.any(String)});
  await page.evaluate(async()=>window.__razorpay.options.handler({razorpay_order_id:"rp-order-1",razorpay_payment_id:"rp-payment-1",razorpay_signature:"a".repeat(64)}));
  await expect(bill).toContainText("Payment captured and bill completed.");
  const args=await page.evaluate(()=>window.__checkoutArgs);
