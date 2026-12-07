@@ -88,6 +88,7 @@ function renderRestaurant(id){
  $("[data-sub-description]").textContent=plan?.description||"Choose a subscription below. POS access activates after payment verification.";
  const apps=roleApps(role);$("[data-pos-grid]").innerHTML=apps.map(a=>'<article class="pos-card"><h3>'+a[0]+'</h3><p>'+a[2]+'</p><a href="'+a[1]+'">Open workspace →</a></article>').join("")||'<p class="muted">No POS workspace is assigned to this role.</p>';
  const canManage=role==="owner"||role==="manager";
+ $("[data-settings-link]").hidden=!canManage;
  $("[data-plan-grid]").innerHTML=data.plans.map(p=>'<article class="plan-card"><h3>'+safe(p.name)+'</h3><p>'+safe(p.description)+'</p><div class="plan-price">'+money(p.monthly_price_paise)+'</div><p>per outlet / month</p><p>'+money(p.annual_price_paise)+' per year · 2 months free</p><ul><li>Up to '+p.max_devices+' devices</li><li>Up to '+p.max_staff+' staff</li><li>'+safe((p.features?.enabled_apps||[]).join(", ").toUpperCase())+'</li></ul>'+(canManage?'<button type="button" data-select-plan="'+p.id+'">'+(plan?.id===p.id?"Current plan":"Choose "+safe(p.name))+'</button>':'')+'</article>').join("");
  const requestedCode=new URLSearchParams(window.location.search).get("plan");
  let savedCode="";try{savedCode=window.localStorage.getItem("funtastik.pendingPlanCode")||"";}catch(_){}
@@ -120,7 +121,7 @@ function renderRestaurant(id){
   }
  }
 }
-function updateCheckoutPrice(){if(!selectedPlan)return;const period=$("[name=billing_period]").value;const amount=period==="trial"?selectedPlan.trial_price_paise:period==="annual"?selectedPlan.annual_price_paise:selectedPlan.monthly_price_paise;$("[data-checkout-price]").textContent=money(amount)+(period==="trial"?" for "+selectedPlan.trial_days+" days":" / "+(period==="annual"?"year":"month"));}
+function updateCheckoutPrice(){if(!selectedPlan)return;const period=$("[name=billing_period]").value;const amount=period==="annual"?selectedPlan.annual_price_paise:selectedPlan.monthly_price_paise;$("[data-checkout-price]").textContent=money(amount)+" / "+(period==="annual"?"year":"month");}
 async function load(){
  if(!client){notice("Account services are not configured. Please contact support.");return;}
  const {data:s,error}=await client.auth.getSession();if(error||!s.session){window.location.replace("login.html");return;}
