@@ -20,7 +20,7 @@ Deno.serve(async(req:Request)=>{
   if(!memberships.length){
     // First successful Google sign-in lands directly in the dashboard. Provision
     // one default restaurant and its account-level 3-day trial exactly once.
-    const {error:trialError}=await admin.rpc("provision_first_login_trial",{
+    const {error:trialError}=await admin.rpc("provision_free_restaurant_workspace",{
       p_user_id:userData.user.id,
       p_restaurant_name:"My Restaurant"
     });
