@@ -13,7 +13,7 @@ class CloudOwnerAuthService {
   static const redirectUrl = 'io.supabase.funtastik://login-callback/';
 
   static Future<void> startGoogleSignIn() async {
-    await sb.sb.Supabase.instance.client.auth.signInWithOAuth(
+    await sb.Supabase.instance.client.auth.signInWithOAuth(
       sb.OAuthProvider.google,
       redirectTo: redirectUrl,
     );
