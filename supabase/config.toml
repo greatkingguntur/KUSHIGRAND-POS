@@ -26,3 +26,9 @@ verify_jwt = false
 verify_jwt = false
 [functions.pair-pos-device]
 verify_jwt = false
+[functions.manage-device-credential]
+verify_jwt = false
+[functions.invite-staff]
+verify_jwt = false
+[functions.restaurant-dashboard]
+verify_jwt = false
