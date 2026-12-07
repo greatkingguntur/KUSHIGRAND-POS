@@ -54,7 +54,7 @@ jobs:
           sed -i 's/^port = 54323$/port = 56423/' supabase/config.toml
           cat >> supabase/config.toml <<'EOF'
 
-          [inbucket]
+          [local_smtp]
           enabled = true
           port = 56424
           smtp_port = 56425
