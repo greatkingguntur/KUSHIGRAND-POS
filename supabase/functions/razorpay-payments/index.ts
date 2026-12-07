@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isPaymentTerminalRole } from "./authorization.ts";
 import { resolveRazorpayMode } from "./config.ts";
+import { isOpenPaymentOrder } from "./order_validation.ts";
 import { readBoundedJson } from "../sync-batch/request_body.ts";
 
 const cors = {
@@ -173,6 +174,14 @@ Deno.serve(async (request: Request) => {
       }
       return json(409, { error: "payment_order_creation_in_progress" });
     }
+    const { data: paymentOrder, error: paymentOrderError } = await admin.from("restaurant_orders")
+      .select("id,status").eq("id", localOrderId).eq("restaurant_id", restaurantId).maybeSingle();
+    if (paymentOrderError) return json(500, { error: "payment_order_validation_failed" });
+    if (!paymentOrder) return json(404, { error: "restaurant_order_not_found" });
+    if (!isOpenPaymentOrder(paymentOrder)) {
+      return json(409, { error: "restaurant_order_not_open_for_payment" });
+    }
+
     const { data: intent, error: insertError } = await admin.from("razorpay_payment_intents").insert({
       restaurant_id: restaurantId, device_id: deviceId, local_order_id: localOrderId,
       local_bill_id: localBillId ?? null, idempotency_key: idempotencyKey, amount_paise: amount,
