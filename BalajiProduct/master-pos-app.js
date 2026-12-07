@@ -4,10 +4,15 @@ const root=document.querySelector('[data-pos-workspace="master"]');if(!root)retu
 const config=window.FUNTASTIK_SUPABASE_CONFIG||{};
 const client=config.url&&config.anonKey&&window.supabase?.createClient?window.supabase.createClient(config.url,config.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((n||0)/100);
-let restaurantId="",categories=[],items=[],tables=[],options=[];
+let restaurantId="",localMode=false,categories=[],items=[],tables=[],options=[];
+const draftKey="funtastik:master-pos:drafts:v1";
+function readDrafts(){try{const d=JSON.parse(localStorage.getItem(draftKey)||"{}");categories=d.categories||[];items=d.items||[];tables=d.tables||[];options=d.options||[];}catch(_){categories=[];items=[];tables=[];options=[];}}
+function writeDrafts(){localStorage.setItem(draftKey,JSON.stringify({categories,items,tables,options,updatedAt:new Date().toISOString()}));}
+function draftId(){return crypto.randomUUID?crypto.randomUUID():"draft-"+Date.now()+"-"+Math.random().toString(16).slice(2);}
 function message(s,error=false){const el=$("[data-master-message]");if(el){el.textContent=s;el.dataset.error=error?"true":"false";el.hidden=!s;}}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 async function load(){
+ if(localMode){readDrafts();render();return;}
  const [c,i,t,o]=await Promise.all([
   client.from("menu_categories").select("id,name,sort_order,is_active").eq("restaurant_id",restaurantId).order("sort_order"),
   client.from("menu_items").select("id,category_id,name,description,price_paise,is_available,sort_order").eq("restaurant_id",restaurantId).order("sort_order"),
@@ -31,8 +36,9 @@ function render(){
  root.querySelectorAll("[data-toggle-item]").forEach(b=>b.onclick=async()=>{const x=items.find(v=>v.id===b.dataset.toggleItem);await save(client.from("menu_items").update({is_available:!x.is_available,updated_at:new Date().toISOString()}).eq("restaurant_id",restaurantId).eq("id",x.id),"Menu availability updated.");});
 }
 async function save(query,success){message("Saving…");const {error}=await query;if(error){message(error.message,true);return false;}message(success);await load();return true;}
-async function remove(table,id,label){if(!window.confirm("Delete this "+label.toLowerCase()+"?"))return;await save(client.from(table).delete().eq("restaurant_id",restaurantId).eq("id",id),label+" deleted.");}
+async function remove(table,id,label){if(!window.confirm("Delete this "+label.toLowerCase()+"?"))return;if(localMode){if(table==="menu_categories")categories=categories.filter(x=>x.id!==id);else if(table==="menu_item_options")options=options.filter(x=>x.id!==id);else if(table==="dining_tables")tables=tables.filter(x=>x.id!==id);writeDrafts();render();message(label+" deleted from this browser.");return;}await save(client.from(table).delete().eq("restaurant_id",restaurantId).eq("id",id),label+" deleted.");}
 async function loadAdminLists(){
+ if(localMode)return;
  const [inv,dev]=await Promise.all([
   client.functions.invoke("invite-staff",{body:{action:"list",restaurant_id:restaurantId}}),
   client.from("pos_devices").select("id,display_name,app_role,platform,status,last_seen_at,created_at").eq("restaurant_id",restaurantId).order("created_at",{ascending:false}).limit(50)
@@ -44,75 +50,43 @@ async function loadAdminLists(){
  root.querySelectorAll("[data-issue-token]").forEach(b=>b.onclick=async()=>{message("Creating one-time terminal credential…");const {data,error}=await client.functions.invoke("manage-device-credential",{body:{action:"issue",restaurant_id:restaurantId,device_id:b.dataset.issueToken}});if(error||!data?.token){message(data?.error||error?.message||"Credential could not be issued.",true);return;}window.prompt("Copy this terminal token now. It will not be shown again:",data.token);message("Credential issued. Store it securely; it is displayed only once.");});
 }
 async function importAndroidCatalog(){
- const button=$("[data-import-android-catalog]");
- if(!restaurantId){message("Menu import needs an existing active restaurant membership. Sign-in and workspace access remain available; restaurant creation is not part of this workflow.",true);return;}
- button.disabled=true;button.textContent="Loading catalogue…";
+ const button=$("[data-import-android-catalog]");button.disabled=true;button.textContent="Preparing download…";
  try{
   const response=await fetch("data/kushi-grand-menu-catalog.json",{cache:"no-store"});
   if(!response.ok)throw new Error("The Android menu catalogue could not be loaded.");
   const catalog=await response.json(),entries=Array.isArray(catalog.entries)?catalog.entries:[];
   if(!entries.length)throw new Error("The Android menu catalogue is empty.");
-  const categoryNames=[...new Set(entries.map(x=>x.category))];
-  const categoryRows=categoryNames.map((name,index)=>({restaurant_id:restaurantId,name,sort_order:index,is_active:true}));
-  const categoryWrite=await client.from("menu_categories").upsert(categoryRows,{onConflict:"restaurant_id,name",ignoreDuplicates:true});
-  if(categoryWrite.error)throw categoryWrite.error;
-  const categoryRead=await client.from("menu_categories").select("id,name").eq("restaurant_id",restaurantId);
-  if(categoryRead.error)throw categoryRead.error;
-  const categoryIds=new Map((categoryRead.data||[]).map(x=>[x.name,x.id]));
-  const rows=entries.map(x=>({
-   restaurant_id:restaurantId,
-   catalog_source_id:x.sourceId,
-   category_id:categoryIds.get(x.category)||null,
-   name:x.name,
-   price_paise:Math.round(Number(x.priceRupees)*100),
-   is_available:true,
-   is_vegetarian:x.vegetarian!==false,
-   source_page:x.sourcePage,
-   needs_review:true
-  }));
-  let inserted=0;
-  for(let i=0;i<rows.length;i+=75){
-   const result=await client.from("menu_items")
-    .upsert(rows.slice(i,i+75),{onConflict:"restaurant_id,catalog_source_id",ignoreDuplicates:true})
-    .select("id");
-   if(result.error)throw result.error;
-   inserted+=(result.data||[]).length;
-   button.textContent="Importing "+Math.min(i+75,rows.length)+" / "+rows.length+"…";
-  }
-  message("Android catalogue checked: "+entries.length+" entries across "+categoryNames.length+" categories; "+inserted+" new items imported. Existing catalogue items were left unchanged. Review all prices and GST before billing.");
-  await load();
- }catch(error){message(error.message||"Menu catalogue import failed.",true);}
- finally{button.disabled=false;button.textContent="Import Android menu catalogue";}
+  const blob=new Blob([JSON.stringify(catalog,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="funtastik-android-menu-catalog.json";document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
+  message("Downloaded the complete Android menu catalogue ("+entries.length+" items). No restaurant membership or database access is needed.");
+ }catch(error){message(error.message||"Menu catalogue download failed.",true);}
+ finally{button.disabled=false;button.textContent="Download Android menu catalogue";}
 }
 function init(){
  if(!client){message("Account service unavailable.",true);return;}
  restaurantId=root.dataset.restaurantId||"";
+ localMode=!restaurantId;
  const importButton=$("[data-import-android-catalog]");
  if(importButton)importButton.addEventListener("click",importAndroidCatalog);
- if(!restaurantId){
-  const context=$("[data-master-context]");
-  if(context)context.hidden=false;
-  const operations=$("[data-master-operations]");
-  if(operations)operations.setAttribute("aria-disabled","true");
-  root.querySelectorAll("[data-master-operations] form button").forEach(b=>b.disabled=true);
-  message(root.dataset.masterMembershipCount?
-   "Your account has multiple active restaurant memberships. Select one restaurant to manage its data; multi-restaurant selection is the next access step.":
-   "You are signed in and can open Master POS. Menu, staff, table and terminal changes need an existing active restaurant membership. Restaurant creation is intentionally deferred.",false);
-  return;
- }
  const context=$("[data-master-context]");
- if(context)context.hidden=true;
+ if(context)context.hidden=!localMode;
+ if(localMode){
+  const admin=root.querySelector(".admin-grid");if(admin)admin.hidden=true;
+  readDrafts();
+  message("Local workspace mode: categories, menu items, options and tables save in this browser. Cloud staff, terminal and shared restaurant records need an existing restaurant membership.",false);
+ }
  ["[data-category-form]","[data-item-form]","[data-table-form]"].forEach(sel=>$(sel).addEventListener("submit",async e=>{
   e.preventDefault();const form=e.currentTarget,fd=new FormData(form);
-  if(sel==="[data-category-form]")await save(client.from("menu_categories").insert({restaurant_id:restaurantId,name:String(fd.get("name")).trim()}),"Category created.");
-  else if(sel==="[data-item-form]"){const price=Math.round(Number(fd.get("price"))*100);if(!Number.isSafeInteger(price)||price<0){message("Enter a valid item price.",true);return;}await save(client.from("menu_items").insert({restaurant_id:restaurantId,category_id:fd.get("category_id")||null,name:String(fd.get("name")).trim(),description:String(fd.get("description")||""),price_paise:price}),"Menu item created.");}
-  else{const capacity=Number(fd.get("capacity"));if(!Number.isInteger(capacity)||capacity<1||capacity>100){message("Capacity must be between 1 and 100.",true);return;}await save(client.from("dining_tables").insert({restaurant_id:restaurantId,name:String(fd.get("name")).trim(),section:String(fd.get("section")||"Main").trim(),capacity}),"Table created.");}
+  if(sel==="[data-category-form]"){const name=String(fd.get("name")).trim();if(localMode){categories.push({id:draftId(),name,sort_order:categories.length,is_active:true});writeDrafts();render();message("Category saved in this browser.");}else await save(client.from("menu_categories").insert({restaurant_id:restaurantId,name}),"Category created.");}
+  else if(sel==="[data-item-form]"){const price=Math.round(Number(fd.get("price"))*100);if(!Number.isSafeInteger(price)||price<0){message("Enter a valid item price.",true);return;}const payload={name:String(fd.get("name")).trim(),category_id:fd.get("category_id")||null,description:String(fd.get("description")||""),price_paise:price,is_available:true};if(localMode){items.push({id:draftId(),...payload});writeDrafts();render();message("Menu item saved in this browser.");}else await save(client.from("menu_items").insert({restaurant_id:restaurantId,...payload}),"Menu item created.");}
+  else{const capacity=Number(fd.get("capacity"));if(!Number.isInteger(capacity)||capacity<1||capacity>100){message("Capacity must be between 1 and 100.",true);return;}const payload={name:String(fd.get("name")).trim(),section:String(fd.get("section")||"Main").trim(),capacity,status:"available",sort_order:tables.length};if(localMode){tables.push({id:draftId(),...payload});writeDrafts();render();message("Table saved in this browser.");}else await save(client.from("dining_tables").insert({restaurant_id:restaurantId,...payload}),"Table created.");}
   form.reset();
  }));
- $("[data-option-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget),price=Math.round(Number(fd.get("price_delta"))*100),itemId=String(fd.get("menu_item_id")),type=String(fd.get("option_type"));if(!Number.isSafeInteger(price)){message("Enter a valid option price.",true);return;}message("Saving menu option…");let {data:group,error}=await client.from("menu_option_groups").select("id").eq("restaurant_id",restaurantId).eq("menu_item_id",itemId).eq("option_type",type).eq("name",type==="variant"?"Variants":"Add-ons").limit(1).maybeSingle();if(error){message(error.message,true);return;}if(!group){const created=await client.from("menu_option_groups").insert({restaurant_id:restaurantId,menu_item_id:itemId,name:type==="variant"?"Variants":"Add-ons",option_type:type,selection_mode:"multiple",is_required:false,min_selections:0,max_selections:20}).select("id").single();if(created.error){message(created.error.message,true);return;}group=created.data;}const saved=await client.from("menu_item_options").insert({restaurant_id:restaurantId,menu_item_id:itemId,option_group_id:group.id,option_type:type,name:String(fd.get("name")).trim(),price_delta_paise:price});if(saved.error){message(saved.error.message,true);return;}message("Menu option created.");e.currentTarget.reset();await load();});
- $("[data-staff-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);message("Sending staff invitation…");const {data,error}=await client.functions.invoke("invite-staff",{body:{restaurant_id:restaurantId,email:String(fd.get("email")).trim().toLowerCase(),role:fd.get("role")}});if(error||data?.error){message(data?.error||error?.message||"Invitation failed.",true);return;}message("Invitation sent. It expires in seven days.");e.currentTarget.reset();await loadAdminLists();});
+ $("[data-option-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget),price=Math.round(Number(fd.get("price_delta"))*100),itemId=String(fd.get("menu_item_id")),type=String(fd.get("option_type"));if(!Number.isSafeInteger(price)){message("Enter a valid option price.",true);return;}if(localMode){options.push({id:draftId(),menu_item_id:itemId,option_type:type,name:String(fd.get("name")).trim(),price_delta_paise:price});writeDrafts();message("Menu option saved in this browser.");e.currentTarget.reset();await load();return;}message("Saving menu option…");let {data:group,error}=await client.from("menu_option_groups").select("id").eq("restaurant_id",restaurantId).eq("menu_item_id",itemId).eq("option_type",type).eq("name",type==="variant"?"Variants":"Add-ons").limit(1).maybeSingle();if(error){message(error.message,true);return;}if(!group){const created=await client.from("menu_option_groups").insert({restaurant_id:restaurantId,menu_item_id:itemId,name:type==="variant"?"Variants":"Add-ons",option_type:type,selection_mode:"multiple",is_required:false,min_selections:0,max_selections:20}).select("id").single();if(created.error){message(created.error.message,true);return;}group=created.data;}const saved=await client.from("menu_item_options").insert({restaurant_id:restaurantId,menu_item_id:itemId,option_group_id:group.id,option_type:type,name:String(fd.get("name")).trim(),price_delta_paise:price});if(saved.error){message(saved.error.message,true);return;}message("Menu option created.");e.currentTarget.reset();await load();});
+ if(!localMode){$("[data-staff-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);message("Sending staff invitation…");const {data,error}=await client.functions.invoke("invite-staff",{body:{restaurant_id:restaurantId,email:String(fd.get("email")).trim().toLowerCase(),role:fd.get("role")}});if(error||data?.error){message(data?.error||error?.message||"Invitation failed.",true);return;}message("Invitation sent. It expires in seven days.");e.currentTarget.reset();await loadAdminLists();});
  $("[data-device-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);message("Registering terminal…");const {data,error}=await client.rpc("register_pos_device",{p_restaurant_id:restaurantId,p_display_name:String(fd.get("display_name")).trim(),p_app_role:fd.get("app_role"),p_platform:fd.get("platform"),p_app_version:null});if(error){message(error.message,true);return;}message("Terminal registered and awaiting activation.");e.currentTarget.reset();await loadAdminLists();});
  window.addEventListener("funtastik:workspace-refresh",()=>load().catch(e=>message(e.message||"Realtime refresh failed.",true)));
+ }
  Promise.all([load(),loadAdminLists()]).catch(e=>message(e.message||"Could not load restaurant administration.",true));
 }
 document.addEventListener("funtastik:workspace-ready",init);if(root.dataset.restaurantId)init();
