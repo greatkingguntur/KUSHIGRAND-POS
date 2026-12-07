@@ -43,6 +43,10 @@ window.supabase = { createClient: () => window.__mockClient };
 `;
 
 async function mockSupabaseCdn(page) {
+  // Web POS imports Supabase from esm.sh directly, so the shared mock client
+  // must exist before its module bootstrap calls createClient(). The website
+  // pages that load the jsDelivr bundle continue to use the same mock fixture.
+  await page.addInitScript(mockSupabase);
   await page.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2", route =>
     route.fulfill({ status: 200, contentType: "text/javascript", body: mockSupabase }));
   await page.route("https://checkout.razorpay.com/v1/checkout.js", route =>
@@ -239,7 +243,7 @@ test("failed Razorpay attempt unlocks a safe retry without overlapping orders", 
 
 test("public pricing displays the locked monthly annual and paid-trial amounts", async ({ page }) => {
   await mockSupabaseCdn(page);
-  await page.route("https://test.supabase.co/functions/v1/public-subscription-plans", route =>
+  await page.route("**/functions/v1/public-subscription-plans", route =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ plans: [
       { id: "starter", code: "starter", name: "Starter", description: "Starter plan", monthly_price_paise: 39900, annual_price_paise: 399000, trial_days: 7, trial_price_paise: 3900, max_devices: 2, max_staff: 5, features: {} },
       { id: "growth", code: "growth", name: "Growth", description: "Growth plan", monthly_price_paise: 69900, annual_price_paise: 699000, trial_days: 7, trial_price_paise: 3900, max_devices: 5, max_staff: 15, features: {} },
