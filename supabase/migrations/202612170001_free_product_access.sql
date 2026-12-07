@@ -75,4 +75,7 @@ $$;
 revoke all on function public.restaurant_has_app_entitlement(uuid, text) from public, anon;
 grant execute on function public.restaurant_has_app_entitlement(uuid, text) to authenticated, service_role;
 
+drop function if exists public.provision_first_login_trial(uuid, text);
+drop table if exists public.account_trials;
+
 commit;
