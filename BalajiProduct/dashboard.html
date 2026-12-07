@@ -44,17 +44,17 @@
 <section class="dash-home" data-create-state hidden>
 <div class="dash-grid">
 <article class="dash-card"><span class="kicker">Account</span><strong>Connected</strong><small data-account-email>Google account connected</small></article>
-<article class="dash-card"><span class="kicker">Restaurant workspace</span><strong>Not created</strong><small>Complete subscription setup below</small></article>
-<article class="dash-card"><span class="kicker">Subscription</span><strong>Not activated</strong><small>Complete secure checkout to continue</small></article>
+<article class="dash-card"><span class="kicker">Restaurant workspace</span><strong>Not created</strong><small>Your free 3-day trial starts with your first Google sign-in</small></article>
+<article class="dash-card"><span class="kicker">Subscription</span><strong>Free trial available</strong><small>Complete secure checkout to continue</small></article>
 <article class="dash-card"><span class="kicker">POS terminals</span><strong>0</strong><small>Connect terminals after setup</small></article>
 </div>
 <section class="dash-section">
 <h2>Create your restaurant profile</h2>
-<p class="muted">Choose your subscription and complete the ₹39 paid 7-day trial or select monthly or annual billing. Your restaurant profile is created after payment verification.</p>
-<p class="muted">Your account is ready. Continue to secure subscription checkout before creating your restaurant profile.</p>
-<a class="button" href="setup-restaurant.html">Choose plan and continue to payment</a>
+<p class="muted">Your free 3-day trial starts from your first successful Google sign-in. You can access all POS features during the trial without a card or payment. Choose a subscription after the trial ends to continue.</p>
+<p class="muted">Create your restaurant profile to configure your workspace. Your trial access is already active.</p>
+<a class="button" href="setup-restaurant.html">Create restaurant profile</a>
 </section>
-<section class="dash-section"><h2>What happens next?</h2><p class="muted">After payment is verified, create your restaurant profile and configure your menu, tables, staff, terminals and POS settings.</p></section>
+<section class="dash-section"><h2>What happens next?</h2><p class="muted">Set up your restaurant profile, menu, tables, staff and terminals. After your 3-day trial, select a paid plan and complete payment to keep using POS features.</p></section>
 </section>
 <section data-workspace hidden>
 <div class="dash-grid">
@@ -75,7 +75,7 @@
 </div><p class="muted" data-sub-description></p></section>
 </div>
 <section class="dash-section"><h2>Your POS workspaces</h2><p class="muted">Open the workspace allowed for your restaurant role and subscription.</p><div class="pos-grid" data-pos-grid></div></section>
-<section class="dash-section"><h2>Plans and pricing</h2><p class="muted">INR pricing per outlet. Annual billing includes two months free. A paid 7-day trial is available for ₹39. Paid access activates only after payment verification.</p><div class="plan-grid" data-plan-grid></div>
+<section class="dash-section"><h2>Plans and pricing</h2><p class="muted">INR pricing per outlet. Annual billing includes two months free. Your free 3-day trial includes all POS features and starts on first Google sign-in. After it expires, choose a paid plan and access resumes after payment verification.</p><div class="plan-grid" data-plan-grid></div>
 <form data-checkout-form hidden><input type="hidden" name="plan_id"><label for="billing-period">Billing period</label><select class="dash-select" id="billing-period" name="billing_period"><option value="monthly">Monthly</option><option value="annual">Annual</option></select><p class="muted" data-checkout-price></p><button type="submit">Continue to secure payment</button></form>
 </section>
 <section class="dash-section"><h2>Registered POS devices</h2><div class="device-list" data-device-list><p class="muted">No devices registered yet.</p></div></section><section class="dash-section" id="restaurant-settings"><h2>Restaurant settings</h2><p class="muted">Update your restaurant profile and regional settings. Only owners and managers can edit these details.</p><form data-restaurant-settings-form><label for="settings-restaurant-name">Restaurant name</label><input id="settings-restaurant-name" name="name" minlength="2" maxlength="120" required><label for="settings-timezone">Time zone</label><select class="dash-select" id="settings-timezone" name="timezone"><option value="Asia/Kolkata">India Standard Time (IST)</option><option value="Asia/Dubai">Gulf Standard Time</option><option value="UTC">UTC</option></select><label for="settings-currency">Currency</label><select class="dash-select" id="settings-currency" name="currency_code"><option value="INR">INR — Indian Rupee</option><option value="USD">USD — US Dollar</option><option value="AED">AED — UAE Dirham</option></select><p class="dash-notice" data-settings-message role="status" aria-live="polite" hidden></p><button type="submit">Save restaurant settings</button></form></section>
