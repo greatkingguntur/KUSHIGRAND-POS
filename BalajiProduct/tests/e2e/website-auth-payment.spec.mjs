@@ -32,6 +32,8 @@ window.__mockClient = {
       if (body.action === "plans") return { data: { restaurants: [{ restaurant_id: "restaurant-1", restaurants: { name: "Test Restaurant", status: "active" } }], plans: [{ id: "starter-id", code: "starter", name: "Starter", trial_days: 7, trial_price_paise: 3900, monthly_price_paise: 39900, annual_price_paise: 399000 }] }, error: null };
       if (body.action === "create_owner_order") { window.__mockState.orderCalls++; return { data: { checkout_id: "checkout_test_1", order_id: "order_test_1", amount: 3900, currency: "INR", key_id: "rzp_test_key", plan_id: "starter-id", billing_period: "trial" }, error: null }; }
       if (body.action === "verify_owner_payment") { window.__mockState.verifyCalls++; if (window.__mockState.failFirstVerify && window.__mockState.verifyCalls === 1) return { data: null, error: { message: "Temporary verification failure" } }; window.__mockState.verified = true; return { data: { status: "paid", checkout_id: "checkout_test_1", next_step: "create_restaurant_profile" }, error: null }; }
+      if (body.action === "create_order") { window.__mockState.orderCalls++; return { data: { order_id: "order_test_1", amount: 3900, currency: "INR", key_id: "rzp_test_key", plan_id: "starter-id", billing_period: "trial" }, error: null }; }
+      if (body.action === "verify_payment") { window.__mockState.verifyCalls++; if (window.__mockState.failFirstVerify && window.__mockState.verifyCalls === 1) return { data: null, error: { message: "Temporary verification failure" } }; window.__mockState.verified = true; return { data: { status: "trialing", subscription_id: "subscription-1" }, error: null }; }
       if (body.action === "dashboard") return { data: { restaurants: [{ restaurant_id: "restaurant-1", role: "owner", restaurants: { id: "restaurant-1", name: "Test Restaurant", status: "active", currency_code: "INR", timezone: "Asia/Kolkata", created_at: "2026-01-01T00:00:00Z" } }], subscriptions: localStorage.getItem("mock-active-subscription") === "1" ? [{ restaurant_id: "restaurant-1", status: "active", current_period_ends_at: "2027-01-01T00:00:00Z", subscription_plans: { id: "starter-id", code: "starter", name: "Starter", monthly_price_paise: 39900, annual_price_paise: 399000, max_devices: 2, max_staff: 5, features: { enabled_apps: ["master", "billing", "kitchen"] } } }] : [], plans: [{ id: "starter-id", code: "starter", name: "Starter", description: "Core restaurant operations", trial_days: 7, trial_price_paise: 3900, monthly_price_paise: 39900, annual_price_paise: 399000, max_devices: 2, max_staff: 5, features: { enabled_apps: ["master", "billing", "kitchen"] } }], devices: [] }, error: null };
       return { data: {}, error: null };
     }
@@ -166,7 +168,7 @@ test("dashboard payment verification retry does not create a duplicate subscript
 
 test("Web POS reuses website Supabase config and exposes shared login recovery", async ({ page }) => {
   await mockSupabaseCdn(page);
-  await page.addInitScript(() => { window.FUNTASTIK_SUPABASE_CONFIG={url:"https://test.supabase.co",anonKey:"sb_publishable_test"}; });
+  await page.addInitScript(() => { localStorage.setItem("funtastik.webpos.supabase.v1", JSON.stringify({url:"https://test.supabase.co",key:"sb_publishable_test"})); });
   await page.goto("/web/pos/index.html");
   await expect(page.locator("#setup")).toBeHidden();
   await expect(page.locator("#login")).toBeVisible();
@@ -189,7 +191,7 @@ test("unverified email cannot complete sign-in", async ({ page }) => {
 
 test("Web POS keeps the signed-in session after a browser reload", async ({ page }) => {
   await mockSupabaseCdn(page);
-  await page.addInitScript(() => { localStorage.setItem("mock-auth-session", "1"); window.FUNTASTIK_SUPABASE_CONFIG={url:"https://test.supabase.co",anonKey:"sb_publishable_test"}; });
+  await page.addInitScript(() => { localStorage.setItem("mock-auth-session", "1"); localStorage.setItem("funtastik.webpos.supabase.v1", JSON.stringify({url:"https://test.supabase.co",key:"sb_publishable_test"})); });
   await page.goto("/web/pos/index.html");
   await expect(page.locator("#login")).toBeHidden();
   await expect(page.locator("#restaurants")).toBeVisible();
