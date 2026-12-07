@@ -2,13 +2,17 @@ const TABLES = Object.freeze([
   "menu_categories", "menu_items", "menu_item_options", "dining_tables",
   "restaurant_orders", "restaurant_order_items", "kitchen_tickets", "payment_transactions",
 ]);
-
+const RESTAURANT_ID_PATTERN=/^[A-Za-z0-9_-]{1,128}$/;
 export function subscribeRestaurantChanges(client, restaurantId, onChange, tables = TABLES) {
-  if (!restaurantId) throw new Error("A restaurant context is required for realtime updates.");
+  if (typeof restaurantId!=="string"||!RESTAURANT_ID_PATTERN.test(restaurantId)) throw new Error("A valid restaurant context is required for realtime updates.");
   if (typeof onChange !== "function") throw new Error("A realtime change callback is required.");
+  if(!Array.isArray(tables)||tables.length===0)throw new Error("At least one supported realtime table is required.");
+  const uniqueTables=[...new Set(tables)];
+  for (const table of uniqueTables) {
+    if (typeof table!=="string"||!TABLES.includes(table)) throw new Error("Unsupported realtime table: " + table);
+  }
   const channel = client.channel("web-pos:" + restaurantId);
-  for (const table of tables) {
-    if (!TABLES.includes(table)) throw new Error("Unsupported realtime table: " + table);
+  for (const table of uniqueTables) {
     channel.on("postgres_changes", {
       event: "*", schema: "public", table, filter: "restaurant_id=eq." + restaurantId,
     }, (payload) => onChange({ table, ...payload }));
@@ -16,5 +20,4 @@ export function subscribeRestaurantChanges(client, restaurantId, onChange, table
   channel.subscribe();
   return () => { void client.removeChannel(channel); };
 }
-
 export { TABLES as REALTIME_POS_TABLES };
