@@ -93,7 +93,13 @@ jobs:
           )
           for function in "${functions[@]}"; do
             echo "Deploying $function"
-            supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF" --yes
+            if [[ "$function" == "public-subscription-plans" ]]; then
+              # Public pricing is intentionally readable without a user session.
+              # The function exposes only active plan fields and uses its server-side service-role client.
+              supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+            else
+              supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF" --yes
+            fi
           done
 
       - name: Deploy Razorpay subscription checkout and webhook
