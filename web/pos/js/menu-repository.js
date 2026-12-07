@@ -1,4 +1,4 @@
-import { validateMenuCategory, validateMenuItem } from "./menu-policy.js";
+import { validateMenuCategory, validateMenuItem, validateMenuOption } from "./menu-policy.js";
 function requireRestaurantId(restaurantId) {
   if (!restaurantId || typeof restaurantId !== "string") throw new Error("A restaurant context is required.");
 }
@@ -118,16 +118,13 @@ export async function saveMenuOptionGroup(client, restaurantId, group) {
 
 export async function saveMenuOption(client, restaurantId, option) {
   requireRestaurantId(restaurantId);
-  const name = String(option.name || "").trim();
-  const delta = Number(option.price_delta_paise ?? 0);
-  if (!option.menu_item_id || !option.option_group_id || !name || !Number.isSafeInteger(delta) || Math.abs(delta) > 100000000) {
-    throw new Error("Choose an option group and enter a valid option name and price adjustment.");
-  }
+  const issue=validateMenuOption(option);if(issue)throw new Error(issue);
+  const delta = option.price_delta_paise ?? 0;
   const payload = {
     restaurant_id: restaurantId, menu_item_id: option.menu_item_id,
     option_group_id: option.option_group_id, option_type: option.option_type,
-    name, price_delta_paise: delta, is_active: option.is_active ?? true,
-    sort_order: Number.isInteger(option.sort_order) ? option.sort_order : 0,
+    name: option.name.trim(), price_delta_paise: delta, is_active: option.is_active ?? true,
+    sort_order: option.sort_order ?? 0,
   };
   const query = option.id
     ? client.from("menu_item_options").update(payload).eq("id", option.id).eq("restaurant_id", restaurantId)
