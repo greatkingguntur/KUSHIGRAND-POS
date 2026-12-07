@@ -30,10 +30,20 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
 
-      - name: Upload public website
-        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+      # upload-pages-artifact is a composite action that internally calls
+      # actions/upload-artifact@v4 by a mutable tag. The repository policy
+      # rejects that nested reference, so create the Pages tarball explicitly
+      # and upload it with an immutable action SHA instead.
+      - name: Package public website for GitHub Pages
+        run: tar --dereference --hard-dereference --directory BalajiProduct --create --file artifact.tar .
+
+      - name: Upload public website artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          path: BalajiProduct
+          name: github-pages
+          path: artifact.tar
+          if-no-files-found: error
+          retention-days: 1
 
   deploy:
     environment:
