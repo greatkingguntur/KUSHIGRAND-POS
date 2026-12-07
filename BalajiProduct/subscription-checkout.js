@@ -10,7 +10,7 @@
  const button=form.querySelector('button[type="submit"]');
  const setupForm=document.querySelector('form[data-auth="restaurant"]');
  const checkoutKey="funtastik.paidOwnerCheckoutId";
- let plans=[],busy=false;
+ let plans=[],busy=false,pendingPayment=null;
  const say=(value,kind="error")=>{message.textContent=value;message.dataset.kind=kind;message.hidden=!value;};
  const money=paise=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(paise/100);
  const option=(value,label)=>{const node=document.createElement("option");node.value=value;node.textContent=label;return node;};
@@ -59,24 +59,29 @@
   event.preventDefault();if(busy||!selectedPlan())return;
   if(!window.Razorpay){say("Razorpay Checkout could not load. Please refresh and try again.");return;}
   busy=true;button.disabled=true;button.textContent="Preparing secure payment…";say("");
+  const verifyPayment=async payment=>{
+   button.textContent="Verifying payment…";
+   try{
+    const verified=await invoke({action:"verify_owner_payment",checkout_id:payment.checkout_id,order_id:payment.order_id,payment_id:payment.payment_id,signature:payment.signature});
+    if(verified.status!=="paid"&&verified.status!=="completed")throw new Error("Payment verification is pending.");
+    localStorage.setItem(checkoutKey,payment.checkout_id);pendingPayment=null;
+    try{localStorage.removeItem("funtastik.pendingPlanCode");}catch(_){}
+    say("Payment verified successfully. Create your restaurant profile to activate your subscription.","success");
+    showProfile();
+   }catch(error){
+    pendingPayment=payment;
+    say("Payment was submitted but verification is not confirmed. Do not pay again. Retry verification here.","notice");
+    button.disabled=false;button.textContent="Retry payment verification";
+   }finally{busy=false;}
+  };
+  if(pendingPayment){await verifyPayment(pendingPayment);return;}
   try{
    const order=await invoke({action:"create_owner_order",plan_id:plan.value,billing_period:period.value});
    const checkout=new Razorpay({
     key:order.key_id,amount:order.amount,currency:"INR",name:"Funtastik POS",
     description:period.value==="trial"?"Funtastik POS · 7-day paid trial":"Funtastik POS · "+period.value+" subscription",
     order_id:order.order_id,
-    handler:async response=>{
-     button.textContent="Verifying payment…";
-     try{
-      const verified=await invoke({action:"verify_owner_payment",checkout_id:order.checkout_id,order_id:response.razorpay_order_id,payment_id:response.razorpay_payment_id,signature:response.razorpay_signature});
-      if(verified.status!=="paid"&&verified.status!=="completed")throw new Error("Payment verification is pending.");
-      localStorage.setItem(checkoutKey,order.checkout_id);
-      try{localStorage.removeItem("funtastik.pendingPlanCode");}catch(_){}
-      say("Payment verified successfully. Create your restaurant profile to activate your subscription.","success");
-      showProfile();
-     }catch(error){say("Payment was submitted but verification is not confirmed. Do not pay again. Contact support or retry verification.","notice");button.disabled=true;button.textContent="Payment verification pending";}
-     finally{busy=false;}
-    },
+    handler:response=>verifyPayment({checkout_id:order.checkout_id,order_id:response.razorpay_order_id,payment_id:response.razorpay_payment_id,signature:response.razorpay_signature}),
     modal:{ondismiss:()=>{busy=false;button.disabled=false;button.textContent="Continue to secure payment";}},
     theme:{color:"#d4a84f"}
    });
