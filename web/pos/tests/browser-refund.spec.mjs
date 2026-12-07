@@ -13,7 +13,7 @@ test("Billing POS sends online refunds to Razorpay and reconciles processed resu
    auth:{getSession:async()=>({data:{session:window.__authSession||null},error:null}),signInWithPassword:async()=>{window.__authSession=session;return {data:{session},error:null};},getUser:async()=>({data:{user},error:null}),signInWithOAuth:async()=>({error:null}),signOut:async()=>({error:null}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},
    from:table=>query(table),
    channel:()=>({on(){return this;},subscribe(){return this;}}),removeChannel:async()=>({}),
-   rpc:async(name,args)=>{if(name==="record_razorpay_billing_refund")window.__refundArgs=args;return {data:{status:"ok"},error:null};},
+   rpc:async(name,args)=>{if(name==="record_razorpay_billing_refund")window.__refundArgs=args;return {data:name==="restaurant_has_app_entitlement"?true:{status:"ok"},error:null};},
    functions:{invoke:async(name,{body})=>({data:{status:"processed",refund_record_id:"refund-record-1",amount_paise:body.amount_paise},error:null})}
   };
  });
@@ -21,7 +21,11 @@ test("Billing POS sends online refunds to Razorpay and reconciles processed resu
  await page.goto("/web/pos/index.html");
  await page.locator("#email").fill("owner@example.com");await page.locator("#password").fill("password");await page.locator("#loginButton").click();
  await expect(page.locator("#restaurantList button")).toHaveCount(1);
- await page.locator("#restaurantList button").click();await page.locator("#workspaceRole").selectOption("billing");await page.locator("#enrollButton").click();
+ await page.locator("#restaurantList button").click();
+ await expect(page.locator("#terminal")).toBeVisible();
+ await expect(page.locator("#workspaceRole option")).toHaveCount(1);
+ await expect(page.locator("#workspaceRole")).toHaveValue("billing");
+ await page.locator("#enrollButton").click();
  const bill=page.locator("#billingWorkspace");await expect(bill).toBeVisible();
  await expect(bill.getByRole("button",{name:"Refund"})).toBeVisible();
  const prompts=["10.00","Customer requested refund"];
