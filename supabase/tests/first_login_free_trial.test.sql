@@ -1,5 +1,5 @@
 begin;
-select plan(10);
+select plan(12);
 
 select has_table('public','account_trials','one durable trial record exists per owner account');
 select has_function('public','provision_first_login_trial',array['uuid','text'],'trusted first-login trial provisioner exists');
@@ -43,6 +43,25 @@ select ok(
   position('s.status = ''active''' in pg_get_functiondef('public.has_restaurant_role(uuid,text[])'::regprocedure))
   > position('s.status = ''trialing''' in pg_get_functiondef('public.has_restaurant_role(uuid,text[])'::regprocedure)),
   'role-guarded operations require a live trial or paid subscription'
+);
+
+select ok(
+  exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.account_trials'::regclass
+       and conname = 'account_trials_user_id_fkey'
+       and confdeltype = 'c'
+  ),
+  'deleting an auth account does not leave a blocking trial foreign key'
+);
+select ok(
+  exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.account_trials'::regclass
+       and conname = 'account_trials_restaurant_id_fkey'
+       and confdeltype = 'n'
+  ),
+  'deleting a restaurant preserves trial history without blocking cleanup'
 );
 
 select * from finish();
