@@ -73,14 +73,34 @@ Deno.serve(async(req:Request)=>{
     return json(200,{restaurants:memberships,subscriptions:subscriptionResult.data??[],plans:planResult.data??[],devices:deviceResult.data??[]});
   }
   if(body.action==="plans"){
-    const {data:members,error}=await admin.from("restaurant_memberships").select("restaurant_id,role,restaurants(id,name,status)")
-      .eq("user_id",userData.user.id).eq("status","active").eq("role","owner");
-    if(error) return json(500,{error:"restaurant_lookup_failed"});
+    // Plan discovery must not depend on a restaurant membership. Owners may
+    // reach checkout before creating their first restaurant profile.
     const {data:plans,error:planError}=await admin.from("subscription_plans")
       .select("id,code,name,description,monthly_price_paise,annual_price_paise,trial_days,trial_price_paise,max_devices,max_staff,features")
       .eq("is_active",true).order("monthly_price_paise");
-    if(planError) return json(500,{error:"plan_lookup_failed"});
-    return json(200,{restaurants:members??[],plans:plans??[]});
+    if(planError) {
+      console.error("Subscription plan query failed",planError);
+      return json(500,{error:"plan_lookup_failed"});
+    }
+    // Membership lookup is supplemental: it must never prevent the plan
+    // selector from loading. Use separate queries rather than an embedded
+    // relationship, which can fail when PostgREST relationship metadata is
+    // stale after schema changes.
+    let restaurants:Record<string,unknown>[]=[];
+    const {data:members,error:memberError}=await admin.from("restaurant_memberships")
+      .select("restaurant_id").eq("user_id",userData.user.id).eq("status","active").eq("role","owner");
+    if(memberError) {
+      console.error("Optional checkout restaurant lookup failed",memberError);
+    } else {
+      const ids=(members??[]).map((m:any)=>m.restaurant_id).filter((id:any)=>typeof id==="string");
+      if(ids.length) {
+        const {data:rows,error:restaurantError}=await admin.from("restaurants")
+          .select("id,name,status").in("id",ids);
+        if(restaurantError) console.error("Optional checkout restaurant details lookup failed",restaurantError);
+        else restaurants=(rows??[]).map((r:any)=>({restaurant_id:r.id,restaurants:r}));
+      }
+    }
+    return json(200,{restaurants,plans:plans??[]});
   }
   if(!keyId||!keySecret||!razorpayMode) return json(503,{error:"payment_service_not_configured"});
   if(body.action!=="create_order"||typeof body.restaurant_id!=="string"||
