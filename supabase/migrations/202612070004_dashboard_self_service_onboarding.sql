@@ -1,5 +1,4 @@
--- Self-service restaurant onboarding, one-time free 3-day trial, and owner-managed profile settings.
--- Trial is provisioned atomically with the first restaurant created by an account.
+-- Owner-managed restaurant profile settings. Subscription activation is handled only after verified checkout.
 begin;
 
 create or replace function public.create_restaurant(
@@ -15,8 +14,6 @@ as $$
 declare
   v_user_id uuid := (select auth.uid());
   v_restaurant_id uuid;
-  v_plan_id uuid;
-  v_has_prior_trial boolean;
   v_name text := trim(coalesce(p_name, ''));
   v_timezone text := trim(coalesce(p_timezone, 'Asia/Kolkata'));
   v_currency text := upper(trim(coalesce(p_currency_code, 'INR')));
@@ -24,10 +21,6 @@ begin
   if v_user_id is null then
     raise exception 'Authentication required' using errcode = '28000';
   end if;
-
-  -- Serialize restaurant creation per account so concurrent requests cannot
-  -- accidentally grant more than one free trial.
-  perform 1 from auth.users where id = v_user_id for update;
 
   if char_length(v_name) < 2 or char_length(v_name) > 120 then
     raise exception 'Restaurant name must contain 2 to 120 characters' using errcode = '22023';
@@ -39,39 +32,12 @@ begin
     raise exception 'Currency must be a three-letter ISO code' using errcode = '22023';
   end if;
 
-  select exists (
-    select 1
-      from public.restaurants r
-      join public.restaurant_subscriptions s on s.restaurant_id = r.id
-     where r.created_by = v_user_id
-       and s.trial_started_at is not null
-  ) into v_has_prior_trial;
-
-  if not v_has_prior_trial then
-    select id into v_plan_id
-      from public.subscription_plans
-     where is_active = true
-     order by monthly_price_paise, created_at
-     limit 1;
-    if v_plan_id is null then
-      raise exception 'No active subscription plan is available' using errcode = 'P0002';
-    end if;
-  end if;
-
   insert into public.restaurants(name, timezone, currency_code, created_by)
   values (v_name, v_timezone, v_currency, v_user_id)
   returning id into v_restaurant_id;
 
   insert into public.restaurant_memberships(restaurant_id, user_id, role, status)
   values (v_restaurant_id, v_user_id, 'owner', 'active');
-
-  if not v_has_prior_trial then
-    insert into public.restaurant_subscriptions(
-      restaurant_id, plan_id, status, trial_started_at, trial_ends_at
-    ) values (
-      v_restaurant_id, v_plan_id, 'trialing', now(), now() + interval '3 days'
-    );
-  end if;
 
   insert into public.audit_events(restaurant_id, actor_user_id, action, entity_type, entity_id)
   values (v_restaurant_id, v_user_id, 'restaurant_created', 'restaurant', v_restaurant_id::text);
