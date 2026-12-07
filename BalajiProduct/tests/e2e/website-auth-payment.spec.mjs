@@ -45,8 +45,6 @@ window.supabase = { createClient: () => window.__mockClient };
 async function mockSupabaseCdn(page) {
   await page.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2", route =>
     route.fulfill({ status: 200, contentType: "text/javascript", body: mockSupabase }));
-  await page.route("**/supabase-config.js", route =>
-    route.fulfill({ status: 200, contentType: "text/javascript", body: mockSupabase + "window.FUNTASTIK_SUPABASE_CONFIG={url:'https://test.supabase.co',anonKey:'sb_publishable_test'};" }));
   await page.route("https://checkout.razorpay.com/v1/checkout.js", route =>
     route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
   await page.route("https://esm.sh/@supabase/supabase-js@2.49.8", route =>
@@ -168,8 +166,8 @@ test("dashboard payment verification retry does not create a duplicate subscript
 
 test("Web POS accepts website Supabase config and exposes shared login recovery", async ({ page }) => {
   await mockSupabaseCdn(page);
-  await page.addInitScript(() => { window.FUNTASTIK_SUPABASE_CONFIG={url:"https://test.supabase.co",anonKey:"sb_publishable_test"}; });
   await page.goto("/web/pos/index.html");
+  await expect.poll(() => page.evaluate(() => Boolean(window.FUNTASTIK_SUPABASE_CONFIG?.url && window.FUNTASTIK_SUPABASE_CONFIG?.anonKey))).toBe(true);
   await expect(page.locator("#setup")).toBeHidden();
   await expect(page.locator("#login")).toBeVisible();
   await expect(page.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "../../BalajiProduct/signup.html");
@@ -191,7 +189,7 @@ test("unverified email cannot complete sign-in", async ({ page }) => {
 
 test("Web POS keeps the signed-in session after a browser reload", async ({ page }) => {
   await mockSupabaseCdn(page);
-  await page.addInitScript(() => { localStorage.setItem("mock-auth-session", "1"); window.FUNTASTIK_SUPABASE_CONFIG={url:"https://test.supabase.co",anonKey:"sb_publishable_test"}; });
+  await page.addInitScript(() => { localStorage.setItem("mock-auth-session", "1"); });
   await page.goto("/web/pos/index.html");
   await expect(page.locator("#setup")).toBeHidden();
   await expect(page.locator("#login")).toBeHidden();
