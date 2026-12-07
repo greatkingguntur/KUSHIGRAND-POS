@@ -56,5 +56,7 @@ if 'io.supabase.funtastik' not in source:
         raise SystemExit('Could not uniquely locate Flutter MainActivity for OAuth callback')
     source = source.replace(marker, callback + marker, 1)
     manifest.write_text(source)
-print('Registered Supabase Google OAuth deep-link callback')
+if 'android:scheme="io.supabase.funtastik" android:host="login-callback"' not in source:
+    raise SystemExit('Native OAuth callback intent filter is missing or incorrect')
+print('Verified Supabase Google OAuth deep-link callback')
 PY
