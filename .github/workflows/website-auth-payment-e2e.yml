@@ -3,12 +3,12 @@ on:
   pull_request:
     paths:
       - "BalajiProduct/**"
-      - ".github/workflows/website-auth-free-access-e2e.yml"
+      - ".github/workflows/website-auth-payment-e2e.yml"
   push:
     branches: [main]
     paths:
       - "BalajiProduct/**"
-      - ".github/workflows/website-auth-free-access-e2e.yml"
+      - ".github/workflows/website-auth-payment-e2e.yml"
 permissions:
   contents: read
 jobs:
