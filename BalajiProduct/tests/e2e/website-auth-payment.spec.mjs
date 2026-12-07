@@ -18,6 +18,11 @@ window.__mockClient = {
     signOut: async () => { window.__mockState.session = null; return { error: null }; },
     signInWithOAuth: async () => { window.__mockState.oauthCalls = (window.__mockState.oauthCalls || 0) + 1; return { error: null }; }
   },
+  rpc: async (name, args) => {
+    window.__mockState.rpcCalls = [...(window.__mockState.rpcCalls || []), { name, args }];
+    if (name === "create_restaurant") return { data: "restaurant-created-1", error: null };
+    return { data: null, error: { message: "Unexpected RPC: " + name } };
+  },
   from: () => {
     const query = {
       select: () => query,
@@ -80,6 +85,19 @@ test("signed-in user remains signed in across dashboard and public home", async 
   await mockSupabaseCdn(page); await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
   await page.goto("/BalajiProduct/dashboard.html"); await expect(page.locator("[data-workspace]")).toBeVisible();
   await page.goto("/BalajiProduct/index.html"); await expect(page.locator("[data-account-nav]")).toBeVisible();
+});
+test("restaurant owner can create a restaurant profile from setup", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
+  await page.goto("/BalajiProduct/setup-restaurant.html");
+  await page.locator("#restaurant_name").fill("Funtastik Test Restaurant");
+  await page.getByRole("button", { name: "Create restaurant profile" }).click();
+  await expect.poll(() => page.evaluate(() => window.__mockState.rpcCalls?.length || 0)).toBe(1);
+  const call = await page.evaluate(() => window.__mockState.rpcCalls[0]);
+  expect(call.name).toBe("create_restaurant");
+  expect(call.args).toEqual({ p_name: "Funtastik Test Restaurant", p_timezone: "Asia/Kolkata", p_currency_code: "INR" });
+  await expect(page.locator("[data-restaurant-success]")).toBeVisible();
+  await expect(page.locator("[data-restaurant-name]")).toHaveText("Funtastik Test Restaurant");
 });
 test("free product pages contain no pricing links or subscription checkout", async ({ page }) => {
   await mockSupabaseCdn(page);
