@@ -65,6 +65,54 @@
     });
   }
 
+
+  // Create the restaurant profile for the signed-in Google account.
+  document.querySelectorAll('form[data-auth="restaurant"]').forEach(form => {
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = form.querySelector('button[type="submit"]');
+      const nameInput = form.querySelector('[name="restaurant_name"]');
+      const name = String(nameInput?.value || "").trim();
+      if (!client) { showMessage(form, "Account services are not configured. Please contact support."); return; }
+      if (name.length < 2 || name.length > 120) { showMessage(form, "Enter a restaurant name between 2 and 120 characters."); nameInput?.focus(); return; }
+      button.disabled = true;
+      const original = button.textContent;
+      button.textContent = "Creating restaurant…";
+      showMessage(form, "");
+      try {
+        const { data: sessionData, error: sessionError } = await client.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (!sessionData.session) { window.location.replace("login.html"); return; }
+        const { data: restaurantId, error } = await client.rpc("create_restaurant", {
+          p_name: name, p_timezone: "Asia/Kolkata", p_currency_code: "INR"
+        });
+        if (error) throw error;
+        if (!restaurantId) throw new Error("The database did not confirm restaurant creation. Please retry.");
+        form.hidden = true;
+        const success = document.querySelector("[data-restaurant-success]");
+        if (success) {
+          const nameHost = success.querySelector("[data-restaurant-name]");
+          if (nameHost) nameHost.textContent = name;
+          success.hidden = false;
+        }
+        button.textContent = "Created";
+        window.setTimeout(() => window.location.replace("dashboard.html"), 1200);
+      } catch (error) {
+        const message = String(error?.message || "");
+        if (/already owns a restaurant profile/i.test(message)) {
+          showMessage(form, "This Google account already has a restaurant profile. Opening your dashboard…");
+          window.setTimeout(() => window.location.replace("dashboard.html"), 1000);
+        } else if (/permission denied|not authorized|42501/i.test(message)) {
+          showMessage(form, "Supabase denied restaurant creation for this account. Please check the deployed database function permissions.");
+        } else if (/function.*not found|could not find the function|pgrst202/i.test(message)) {
+          showMessage(form, "Restaurant setup is not yet deployed on the server. Please try again shortly.");
+        } else { showMessage(form, friendly(error)); }
+        button.disabled = false;
+        button.textContent = original;
+      }
+    });
+  });
+
   // Keep password recovery links functional for existing accounts, although new
   // customer login and registration are Google-first.
   document.querySelectorAll('form[data-auth="reset"], form[data-auth="update-password"]').forEach(form => {
