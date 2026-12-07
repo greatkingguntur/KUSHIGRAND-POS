@@ -19,6 +19,8 @@ function isPrivilegedSupabaseKey(key){
 }
 export function isValidSupabaseConfig({url,key}={}){
  if(typeof url!=="string"||typeof key!=="string"||!key.trim()||/[\s]/.test(key)||isPrivilegedSupabaseKey(key))return false;
- try{const parsed=new URL(url);return parsed.protocol==="https:"&&/^[a-z0-9-]+\.supabase\.co$/i.test(parsed.hostname);}
- catch{return false;}
+ try{
+  const parsed=new URL(url);
+  return parsed.protocol==="https:"&&!parsed.username&&!parsed.password&&!parsed.port&&parsed.pathname==="/"&&!parsed.search&&!parsed.hash&&/^[a-z0-9-]+\.supabase\.co$/i.test(parsed.hostname);
+ }catch{return false;}
 }
