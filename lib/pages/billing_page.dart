@@ -543,7 +543,7 @@ class _BillingPageState extends State<BillingPage> {
       );
       if (rawPayments is List) {
         for (final payment in paymentLegs) {
-          final provider = 'manual';
+          const provider = 'manual';
           final method = payment['method'] as String? ?? 'other';
           final reference = (payment['reference_number'] as String?)?.trim();
           await orderRepository.recordPayment(
