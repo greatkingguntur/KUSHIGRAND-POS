@@ -30,7 +30,7 @@ window.__mockClient = {
   },
   functions: {
     invoke: async (name, { body }) => {
-      if (name === "restaurant-dashboard") { window.__mockState.dashboardCalls = (window.__mockState.dashboardCalls || 0) + 1; return return { data: { restaurants: [{ restaurant_id: "restaurant-1", role: "owner", restaurants: { id: "restaurant-1", name: "Test Restaurant", status: "active", currency_code: "INR", timezone: "Asia/Kolkata", created_at: "2026-01-01T00:00:00Z" } }], devices: [] }, error: null }; }
+      if (name === "restaurant-dashboard") { window.__mockState.dashboardCalls = (window.__mockState.dashboardCalls || 0) + 1; return { data: { restaurants: [{ restaurant_id: "restaurant-1", role: "owner", restaurants: { id: "restaurant-1", name: "Test Restaurant", status: "active", currency_code: "INR", timezone: "Asia/Kolkata", created_at: "2026-01-01T00:00:00Z" } }], devices: [] }, error: null }; }
       return { data: {}, error: null };
     }
   }
