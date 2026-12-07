@@ -1,4 +1,5 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
+import 'package:sqflite/sqflite.dart';
 
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
@@ -12,8 +13,8 @@ class CloudOwnerAuthService {
   static const redirectUrl = 'io.supabase.funtastik://login-callback/';
 
   static Future<void> startGoogleSignIn() async {
-    await Supabase.instance.client.auth.signInWithOAuth(
-      OAuthProvider.google,
+    await sb.Supabase.instance.client.auth.signInWithOAuth(
+      sb.OAuthProvider.google,
       redirectTo: redirectUrl,
     );
   }
