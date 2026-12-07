@@ -2,6 +2,7 @@ import { selectedOptionIds, validateOptionSelection } from "./waiter-option-poli
 import { loadMenu } from "./menu-repository.js";
 import { loadDiningTables } from "./table-repository.js";
 import { subscribeRestaurantChanges } from "./realtime.js";
+import { validateGuestCount, validateOrderQuantity } from "./waiter-order-policy.js";
 
 const money = value => "₹" + (Number(value || 0) / 100).toFixed(2);
 const node = (tag, value, cls) => { const n=document.createElement(tag); if(value!==undefined)n.textContent=value; if(cls)n.className=cls; return n; };
@@ -32,7 +33,7 @@ export async function mountWaiterWorkspace({client,restaurant}) {
     itemsWrap.replaceChildren(node("strong","Menu items"));itemRows.length=0;
     for(const item of menu.items.filter(x=>x.is_available)){
       const row=node("div",undefined,"restaurant"),info=node("div");info.append(node("strong",item.name),node("div",money(item.price_paise),"muted"));
-      const qty=node("input");qty.type="number";qty.min="0";qty.max="100";qty.value="0";qty.setAttribute("aria-label","Quantity for "+item.name);
+      const qty=node("input");qty.type="number";qty.min="0";qty.max="100";qty.step="any";qty.value="0";qty.setAttribute("aria-label","Quantity for "+item.name);
       const groupControls=[];
       for(const group of (item.optionGroups||[])){
         const groupWrap=node("div",undefined,"field");
@@ -66,7 +67,9 @@ export async function mountWaiterWorkspace({client,restaurant}) {
     }catch(error){setMessage(error.message||"Unable to load Waiter POS.","error");}
   };
   form.addEventListener("submit",async event=>{
-    event.preventDefault();const selected=itemRows.filter(row=>Number(row.qty.value)>0);
+    event.preventDefault();const guestCount=Number(guests.value);const guestIssue=validateGuestCount(guestCount);if(guestIssue){setMessage(guestIssue,"error");return;}
+    const selected=itemRows.filter(row=>Number(row.qty.value)>0);
+    for(const row of selected){const issue=validateOrderQuantity(Number(row.qty.value));if(issue){setMessage(issue+" for "+row.item.name+".","error");return;}}
     if(!tableSelect.value){setMessage("Select an available table.","error");return;}
     if(!selected.length){setMessage("Add at least one menu item.","error");return;}
     for(const row of selected){
@@ -78,9 +81,9 @@ export async function mountWaiterWorkspace({client,restaurant}) {
     submit.disabled=true;
     try{
       const payload=selected.map(row=>({menu_item_id:row.item.id,quantity:Number(row.qty.value),option_ids:row.groupControls.flatMap(control=>selectedOptionIds(control.options)),special_instructions:""}));
-      const {data,error}=await client.rpc("place_waiter_order",{p_restaurant_id:restaurant.id,p_table_id:tableSelect.value,p_guest_count:Number(guests.value),p_customer_name:customer.value.trim(),p_notes:notes.value.trim(),p_items:payload});
+      const {data,error}=await client.rpc("place_waiter_order",{p_restaurant_id:restaurant.id,p_table_id:tableSelect.value,p_guest_count:guestCount,p_customer_name:customer.value.trim(),p_notes:notes.value.trim(),p_items:payload});
       if(error)throw error;
-      setMessage("Order submitted to kitchen. Order reference: "+data,"success");form.reset();guests.value="2";await load();
+      form.reset();guests.value="2";await load();setMessage("Order submitted to kitchen. Order reference: "+data,"success");
     }catch(error){setMessage(error.message||"Order could not be submitted.","error");}
     finally{submit.disabled=false;}
   });
