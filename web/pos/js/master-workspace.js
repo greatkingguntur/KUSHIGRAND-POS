@@ -1,3 +1,4 @@
+import { beginMasterRefresh, finishMasterRefresh } from "./master-refresh-policy.js";
 import { loadMenu, saveMenuCategory, saveMenuItem, loadDiningTables, saveDiningTable, subscribeRestaurantChanges } from "./index.js";
 
 const el = (id) => document.getElementById(id);
@@ -9,7 +10,7 @@ export async function mountMasterWorkspace({ client, restaurant }) {
   if (!["owner","manager"].includes(restaurant.role)) throw new Error("Only restaurant owners and managers can open Master POS.");
   const section=el("masterWorkspace"); if(!section)throw new Error("Master POS workspace container is missing.");
   section.classList.remove("hidden"); el("masterTitle").textContent=restaurant.name+" · Master POS";
-  const state={categories:[],items:[],tables:[],disposed:false,loading:false};
+  const state={categories:[],items:[],tables:[],disposed:false,loading:false,refreshQueued:false};
   const setMessage=(value,type="notice")=>{const target=el("masterMessage");target.className=type;target.textContent=value;};
   const list=(target,rows,renderRow,empty)=>{target.replaceChildren();if(!rows.length)target.append(node("p",empty,"muted"));for(const row of rows)target.append(renderRow(row));};
   const action=(label,handler,secondary=true)=>{const button=node("button",label,secondary?"secondary":"");button.type="button";button.addEventListener("click",handler);return button;};
@@ -46,9 +47,9 @@ export async function mountMasterWorkspace({ client, restaurant }) {
     },"No dining tables yet.");
   };
   const refresh=async()=>{
-    if(state.loading)return;state.loading=true;setMessage("Loading menu and dining floor…");
+    if(!beginMasterRefresh(state))return;setMessage("Loading menu and dining floor…");
     try{const [menu,tables]=await Promise.all([loadMenu(client,restaurant.id,{includeUnavailable:true}),loadDiningTables(client,restaurant.id,{includeInactive:true})]);if(state.disposed)return;state.categories=menu.categories;state.items=menu.items;state.tables=tables;render();setMessage("Restaurant data is up to date.","success");}
-    catch(error){setMessage(error.message||"Unable to load restaurant data.","error");}finally{state.loading=false;}
+    catch(error){setMessage(error.message||"Unable to load restaurant data.","error");}finally{if(finishMasterRefresh(state))void refresh();}
   };
   for(const [formId,handler] of [
     ["categoryForm",async()=>{await saveMenuCategory(client,restaurant.id,{name:el("categoryName").value});el("categoryForm").reset();}],
