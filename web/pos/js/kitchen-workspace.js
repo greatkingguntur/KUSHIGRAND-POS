@@ -1,3 +1,4 @@
+import { beginKitchenItemUpdate } from "./kitchen-action-policy.js";
 import { subscribeRestaurantChanges } from "./realtime.js";
 const node=(t,v,c)=>{const n=document.createElement(t);if(v!==undefined)n.textContent=v;if(c)n.className=c;return n;};
 export async function mountKitchenWorkspace({client,restaurant}){
@@ -8,7 +9,8 @@ export async function mountKitchenWorkspace({client,restaurant}){
  const message=node("div","Loading kitchen tickets…","notice");message.setAttribute("aria-live","polite");root.append(message);
  const queue=node("div",undefined,"workspace-grid");root.append(queue);
  const setMessage=(v,c="notice")=>{message.className=c;message.textContent=v;};
- const move=async(item,status)=>{try{setMessage("Updating "+item.item_name+"…");const {error}=await client.rpc("update_kitchen_item_status",{p_restaurant_id:restaurant.id,p_order_item_id:item.id,p_status:status});if(error)throw error;setMessage("Kitchen item updated.","success");await load();}catch(e){setMessage(e.message||"Unable to update kitchen item.","error");}};
+ const pendingItems=new Set();
+ const move=async(item,status)=>{if(!beginKitchenItemUpdate(pendingItems,item.id))return;try{setMessage("Updating "+item.item_name+"…");const {error}=await client.rpc("update_kitchen_item_status",{p_restaurant_id:restaurant.id,p_order_item_id:item.id,p_status:status});if(error)throw error;setMessage("Kitchen item updated.","success");await load();}catch(e){setMessage(e.message||"Unable to update kitchen item.","error");}finally{pendingItems.delete(item.id);}};
  const load=async()=>{
   try{
    const {data,error}=await client.from("kitchen_tickets").select("id,ticket_number,status,station,received_at,started_at,ready_at,restaurant_orders!inner(id,order_number,status,table_id,notes,restaurant_order_items(id,item_name,quantity,unit_price_paise,special_instructions,status))").eq("restaurant_id",restaurant.id).not("status","in","(ready,served,cancelled)").order("received_at",{ascending:true}).limit(100);
