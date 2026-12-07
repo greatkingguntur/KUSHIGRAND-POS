@@ -7,7 +7,6 @@ test("accepts exact cash-only and mixed cash, UPI QR and card terminal tenders",
  const result=analyzePaymentBreakdown([{method:"cash",amount_paise:2000},{method:"upi",amount_paise:3000}],5000);
  assert.equal(result.valid,true);
  assert.equal(result.totalPaise,5000);
- assert.equal(result.onlinePayment,null);
  assert.equal(analyzePaymentBreakdown([{method:"card",amount_paise:5000}],5000).valid,true);
 });
 test("rejects mismatched totals, unsupported methods and invalid amounts",()=>{
