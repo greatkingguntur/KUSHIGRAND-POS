@@ -22,6 +22,7 @@ dependencies:
   print_bluetooth_thermal_plus: ^1.0.0
   permission_handler: ^13.0.2
   razorpay_flutter: ^1.4.7
+  supabase_flutter: ^2.9.1
 
 dev_dependencies:
   flutter_test:
