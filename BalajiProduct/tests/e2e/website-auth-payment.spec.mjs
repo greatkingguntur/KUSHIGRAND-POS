@@ -84,22 +84,17 @@ test("Web POS shares website login recovery and keeps session after reload", asy
 test("signed-in user remains signed in across dashboard and public home", async ({ page }) => {
   await mockSupabaseCdn(page); await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
   await page.goto("/BalajiProduct/dashboard.html");
-  await expect(page.locator("[data-create-state]")).toBeVisible();
-  await expect(page.locator("[data-create-state] a[href=\"master-pos.html\"]")).toBeVisible();
+  await expect(page.locator("[data-account-email]")).toBeVisible();
+  await expect(page.locator(".pos-card a[href=\"master-pos.html\"]")).toBeVisible();
   await page.goto("/BalajiProduct/index.html"); await expect(page.locator("[data-account-nav]")).toBeVisible();
 });
-test("restaurant owner can create a restaurant profile from setup", async ({ page }) => {
+test("restaurant profile creation is retired and setup routes to the dashboard", async ({ page }) => {
   await mockSupabaseCdn(page);
   await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
   await page.goto("/BalajiProduct/setup-restaurant.html");
-  await page.locator("#restaurant_name").fill("Funtastik Test Restaurant");
-  await page.getByRole("button", { name: "Create restaurant profile" }).click();
-  await expect.poll(() => page.evaluate(() => window.__mockState.rpcCalls?.length || 0)).toBe(1);
-  const call = await page.evaluate(() => window.__mockState.rpcCalls[0]);
-  expect(call.name).toBe("create_restaurant");
-  expect(call.args).toEqual({ p_name: "Funtastik Test Restaurant", p_timezone: "Asia/Kolkata", p_currency_code: "INR" });
-  await expect(page.locator("[data-restaurant-success]")).toBeVisible();
-  await expect(page.locator("[data-restaurant-name]")).toHaveText("Funtastik Test Restaurant");
+  await expect(page).toHaveURL(/dashboard\.html$/);
+  await expect(page.locator('form[data-auth="restaurant"], #restaurant_name')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.__mockState.rpcCalls?.length || 0)).toBe(0);
 });
 test("free product pages contain no pricing links or subscription checkout", async ({ page }) => {
   await mockSupabaseCdn(page);
@@ -113,8 +108,8 @@ test("free product pages contain no pricing links or subscription checkout", asy
 });
 test("dashboard exposes all four POS workspaces without restaurant setup", async ({ page }) => {
   await mockSupabaseCdn(page); await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
-  await page.goto("/BalajiProduct/dashboard.html"); await expect(page.locator("[data-create-state]")).toBeVisible();
-  for (const href of ["master-pos.html","billing-pos.html","waiter-pos.html","kitchen-pos.html"]) await expect(page.locator('[data-create-state] a[href="'+href+'"]')).toBeVisible();
+  await page.goto("/BalajiProduct/dashboard.html"); await expect(page.locator("[data-account-email]")).toBeVisible();
+  for (const href of ["master-pos.html","billing-pos.html","waiter-pos.html","kitchen-pos.html"]) await expect(page.locator('.pos-card a[href="'+href+'"]')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__mockState.dashboardCalls || 0)).toBe(0);
   await expect(page.locator("[data-checkout-form], [data-plan-grid], [data-sub-status]")).toHaveCount(0);
 });

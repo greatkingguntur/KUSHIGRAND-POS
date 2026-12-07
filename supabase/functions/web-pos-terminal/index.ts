@@ -59,36 +59,20 @@ Deno.serve(async (request: Request) => {
   };
   if (!allowedRole[membership.role]?.includes(String(appRole))) return json(403, { error: "role_not_permitted_for_terminal" });
 
-  const { data: entitled, error: entitlementError } = await admin.rpc("restaurant_has_app_entitlement", {
-    p_restaurant_id: restaurantId, p_app_role: appRole,
-  });
-  if (entitlementError || entitled !== true) return json(403, { error: "app_entitlement_required" });
-
+  // Product access is permanently free. Device registration must not consult
+  // subscription rows, plan entitlements, trial status, or paid device limits.
   if (appRole === "waiter" || appRole === "kitchen") {
     const { data: master } = await admin.from("pos_devices").select("id")
       .eq("restaurant_id", restaurantId).eq("app_role", "master").eq("status", "active").limit(1).maybeSingle();
     if (!master) return json(409, { error: "master_terminal_required_first" });
   }
 
-  const { data: planRows, error: planError } = await admin.from("restaurant_subscriptions")
-    .select("subscription_plans!inner(max_devices)")
-    .eq("restaurant_id", restaurantId).in("status", ["active", "trialing"]).limit(1);
-  if (planError || !planRows?.length) return json(403, { error: "active_subscription_required" });
-  const plan = Array.isArray(planRows[0].subscription_plans) ? planRows[0].subscription_plans[0] : planRows[0].subscription_plans;
-  const maxDevices = Number(plan?.max_devices);
-  if (!Number.isInteger(maxDevices) || maxDevices < 1) return json(503, { error: "device_limit_not_configured" });
-
-  const { count, error: countError } = await admin.from("pos_devices").select("id", { count: "exact", head: true })
-    .eq("restaurant_id", restaurantId).eq("status", "active");
-  if (countError) return json(500, { error: "device_count_failed" });
-  // Reuse an existing active browser terminal for this user and app role.
   const { data: existing } = await admin.from("pos_devices").select("id")
     .eq("restaurant_id", restaurantId).eq("registered_by", user.id).eq("app_role", appRole)
     .eq("platform", "web").eq("status", "active").limit(1).maybeSingle();
 
   let deviceId = existing?.id as string | undefined;
   if (!deviceId) {
-    if ((count ?? 0) >= maxDevices) return json(409, { error: "device_limit_reached", max_devices: maxDevices });
     const { data: created, error: createError } = await admin.from("pos_devices").insert({
       restaurant_id: restaurantId, display_name: displayName, app_role: appRole,
       platform: "web", status: "active", registered_by: user.id,
@@ -98,7 +82,7 @@ Deno.serve(async (request: Request) => {
     await admin.from("audit_events").insert({
       restaurant_id: restaurantId, actor_user_id: user.id, device_id: deviceId,
       action: "web_pos_terminal_registered", entity_type: "pos_device", entity_id: deviceId,
-      details: { app_role: appRole, platform: "web" },
+      details: { app_role: appRole, platform: "web", product_access: "free" },
     });
   }
 
