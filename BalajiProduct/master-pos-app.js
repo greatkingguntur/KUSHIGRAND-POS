@@ -43,9 +43,65 @@ async function loadAdminLists(){
  root.querySelectorAll("[data-activate-device]").forEach(b=>b.onclick=async()=>{message("Activating terminal…");const {data,error}=await client.rpc("activate_pos_device",{p_restaurant_id:restaurantId,p_device_id:b.dataset.activateDevice});if(error||data!==true){message(error?.message||"Terminal could not be activated.",true);return;}message("Terminal activated.");await loadAdminLists();});
  root.querySelectorAll("[data-issue-token]").forEach(b=>b.onclick=async()=>{message("Creating one-time terminal credential…");const {data,error}=await client.functions.invoke("manage-device-credential",{body:{action:"issue",restaurant_id:restaurantId,device_id:b.dataset.issueToken}});if(error||!data?.token){message(data?.error||error?.message||"Credential could not be issued.",true);return;}window.prompt("Copy this terminal token now. It will not be shown again:",data.token);message("Credential issued. Store it securely; it is displayed only once.");});
 }
+async function importAndroidCatalog(){
+ const button=$("[data-import-android-catalog]");
+ if(!restaurantId){message("Menu import needs an existing active restaurant membership. Sign-in and workspace access remain available; restaurant creation is not part of this workflow.",true);return;}
+ button.disabled=true;button.textContent="Loading catalogue…";
+ try{
+  const response=await fetch("data/kushi-grand-menu-catalog.json",{cache:"no-store"});
+  if(!response.ok)throw new Error("The Android menu catalogue could not be loaded.");
+  const catalog=await response.json(),entries=Array.isArray(catalog.entries)?catalog.entries:[];
+  if(!entries.length)throw new Error("The Android menu catalogue is empty.");
+  const categoryNames=[...new Set(entries.map(x=>x.category))];
+  const categoryRows=categoryNames.map((name,index)=>({restaurant_id:restaurantId,name,sort_order:index,is_active:true}));
+  const categoryWrite=await client.from("menu_categories").upsert(categoryRows,{onConflict:"restaurant_id,name",ignoreDuplicates:true});
+  if(categoryWrite.error)throw categoryWrite.error;
+  const categoryRead=await client.from("menu_categories").select("id,name").eq("restaurant_id",restaurantId);
+  if(categoryRead.error)throw categoryRead.error;
+  const categoryIds=new Map((categoryRead.data||[]).map(x=>[x.name,x.id]));
+  const rows=entries.map(x=>({
+   restaurant_id:restaurantId,
+   catalog_source_id:x.sourceId,
+   category_id:categoryIds.get(x.category)||null,
+   name:x.name,
+   price_paise:Math.round(Number(x.priceRupees)*100),
+   is_available:true,
+   is_vegetarian:x.vegetarian!==false,
+   source_page:x.sourcePage,
+   needs_review:true
+  }));
+  let inserted=0;
+  for(let i=0;i<rows.length;i+=75){
+   const result=await client.from("menu_items")
+    .upsert(rows.slice(i,i+75),{onConflict:"restaurant_id,catalog_source_id",ignoreDuplicates:true})
+    .select("id");
+   if(result.error)throw result.error;
+   inserted+=(result.data||[]).length;
+   button.textContent="Importing "+Math.min(i+75,rows.length)+" / "+rows.length+"…";
+  }
+  message("Android catalogue checked: "+entries.length+" entries across "+categoryNames.length+" categories; "+inserted+" new items imported. Existing catalogue items were left unchanged. Review all prices and GST before billing.");
+  await load();
+ }catch(error){message(error.message||"Menu catalogue import failed.",true);}
+ finally{button.disabled=false;button.textContent="Import Android menu catalogue";}
+}
 function init(){
  if(!client){message("Account service unavailable.",true);return;}
- restaurantId=root.dataset.restaurantId||"";if(!restaurantId)return;
+ restaurantId=root.dataset.restaurantId||"";
+ const importButton=$("[data-import-android-catalog]");
+ if(importButton)importButton.addEventListener("click",importAndroidCatalog);
+ if(!restaurantId){
+  const context=$("[data-master-context]");
+  if(context)context.hidden=false;
+  const operations=$("[data-master-operations]");
+  if(operations)operations.setAttribute("aria-disabled","true");
+  root.querySelectorAll("[data-master-operations] form button").forEach(b=>b.disabled=true);
+  message(root.dataset.masterMembershipCount?
+   "Your account has multiple active restaurant memberships. Select one restaurant to manage its data; multi-restaurant selection is the next access step.":
+   "You are signed in and can open Master POS. Menu, staff, table and terminal changes need an existing active restaurant membership. Restaurant creation is intentionally deferred.",false);
+  return;
+ }
+ const context=$("[data-master-context]");
+ if(context)context.hidden=true;
  ["[data-category-form]","[data-item-form]","[data-table-form]"].forEach(sel=>$(sel).addEventListener("submit",async e=>{
   e.preventDefault();const form=e.currentTarget,fd=new FormData(form);
   if(sel==="[data-category-form]")await save(client.from("menu_categories").insert({restaurant_id:restaurantId,name:String(fd.get("name")).trim()}),"Category created.");
