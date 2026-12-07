@@ -45,7 +45,8 @@ async function invoke(body){
 }
 function showEmpty(){ $("[data-create-state]").hidden=false;$("[data-workspace]").hidden=true; }
 function showWorkspace(){ $("[data-create-state]").hidden=true;$("[data-workspace]").hidden=false; }
-function roleApps(role){
+function roleApps(role,trialActive=false){
+ if(trialActive)return [["Master POS","master-pos.html","Manage restaurant, menu, tables and staff"],["Billing POS","billing-pos.html","Orders, checkout, payments and receipts"],["Waiter POS","waiter-pos.html","Tables, service and order progress"],["Kitchen POS","kitchen-pos.html","KOT tickets and preparation status"]];
  if(role==="owner"||role==="manager")return [["Master POS","master-pos.html","Manage restaurant, menu, tables and staff"],["Billing POS","billing-pos.html","Orders, checkout, payments and receipts"],["Waiter POS","waiter-pos.html","Tables, service and order progress"],["Kitchen POS","kitchen-pos.html","KOT tickets and preparation status"]];
  if(role==="cashier")return [["Billing POS","billing-pos.html","Orders, checkout, payments and receipts"]];
  if(role==="server")return [["Waiter POS","waiter-pos.html","Tables, service and order progress"]];
@@ -73,9 +74,9 @@ function renderRestaurant(id){
   ?"Your free 3-day trial is active. All four POS workspaces are unlocked until "+date(sub.trial_ends_at)+"."
   :paidActive?(plan?.description||"Your paid subscription is active.")
   :"Your trial has ended or no active subscription exists. Choose a plan and complete payment to unlock POS access.";
- const apps=hasAccess?roleApps(role):[];
+ const apps=hasAccess?roleApps(role,trialActive):[];
  $("[data-pos-grid]").innerHTML=apps.map(a=>'<article class="pos-card"><h3>'+a[0]+'</h3><p>'+a[2]+'</p><a href="'+a[1]+'">Open workspace →</a></article>').join("")||(hasAccess?'<p class="muted">No POS workspace is assigned to this role.</p>':'<p class="muted">POS access is currently restricted. Select a subscription plan below to restore all eligible workspaces after payment verification.</p>');
- const canManage=role==="owner"||role==="manager";
+ const canManage=trialActive||role==="owner"||role==="manager";
  $("[data-settings-link]").hidden=!canManage;
  $("[data-plan-grid]").innerHTML=data.plans.map(p=>'<article class="plan-card"><h3>'+safe(p.name)+'</h3><p>'+safe(p.description)+'</p><div class="plan-price">'+money(p.monthly_price_paise)+'</div><p>per outlet / month</p><p>'+money(p.annual_price_paise)+' per year · 2 months free</p><ul><li>Up to '+p.max_devices+' devices</li><li>Up to '+p.max_staff+' staff</li><li>'+safe((p.features?.enabled_apps||[]).join(", ").toUpperCase())+'</li></ul>'+(canManage?'<button type="button" data-select-plan="'+p.id+'">'+(plan?.id===p.id?"Current plan":"Choose "+safe(p.name))+'</button>':'')+'</article>').join("");
  const requestedCode=new URLSearchParams(window.location.search).get("plan");
