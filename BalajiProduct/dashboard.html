@@ -64,7 +64,7 @@
 </div><p class="muted" data-sub-description></p></section>
 </div>
 <section class="dash-section"><h2>Your POS workspaces</h2><p class="muted">Open the workspace allowed for your restaurant role and subscription.</p><div class="pos-grid" data-pos-grid></div></section>
-<section class="dash-section"><h2>Plans and pricing</h2><p class="muted">INR pricing per outlet. Annual billing includes two months free. Paid trial: ₹39 for 7 days, once per outlet.</p><div class="plan-grid" data-plan-grid></div>
+<section class="dash-section"><h2>Plans and pricing</h2><p class="muted">INR pricing per outlet. Annual billing includes two months free. Paid trial: ₹39 for 7 days, once per outlet.</p><p class="dash-notice" role="status">Online subscription checkout is temporarily paused while we validate dashboard access. Your existing restaurant access is unchanged.</p><div class="plan-grid" data-plan-grid></div>
 <form data-checkout-form hidden><input type="hidden" name="plan_id"><label for="billing-period">Billing period</label><select class="dash-select" id="billing-period" name="billing_period"><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="trial">7-day paid trial · ₹39</option></select><p class="muted" data-checkout-price></p><button type="submit">Continue to secure payment</button></form>
 </section>
 <section class="dash-section"><h2>Registered POS devices</h2><div class="device-list" data-device-list><p class="muted">No devices registered yet.</p></div></section>
@@ -73,5 +73,5 @@
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="dashboard.js"></script>
 <script>document.querySelectorAll("[data-signout]").forEach(button=>button.addEventListener("click",async()=>{const c=window.funtastikDashboardClient;if(c)await c.auth.signOut();window.location.href="login.html";}));</script>
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
 </body></html>
