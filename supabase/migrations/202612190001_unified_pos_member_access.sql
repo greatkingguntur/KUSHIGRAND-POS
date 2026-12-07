@@ -35,8 +35,7 @@ grant execute on function public.has_restaurant_role(uuid, text[]) to authentica
 revoke all on function public.restaurant_has_app_entitlement(uuid, text) from public, anon;
 grant execute on function public.restaurant_has_app_entitlement(uuid, text) to authenticated, service_role;
 
-
--- One Google-authenticated owner account owns one restaurant profile.
+-- A Google-authenticated owner account owns one restaurant profile.
 -- Staff memberships in other restaurants remain independent.
 create or replace function public.create_restaurant(
   p_name text,
@@ -47,7 +46,7 @@ returns uuid
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_user_id uuid := (select auth.uid());
   v_restaurant_id uuid;
@@ -71,8 +70,7 @@ begin
   if char_length(v_timezone) < 1 or char_length(v_timezone) > 80 then
     raise exception 'Invalid timezone' using errcode = '22023';
   end if;
-  if v_currency !~ '^[A-Z]{3}
- then
+  if v_currency !~ '^[A-Z]{3}$' then
     raise exception 'Currency must be a three-letter ISO code' using errcode = '22023';
   end if;
 
@@ -88,7 +86,8 @@ begin
 
   return v_restaurant_id;
 end;
-$;
+$$;
+
 revoke all on function public.create_restaurant(text, text, text) from public, anon;
 grant execute on function public.create_restaurant(text, text, text) to authenticated;
 
