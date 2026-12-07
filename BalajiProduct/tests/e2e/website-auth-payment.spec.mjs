@@ -204,7 +204,7 @@ test("first-login free trial unlocks every Web POS workspace directly", async ({
   }
 });
 
-test("expired free trial restricts POS workspaces and displays subscription plans", async ({ page }) => {
+test("expired trial retains full development access while keeping paid checkout available", async ({ page }) => {
   await mockSupabaseCdn(page);
   await page.addInitScript(() => {
     localStorage.setItem("mock-auth-session", "1");
@@ -217,8 +217,8 @@ test("expired free trial restricts POS workspaces and displays subscription plan
   });
   await page.goto("/BalajiProduct/dashboard.html");
   await expect(page.locator("[data-sub-status]")).toHaveText("Trial expired");
-  await expect(page.locator("[data-pos-grid]")).toContainText("POS access is currently restricted");
-  await expect(page.locator("[data-pos-grid]")).not.toContainText("Open workspace");
+  for (const workspace of ["Master POS", "Billing POS", "Waiter POS", "Kitchen POS"]) await expect(page.locator("[data-pos-grid]")).toContainText(workspace);
+  await expect(page.locator("[data-pos-grid]")).toContainText("Open workspace");
   await expect(page.locator("[data-plan-grid]")).toContainText("Starter");
   await page.locator("[data-plan-grid] [data-select-plan]").click();
   await expect(page.locator("[data-checkout-form]")).toBeVisible();
