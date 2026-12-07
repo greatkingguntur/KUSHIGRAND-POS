@@ -79,17 +79,16 @@ jobs:
         run: |
           set -euo pipefail
           functions=(
+            invite-staff
             manage-device-credential
-            manage-restaurant-subscription
             manage-restaurant
-            manage-subscription-plan
             pair-pos-device
-            public-subscription-plans
             restaurant-dashboard
             super-admin-overview
             super-admin-restaurants
             sync-batch
             sync-changes
+            web-pos-terminal
           )
           for function in "${functions[@]}"; do
             echo "Deploying $function"
