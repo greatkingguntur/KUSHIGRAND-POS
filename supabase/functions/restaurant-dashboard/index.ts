@@ -23,8 +23,8 @@ Deno.serve(async(req:Request)=>{
       p_user_id:userData.user.id,
       p_restaurant_name:"My Restaurant"
     });
-    if(trialError){
-      console.error("Free workspace provisioning failed",trialError);
+    if(provisionError){
+      console.error("Free workspace provisioning failed",provisionError);
       return json(503,{error:"first_login_workspace_unavailable"});
     }
     const {data:createdMemberships,error:createdMembershipError}=await admin.from("restaurant_memberships")
