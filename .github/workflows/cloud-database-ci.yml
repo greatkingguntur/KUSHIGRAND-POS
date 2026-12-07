@@ -44,21 +44,45 @@ jobs:
         with:
           version: 3.5.0
 
-      - name: Isolate Supabase host ports on shared runners
+      - name: Select an available isolated Supabase port range
         run: |
-          # Hosted runners can have unrelated containers bound to Supabase's
-          # defaults. Move every configured host-facing core port together.
-          sed -i 's/^port = 54321$/port = 56421/' supabase/config.toml
-          sed -i 's/^port = 54322$/port = 56422/' supabase/config.toml
-          sed -i 's/^shadow_port = 54320$/shadow_port = 56420/' supabase/config.toml
-          sed -i 's/^port = 54323$/port = 56423/' supabase/config.toml
-          cat >> supabase/config.toml <<'EOF'
+          # Pick a free contiguous range on this runner. GITHUB_ENV exposes
+          # the selected base to the following step.
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import random, socket
+          rng = random.SystemRandom()
+          for _ in range(200):
+              base = rng.randrange(20001, 59990)
+              sockets = []
+              try:
+                  for port in range(base - 1, base + 6):
+                      sock = socket.socket()
+                      sock.bind(("0.0.0.0", port))
+                      sockets.append(sock)
+                  print(f"SUPABASE_BASE_PORT={base}")
+                  break
+              except OSError:
+                  pass
+              finally:
+                  for sock in sockets:
+                      sock.close()
+          else:
+              raise SystemExit("Could not find seven available consecutive ports")
+          PY
+
+      - name: Configure isolated Supabase ports
+        run: |
+          sed -i "s/^port = 54321$/port = ${SUPABASE_BASE_PORT}/" supabase/config.toml
+          sed -i "s/^port = 54322$/port = $((SUPABASE_BASE_PORT + 1))/" supabase/config.toml
+          sed -i "s/^shadow_port = 54320$/shadow_port = $((SUPABASE_BASE_PORT - 1))/" supabase/config.toml
+          sed -i "s/^port = 54323$/port = $((SUPABASE_BASE_PORT + 2))/" supabase/config.toml
+          cat >> supabase/config.toml <<EOF
 
           [local_smtp]
           enabled = true
-          port = 56424
-          smtp_port = 56425
-          pop3_port = 56426
+          port = $((SUPABASE_BASE_PORT + 3))
+          smtp_port = $((SUPABASE_BASE_PORT + 4))
+          pop3_port = $((SUPABASE_BASE_PORT + 5))
           EOF
 
       - name: Start local Supabase stack
