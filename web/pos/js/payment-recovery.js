@@ -3,8 +3,11 @@ const MAX_PENDING_AGE_MS=24*60*60*1000;
 const MAX_CLOCK_SKEW_MS=5*60*1000;
 export function savePendingCheckout(storage,key,pending){
  if(!storage||typeof storage.setItem!=="function"||!isPlainObject(pending))throw new Error("Pending payment storage is unavailable.");
+ const amounts=Array.isArray(pending.payments)?pending.payments.map(payment=>payment?.amount_paise):[];
+ const totalPaise=amounts.reduce((sum,amount)=>sum+(Number.isSafeInteger(amount)&&amount>0?amount:NaN),0);
+ if(!Number.isSafeInteger(totalPaise)||totalPaise<100||pending.totalPaise!==undefined&&pending.totalPaise!==totalPaise)throw new Error("Pending checkout payment totals are invalid.");
  const createdAt=Number.isSafeInteger(pending.createdAt)?pending.createdAt:Date.now();
- storage.setItem(key,JSON.stringify({...pending,createdAt}));
+ storage.setItem(key,JSON.stringify({...pending,totalPaise,createdAt}));
 }
 export function clearPendingCheckout(storage,key){try{storage?.removeItem?.(key);}catch{}}
 export function readPendingCheckout(storage,key,restaurantId){
@@ -22,7 +25,7 @@ export function readPendingCheckout(storage,key,restaurantId){
  }
  const online=value.payments.filter(p=>p&&["upi","card"].includes(p.method));
  const total=value.payments.reduce((sum,p)=>sum+(Number.isSafeInteger(p?.amount_paise)&&p.amount_paise>0?p.amount_paise:NaN),0);
- if(!Number.isSafeInteger(total)||online.length!==1||online[0].amount_paise!==value.onlineAmount||
+ if(!Number.isSafeInteger(total)||total<100||!Number.isSafeInteger(value.totalPaise)||value.totalPaise!==total||online.length!==1||online[0].amount_paise!==value.onlineAmount||
   !value.payments.every(p=>p&&["cash","upi","card","other"].includes(p.method)&&Number.isSafeInteger(p.amount_paise)&&p.amount_paise>0)){
   clearPendingCheckout(storage,key);return null;
  }
