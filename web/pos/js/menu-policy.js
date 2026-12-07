@@ -6,13 +6,16 @@ export function validateMenuCategory(category){
  return "";
 }
 export function validateMenuItem(item){
- const name=String(item?.name||"").trim(),description=String(item?.description||"");
+ const name=String(item?.name||"").trim(),description=item?.description??"";
  const price=Number(item?.price_paise),order=item?.sort_order??0;
  if(!name||name.length>120)return "Enter an item name of 1 to 120 characters.";
- if(description.length>2000)return "Item description must be 2,000 characters or fewer.";
+ if(typeof description!=="string"||description.length>2000)return "Item description must be a text value of 2,000 characters or fewer.";
  if(!Number.isSafeInteger(price)||price<0||price>2147483647)return "Enter a valid item price.";
  if(!Number.isSafeInteger(order)||order<0||order>1000000)return "Item sort order is invalid.";
- if(item?.sku!=null&&String(item.sku).length>80)return "SKU must be 80 characters or fewer.";
- if(item?.image_url!=null&&String(item.image_url).length>2048)return "Image URL is too long.";
+ if(item?.sku!=null&&(typeof item.sku!=="string"||item.sku.trim().length>80))return "SKU must be text of 80 characters or fewer.";
+ if(item?.image_url!=null&&item.image_url!==""){
+  if(typeof item.image_url!=="string"||item.image_url.length>2048)return "Image URL must be text of 2,048 characters or fewer.";
+  try{const image=new URL(item.image_url);if(!["https:","http:"].includes(image.protocol)||image.username||image.password)return "Enter a valid HTTP or HTTPS image URL.";}catch{return "Enter a valid HTTP or HTTPS image URL.";}
+ }
  return "";
 }
