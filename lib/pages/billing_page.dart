@@ -14,7 +14,6 @@ import '../data/dining_table_repository.dart';
 import '../data/order_repository.dart';
 import '../data/restaurant_profile_repository.dart';
 import '../services/terminal_sync_runtime.dart';
-import '../services/razorpay_payment_gateway.dart';
 
 int? calculateBillingCartTaxPaise({
   required List<int> lineBaseAmountsPaise,
@@ -180,10 +179,6 @@ class _BillingPageState extends State<BillingPage> {
   String? error;
   Map<String, Object?>? pendingCheckout;
   bool _syncWasBusy = false;
-  RazorpayPaymentGateway? _razorpayGateway;
-
-  RazorpayPaymentGateway get _onlinePaymentGateway =>
-      _razorpayGateway ??= RazorpayPaymentGateway();
 
   void _onTerminalSyncChanged() {
     final sync = TerminalSyncRuntime.instance;
@@ -229,8 +224,7 @@ class _BillingPageState extends State<BillingPage> {
   void dispose() {
     TerminalSyncRuntime.instance.removeListener(_onTerminalSyncChanged);
     searchController.dispose();
-    _razorpayGateway?.dispose();
-    super.dispose();
+      super.dispose();
   }
 
   Future<void> loadMenu({
@@ -538,11 +532,6 @@ class _BillingPageState extends State<BillingPage> {
       final paymentLegs = rawPayments is List
           ? rawPayments.map((raw) => Map<String, dynamic>.from(raw as Map)).toList()
           : <Map<String, dynamic>>[];
-      if (paymentLegs.any((payment) => payment['provider'] == 'razorpay')) {
-        // Fail before creating the local order if this terminal is not cloud-paired
-        // or its payment configuration is missing.
-        await _onlinePaymentGateway.ensureReady();
-      }
       final order = await orderRepository.createOrder(
         actor: widget.actor,
         idempotencyKey: attempt['order_key'] as String,
@@ -554,34 +543,14 @@ class _BillingPageState extends State<BillingPage> {
       );
       if (rawPayments is List) {
         for (final payment in paymentLegs) {
-          final provider = payment['provider'] as String? ?? 'manual';
-          var reference = (payment['reference_number'] as String?)?.trim();
-          String? providerIntentId;
-          if (provider == 'razorpay') {
-            final profile = await profileRepository.getProfile(actor: widget.actor);
-            final verified = await _onlinePaymentGateway.pay(
-              amountPaise: payment['amount_paise'] as int,
-              localOrderId: order.id,
-              idempotencyKey: payment['key'] as String,
-              businessName: profile['restaurant_name'] as String? ?? 'Restaurant',
-              description: 'Bill ${order.orderNumber}',
-            );
-            if (verified.localOrderId != order.id ||
-                verified.amountPaise != payment['amount_paise'] ||
-                verified.localBillId != null) {
-              throw StateError('Verified online payment does not match this local order and amount.');
-            }
-            reference = verified.paymentId;
-            providerIntentId = verified.intentId;
-          } else if (provider != 'manual') {
-            throw StateError('Unsupported payment provider in saved checkout.');
-          }
+          final provider = 'manual';
+          final method = payment['method'] as String? ?? 'other';
+          final reference = (payment['reference_number'] as String?)?.trim();
           await orderRepository.recordPayment(
             actor: widget.actor, orderId: order.id,
             idempotencyKey: payment['key'] as String,
-            method: provider == 'razorpay' ? 'other' : payment['method'] as String,
+            method: method,
             paymentProvider: provider,
-            providerIntentId: providerIntentId,
             amountPaise: payment['amount_paise'] as int,
             referenceNumber: reference == null || reference.isEmpty ? null : reference,
           );
@@ -946,7 +915,6 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
   final cash = TextEditingController();
   final upi = TextEditingController();
   final card = TextEditingController();
-  final razorpay = TextEditingController();
   final upiRef = TextEditingController();
   final cardRef = TextEditingController();
   String? validation;
@@ -958,7 +926,6 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
     cash.dispose();
     upi.dispose();
     card.dispose();
-    razorpay.dispose();
     upiRef.dispose();
     cardRef.dispose();
     super.dispose();
@@ -1043,14 +1010,6 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
                 decoration: const InputDecoration(labelText: 'Card received (₹)'),
               ),
               TextField(
-                controller: razorpay,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Razorpay online (Test Mode) received (₹)',
-                  helperText: 'Requires a cloud-paired terminal and Razorpay Test Mode configuration.',
-                ),
-              ),
-              TextField(
                 controller: cardRef,
                 decoration: const InputDecoration(labelText: 'Card reference (optional)'),
               ),
@@ -1076,9 +1035,8 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
             final cashAmount = _parseRupees(cash.text);
             final upiAmount = _parseRupees(upi.text);
             final cardAmount = _parseRupees(card.text);
-            final razorpayAmount = _parseRupees(razorpay.text);
             if (discountAmount == null || serviceAmount == null ||
-                cashAmount == null || upiAmount == null || cardAmount == null || razorpayAmount == null) {
+                cashAmount == null || upiAmount == null || cardAmount == null) {
               setState(() => validation =
                   'Enter valid rupee amounts with up to two decimals.');
               return;
@@ -1095,11 +1053,7 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
               taxInclusive: widget.taxInclusive,
               gstRateBasisPoints: widget.gstRateBasisPoints,
             )!;
-            if (razorpayAmount > 0 && razorpayAmount < 100) {
-              setState(() => validation = 'Razorpay payments must be at least ₹1.00.');
-              return;
-            }
-            final received = cashAmount + upiAmount + cardAmount + razorpayAmount;
+            final received = cashAmount + upiAmount + cardAmount;
             if (received <= 0) {
               setState(() => validation =
                   'Enter at least one payment amount; the remaining balance can stay outstanding.');
@@ -1128,14 +1082,6 @@ class _CheckoutOptionsDialogState extends State<_CheckoutOptionsDialog> {
                 'method': 'card',
                 'amount_paise': cardAmount,
                 'reference_number': cardRef.text.trim(),
-              });
-            }
-            if (razorpayAmount > 0) {
-              legs.add({
-                'key': _key(),
-                'method': 'other',
-                'provider': 'razorpay',
-                'amount_paise': razorpayAmount,
               });
             }
             Navigator.pop(context, {
