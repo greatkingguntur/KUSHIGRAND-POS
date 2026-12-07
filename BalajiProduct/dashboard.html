@@ -22,10 +22,7 @@
 .status{display:inline-block;padding:4px 9px;border:1px solid #3a8c68;border-radius:99px;color:#b9f2d5;font-size:.8rem}
 .pos-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:14px 0 24px}
 .pos-card h3{margin:0 0 6px}.pos-card p{color:var(--muted);font-size:.9rem;min-height:44px}.pos-card a{display:inline-block;color:var(--accent);font-weight:800;text-decoration:none}
-.plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0}
-.plan-card{background:#111c2c;border:1px solid var(--line);border-radius:12px;padding:18px}
-.plan-card h3{margin:0}.plan-price{font-size:1.7rem;font-weight:850;margin:12px 0 0}.plan-card p,.plan-card li{color:var(--muted);font-size:.88rem}.plan-card ul{padding-left:18px;min-height:90px}
-.plan-card button{width:100%;margin-top:10px}.muted{color:var(--muted)}.dash-notice{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:9px;background:#0e1725}.dash-notice[data-kind=success]{border-color:#3a8c68;color:#b9f2d5}.dash-notice[data-kind=error]{border-color:#a64d4d;color:#ffd0d0}
+.muted{color:var(--muted)}.dash-notice{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:9px;background:#0e1725}.dash-notice[data-kind=success]{border-color:#3a8c68;color:#b9f2d5}.dash-notice[data-kind=error]{border-color:#a64d4d;color:#ffd0d0}
 .device-list{display:grid;gap:10px}.device-row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.device-row:last-child{border:0}
 .empty-state{max-width:650px;margin:60px auto}.empty-state .panel{padding:clamp(22px,5vw,36px)}
 @media(max-width:900px){.dash-grid,.pos-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-layout{grid-template-columns:1fr}}
@@ -73,7 +70,7 @@
 </div></section>
 
 </div>
-<section class="dash-section"><h2>Your POS workspaces</h2><p class="muted">Open the workspace allowed for your restaurant role and subscription.</p><div class="pos-grid" data-pos-grid></div></section>
+<section class="dash-section"><h2>Your POS workspaces</h2><p class="muted">All four workspaces are available to your restaurant team.</p><div class="pos-grid" data-pos-grid></div></section>
 
 <section class="dash-section"><h2>Registered POS devices</h2><div class="device-list" data-device-list><p class="muted">No devices registered yet.</p></div></section><section class="dash-section" id="restaurant-settings"><h2>Restaurant settings</h2><p class="muted">Update your restaurant profile and regional settings. Only owners and managers can edit these details.</p><form data-restaurant-settings-form><label for="settings-restaurant-name">Restaurant name</label><input id="settings-restaurant-name" name="name" minlength="2" maxlength="120" required><label for="settings-timezone">Time zone</label><select class="dash-select" id="settings-timezone" name="timezone"><option value="Asia/Kolkata">India Standard Time (IST)</option><option value="Asia/Dubai">Gulf Standard Time</option><option value="UTC">UTC</option></select><label for="settings-currency">Currency</label><select class="dash-select" id="settings-currency" name="currency_code"><option value="INR">INR — Indian Rupee</option><option value="USD">USD — US Dollar</option><option value="AED">AED — UAE Dirham</option></select><p class="dash-notice" data-settings-message role="status" aria-live="polite" hidden></p><button type="submit">Save restaurant settings</button></form></section>
 </section>
