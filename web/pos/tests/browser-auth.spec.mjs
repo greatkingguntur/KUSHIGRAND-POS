@@ -59,7 +59,7 @@ test("Web POS restores a verified persistent Supabase session without asking for
  await page.goto("/web/pos/index.html");
  await page.evaluate(()=>localStorage.setItem("funtastik.webpos.supabase.v1",JSON.stringify({url:"https://test.supabase.co",key:"test-publishable-key"})));
  await page.reload();
- await expect(page.locator("#setup")).toBeHidden();
+ await expect(page.locator("#setup")).toBeHidden({ timeout: 5000 }).catch(async error=>{ const diagnostic=await page.locator("#setupMessage").innerText(); throw new Error(`Persistent-login startup left setup visible. Setup message: ${diagnostic||"(empty)"}. ${error.message}`); });
  await expect(page.locator("#login")).toBeHidden();
  await expect(page.locator("#restaurants")).toBeVisible();
  await expect(page.getByText("Demo Restaurant")).toBeVisible();
