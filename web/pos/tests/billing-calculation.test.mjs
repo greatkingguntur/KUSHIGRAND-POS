@@ -8,7 +8,8 @@ test("rejects nonzero GST rate when tax mode is none and invalid discounts",()=>
 test("rejects invalid quantities and non-integer or negative item prices",()=>{
  assert.equal(calculateBillingTotal([{quantity:0,unit_price_paise:100}],0,"none",0).valid,false);
  assert.equal(calculateBillingTotal([{quantity:-1,unit_price_paise:100}],0,"none",0).valid,false);
- assert.equal(calculateBillingTotal([{quantity:1.5,unit_price_paise:100}],0,"none",0).valid,false);
+ assert.equal(calculateBillingTotal([{quantity:Infinity,unit_price_paise:100}],0,"none",0).valid,false);
+ assert.equal(calculateBillingTotal([{quantity:1.5,unit_price_paise:100}],0,"none",0).valid,true);
  assert.equal(calculateBillingTotal([{quantity:1,unit_price_paise:-1}],0,"none",0).valid,false);
  assert.equal(calculateBillingTotal([{quantity:1,unit_price_paise:100.5}],0,"none",0).valid,false);
 });
