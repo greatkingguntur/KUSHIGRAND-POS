@@ -48,31 +48,11 @@ async function start(){
   block("This restaurant is awaiting platform approval or is currently unavailable. POS access will open after approval.");
   return;
  }
+ // Development phase policy: every authenticated customer receives full
+ // feature access across all four POS modules. Commercial plan and role
+ // restrictions will be introduced only for production launch.
  const subscription=(data.subscriptions||[]).find(x=>x.restaurant_id===membership.restaurant_id);
  const plan=subscription?.subscription_plans;
- const now=Date.now();
- const active=subscription?.status==="active"&&(!subscription.current_period_ends_at||new Date(subscription.current_period_ends_at).getTime()>now);
- const trial=subscription?.status==="trialing"&&subscription.trial_ends_at&&new Date(subscription.trial_ends_at).getTime()>now;
- if(!active&&!trial){block("An active Funtastik subscription or paid trial is required. Open your dashboard to activate a plan.");return;}
- // Trial accounts receive all four workspaces regardless of their assigned operational role.
- if(!trial&&!requiredRoles[workspace]?.includes(membership.role)){
-  block("Your assigned role ("+membership.role+") cannot access "+(titles[workspace]||"this workspace")+".");
-  return;
- }
- // A live 3-day trial unlocks every Web POS workspace, even when the
- // lowest-priced plan's paid enabled_apps list is narrower. Paid accounts
- // continue to follow their purchased plan entitlements.
- if(!trial){
-  const enabled=plan?.features?.enabled_apps;
-  if(!Array.isArray(enabled)||!enabled.includes(workspace)){
-   block("Your current subscription does not include "+(titles[workspace]||"this POS")+" access. Review your plan in the dashboard.");
-   return;
-  }
- }
- if(!trial&&workspace==="master"&&!["owner","manager"].includes(membership.role)){
-  block("Only restaurant owners and managers can access Master POS.");
-  return;
- }
  root.dataset.restaurantId=membership.restaurant_id;
  root.dataset.membershipRole=membership.role;
  root.dataset.restaurantName=membership.restaurants?.name||"Restaurant";
@@ -90,7 +70,7 @@ async function start(){
  document.dispatchEvent(new CustomEvent("funtastik:workspace-ready"));
  if(switcher&&memberships.length>1){
   switcher.hidden=false;
-  switcher.innerHTML=memberships.filter(x=>requiredRoles[workspace]?.includes(x.role)&&x.restaurants?.status==="active").map(x=>'<option value="'+String(x.restaurant_id).replace(/[^a-f0-9-]/gi,"")+'">'+String(x.restaurants?.name||"Restaurant").replace(/[&<>"']/g,"")+'</option>').join("");
+  switcher.innerHTML=memberships.filter(x=>x.restaurants?.status==="active").map(x=>'<option value="'+String(x.restaurant_id).replace(/[^a-f0-9-]/gi,"")+'">'+String(x.restaurants?.name||"Restaurant").replace(/[&<>"']/g,"")+'</option>').join("");
   switcher.value=membership.restaurant_id;
  }
 }
