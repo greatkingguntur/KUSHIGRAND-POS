@@ -4,7 +4,7 @@ const root=document.querySelector('[data-pos-workspace="master"]');if(!root)retu
 const config=window.FUNTASTIK_SUPABASE_CONFIG||{};
 const client=config.url&&config.anonKey&&window.supabase?.createClient?window.supabase.createClient(config.url,config.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((n||0)/100);
-let restaurantId="",categories=[],items=[],tables=[],options=[];
+let restaurantId="",categories=[],items=[],tables=[],options=[],menuQuery="";
 function message(s,error=false){const el=$("[data-master-message]");if(el){el.textContent=s;el.dataset.error=error?"true":"false";el.hidden=!s;}}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 async function load(){
@@ -20,7 +20,7 @@ async function load(){
 function render(){
  const cat=$("[data-category-list]"),item=$("[data-menu-list]"),table=$("[data-table-list]"),optionList=$("[data-option-list]");
  cat.innerHTML=categories.map(x=>'<div class="master-row"><span>'+esc(x.name)+'</span><button type="button" data-delete-category="'+x.id+'">Delete</button></div>').join("")||'<p class="muted">No categories yet.</p>';
- item.innerHTML=items.map(x=>'<div class="master-row"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+' · '+esc(categories.find(c=>c.id===x.category_id)?.name||"Uncategorised")+'</small></span><button type="button" data-toggle-item="'+x.id+'">'+(x.is_available?"Mark unavailable":"Make available")+'</button></div>').join("")||'<p class="muted">No menu items yet.</p>';
+ item.innerHTML=items.filter(x=>{const q=menuQuery.toLowerCase();return !q||x.name.toLowerCase().includes(q)||String(categories.find(c=>c.id===x.category_id)?.name||"").toLowerCase().includes(q);}).map(x=>'<div class="master-row"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+' · '+esc(categories.find(c=>c.id===x.category_id)?.name||"Uncategorised")+'</small></span><button type="button" data-toggle-item="'+x.id+'">'+(x.is_available?"Mark unavailable":"Make available")+'</button></div>').join("")||'<p class="muted">No menu items yet.</p>';
  optionList.innerHTML=options.map(x=>{const item=items.find(i=>i.id===x.menu_item_id);return '<div class="master-row"><span>'+esc(item?.name||"Menu item")+" · "+esc(x.option_type)+" · "+esc(x.name)+" <small>+"+money(x.price_delta_paise)+"</small></span><button type=\"button\" data-delete-option=\""+x.id+"\">Delete</button></div>";}).join("")||'<p class="muted">No variants or add-ons yet.</p>';
  table.innerHTML=tables.map(x=>'<div class="master-row"><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.section)+' · '+x.capacity+' seats · '+esc(x.status)+'</small></span><button type="button" data-delete-table="'+x.id+'">Delete</button></div>').join("")||'<p class="muted">No tables configured yet.</p>';
  const optionItem=$("[data-option-item]");optionItem.innerHTML=items.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("");
@@ -89,6 +89,7 @@ function init(){
  restaurantId=root.dataset.restaurantId||"";
  const importButton=$("[data-import-android-catalog]");
  if(importButton)importButton.addEventListener("click",importAndroidCatalog);
+ const menuSearch=$("[data-menu-admin-search]");if(menuSearch)menuSearch.addEventListener("input",()=>{menuQuery=menuSearch.value;render();});
  if(!restaurantId){
   const context=$("[data-master-context]");
   if(context)context.hidden=false;
