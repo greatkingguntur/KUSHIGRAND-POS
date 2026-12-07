@@ -4,8 +4,8 @@
 begin;
 
 create table if not exists public.account_trials (
-  user_id uuid primary key references auth.users(id) on delete restrict,
-  restaurant_id uuid not null unique references public.restaurants(id) on delete restrict,
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  restaurant_id uuid unique references public.restaurants(id) on delete set null,
   started_at timestamptz not null,
   ends_at timestamptz not null,
   created_at timestamptz not null default now(),
@@ -42,6 +42,9 @@ declare
   v_restaurant_id uuid;
   v_plan_id uuid;
   v_started_at timestamptz := now();
+  v_trial_started_at timestamptz;
+  v_trial_ends_at timestamptz;
+  v_existing_trial boolean := false;
   v_restaurant_name text := trim(coalesce(p_restaurant_name, 'My Restaurant'));
 begin
   if auth.role() <> 'service_role' then
@@ -53,12 +56,19 @@ begin
 
   perform pg_advisory_xact_lock(hashtextextended(p_user_id::text, 0));
 
-  select restaurant_id into v_restaurant_id
+  select restaurant_id, started_at, ends_at
+    into v_restaurant_id, v_trial_started_at, v_trial_ends_at
     from public.account_trials
    where user_id = p_user_id
    for update;
   if found then
-    return v_restaurant_id;
+    if v_restaurant_id is not null then
+      return v_restaurant_id;
+    end if;
+    -- A deleted workspace must not block account cleanup or restart the trial.
+    -- Recreate its workspace with the original trial dates and remaining time.
+    v_existing_trial := true;
+    v_started_at := v_trial_started_at;
   end if;
 
   if v_restaurant_name !~ '^[[:print:]]{2,120}$' then
@@ -81,19 +91,34 @@ begin
   insert into public.restaurant_memberships(restaurant_id, user_id, role, status)
   values (v_restaurant_id, p_user_id, 'owner', 'active');
 
-  insert into public.restaurant_subscriptions(
-    restaurant_id, plan_id, status, trial_started_at, trial_ends_at
-  ) values (
-    v_restaurant_id, v_plan_id, 'trialing', v_started_at, v_started_at + interval '3 days'
-  );
-
-  insert into public.account_trials(user_id, restaurant_id, started_at, ends_at)
-  values (p_user_id, v_restaurant_id, v_started_at, v_started_at + interval '3 days');
+  if v_existing_trial then
+    if v_trial_ends_at > now() then
+      insert into public.restaurant_subscriptions(
+        restaurant_id, plan_id, status, trial_started_at, trial_ends_at
+      ) values (
+        v_restaurant_id, v_plan_id, 'trialing', v_trial_started_at, v_trial_ends_at
+      );
+    end if;
+    update public.account_trials
+       set restaurant_id = v_restaurant_id
+     where user_id = p_user_id;
+  else
+    v_trial_ends_at := v_started_at + interval '3 days';
+    insert into public.restaurant_subscriptions(
+      restaurant_id, plan_id, status, trial_started_at, trial_ends_at
+    ) values (
+      v_restaurant_id, v_plan_id, 'trialing', v_started_at, v_trial_ends_at
+    );
+    insert into public.account_trials(user_id, restaurant_id, started_at, ends_at)
+    values (p_user_id, v_restaurant_id, v_started_at, v_trial_ends_at);
+  end if;
 
   insert into public.audit_events(restaurant_id, actor_user_id, action, entity_type, entity_id, details)
   values (
-    v_restaurant_id, p_user_id, 'free_trial_started', 'restaurant', v_restaurant_id::text,
-    jsonb_build_object('trial_days', 3, 'started_at', v_started_at, 'ends_at', v_started_at + interval '3 days')
+    v_restaurant_id, p_user_id,
+    case when v_existing_trial then 'trial_workspace_recreated' else 'free_trial_started' end,
+    'restaurant', v_restaurant_id::text,
+    jsonb_build_object('trial_days', 3, 'started_at', v_started_at, 'ends_at', v_trial_ends_at)
   );
 
   return v_restaurant_id;
