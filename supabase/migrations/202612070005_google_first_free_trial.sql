@@ -103,6 +103,66 @@ $$;
 revoke all on function public.provision_first_login_trial(uuid, text) from public, anon, authenticated;
 grant execute on function public.provision_first_login_trial(uuid, text) to service_role;
 
+-- Apply subscription expiry to all tenant-scoped reads and role-guarded
+-- operations, not only device registration or cloud sync. The dashboard and
+-- checkout Edge Functions use service-role membership lookups so owners can
+-- still view plans and pay after expiry.
+create or replace function public.is_restaurant_member(p_restaurant_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select exists (
+    select 1
+      from public.restaurant_memberships m
+      join public.restaurants r on r.id = m.restaurant_id
+      join public.restaurant_subscriptions s on s.restaurant_id = r.id
+     where m.restaurant_id = p_restaurant_id
+       and m.user_id = (select auth.uid())
+       and m.status = 'active'
+       and r.status = 'active'
+       and (
+         (s.status = 'trialing' and s.trial_ends_at is not null and s.trial_ends_at > now())
+         or
+         (s.status = 'active' and (s.current_period_ends_at is null or s.current_period_ends_at > now()))
+       )
+  );
+$;
+revoke all on function public.is_restaurant_member(uuid) from public, anon;
+grant execute on function public.is_restaurant_member(uuid) to authenticated, service_role;
+
+create or replace function public.has_restaurant_role(
+  p_restaurant_id uuid,
+  p_roles text[]
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select exists (
+    select 1
+      from public.restaurant_memberships m
+      join public.restaurants r on r.id = m.restaurant_id
+      join public.restaurant_subscriptions s on s.restaurant_id = r.id
+     where m.restaurant_id = p_restaurant_id
+       and m.user_id = (select auth.uid())
+       and m.status = 'active'
+       and m.role = any(p_roles)
+       and r.status = 'active'
+       and (
+         (s.status = 'trialing' and s.trial_ends_at is not null and s.trial_ends_at > now())
+         or
+         (s.status = 'active' and (s.current_period_ends_at is null or s.current_period_ends_at > now()))
+       )
+  );
+$;
+revoke all on function public.has_restaurant_role(uuid, text[]) from public, anon;
+grant execute on function public.has_restaurant_role(uuid, text[]) to authenticated, service_role;
+
 -- A live trial grants all four POS applications regardless of the eventual
 -- paid plan's app list. Once the trial expires, the normal plan entitlements
 -- apply and no POS application is granted by this trial clause.
