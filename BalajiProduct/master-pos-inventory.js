@@ -10,7 +10,7 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((Number(n)||0)/100);
 const milli=n=>Number(n||0)/1000;
 function mount(){
- const restaurantId=root.dataset.restaurantId;
+ const restaurantId=root.dataset.restaurantId;if(!restaurantId)return;
  const grid=root.querySelector('[data-master-operations] .grid');
  if(!grid||grid.querySelector('[data-inventory-module]'))return;
  const card=document.createElement("article");
