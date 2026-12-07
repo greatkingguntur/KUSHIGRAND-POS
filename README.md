@@ -18,6 +18,10 @@ Offline-first restaurant point-of-sale application for Android phones and tablet
 4. Validate with `flutter doctor`.
 5. Run with `flutter run` on an Android device or emulator.
 
+## Native Google sign-in return path
+
+Master POS starts Google OAuth with the native callback URI `io.supabase.funtastik://login-callback/`. The generated Android runner registers that URI on the Flutter activity via `tool/ensure_android_platform.sh`, and `supabase/config.toml` includes it in Auth's additional redirect URL allowlist. After Google authentication, Supabase must redirect to this app URI so Android resumes Master POS; it must not use the website's `login.html` callback. When applying production Auth settings, ensure this exact URI is also present in the hosted Supabase project's Authentication → URL Configuration → Redirect URLs. The website callback remains separate for browser sign-in.
+
 ## Android platform setup
 
 This repository currently keeps the Flutter application source without a committed Android runner. Generate the standard Android project with the Flutter SDK before opening the project in Android Studio or building locally:
