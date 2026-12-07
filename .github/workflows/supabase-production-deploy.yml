@@ -85,6 +85,7 @@ jobs:
             manage-subscription-plan
             pair-pos-device
             public-subscription-plans
+            restaurant-dashboard
             super-admin-overview
             super-admin-restaurants
             sync-batch
