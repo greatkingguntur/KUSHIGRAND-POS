@@ -65,8 +65,16 @@ function renderRestaurant(id){
  $("[data-sub-plan]").textContent=plan?.name||"Not subscribed";$("[data-sub-status]").textContent=sub?.status||"Payment required";
  $("[data-sub-until]").textContent=date(sub?.trial_ends_at||sub?.current_period_ends_at);
  $("[data-sub-limits]").textContent=plan?plan.max_devices+" devices · "+plan.max_staff+" staff":"Select a plan";
- $("[data-sub-description]").textContent=plan?.description||"Choose a subscription below. POS access activates after payment verification.";
- const apps=roleApps(role);$("[data-pos-grid]").innerHTML=apps.map(a=>'<article class="pos-card"><h3>'+a[0]+'</h3><p>'+a[2]+'</p><a href="'+a[1]+'">Open workspace →</a></article>').join("")||'<p class="muted">No POS workspace is assigned to this role.</p>';
+ const trialActive=sub?.status==="trialing"&&!!sub.trial_ends_at&&new Date(sub.trial_ends_at).getTime()>Date.now();
+ const paidActive=sub?.status==="active"&&(!sub.current_period_ends_at||new Date(sub.current_period_ends_at).getTime()>Date.now());
+ const hasAccess=trialActive||paidActive;
+ if(sub?.status==="trialing"&&!trialActive)$("[data-sub-status]").textContent="Trial expired";
+ $("[data-sub-description]").textContent=trialActive
+  ?"Your free 3-day trial is active. All four POS workspaces are unlocked until "+date(sub.trial_ends_at)+"."
+  :paidActive?(plan?.description||"Your paid subscription is active.")
+  :"Your trial has ended or no active subscription exists. Choose a plan and complete payment to unlock POS access.";
+ const apps=hasAccess?roleApps(role):[];
+ $("[data-pos-grid]").innerHTML=apps.map(a=>'<article class="pos-card"><h3>'+a[0]+'</h3><p>'+a[2]+'</p><a href="'+a[1]+'">Open workspace →</a></article>').join("")||(hasAccess?'<p class="muted">No POS workspace is assigned to this role.</p>':'<p class="muted">POS access is currently restricted. Select a subscription plan below to restore all eligible workspaces after payment verification.</p>');
  const canManage=role==="owner"||role==="manager";
  $("[data-settings-link]").hidden=!canManage;
  $("[data-plan-grid]").innerHTML=data.plans.map(p=>'<article class="plan-card"><h3>'+safe(p.name)+'</h3><p>'+safe(p.description)+'</p><div class="plan-price">'+money(p.monthly_price_paise)+'</div><p>per outlet / month</p><p>'+money(p.annual_price_paise)+' per year · 2 months free</p><ul><li>Up to '+p.max_devices+' devices</li><li>Up to '+p.max_staff+' staff</li><li>'+safe((p.features?.enabled_apps||[]).join(", ").toUpperCase())+'</li></ul>'+(canManage?'<button type="button" data-select-plan="'+p.id+'">'+(plan?.id===p.id?"Current plan":"Choose "+safe(p.name))+'</button>':'')+'</article>').join("");
