@@ -5,8 +5,9 @@ test("Billing POS sends online refunds to Razorpay and reconciles processed resu
  await page.route("https://checkout.razorpay.com/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.Razorpay=window.Razorpay||class{};"}));
  await page.addInitScript(()=>{
   const user={id:"owner-1",email:"owner@example.com",email_confirmed_at:"2026-12-07T00:00:00Z"},session={access_token:"token",user};
+  const membership={restaurant_id:"restaurant-1",role:"owner",status:"active",restaurants:{id:"restaurant-1",name:"Demo Restaurant",status:"active"}};
   const payment={id:"payment-1",order_id:"order-1",method:"upi",amount_paise:5000,refunded_amount_paise:0,status:"paid",reference:"intent-1",created_at:"2026-12-07T10:00:00Z"};
-  const query=table=>({select(){return this;},eq(){return this;},not(){return this;},order(){return this;},limit(){return this;},then(resolve){resolve({data:table==="payment_transactions"?[payment]:[],error:null});}});
+  const query=table=>({select(){return this;},eq(){return this;},not(){return this;},order(){return this;},limit(){return this;},then(resolve){resolve({data:table==="restaurant_memberships"?[membership]:table==="payment_transactions"?[payment]:[],error:null});}});
   window.__refundArgs=null;
   window.__fakeSupabaseClient={
    auth:{getSession:async()=>({data:{session:window.__authSession||null},error:null}),signInWithPassword:async()=>{window.__authSession=session;return {data:{session},error:null};},getUser:async()=>({data:{user},error:null}),signInWithOAuth:async()=>({error:null}),signOut:async()=>({error:null}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},
@@ -19,6 +20,7 @@ test("Billing POS sends online refunds to Razorpay and reconciles processed resu
  await page.route("**/functions/v1/web-pos-terminal",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({device_id:"device-1",device_token:"x".repeat(64),expires_at:"2026-12-08T00:00:00Z"})}));
  await page.goto("/web/pos/index.html");
  await page.locator("#email").fill("owner@example.com");await page.locator("#password").fill("password");await page.locator("#loginButton").click();
+ await expect(page.locator("#restaurantList button")).toHaveCount(1);
  await page.locator("#restaurantList button").click();await page.locator("#workspaceRole").selectOption("billing");await page.locator("#enrollButton").click();
  const bill=page.locator("#billingWorkspace");await expect(bill).toBeVisible();
  await expect(bill.getByRole("button",{name:"Refund"})).toBeVisible();
