@@ -83,7 +83,9 @@ test("Web POS shares website login recovery and keeps session after reload", asy
 });
 test("signed-in user remains signed in across dashboard and public home", async ({ page }) => {
   await mockSupabaseCdn(page); await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
-  await page.goto("/BalajiProduct/dashboard.html"); await expect(page.locator("[data-workspace]")).toBeVisible();
+  await page.goto("/BalajiProduct/dashboard.html");
+  await expect(page.locator("[data-create-state]")).toBeVisible();
+  await expect(page.locator("[data-create-state] a[href=\"master-pos.html\"]")).toBeVisible();
   await page.goto("/BalajiProduct/index.html"); await expect(page.locator("[data-account-nav]")).toBeVisible();
 });
 test("restaurant owner can create a restaurant profile from setup", async ({ page }) => {
