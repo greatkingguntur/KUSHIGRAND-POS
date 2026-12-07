@@ -14,3 +14,7 @@ export function analyzePaymentBreakdown(payments,expectedTotalPaise){
  if(expectedTotalPaise!==undefined&&totalPaise!==expectedTotalPaise)return {valid:false,error:"Payment total must exactly match the bill total.",onlinePayment:online[0]||null,totalPaise};
  return {valid:true,error:"",onlinePayment:online[0]||null,totalPaise};
 }
+
+export function nextPaymentMethod(payments){
+ return Array.isArray(payments)&&payments.some(payment=>payment&&["upi","card"].includes(payment.method))?"cash":"upi";
+}
