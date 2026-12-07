@@ -4,12 +4,6 @@ const root=document.querySelector("[data-pos-workspace]");
 if(!root)return;
 const config=window.FUNTASTIK_SUPABASE_CONFIG||{};
 const workspace=root.dataset.posWorkspace;
-const requiredRoles={
- master:["owner","manager"],
- billing:["owner","manager","cashier"],
- waiter:["owner","manager","server"],
- kitchen:["owner","manager","kitchen"]
-};
 const titles={master:"Master POS",billing:"Billing POS",waiter:"Waiter POS",kitchen:"Kitchen POS"};
 const notice=root.querySelector("[data-workspace-access-message]");
 const content=root.querySelector("[data-workspace-content]");
@@ -41,7 +35,7 @@ async function start(){
  const membership=requested
   ? memberships.find(x=>x.restaurant_id===requested)
   : memberships.find(x=>x.restaurants?.status==="active")||memberships[0];
- if(!membership){block("Your private restaurant workspace is not available yet. Open your dashboard and retry.");return;}
+ if(!membership){block("Create your restaurant profile from the dashboard to start using this POS workspace.");return;}
  if(membership.restaurants?.status!=="active"){
   block("This restaurant is awaiting platform approval or is currently unavailable. POS access will open after approval.");
   return;
