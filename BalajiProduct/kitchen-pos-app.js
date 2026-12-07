@@ -3,23 +3,37 @@
 const root=document.querySelector('[data-pos-workspace="kitchen"]');if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((n||0)/100);
-let rid="",busy=false,initialized=false;
+let rid="",busy=false,initialized=false,stationRoutes=new Map(),stationNames=new Map();
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function message(s,error=false){const e=$("[data-kitchen-message]");e.textContent=s;e.hidden=!s;e.dataset.error=error?"true":"false";}
 function label(s){return ({new:"New",accepted:"Accepted",preparing:"Preparing",ready:"Ready",served:"Served",cancelled:"Cancelled",pending:"Pending"})[s]||s;}
 async function load(){
  if(!client||!rid)throw new Error("Kitchen account service is unavailable.");
- const {data,error}=await client.from("kitchen_tickets").select("id,ticket_number,status,station,received_at,restaurant_orders!inner(id,order_number,status,table_id,customer_name,notes,created_at,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,special_instructions,status,options))").eq("restaurant_id",rid).in("status",["new","accepted","preparing"]).order("received_at",{ascending:true});
- if(error)throw error;
- const tickets=data||[];
+ const [ticketResult,routeResult,stationResult]=await Promise.all([
+  client.from("kitchen_tickets").select("id,ticket_number,status,station,received_at,restaurant_orders!inner(id,order_number,status,table_id,customer_name,notes,created_at,dining_tables(name),restaurant_order_items(id,menu_item_id,item_name,quantity,unit_price_paise,special_instructions,status,options))").eq("restaurant_id",rid).in("status",["new","accepted","preparing"]).order("received_at",{ascending:true}),
+  client.from("menu_item_kitchen_stations").select("menu_item_id,station_id").eq("restaurant_id",rid),
+  client.from("kitchen_stations").select("id,name").eq("restaurant_id",rid).eq("is_active",true).order("sort_order")
+ ]);
+ if(ticketResult.error)throw ticketResult.error;if(routeResult.error)throw routeResult.error;if(stationResult.error)throw stationResult.error;
+ stationRoutes=new Map((routeResult.data||[]).map(r=>[r.menu_item_id,r.station_id]));
+ stationNames=new Map((stationResult.data||[]).map(s=>[s.id,s.name]));
+ const tickets=ticketResult.data||[];
  const filter=$("[data-kitchen-station-filter]");
  const selected=filter.value;
- const stations=[...new Set(tickets.map(t=>String(t.station||"Main")).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+ const stations=[...new Set([...stationNames.values(),...tickets.map(t=>String(t.station||"Main"))])].sort((a,b)=>a.localeCompare(b));
  filter.innerHTML='<option value="">All stations</option>'+stations.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("");
  filter.value=stations.includes(selected)?selected:"";
- const visible=filter.value?tickets.filter(t=>String(t.station||"Main")===filter.value):tickets;
+ const visible=filter.value?tickets.filter(t=>{
+  const items=t.restaurant_orders.restaurant_order_items||[];
+  return items.some(i=>stationNames.get(stationRoutes.get(i.menu_item_id))===filter.value)||
+    (!items.some(i=>stationRoutes.has(i.menu_item_id))&&String(t.station||"Main")===filter.value);
+ }):tickets;
  $("[data-kitchen-queue]").innerHTML=visible.map(t=>{
-  const o=t.restaurant_orders,items=o.restaurant_order_items||[];
+  const o=t.restaurant_orders,items=(o.restaurant_order_items||[]).filter(i=>{
+   if(!filter.value)return true;
+   const routed=stationNames.get(stationRoutes.get(i.menu_item_id));
+   return routed?routed===filter.value:String(t.station||"Main")===filter.value;
+  });
   return '<article class="ticket" data-ticket="'+t.id+'"><header><div><span class="eyebrow">KOT #'+t.ticket_number+'</span><h2>Order #'+o.order_number+'</h2><p>'+esc(o.dining_tables?.name||"Takeaway")+' · '+esc(t.station)+' · '+label(t.status)+'</p></div><time>'+new Date(t.received_at).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})+'</time></header>'+(o.customer_name?'<p><b>Customer:</b> '+esc(o.customer_name)+'</p>':'')+(o.notes?'<p><b>Order notes:</b> '+esc(o.notes)+'</p>':'')+'<div class="ticket-items">'+items.map(i=>'<div class="ticket-item"><div><b>'+esc(i.item_name)+' × '+Number(i.quantity)+'</b><small>'+esc(i.special_instructions||"")+'</small><span class="item-state">'+label(i.status)+'</span></div><div class="item-actions">'+(i.status==="pending"?'<button data-item="'+i.id+'" data-status="preparing">Start</button>':"")+(i.status==="preparing"?'<button data-item="'+i.id+'" data-status="ready">Ready</button>':"")+(["pending","preparing"].includes(i.status)?'<button class="quiet" data-item="'+i.id+'" data-status="cancelled">Cancel</button>':"")+'</div></div>').join("")+'</div></article>';
  }).join("")||'<div class="empty"><h2>Kitchen is clear</h2><p>New waiter and billing orders will appear here automatically.</p></div>';
  $("[data-kitchen-count]").textContent=String(visible.length)+" / "+String(tickets.length);
