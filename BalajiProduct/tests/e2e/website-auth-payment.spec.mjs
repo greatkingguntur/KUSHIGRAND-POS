@@ -62,6 +62,13 @@ test("login uses Google OAuth and does not require email/password fields", async
   await expect.poll(() => page.evaluate(() => window.__mockState.oauthCalls)).toBe(1);
 });
 
+test("an existing Google session is routed directly to the dashboard", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
+  await page.goto("/BalajiProduct/login.html");
+  await expect(page).toHaveURL(/dashboard\.html$/);
+});
+
 test("signup uses the same Google-first authentication flow", async ({ page }) => {
   await mockSupabaseCdn(page);
   await page.goto("/BalajiProduct/signup.html");
