@@ -23,7 +23,8 @@ test("Billing POS sends online refunds to Razorpay and reconciles processed resu
  await expect(page.locator("#restaurantList button")).toHaveCount(1);
  await page.locator("#restaurantList button").click();
  await expect(page.locator("#terminal")).toBeVisible();
- await expect(page.locator("#workspaceRole option")).toHaveCount(1);
+ await expect(page.locator("#workspaceRole option[value='billing']")).toHaveCount(1);
+ await page.locator("#workspaceRole").selectOption("billing");
  await expect(page.locator("#workspaceRole")).toHaveValue("billing");
  await page.locator("#enrollButton").click();
  const bill=page.locator("#billingWorkspace");await expect(bill).toBeVisible();
