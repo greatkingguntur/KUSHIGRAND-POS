@@ -9,6 +9,23 @@ const date=v=>v?new Intl.DateTimeFormat("en-IN",{dateStyle:"medium"}).format(new
 const safe=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let data=null,current=null,selectedPlan=null;
 function notice(text,kind="error"){const el=$("[data-dashboard-message]");el.textContent=text;el.dataset.kind=kind;el.hidden=!text;}
+async function invokeDashboard(){
+ const {data:result,error}=await client.functions.invoke("restaurant-dashboard",{body:{}});
+ if(error){
+  let detail=error.message||"Dashboard service request failed.";
+  try{
+   const response=error.context;
+   if(response&&typeof response.clone==="function"){
+    const payload=await response.clone().json();
+    if(typeof payload?.error==="string"&&/^[a-z0-9_]{1,80}$/i.test(payload.error))
+     detail="Dashboard service error: "+payload.error;
+   }
+  }catch(_){}
+  throw new Error(detail);
+ }
+ if(result?.error)throw new Error("Dashboard service error: "+String(result.error).slice(0,80));
+ return result;
+}
 async function invoke(body){
  const {data:result,error}=await client.functions.invoke("razorpay-subscriptions",{body});
  if(error){
@@ -50,7 +67,7 @@ function renderRestaurant(id){
  $("[data-sub-limits]").textContent=plan?plan.max_devices+" devices · "+plan.max_staff+" staff":"Select a plan";
  $("[data-sub-description]").textContent=plan?.description||"Choose a subscription below. POS access activates after payment verification.";
  const apps=roleApps(role);$("[data-pos-grid]").innerHTML=apps.map(a=>'<article class="pos-card"><h3>'+a[0]+'</h3><p>'+a[2]+'</p><a href="'+a[1]+'">Open workspace →</a></article>').join("")||'<p class="muted">No POS workspace is assigned to this role.</p>';
- const canManage=role==="owner";
+ const canManage=false;
  $("[data-plan-grid]").innerHTML=data.plans.map(p=>'<article class="plan-card"><h3>'+safe(p.name)+'</h3><p>'+safe(p.description)+'</p><div class="plan-price">'+money(p.monthly_price_paise)+'</div><p>per outlet / month</p><p>'+money(p.annual_price_paise)+' per year · 2 months free</p><ul><li>Up to '+p.max_devices+' devices</li><li>Up to '+p.max_staff+' staff</li><li>'+safe((p.features?.enabled_apps||[]).join(", ").toUpperCase())+'</li></ul>'+(canManage?'<button type="button" data-select-plan="'+p.id+'">'+(plan?.id===p.id?"Current plan":"Choose "+safe(p.name))+'</button>':'')+'</article>').join("");
  const requestedCode=new URLSearchParams(window.location.search).get("plan");
  let savedCode="";try{savedCode=window.localStorage.getItem("funtastik.pendingPlanCode")||"";}catch(_){}
@@ -65,7 +82,7 @@ function updateCheckoutPrice(){if(!selectedPlan)return;const period=$("[name=bil
 async function load(){
  if(!client){notice("Account services are not configured. Please contact support.");return;}
  const {data:s,error}=await client.auth.getSession();if(error||!s.session){window.location.replace("login.html");return;}
- const result=await invoke({action:"dashboard"});data=result;
+ const result=await invokeDashboard();data=result;
  if(!data.restaurants?.length){showEmpty();return;}
  const select=$("[data-restaurant-select]");select.innerHTML=data.restaurants.map(m=>'<option value="'+m.restaurant_id+'">'+safe(m.restaurants.name)+' · '+safe(m.role)+'</option>').join("");select.hidden=data.restaurants.length<2;
  select.addEventListener("change",()=>renderRestaurant(select.value));
