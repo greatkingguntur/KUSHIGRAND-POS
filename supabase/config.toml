@@ -26,14 +26,3 @@ verify_jwt = false
 verify_jwt = false
 [functions.pair-pos-device]
 verify_jwt = false
-verify_jwt = false
-verify_jwt = false
-verify_jwt = false
-verify_jwt = false
-verify_jwt = false
-[functions.purchase-enquiry]
-verify_jwt = false
-
-verify_jwt = false
-
-verify_jwt = false
