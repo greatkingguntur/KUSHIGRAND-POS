@@ -198,12 +198,22 @@ test("expired free trial restricts POS workspaces and displays subscription plan
   await page.addInitScript(() => {
     localStorage.setItem("mock-auth-session", "1");
     localStorage.setItem("mock-expired-trial", "1");
+    window.Razorpay = class {
+      constructor(options) { window.__razorpayOptions = options; }
+      open() { window.__razorpayOpened = true; }
+      on() {}
+    };
   });
   await page.goto("/BalajiProduct/dashboard.html");
   await expect(page.locator("[data-sub-status]")).toHaveText("Trial expired");
   await expect(page.locator("[data-pos-grid]")).toContainText("POS access is currently restricted");
   await expect(page.locator("[data-pos-grid]")).not.toContainText("Open workspace");
   await expect(page.locator("[data-plan-grid]")).toContainText("Starter");
+  await page.locator("[data-plan-grid] [data-select-plan]").click();
+  await expect(page.locator("[data-checkout-form]")).toBeVisible();
+  await page.getByRole("button", { name: "Continue to secure payment" }).click();
+  await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__razorpayOpened)).toBe(true);
 });
 
 test("active subscriber can open dashboard without being sent through payment again", async ({ page }) => {
