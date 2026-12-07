@@ -1,18 +1,18 @@
-name: Website Auth and Payment E2E
+name: Website Auth and Free Access E2E
 on:
   pull_request:
     paths:
       - "BalajiProduct/**"
-      - ".github/workflows/website-auth-payment-e2e.yml"
+      - ".github/workflows/website-auth-free-access-e2e.yml"
   push:
     branches: [main]
     paths:
       - "BalajiProduct/**"
-      - ".github/workflows/website-auth-payment-e2e.yml"
+      - ".github/workflows/website-auth-free-access-e2e.yml"
 permissions:
   contents: read
 jobs:
-  auth-payment-e2e:
+  auth-free-access-e2e:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -26,5 +26,5 @@ jobs:
         run: npm install
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Run login and payment browser tests
+      - name: Run authentication and free-access browser tests
         run: npm run test:e2e
