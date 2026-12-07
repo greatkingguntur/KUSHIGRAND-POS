@@ -18,15 +18,14 @@ Deno.serve(async(req:Request)=>{
   if(memberError){console.error("Dashboard membership lookup failed",memberError);return json(500,{error:"restaurant_lookup_failed"});}
   let memberships=members??[];
   if(!memberships.length){
-    // First successful Google sign-in lands directly in the dashboard. Provision
-    // one default restaurant and its account-level 3-day trial exactly once.
-    const {error:trialError}=await admin.rpc("provision_free_restaurant_workspace",{
+    // Create the initial private workspace; this never creates a trial or subscription.
+    const {error:provisionError}=await admin.rpc("provision_free_restaurant_workspace",{
       p_user_id:userData.user.id,
       p_restaurant_name:"My Restaurant"
     });
     if(trialError){
-      console.error("First-login trial provisioning failed",trialError);
-      return json(503,{error:"first_login_trial_unavailable"});
+      console.error("Free workspace provisioning failed",trialError);
+      return json(503,{error:"first_login_workspace_unavailable"});
     }
     const {data:createdMemberships,error:createdMembershipError}=await admin.from("restaurant_memberships")
       .select("restaurant_id,role,permissions").eq("user_id",userData.user.id).eq("status","active");
