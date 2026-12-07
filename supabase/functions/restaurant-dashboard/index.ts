@@ -21,7 +21,7 @@ Deno.serve(async(req:Request)=>{
   const ids=memberships.map((m:any)=>m.restaurant_id);
   const [restaurantResult,subscriptionResult,planResult,deviceResult]=await Promise.all([
     admin.from("restaurants").select("id,name,status,timezone,currency_code,created_at").in("id",ids),
-    admin.from("restaurant_subscriptions").select("restaurant_id,status,trial_started_at,trial_ends_at,current_period_starts_at,current_period_ends_at,grace_ends_at,updated_at").in("restaurant_id",ids),
+    admin.from("restaurant_subscriptions").select("restaurant_id,plan_id,status,trial_started_at,trial_ends_at,current_period_starts_at,current_period_ends_at,grace_ends_at,updated_at").in("restaurant_id",ids),
     admin.from("subscription_plans").select("id,code,name,description,monthly_price_paise,annual_price_paise,trial_days,trial_price_paise,max_devices,max_staff,features").eq("is_active",true).order("monthly_price_paise"),
     admin.from("pos_devices").select("id,restaurant_id,display_name,app_role,platform,status,last_seen_at,created_at").in("restaurant_id",ids).order("created_at",{ascending:false})
   ]);
