@@ -37,3 +37,24 @@ if [[ ! -f android/app/src/main/AndroidManifest.xml ]]; then
   echo "Android platform generation did not create AndroidManifest.xml" >&2
   exit 1
 fi
+
+# Register the Supabase PKCE OAuth callback used by native Google sign-in.
+python3 - <<'PY'
+from pathlib import Path
+manifest = Path('android/app/src/main/AndroidManifest.xml')
+source = manifest.read_text()
+callback = '''        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="io.supabase.funtastik" android:host="login-callback" />
+        </intent-filter>
+'''
+if 'io.supabase.funtastik' not in source:
+    marker = '        </activity>'
+    if source.count(marker) != 1:
+        raise SystemExit('Could not uniquely locate Flutter MainActivity for OAuth callback')
+    source = source.replace(marker, callback + marker, 1)
+    manifest.write_text(source)
+print('Registered Supabase Google OAuth deep-link callback')
+PY

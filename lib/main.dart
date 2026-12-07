@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 // Flutter 3.50 deprecates the umbrella import; keep it until the stable
 // Material UI package migration is complete for this app.
@@ -28,6 +29,7 @@ import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
 import 'services/terminal_connection_settings.dart';
 import 'services/lan_sync_transport.dart';
+import 'services/cloud_owner_auth_service.dart';
 
 const String posAppMode = String.fromEnvironment('POS_APP', defaultValue: 'main');
 
@@ -36,6 +38,11 @@ const _secureStorage = FlutterSecureStorage();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await sb.Supabase.initialize(
+    url: const String.fromEnvironment('SUPABASE_URL', defaultValue: 'https://fviuwzfjaajlcpmucoct.supabase.co'),
+    publishableKey: const String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: 'sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB'),
+    authOptions: const sb.FlutterAuthClientOptions(authFlowType: sb.AuthFlowType.pkce),
+  );
   await AppDatabase.instance.database;
   await TerminalBackgroundSyncScheduler.instance.initialize();
   CloudSyncRuntime.instance.start();
@@ -84,15 +91,46 @@ class _AuthGateState extends State<AuthGate> {
   bool obscurePin = true;
   String? error;
   AuthSession? session;
+  StreamSubscription<sb.AuthState>? _cloudAuthSubscription;
 
   @override
   void initState() {
     super.initState();
+    _cloudAuthSubscription = sb.Supabase.instance.client.auth.onAuthStateChange.listen((event) {
+      if (event.event == sb.AuthChangeEvent.signedIn && event.session != null) _completeCloudOwnerSignIn();
+    });
     _load();
+  }
+
+  Future<void> _completeCloudOwnerSignIn() async {
+    if (!mounted || submitting) return;
+    setState(() { submitting = true; error = null; });
+    try {
+      final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveOwnerSession();
+      if (mounted) setState(() { session = cloud; adminLogin = true; setup = false; submitting = false; });
+    } catch (e) {
+      if (mounted) setState(() { error = e.toString(); submitting = false; });
+    }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    if (submitting) return;
+    setState(() { submitting = true; error = null; });
+    try {
+      await CloudOwnerAuthService.startGoogleSignIn();
+      if (mounted) setState(() { submitting = false; });
+    } catch (e) {
+      if (mounted) setState(() { submitting = false; error = e.toString(); });
+    }
   }
 
   Future<void> _load() async {
     try {
+      if (sb.Supabase.instance.client.auth.currentUser != null) {
+        final cloudSession = await CloudOwnerAuthService(AppDatabase.instance).resolveOwnerSession();
+        if (mounted) setState(() { session = cloudSession; adminLogin = true; setup = false; loading = false; });
+        return;
+      }
       // Billing can be sold on its own: in that package it owns a local
       // staff directory. When paired, all staff authentication comes from Master.
       final connectionSettings = TerminalConnectionSettings();
@@ -346,6 +384,7 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   void dispose() {
+    _cloudAuthSubscription?.cancel();
     name.dispose();
     pin.dispose();
     masterAddress.dispose();
@@ -362,6 +401,7 @@ class _AuthGateState extends State<AuthGate> {
         session: session!,
         standaloneBilling: standaloneBilling,
         onSignOut: () async {
+          await sb.Supabase.instance.client.auth.signOut();
           await _secureStorage.delete(key: _savedLoginKey);
           if (mounted) {
             setState(() {
@@ -446,7 +486,7 @@ class _AuthGateState extends State<AuthGate> {
                               Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('or', style: TextStyle(color: Color(0xFF9AA9B9)))),
                               Expanded(child: Divider(color: Color(0xFFD9E0E8)))]),
                             const SizedBox(height: 22),
-                            OutlinedButton.icon(onPressed: null, icon: const Icon(Icons.g_mobiledata, size: 30, color: Color(0xFF4285F4)),
+                            OutlinedButton.icon(onPressed: submitting ? null : _signInWithGoogle, icon: const Icon(Icons.g_mobiledata, size: 30, color: Color(0xFF4285F4)),
                               label: const Text('Sign in with Google'),
                               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), disabledForegroundColor: Colors.black54,
                                 side: const BorderSide(color: Color(0xFFDADADA)))),
