@@ -44,12 +44,22 @@ jobs:
         with:
           version: 3.5.0
 
-      - name: Avoid shared-runner database port collisions
+      - name: Isolate Supabase host ports on shared runners
         run: |
-          # Supabase's default host database port (54322) can already be
-          # occupied on hosted runners. Use an isolated high port for this job.
-          sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
-          sed -i 's/^shadow_port = 54320$/shadow_port = 55430/' supabase/config.toml
+          # Hosted runners can have unrelated containers bound to Supabase's
+          # defaults. Move every configured host-facing core port together.
+          sed -i 's/^port = 54321$/port = 56421/' supabase/config.toml
+          sed -i 's/^port = 54322$/port = 56422/' supabase/config.toml
+          sed -i 's/^shadow_port = 54320$/shadow_port = 56420/' supabase/config.toml
+          sed -i 's/^port = 54323$/port = 56423/' supabase/config.toml
+          cat >> supabase/config.toml <<'EOF'
+
+          [local_smtp]
+          enabled = true
+          port = 56424
+          smtp_port = 56425
+          pop3_port = 56426
+          EOF
 
       - name: Start local Supabase stack
         run: supabase start
