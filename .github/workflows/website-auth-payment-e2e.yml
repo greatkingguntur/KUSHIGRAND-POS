@@ -1,5 +1,6 @@
 name: Website Auth and Free Access E2E
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "BalajiProduct/**"
