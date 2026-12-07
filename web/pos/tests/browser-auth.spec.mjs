@@ -6,6 +6,7 @@ async function mockSupabase(page,{verified=true,oauth=false,persisted=false}={})
   const session={access_token:"test-access-token",user};
   const membership={restaurant_id:"restaurant-1",role:"owner",status:"active",restaurants:{id:"restaurant-1",name:"Demo Restaurant",status:"active"}};
   const query={select(){return this;},eq(){return this;},order(){return this;},limit(){return this;},then(resolve){resolve({data:[membership],error:null});}};
+  if(persisted) localStorage.setItem("funtastik.webpos.supabase.v1",JSON.stringify({url:"https://test.supabase.co",key:"test-publishable-key"}));
   window.__fakeSupabaseClient={
    auth:{
     getSession:async()=>({data:{session:persisted?session:null},error:null}),
@@ -56,9 +57,6 @@ test("Google OAuth returns to the current Web POS URL",async({page})=>{
 
 test("Web POS restores a verified persistent Supabase session without asking for login",async({page})=>{
  await mockSupabase(page,{verified:true,persisted:true});
- await page.addInitScript(()=>{
-  localStorage.setItem("funtastik.webpos.supabase.v1",JSON.stringify({url:"https://test.supabase.co",key:"test-publishable-key"}));
- });
  await page.goto("/web/pos/index.html");
  await expect(page.locator("#setup")).toBeHidden();
  await expect(page.locator("#login")).toBeHidden();
