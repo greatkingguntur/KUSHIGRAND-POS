@@ -97,7 +97,7 @@ class _AuthGateState extends State<AuthGate> {
   @override
   void initState() {
     super.initState();
-    _cloudAuthSubscription = sb.Supabase.instance.client.auth.onAuthStateChange.listen((event) {
+    _cloudAuthSubscription = sb.sb.Supabase.instance.client.auth.onAuthStateChange.listen((event) {
       if (event.event == sb.AuthChangeEvent.signedIn && event.session != null) _completeCloudOwnerSignIn();
     });
     _load();
@@ -127,7 +127,7 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<void> _load() async {
     try {
-      if (Supabase.instance.client.auth.currentUser != null) {
+      if (sb.Supabase.instance.client.auth.currentUser != null) {
         final cloudSession = await CloudOwnerAuthService(AppDatabase.instance).resolveOwnerSession();
         if (mounted) setState(() { session = cloudSession; adminLogin = true; setup = false; loading = false; });
         return;
@@ -402,7 +402,7 @@ class _AuthGateState extends State<AuthGate> {
         session: session!,
         standaloneBilling: standaloneBilling,
         onSignOut: () async {
-          await Supabase.instance.client.auth.signOut();
+          await sb.Supabase.instance.client.auth.signOut();
           await _secureStorage.delete(key: _savedLoginKey);
           if (mounted) {
             setState(() {
