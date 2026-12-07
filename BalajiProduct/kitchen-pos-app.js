@@ -12,11 +12,17 @@ async function load(){
  const {data,error}=await client.from("kitchen_tickets").select("id,ticket_number,status,station,received_at,restaurant_orders!inner(id,order_number,status,table_id,customer_name,notes,created_at,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,special_instructions,status,options))").eq("restaurant_id",rid).in("status",["new","accepted","preparing"]).order("received_at",{ascending:true});
  if(error)throw error;
  const tickets=data||[];
- $("[data-kitchen-queue]").innerHTML=tickets.map(t=>{
+ const filter=$("[data-kitchen-station-filter]");
+ const selected=filter.value;
+ const stations=[...new Set(tickets.map(t=>String(t.station||"Main")).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+ filter.innerHTML='<option value="">All stations</option>'+stations.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("");
+ filter.value=stations.includes(selected)?selected:"";
+ const visible=filter.value?tickets.filter(t=>String(t.station||"Main")===filter.value):tickets;
+ $("[data-kitchen-queue]").innerHTML=visible.map(t=>{
   const o=t.restaurant_orders,items=o.restaurant_order_items||[];
   return '<article class="ticket" data-ticket="'+t.id+'"><header><div><span class="eyebrow">KOT #'+t.ticket_number+'</span><h2>Order #'+o.order_number+'</h2><p>'+esc(o.dining_tables?.name||"Takeaway")+' · '+esc(t.station)+' · '+label(t.status)+'</p></div><time>'+new Date(t.received_at).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})+'</time></header>'+(o.customer_name?'<p><b>Customer:</b> '+esc(o.customer_name)+'</p>':'')+(o.notes?'<p><b>Order notes:</b> '+esc(o.notes)+'</p>':'')+'<div class="ticket-items">'+items.map(i=>'<div class="ticket-item"><div><b>'+esc(i.item_name)+' × '+Number(i.quantity)+'</b><small>'+esc(i.special_instructions||"")+'</small><span class="item-state">'+label(i.status)+'</span></div><div class="item-actions">'+(i.status==="pending"?'<button data-item="'+i.id+'" data-status="preparing">Start</button>':"")+(i.status==="preparing"?'<button data-item="'+i.id+'" data-status="ready">Ready</button>':"")+(["pending","preparing"].includes(i.status)?'<button class="quiet" data-item="'+i.id+'" data-status="cancelled">Cancel</button>':"")+'</div></div>').join("")+'</div></article>';
  }).join("")||'<div class="empty"><h2>Kitchen is clear</h2><p>New waiter and billing orders will appear here automatically.</p></div>';
- $("[data-kitchen-count]").textContent=String(tickets.length);
+ $("[data-kitchen-count]").textContent=String(visible.length)+" / "+String(tickets.length);
 }
 async function update(item,status){
  if(busy)return;busy=true;message("Updating item…");
@@ -30,6 +36,7 @@ function init(){
  rid=root.dataset.restaurantId||"";if(!rid)return;
  window.addEventListener("funtastik:workspace-refresh",()=>load().catch(e=>message(e.message||"Realtime refresh failed.",true)));
  $("[data-kitchen-queue]").addEventListener("click",e=>{const b=e.target.closest("button[data-item]");if(b)update(b.dataset.item,b.dataset.status);});
+ $("[data-kitchen-station-filter]").addEventListener("change",()=>load().catch(e=>message(e.message||"Could not filter kitchen queue.",true)));
  $("[data-kitchen-refresh]").onclick=()=>load().then(()=>message("Kitchen queue refreshed.")).catch(e=>message(e.message,true));
  load().catch(e=>message(e.message||"Could not load kitchen tickets.",true));
 }
