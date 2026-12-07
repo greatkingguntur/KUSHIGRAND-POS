@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 // Flutter 3.50 deprecates the umbrella import; keep it until the stable
 // Material UI package migration is complete for this app.
@@ -28,6 +29,7 @@ import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
 import 'services/terminal_connection_settings.dart';
 import 'services/lan_sync_transport.dart';
+import 'services/cloud_owner_auth_service.dart';
 
 const String posAppMode = String.fromEnvironment('POS_APP', defaultValue: 'main');
 
@@ -36,6 +38,11 @@ const _secureStorage = FlutterSecureStorage();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Supabase.initialize(
+    url: const String.fromEnvironment('SUPABASE_URL', defaultValue: 'https://fviuwzfjaajlcpmucoct.supabase.co'),
+    anonKey: const String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: 'sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB'),
+    authOptions: const FlutterAuthClientOptions(authFlowType: AuthFlowType.pkce),
+  );
   await AppDatabase.instance.database;
   await TerminalBackgroundSyncScheduler.instance.initialize();
   CloudSyncRuntime.instance.start();
