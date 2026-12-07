@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const migration = await readFile(new URL("../../supabase/migrations/202612070002_web_pos_verified_gateway_checkout.sql", import.meta.url), "utf8");
+const migration = await readFile(new URL("../../../supabase/migrations/202612070002_web_pos_verified_gateway_checkout.sql", import.meta.url), "utf8");
 
 test("online checkout requires a single captured Razorpay intent bound to this restaurant, bill and amount", () => {
   assert.match(migration, /count\(\*\) filter \(where value->>'method' in \('upi','card'\)\)/);
