@@ -193,6 +193,17 @@ test("free trial unlocks all four POS workspaces regardless of the selected paid
   await expect(page.locator("[data-sub-description]")).toContainText("free 3-day trial");
 });
 
+test("first-login free trial unlocks every Web POS workspace directly", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
+  for (const workspace of ["master-pos.html", "billing-pos.html", "waiter-pos.html", "kitchen-pos.html"]) {
+    await page.goto("/BalajiProduct/" + workspace);
+    await expect(page.locator("[data-workspace-content]")).toBeVisible();
+    await expect(page.locator("[data-workspace-access-message]")).toBeHidden();
+    expect(await page.evaluate(() => window.__mockState.dashboardCalls)).toBe(1);
+  }
+});
+
 test("expired free trial restricts POS workspaces and displays subscription plans", async ({ page }) => {
   await mockSupabaseCdn(page);
   await page.addInitScript(() => {
