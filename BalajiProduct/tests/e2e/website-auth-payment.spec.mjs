@@ -150,7 +150,7 @@ test("dashboard loads through the independent dashboard API while checkout is pa
   await expect(page.locator("[data-checkout-form]")).toBeHidden();
   await expect(page.getByText("Online subscription checkout is temporarily paused")).toBeVisible();
   const calls = await page.evaluate(() => window.__mockState.dashboardCalls || 0);
-  expect(calls).toBeGreaterThanOrEqual(0);
+  expect(calls).toBeGreaterThan(0);
 });
 test("Web POS reuses website Supabase config and exposes shared login recovery", async ({ page }) => {
   await mockSupabaseCdn(page);
