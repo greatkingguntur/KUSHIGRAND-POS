@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 const mockSupabase = `
-window.__mockState = { session: localStorage.getItem("mock-auth-session") ? { access_token: "test-token", user: { id: "user-1", email: "owner@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" } } : null, confirmed: localStorage.getItem("mock-unconfirmed") !== "1",  };
+window.__mockState = { session: localStorage.getItem("mock-auth-session") ? { access_token: "test-token", user: { id: "user-1", email: "owner@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" } } : null, confirmed: localStorage.getItem("mock-unconfirmed") !== "1" };
 window.__mockClient = {
   auth: {
     getSession: async () => ({ data: { session: window.__mockState.session }, error: null }),
@@ -30,7 +30,7 @@ window.__mockClient = {
   },
   functions: {
     invoke: async (name, { body }) => {
-      if (name === "restaurant-dashboard") window.__mockState.dashboardCalls = (window.__mockState.dashboardCalls || 0) + 1;      if (name === "restaurant-dashboard") return { data: { restaurants: [{ restaurant_id: "restaurant-1", role: "owner", restaurants: { id: "restaurant-1", name: "Test Restaurant", status: "active", currency_code: "INR", timezone: "Asia/Kolkata", created_at: "2026-01-01T00:00:00Z" } }], devices: [] }, error: null };
+      if (name === "restaurant-dashboard") { window.__mockState.dashboardCalls = (window.__mockState.dashboardCalls || 0) + 1; return return { data: { restaurants: [{ restaurant_id: "restaurant-1", role: "owner", restaurants: { id: "restaurant-1", name: "Test Restaurant", status: "active", currency_code: "INR", timezone: "Asia/Kolkata", created_at: "2026-01-01T00:00:00Z" } }], devices: [] }, error: null }; }
       return { data: {}, error: null };
     }
   }
@@ -42,7 +42,8 @@ async function mockSupabaseCdn(page) {
   await page.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2", route =>
     route.fulfill({ status: 200, contentType: "text/javascript", body: mockSupabase }));
   await page.route("**/supabase-config.js", route =>
-    route.fulfill({ status: 200, contentType: "text/javascript", body: mockSupabase + "window.FUNTASTIK_SUPABASE_CONFIG={url:'https://test.supabase.co',anonKey:'sb_publishable_test'};" }));  await page.route("https://esm.sh/@supabase/supabase-js@2.49.8", route =>
+    route.fulfill({ status: 200, contentType: "text/javascript", body: mockSupabase + "window.FUNTASTIK_SUPABASE_CONFIG={url:'https://test.supabase.co',anonKey:'sb_publishable_test'};" }));
+  await page.route("https://esm.sh/@supabase/supabase-js@2.49.8", route =>
     route.fulfill({ status: 200, contentType: "text/javascript", body: "export const createClient = () => window.__mockClient;" }));
 }
 
