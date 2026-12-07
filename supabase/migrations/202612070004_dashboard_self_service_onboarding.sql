@@ -24,6 +24,11 @@ begin
   if v_user_id is null then
     raise exception 'Authentication required' using errcode = '28000';
   end if;
+
+  -- Serialize restaurant creation per account so concurrent requests cannot
+  -- accidentally grant more than one free trial.
+  perform 1 from auth.users where id = v_user_id for update;
+
   if char_length(v_name) < 2 or char_length(v_name) > 120 then
     raise exception 'Restaurant name must contain 2 to 120 characters' using errcode = '22023';
   end if;
