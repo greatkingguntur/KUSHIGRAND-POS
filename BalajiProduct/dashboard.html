@@ -41,8 +41,27 @@
 </header>
 <div class="dash-title"><div><p class="eyebrow">Restaurant workspace</p><h1>Dashboard</h1><p>Restaurant operations, connected POS and subscription in one place.</p></div><select class="dash-select" data-restaurant-select aria-label="Select restaurant" hidden></select></div>
 <p class="dash-notice" data-dashboard-message role="status" aria-live="polite" hidden></p>
-<section class="empty-state" data-create-state hidden>
-<div class="panel"><p class="eyebrow">Google sign-in successful</p><h1>Welcome to Funtastik POS</h1><p class="intro">You are signed in. Your dashboard is ready. Your restaurant workspace will appear here when it is provisioned for this account. You do not need to enter a restaurant ID or complete another verification step to access your dashboard.</p></div>
+<section class="dash-home" data-create-state hidden>
+<div class="dash-grid">
+<article class="dash-card"><span class="kicker">Account</span><strong>Connected</strong><small>Google sign-in successful</small></article>
+<article class="dash-card"><span class="kicker">Restaurant workspace</span><strong>Not linked</strong><small>Workspace provisioning is pending</small></article>
+<article class="dash-card"><span class="kicker">Subscription</span><strong>Not started</strong><small>Choose a plan when your workspace is ready</small></article>
+<article class="dash-card"><span class="kicker">POS terminals</span><strong>0</strong><small>No terminals connected yet</small></article>
+</div>
+<section class="dash-section">
+<h2>Welcome to your dashboard</h2>
+<p class="muted">You are signed in successfully. This is your Funtastik POS dashboard; no restaurant setup form, restaurant ID entry, or extra verification is required to reach it.</p>
+<p class="muted">Your restaurant workspace and POS launch options will appear here when workspace access is provisioned for this Google account.</p>
+</section>
+<section class="dash-section">
+<h2>POS workspaces</h2>
+<div class="pos-grid">
+<article class="pos-card"><h3>Master POS</h3><p>Restaurant administration, menu, tables and staff</p><span class="muted">Awaiting workspace access</span></article>
+<article class="pos-card"><h3>Billing POS</h3><p>Orders, checkout, payments and receipts</p><span class="muted">Awaiting workspace access</span></article>
+<article class="pos-card"><h3>Waiter POS</h3><p>Tables, service and order progress</p><span class="muted">Awaiting workspace access</span></article>
+<article class="pos-card"><h3>Kitchen POS</h3><p>KOT tickets and preparation status</p><span class="muted">Awaiting workspace access</span></article>
+</div>
+</section>
 </section>
 <section data-workspace hidden>
 <div class="dash-grid">
