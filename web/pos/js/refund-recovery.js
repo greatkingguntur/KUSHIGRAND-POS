@@ -1,13 +1,16 @@
 const isPlainObject=value=>Boolean(value)&&typeof value==="object"&&!Array.isArray(value);
 export function savePendingRefund(storage,key,pending){
+ const paymentTransactionId=typeof pending?.paymentTransactionId==="string"?pending.paymentTransactionId.trim():"";
+ const reason=typeof pending?.reason==="string"?pending.reason.trim():"";
+ const idempotencyKey=pending?.idempotencyKey;
  if(!storage||typeof storage.setItem!=="function"||!isPlainObject(pending)||
-  typeof pending.paymentTransactionId!=="string"||!pending.paymentTransactionId||pending.paymentTransactionId.length>128||
-  typeof pending.idempotencyKey!=="string"||!/^[A-Za-z0-9:_-]{16,128}$/.test(pending.idempotencyKey)||
+  !paymentTransactionId||paymentTransactionId.length>128||
+  typeof idempotencyKey!=="string"||!/^[A-Za-z0-9:_-]{16,128}$/.test(idempotencyKey)||
   !Number.isSafeInteger(pending.amountPaise)||pending.amountPaise<1||
-  typeof pending.reason!=="string"||!pending.reason.trim()||pending.reason.length>500){
+  !reason||reason.length>500){
   throw new Error("Pending refund details are invalid.");
  }
- storage.setItem(key,JSON.stringify(pending));
+ storage.setItem(key,JSON.stringify({...pending,paymentTransactionId,reason}));
 }
 export function clearPendingRefund(storage,key){try{storage?.removeItem?.(key);}catch{}}
 export function readPendingRefund(storage,key,expectedPaymentTransactionId){
