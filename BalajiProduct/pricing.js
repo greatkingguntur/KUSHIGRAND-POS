@@ -37,13 +37,6 @@
       const annual = document.createElement("div");
       annual.className = "annual";
       annual.textContent = money(plan.annual_price_paise) + " yearly · 2 months free";
-      const trial = document.createElement("div");
-      trial.className = "trial";
-      trial.textContent = Number(plan.trial_days) > 0 && Number.isFinite(Number(plan.trial_price_paise))
-        ? Number(plan.trial_price_paise) === 3900 && Number(plan.trial_days) === 7
-          ? "7-day paid trial: " + money(plan.trial_price_paise)
-          : Number(plan.trial_days) + "-day paid trial: " + money(plan.trial_price_paise)
-        : "Trial not currently available";
       const list = document.createElement("ul");
       for (const feature of featureList(plan)) {
         const item = document.createElement("li");
@@ -54,7 +47,7 @@
       link.className = "cta";
       link.href = "signup.html?plan=" + encodeURIComponent(plan.code);
       link.textContent = "Get " + safeText(plan.name);
-      article.append(heading, description, monthly, period, annual, trial, list, link);
+      article.append(heading, description, monthly, period, annual, list, link);
       container.append(article);
     }
     status.hidden = true;

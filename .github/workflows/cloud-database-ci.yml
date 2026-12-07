@@ -49,6 +49,13 @@ jobs:
         with:
           version: 3.5.0
 
+      - name: Avoid shared-runner database port collisions
+        run: |
+          # Supabase's default host database port (54322) can already be
+          # occupied on hosted runners. Use an isolated high port for this job.
+          sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
+          sed -i 's/^shadow_port = 54320$/shadow_port = 55430/' supabase/config.toml
+
       - name: Start local Supabase stack
         run: supabase start
 

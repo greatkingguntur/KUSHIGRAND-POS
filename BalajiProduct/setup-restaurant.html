@@ -27,14 +27,14 @@
         <p class="success-mark" aria-hidden="true">✓</p>
         <h2>Restaurant profile created</h2>
         <p class="success-name" data-restaurant-name></p>
-        <p>Your restaurant is linked to this owner account. Choose a subscription plan after creating your restaurant. POS access is enabled automatically after your payment is verified.</p>
+        <p>Your restaurant is linked to this owner account. Your free 3-day trial is separate from payment. You can purchase a monthly or annual plan whenever you are ready.</p>
         <p><a href="staff-invitations.html">Invite your restaurant team →</a></p>
         <p class="hint">You can safely leave this page. Do not submit the restaurant form again for this profile.</p>
 
       </section>
       <section class="purchase-enquiry" data-subscription-checkout hidden>
         <h2>Choose your Funtastik POS subscription</h2>
-        <p>Choose a monthly or annual subscription, or start with the ₹39 paid 7-day trial. Pay securely through Razorpay using the payment methods enabled for your account. Access activates only after payment verification.</p>
+        <p>Your free 3-day trial does not require payment. When you are ready, choose a monthly or annual subscription and pay securely through Razorpay. Paid access activates only after payment verification.</p>
         <form data-subscription-form>
           <label for="billing_restaurant">Restaurant</label>
           <select id="billing_restaurant" name="restaurant_id" required></select>
@@ -42,7 +42,6 @@
           <select id="billing_plan" name="plan_id" required></select>
           <label for="billing_period">Billing period</label>
           <select id="billing_period" name="billing_period" required>
-            <option value="trial">7-day paid trial · ₹39</option>
             <option value="monthly">Monthly</option>
             <option value="annual">Annual · save 2 months</option>
           </select>
@@ -52,7 +51,7 @@
         </form>
         <p class="hint">Razorpay will show the payment methods enabled for the merchant account. Never share your payment PIN, OTP or banking credentials with anyone.</p>
       </section>
-      <p class="hint">No manual restaurant approval is required. Choose a plan and complete payment; your eligible POS access activates automatically after payment verification.</p>
+      <p class="hint">No payment is needed to start the free trial. Razorpay is used only when you choose a monthly or annual paid plan.</p>
       <p class="back"><button class="quiet" type="button" data-signout>Log out</button> · <a href="index.html">Back to Funtastik POS</a></p>
     </section>
     <footer><a href="privacy.html">Privacy policy</a><a href="mailto:support@funtastikpos.co.in">support@funtastikpos.co.in</a></footer>

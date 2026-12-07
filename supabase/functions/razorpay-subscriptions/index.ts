@@ -104,9 +104,9 @@ Deno.serve(async(req:Request)=>{
   }
   if(!keyId||!keySecret||!razorpayMode) return json(503,{error:"payment_service_not_configured"});
   if(body.action!=="create_order"||typeof body.restaurant_id!=="string"||
-     typeof body.plan_id!=="string"||!["trial","monthly","annual"].includes(String(body.billing_period)))
+     typeof body.plan_id!=="string"||!["monthly","annual"].includes(String(body.billing_period)))
     return json(400,{error:"invalid_subscription_order"});
-  const restaurantId=body.restaurant_id,period=body.billing_period as "trial"|"monthly"|"annual";
+  const restaurantId=body.restaurant_id,period=body.billing_period as "monthly"|"annual";
   const {data:membership}=await admin.from("restaurant_memberships").select("id")
     .eq("restaurant_id",restaurantId).eq("user_id",userData.user.id).eq("role","owner").eq("status","active").maybeSingle();
   if(!membership) return json(403,{error:"restaurant_owner_required"});
@@ -114,15 +114,8 @@ Deno.serve(async(req:Request)=>{
     .select("id,monthly_price_paise,annual_price_paise,trial_days,trial_price_paise,is_active")
     .eq("id",body.plan_id).eq("is_active",true).maybeSingle();
   if(!plan) return json(404,{error:"active_plan_not_found"});
-  const amount=period==="trial"?plan.trial_price_paise:(period==="monthly"?plan.monthly_price_paise:plan.annual_price_paise);
+  const amount=period==="monthly"?plan.monthly_price_paise:plan.annual_price_paise;
   if(!Number.isSafeInteger(amount)||amount<100) return json(400,{error:"plan_price_not_configured"});
-  if(period==="trial"&&(!Number.isInteger(plan.trial_days)||plan.trial_days<1)) return json(400,{error:"paid_trial_not_available"});
-  if(period==="trial"){
-    const {data:usedTrial,error:trialError}=await admin.from("subscription_payment_receipts").select("id")
-      .eq("restaurant_id",restaurantId).eq("purpose","paid_trial").eq("status","verified").limit(1).maybeSingle();
-    if(trialError) return json(500,{error:"trial_eligibility_check_failed"});
-    if(usedTrial) return json(409,{error:"paid_trial_already_used"});
-  }
   const {data:existing}=await admin.from("restaurant_subscriptions").select("id,status,current_period_ends_at,trial_ends_at")
     .eq("restaurant_id",restaurantId).maybeSingle();
   if((existing?.status==="active"&&existing.current_period_ends_at&&new Date(existing.current_period_ends_at)>new Date())||(existing?.status==="trialing"&&existing.trial_ends_at&&new Date(existing.trial_ends_at)>new Date()))

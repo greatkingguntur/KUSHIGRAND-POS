@@ -1,5 +1,5 @@
 begin;
-select plan(10);
+select plan(11);
 
 select has_column('public','subscription_plans','trial_price_paise','plans store a paid trial fee');
 select has_column('public','restaurant_subscriptions','trial_payment_reference','trial stores its payment reference');
@@ -26,10 +26,19 @@ select ok(
   'paid trial activation requires exact configured payment amount'
 );
 select ok(
-  position('trial_payment_reference' in pg_get_constraintdef((
-    select oid from pg_constraint where conname='restaurant_subscriptions_paid_trial_check'
-  ))) > 0,
-  'trialing subscriptions require recorded paid trial details'
+  not exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.restaurant_subscriptions'::regclass
+       and conname = 'restaurant_subscriptions_paid_trial_check'
+  ),
+  'free trials do not require paid trial details'
+);
+select ok(
+  not exists (
+    select 1 from public.subscription_plans
+     where is_active and (trial_days <> 3 or trial_price_paise <> 0)
+  ),
+  'active plans provide the free 3-day trial'
 );
 
 select * from finish();
