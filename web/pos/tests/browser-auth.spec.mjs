@@ -56,8 +56,11 @@ test("Google OAuth returns to the current Web POS URL",async({page})=>{
 
 test("Web POS restores a verified persistent Supabase session without asking for login",async({page})=>{
  await mockSupabase(page,{verified:true,persisted:true});
+ await page.addInitScript(()=>{
+  localStorage.setItem("funtastik.webpos.supabase.v1",JSON.stringify({url:"https://test.supabase.co",key:"test-publishable-key"}));
+ });
  await page.goto("/web/pos/index.html");
- await connectWebPos(page);
+ await expect(page.locator("#setup")).toBeHidden();
  await expect(page.locator("#login")).toBeHidden();
  await expect(page.locator("#restaurants")).toBeVisible();
  await expect(page.getByText("Demo Restaurant")).toBeVisible();
