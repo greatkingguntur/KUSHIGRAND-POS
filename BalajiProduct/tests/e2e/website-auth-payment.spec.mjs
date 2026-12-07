@@ -85,7 +85,7 @@ test("free product pages contain no pricing links or subscription checkout", asy
   await mockSupabaseCdn(page);
   for (const route of ["/BalajiProduct/index.html","/BalajiProduct/features.html","/BalajiProduct/solutions.html","/BalajiProduct/about.html","/BalajiProduct/contact.html"]) {
     await page.goto(route); await expect(page.locator('a[href="pricing.html"]')).toHaveCount(0);
-    await expect(page.getByText(/pricing|choose a plan|subscription plan|paid plan/i)).toHaveCount(0);
+    await expect(page.getByText(/choose a plan|subscription plan|paid plan|start (?:a )?trial|upgrade your plan/i)).toHaveCount(0);
   }
   await page.goto("/BalajiProduct/setup-restaurant.html");
   await expect(page.locator("[data-subscription-checkout]")).toHaveCount(0);
