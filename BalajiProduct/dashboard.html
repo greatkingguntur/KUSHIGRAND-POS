@@ -37,24 +37,26 @@
 <main class="dashboard-shell" data-dashboard>
 <header class="dash-header">
 <a class="brand" href="index.html" aria-label="Funtastik POS home"><span class="brand-text">Funtastik POS</span></a>
-<div class="dash-actions"><a href="pricing.html">Public pricing</a><a href="#restaurant-settings" data-settings-link hidden>Settings</a><button class="quiet" type="button" data-signout>Log out</button></div>
+<div class="dash-actions"><a href="index.html" aria-label="Return to Funtastik home">Home</a><a href="pricing.html">Public pricing</a><a href="#restaurant-settings" data-settings-link hidden>Settings</a><button class="quiet" type="button" data-signout>Log out</button></div>
 </header>
 <div class="dash-title"><div><p class="eyebrow">Restaurant workspace</p><h1>Dashboard</h1><p>Restaurant operations, connected POS and subscription in one place.</p></div><select class="dash-select" data-restaurant-select aria-label="Select restaurant" hidden></select></div>
 <p class="dash-notice" data-dashboard-message role="status" aria-live="polite" hidden></p>
 <section class="dash-home" data-create-state hidden>
 <div class="dash-grid">
 <article class="dash-card"><span class="kicker">Account</span><strong>Connected</strong><small data-account-email>Google account connected</small></article>
-<article class="dash-card"><span class="kicker">Restaurant workspace</span><strong>Not created</strong><small>Your free 3-day trial starts with your first Google sign-in</small></article>
-<article class="dash-card"><span class="kicker">Subscription</span><strong>Free trial available</strong><small>Complete secure checkout to continue</small></article>
-<article class="dash-card"><span class="kicker">POS terminals</span><strong>0</strong><small>Connect terminals after setup</small></article>
+<article class="dash-card"><span class="kicker">Restaurant workspace</span><strong>Setup pending</strong><small>Your restaurant profile can be completed later</small></article>
+<article class="dash-card"><span class="kicker">Subscription</span><strong>3-day trial</strong><small>Trial eligibility and access are verified by your account service</small></article>
+<article class="dash-card"><span class="kicker">POS terminals</span><strong>—</strong><small>Live device count appears after workspace provisioning</small></article>
 </div>
-<section class="dash-section">
-<h2>Create your restaurant profile</h2>
-<p class="muted">Your free 3-day trial starts from your first successful Google sign-in. You can access all POS features during the trial without a card or payment. Choose a subscription after the trial ends to continue.</p>
-<p class="muted">Create your restaurant profile to configure your workspace. Your trial access is already active.</p>
-<a class="button" href="setup-restaurant.html">Create restaurant profile</a>
-</section>
-<section class="dash-section"><h2>What happens next?</h2><p class="muted">Set up your restaurant profile, menu, tables, staff and terminals. After your 3-day trial, select a paid plan and complete payment to keep using POS features.</p></section>
+<section class="dash-section"><h2>All four POS workspaces</h2><p class="muted">Choose a workspace below. Access is verified securely against your restaurant membership and subscription.</p>
+<div class="pos-grid">
+<article class="pos-card"><h3>Master POS</h3><p>Restaurant profile, menu, categories, variants, add-ons, tables, staff, permissions and terminals.</p><a href="master-pos.html">Open Master POS →</a></article>
+<article class="pos-card"><h3>Billing POS</h3><p>Orders, checkout, discounts, taxes, split payments, receipts, refunds and reconciliation.</p><a href="billing-pos.html">Open Billing POS →</a></article>
+<article class="pos-card"><h3>Waiter POS</h3><p>Table service, order entry, item customisations, order status and service progress.</p><a href="waiter-pos.html">Open Waiter POS →</a></article>
+<article class="pos-card"><h3>Kitchen POS</h3><p>KOT queue, kitchen stations, ticket routing, preparation status and ready orders.</p><a href="kitchen-pos.html">Open Kitchen POS →</a></article>
+</div></section>
+<section class="dash-section"><h2>Complete your restaurant profile when ready</h2><p class="muted">Restaurant name, menu, tables, staff and terminal setup can be completed later. Live sales, order, table and kitchen metrics appear once your private restaurant workspace is provisioned and operational data exists.</p><a class="button" href="setup-restaurant.html">Complete restaurant profile</a></section>
+<section class="dash-section"><h2>What happens next?</h2><p class="muted">Use the POS workspaces after your account has a provisioned restaurant and active trial or subscription. After your 3-day trial, choose a paid plan and complete payment to continue.</p></section>
 </section>
 <section data-workspace hidden>
 <div class="dash-grid">
