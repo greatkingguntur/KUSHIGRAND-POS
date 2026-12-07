@@ -29,8 +29,15 @@ async function start(){
  if(sessionError||!sessionData.session){window.location.replace("login.html?next="+encodeURIComponent(workspace+"-pos.html"));return;}
  const {data:userData,error:userError}=await client.auth.getUser();
  if(userError||!userData.user?.email_confirmed_at){window.location.replace("login.html");return;}
- const {data,error}=await client.functions.invoke("razorpay-subscriptions",{body:{action:"dashboard"}});
- if(error||!data){block("Unable to verify your restaurant access right now. Please try again.");return;}
+ // This endpoint provisions the account's one-time 3-day trial when the
+ // signed-in owner has no restaurant yet. Do not use the paid-checkout API
+ // for workspace access: it cannot perform first-login trial provisioning.
+ const {data,error}=await client.functions.invoke("restaurant-dashboard",{body:{}});
+ if(error||!data){
+  console.error("Restaurant trial/workspace lookup failed",error);
+  block("Your free 3-day trial is being set up. Open your dashboard and retry in a moment.");
+  return;
+ }
  const memberships=data.restaurants||[];
  const requested=new URLSearchParams(window.location.search).get("restaurant");
  const membership=requested
@@ -51,10 +58,15 @@ async function start(){
  const active=subscription?.status==="active"&&(!subscription.current_period_ends_at||new Date(subscription.current_period_ends_at).getTime()>now);
  const trial=subscription?.status==="trialing"&&subscription.trial_ends_at&&new Date(subscription.trial_ends_at).getTime()>now;
  if(!active&&!trial){block("An active Funtastik subscription or paid trial is required. Open your dashboard to activate a plan.");return;}
- const enabled=plan?.features?.enabled_apps;
- if(!Array.isArray(enabled)||!enabled.includes(workspace)){
-  block("Your current subscription does not include "+(titles[workspace]||"this POS")+" access. Review your plan in the dashboard.");
-  return;
+ // A live 3-day trial unlocks every Web POS workspace, even when the
+ // lowest-priced plan's paid enabled_apps list is narrower. Paid accounts
+ // continue to follow their purchased plan entitlements.
+ if(!trial){
+  const enabled=plan?.features?.enabled_apps;
+  if(!Array.isArray(enabled)||!enabled.includes(workspace)){
+   block("Your current subscription does not include "+(titles[workspace]||"this POS")+" access. Review your plan in the dashboard.");
+   return;
+  }
  }
  if(workspace==="master"&&!["owner","manager"].includes(membership.role)){
   block("Only restaurant owners and managers can access Master POS.");
