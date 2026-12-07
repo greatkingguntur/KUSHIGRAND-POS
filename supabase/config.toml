@@ -1,5 +1,9 @@
 project_id = "funtastik-pos"
 
+# Native Google OAuth must return to the installed POS app, not the website.
+[auth]
+additional_redirect_urls = ["io.supabase.funtastik://login-callback/"]
+
 [api]
 enabled = true
 port = 54321
