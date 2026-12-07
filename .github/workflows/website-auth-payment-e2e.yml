@@ -1,6 +1,6 @@
 name: Website Auth and Free Access E2E
 on:
-  workflow_dispatch:
+  workflow_dispatch: # Allow maintainers to launch the suite on demand.
   pull_request:
     paths:
       - "BalajiProduct/**"
