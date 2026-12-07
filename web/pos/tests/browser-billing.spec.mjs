@@ -10,11 +10,11 @@ test("Billing POS records cash, restaurant UPI QR and card-terminal modes withou
     const query = { select(){return this;}, eq(){return this;}, not(){return this;}, order(){return this;}, limit(){return this;},
       then(resolve){resolve({data:[order],error:null});} };
     const client = { from(){return query;}, rpc:async(name,args)=>{calls.push({name,args});return {data:{status:"completed"},error:null};},
-      channel(){return {on(){return this;},subscribe(){return this;};}}, removeChannel:async()=>({}) };
+      channel(){return {on(){return this;},subscribe(){return this;}}}, removeChannel:async()=>({}) };
     const { mountBillingWorkspace } = await import("/web/pos/js/billing-workspace.js");
     await mountBillingWorkspace({client,restaurant});
     const root=document.getElementById("billingWorkspace");
-    root.querySelector("button").click();
+    [...root.querySelectorAll("button")].find(b=>b.textContent.includes("#101")).click();
     const selects=[...root.querySelectorAll("select")];
     const tender=selects[selects.length-1];
     tender.value="upi";tender.dispatchEvent(new Event("change",{bubbles:true}));
