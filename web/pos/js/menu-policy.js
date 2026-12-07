@@ -19,3 +19,13 @@ export function validateMenuItem(item){
  }
  return "";
 }
+
+export function validateMenuOption(option){
+ const name=typeof option?.name==="string"?option.name.trim():"";
+ const delta=option?.price_delta_paise??0,sort=option?.sort_order??0;
+ if(typeof option?.menu_item_id!=="string"||!option.menu_item_id||typeof option?.option_group_id!=="string"||!option.option_group_id||
+  !["variant","addon"].includes(option?.option_type)||!name||name.length>120)return "Choose an option group and enter a valid option name and type.";
+ if(!Number.isSafeInteger(delta)||Math.abs(delta)>100000000)return "Option price adjustment is invalid.";
+ if(!Number.isSafeInteger(sort)||sort<0||sort>1000000)return "Option sort order is invalid.";
+ return "";
+}
