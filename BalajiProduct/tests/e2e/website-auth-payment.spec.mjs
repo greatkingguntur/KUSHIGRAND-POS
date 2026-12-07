@@ -166,9 +166,9 @@ test("dashboard payment verification retry does not create a duplicate subscript
   await expect.poll(() => page.evaluate(() => window.__mockState.verifyCalls)).toBe(2);
 });
 
-test("Web POS reuses website Supabase config and exposes shared login recovery", async ({ page }) => {
+test("Web POS accepts website Supabase config and exposes shared login recovery", async ({ page }) => {
   await mockSupabaseCdn(page);
-  await page.addInitScript(() => { localStorage.setItem("funtastik.webpos.supabase.v1", JSON.stringify({url:"https://test.supabase.co",key:"sb_publishable_test"})); });
+  await page.addInitScript(() => { window.FUNTASTIK_SUPABASE_CONFIG={url:"https://test.supabase.co",anonKey:"sb_publishable_test"}; });
   await page.goto("/web/pos/index.html");
   await expect(page.locator("#setup")).toBeHidden();
   await expect(page.locator("#login")).toBeVisible();
@@ -191,8 +191,9 @@ test("unverified email cannot complete sign-in", async ({ page }) => {
 
 test("Web POS keeps the signed-in session after a browser reload", async ({ page }) => {
   await mockSupabaseCdn(page);
-  await page.addInitScript(() => { localStorage.setItem("mock-auth-session", "1"); localStorage.setItem("funtastik.webpos.supabase.v1", JSON.stringify({url:"https://test.supabase.co",key:"sb_publishable_test"})); });
+  await page.addInitScript(() => { localStorage.setItem("mock-auth-session", "1"); window.FUNTASTIK_SUPABASE_CONFIG={url:"https://test.supabase.co",anonKey:"sb_publishable_test"}; });
   await page.goto("/web/pos/index.html");
+  await expect(page.locator("#setup")).toBeHidden();
   await expect(page.locator("#login")).toBeHidden();
   await expect(page.locator("#restaurants")).toBeVisible();
   await expect(page.locator("#restaurantMessage")).toContainText("No active restaurant membership");
