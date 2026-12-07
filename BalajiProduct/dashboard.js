@@ -115,7 +115,7 @@ async function load(){
  if(!client){notice("Account services are not configured. Please contact support.");return;}
  const {data:s,error}=await client.auth.getSession();if(error||!s.session){window.location.replace("login.html");return;}
  const result=await invokeDashboard();data=result;
- if(!data.restaurants?.length){showEmpty();return;}
+ if(!data.restaurants?.length){const email=s.session.user?.email;$("[data-account-email]").textContent=email||"Google account connected";showEmpty();return;}
  const select=$("[data-restaurant-select]");select.innerHTML=data.restaurants.map(m=>'<option value="'+m.restaurant_id+'">'+safe(m.restaurants.name)+' · '+safe(m.role)+'</option>').join("");select.hidden=data.restaurants.length<2;
  select.addEventListener("change",()=>renderRestaurant(select.value));
  showWorkspace();renderRestaurant(select.value||data.restaurants[0].restaurant_id);
