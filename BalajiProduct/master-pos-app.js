@@ -45,44 +45,19 @@ async function loadAdminLists(){
 }
 async function importAndroidCatalog(){
  const button=$("[data-import-android-catalog]");
- if(!restaurantId){message("Menu import needs an existing active restaurant membership. Sign-in and workspace access remain available; restaurant creation is not part of this workflow.",true);return;}
- button.disabled=true;button.textContent="Loading catalogue…";
+ button.disabled=true;button.textContent="Preparing download…";
  try{
   const response=await fetch("data/kushi-grand-menu-catalog.json",{cache:"no-store"});
   if(!response.ok)throw new Error("The Android menu catalogue could not be loaded.");
   const catalog=await response.json(),entries=Array.isArray(catalog.entries)?catalog.entries:[];
   if(!entries.length)throw new Error("The Android menu catalogue is empty.");
-  const categoryNames=[...new Set(entries.map(x=>x.category))];
-  const categoryRows=categoryNames.map((name,index)=>({restaurant_id:restaurantId,name,sort_order:index,is_active:true}));
-  const categoryWrite=await client.from("menu_categories").upsert(categoryRows,{onConflict:"restaurant_id,name",ignoreDuplicates:true});
-  if(categoryWrite.error)throw categoryWrite.error;
-  const categoryRead=await client.from("menu_categories").select("id,name").eq("restaurant_id",restaurantId);
-  if(categoryRead.error)throw categoryRead.error;
-  const categoryIds=new Map((categoryRead.data||[]).map(x=>[x.name,x.id]));
-  const rows=entries.map(x=>({
-   restaurant_id:restaurantId,
-   catalog_source_id:x.sourceId,
-   category_id:categoryIds.get(x.category)||null,
-   name:x.name,
-   price_paise:Math.round(Number(x.priceRupees)*100),
-   is_available:true,
-   is_vegetarian:x.vegetarian!==false,
-   source_page:x.sourcePage,
-   needs_review:true
-  }));
-  let inserted=0;
-  for(let i=0;i<rows.length;i+=75){
-   const result=await client.from("menu_items")
-    .upsert(rows.slice(i,i+75),{onConflict:"restaurant_id,catalog_source_id",ignoreDuplicates:true})
-    .select("id");
-   if(result.error)throw result.error;
-   inserted+=(result.data||[]).length;
-   button.textContent="Importing "+Math.min(i+75,rows.length)+" / "+rows.length+"…";
-  }
-  message("Android catalogue checked: "+entries.length+" entries across "+categoryNames.length+" categories; "+inserted+" new items imported. Existing catalogue items were left unchanged. Review all prices and GST before billing.");
-  await load();
- }catch(error){message(error.message||"Menu catalogue import failed.",true);}
- finally{button.disabled=false;button.textContent="Import Android menu catalogue";}
+  const blob=new Blob([JSON.stringify(catalog,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob),link=document.createElement("a");
+  link.href=url;link.download="funtastik-android-menu-catalog.json";
+  document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
+  message("Downloaded the Android menu catalogue ("+entries.length+" items). No restaurant membership is required.");
+ }catch(error){message(error.message||"Catalogue download failed.",true);}
+ finally{button.disabled=false;button.textContent="Download Android menu catalogue";}
 }
 function init(){
  if(!client){message("Account service unavailable.",true);return;}
