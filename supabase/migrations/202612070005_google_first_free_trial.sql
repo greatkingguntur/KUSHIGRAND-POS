@@ -113,7 +113,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select exists (
     select 1
       from public.restaurant_memberships m
@@ -129,7 +129,7 @@ as $
          (s.status = 'active' and (s.current_period_ends_at is null or s.current_period_ends_at > now()))
        )
   );
-$;
+$$;
 revoke all on function public.is_restaurant_member(uuid) from public, anon;
 grant execute on function public.is_restaurant_member(uuid) to authenticated, service_role;
 
@@ -142,7 +142,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select exists (
     select 1
       from public.restaurant_memberships m
@@ -159,7 +159,7 @@ as $
          (s.status = 'active' and (s.current_period_ends_at is null or s.current_period_ends_at > now()))
        )
   );
-$;
+$$;
 revoke all on function public.has_restaurant_role(uuid, text[]) from public, anon;
 grant execute on function public.has_restaurant_role(uuid, text[]) to authenticated, service_role;
 
