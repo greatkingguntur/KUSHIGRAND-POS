@@ -13,14 +13,14 @@ class CloudOwnerAuthService {
   static const redirectUrl = 'io.supabase.funtastik://login-callback/';
 
   static Future<void> startGoogleSignIn() async {
-    await sb.Supabase.instance.client.auth.signInWithOAuth(
+    await sb.sb.Supabase.instance.client.auth.signInWithOAuth(
       sb.OAuthProvider.google,
       redirectTo: redirectUrl,
     );
   }
 
   Future<AuthSession> resolveOwnerSession() async {
-    final client = Supabase.instance.client;
+    final client = sb.Supabase.instance.client;
     final user = client.auth.currentUser;
     if (user == null || user.emailConfirmedAt == null) {
       throw const AuthException('Sign in with a verified Google account to continue.');
