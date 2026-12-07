@@ -29,9 +29,7 @@ async function start(){
  if(sessionError||!sessionData.session){window.location.replace("login.html?next="+encodeURIComponent(workspace+"-pos.html"));return;}
  const {data:userData,error:userError}=await client.auth.getUser();
  if(userError||!userData.user?.email_confirmed_at){window.location.replace("login.html");return;}
- // This endpoint provisions the account's one-time 3-day trial when the
- // signed-in owner has no restaurant yet. Do not use the paid-checkout API
- // for workspace access: it cannot perform first-login trial provisioning.
+ // Provision a private restaurant workspace for a signed-in owner when one does not exist.
  const {data,error}=await client.functions.invoke("restaurant-dashboard",{body:{}});
  if(error||!data){
   console.error("Restaurant trial/workspace lookup failed",error);
@@ -48,15 +46,11 @@ async function start(){
   block("This restaurant is awaiting platform approval or is currently unavailable. POS access will open after approval.");
   return;
  }
- // Development phase policy: every authenticated customer receives full
- // feature access across all four POS modules. Commercial plan and role
- // restrictions will be introduced only for production launch.
- const subscription=(data.subscriptions||[]).find(x=>x.restaurant_id===membership.restaurant_id);
- const plan=subscription?.subscription_plans;
+ // Funtastik POS is free: access is based on authenticated restaurant membership only.
  root.dataset.restaurantId=membership.restaurant_id;
  root.dataset.membershipRole=membership.role;
  root.dataset.restaurantName=membership.restaurants?.name||"Restaurant";
- root.dataset.subscriptionPlan=plan?.name||"";
+
  if(notice)notice.hidden=true;
  if(content)content.hidden=false;
  const name=root.querySelector("[data-workspace-restaurant]");
@@ -64,7 +58,7 @@ async function start(){
  const role=root.querySelector("[data-workspace-role]");
  if(role)role.textContent=membership.role.charAt(0).toUpperCase()+membership.role.slice(1);
  const planLabel=root.querySelector("[data-workspace-plan]");
- if(planLabel)planLabel.textContent=plan?.name||"Active subscription";
+ if(planLabel)planLabel.textContent="Free access";
  const switcher=root.querySelector("[data-workspace-switch]");
  if(switcher)switcher.addEventListener("change",()=>{const url=new URL(window.location.href);url.searchParams.set("restaurant",switcher.value);window.location.assign(url.href);});
  document.dispatchEvent(new CustomEvent("funtastik:workspace-ready"));
