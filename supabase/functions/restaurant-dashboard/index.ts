@@ -17,20 +17,15 @@ Deno.serve(async(req:Request)=>{
     .select("restaurant_id,role,permissions").eq("user_id",userData.user.id).eq("status","active");
   if(memberError){console.error("Dashboard membership lookup failed",memberError);return json(500,{error:"restaurant_lookup_failed"});}
   let memberships=members??[];
-  const {data:availablePlans,error:availablePlansError}=await admin.from("subscription_plans")
-    .select("id,code,name,description,monthly_price_paise,annual_price_paise,trial_days,trial_price_paise,max_devices,max_staff,features")
-    .eq("is_active",true).order("monthly_price_paise");
-  if(availablePlansError){console.error("Dashboard plan lookup failed",availablePlansError);return json(500,{error:"dashboard_plan_lookup_failed"});}
   if(!memberships.length){
-    // First successful Google sign-in lands directly in the dashboard. Provision
-    // one default restaurant and its account-level 3-day trial exactly once.
-    const {error:trialError}=await admin.rpc("provision_first_login_trial",{
+    // Create the initial private workspace; this never creates a trial or subscription.
+    const {error:provisionError}=await admin.rpc("provision_free_restaurant_workspace",{
       p_user_id:userData.user.id,
       p_restaurant_name:"My Restaurant"
     });
-    if(trialError){
-      console.error("First-login trial provisioning failed",trialError);
-      return json(503,{error:"first_login_trial_unavailable"});
+    if(provisionError){
+      console.error("Free workspace provisioning failed",provisionError);
+      return json(503,{error:"first_login_workspace_unavailable"});
     }
     const {data:createdMemberships,error:createdMembershipError}=await admin.from("restaurant_memberships")
       .select("restaurant_id,role,permissions").eq("user_id",userData.user.id).eq("status","active");
@@ -45,12 +40,9 @@ Deno.serve(async(req:Request)=>{
   // that may not yet expose optional profile columns in PostgREST's schema cache.
   // Core identity/status fields are sufficient to render the workspace; timezone
   // and currency safely default in the browser when absent.
-  const [restaurantResult,subscriptionResult,planResult,deviceResult,trialResult]=await Promise.all([
+  const [restaurantResult,deviceResult]=await Promise.all([
     admin.from("restaurants").select("id,name,status,timezone,currency_code,created_at").in("id",ids),
-    admin.from("restaurant_subscriptions").select("restaurant_id,plan_id,status,trial_started_at,trial_ends_at,current_period_starts_at,current_period_ends_at,grace_ends_at,updated_at").in("restaurant_id",ids),
-    Promise.resolve({data:availablePlans??[],error:null}),
-    admin.from("pos_devices").select("id,restaurant_id,display_name,app_role,platform,status,last_seen_at,created_at").in("restaurant_id",ids).order("created_at",{ascending:false}),
-    admin.from("account_trials").select("restaurant_id,started_at,ends_at").eq("user_id",userData.user.id).maybeSingle()
+    admin.from("pos_devices").select("id,restaurant_id,display_name,app_role,platform,status,last_seen_at,created_at").in("restaurant_id",ids).order("created_at",{ascending:false})
   ]);
   if(restaurantResult.error){
     console.error("Dashboard restaurant details lookup failed",{
@@ -61,13 +53,7 @@ Deno.serve(async(req:Request)=>{
     });
     return json(500,{error:"dashboard_restaurant_lookup_failed",error_code:restaurantResult.error.code??"unknown"});
   }
-  if(subscriptionResult.error){console.error("Dashboard subscription lookup failed",subscriptionResult.error);return json(500,{error:"dashboard_subscription_lookup_failed"});}
-  if(planResult.error){console.error("Dashboard plan lookup failed",planResult.error);return json(500,{error:"dashboard_plan_lookup_failed"});}
-  if(deviceResult.error){console.error("Dashboard device lookup failed",deviceResult.error);return json(500,{error:"dashboard_device_lookup_failed"});}
-  if(trialResult.error){console.error("Dashboard trial lookup failed",trialResult.error);return json(500,{error:"dashboard_trial_lookup_failed"});}
   const restaurantsById=new Map((restaurantResult.data??[]).map((r:any)=>[r.id,r]));
-  const plansById=new Map((planResult.data??[]).map((p:any)=>[p.id,p]));
   const restaurants=memberships.map((m:any)=>({...m,restaurants:restaurantsById.get(m.restaurant_id)})).filter((m:any)=>m.restaurants);
-  const subscriptions=(subscriptionResult.data??[]).map((s:any)=>({...s,subscription_plans:plansById.get(s.plan_id)??null}));
-  return json(200,{restaurants,subscriptions,plans:planResult.data??[],devices:deviceResult.data??[],trial:trialResult.data??null});
+  return json(200,{restaurants,devices:deviceResult.data??[]});
 });

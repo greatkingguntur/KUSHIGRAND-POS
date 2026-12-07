@@ -26,21 +26,9 @@ verify_jwt = false
 verify_jwt = false
 [functions.pair-pos-device]
 verify_jwt = false
-[functions.razorpay-payments]
+[functions.manage-device-credential]
 verify_jwt = false
-[functions.razorpay-webhook]
+[functions.invite-staff]
 verify_jwt = false
-[functions.razorpay-subscriptions]
-verify_jwt = false
-[functions.razorpay-subscription-webhook]
-verify_jwt = false
-[functions.review-subscription-payments]
-verify_jwt = false
-[functions.purchase-enquiry]
-verify_jwt = false
-
-[functions.public-subscription-plans]
-verify_jwt = false
-
-[functions.razorpay-browser-refunds]
+[functions.restaurant-dashboard]
 verify_jwt = false

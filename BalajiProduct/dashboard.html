@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Your Funtastik POS restaurant dashboard, subscription and connected POS workspace.">
+<meta name="description" content="Your free Funtastik POS restaurant dashboard and connected workspaces.">
 <meta name="theme-color" content="#101827"><title>Restaurant Dashboard | Funtastik POS</title>
 <link rel="stylesheet" href="auth.css">
 <style>
@@ -22,14 +22,11 @@
 .status{display:inline-block;padding:4px 9px;border:1px solid #3a8c68;border-radius:99px;color:#b9f2d5;font-size:.8rem}
 .pos-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:14px 0 24px}
 .pos-card h3{margin:0 0 6px}.pos-card p{color:var(--muted);font-size:.9rem;min-height:44px}.pos-card a{display:inline-block;color:var(--accent);font-weight:800;text-decoration:none}
-.plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0}
-.plan-card{background:#111c2c;border:1px solid var(--line);border-radius:12px;padding:18px}
-.plan-card h3{margin:0}.plan-price{font-size:1.7rem;font-weight:850;margin:12px 0 0}.plan-card p,.plan-card li{color:var(--muted);font-size:.88rem}.plan-card ul{padding-left:18px;min-height:90px}
-.plan-card button{width:100%;margin-top:10px}.muted{color:var(--muted)}.dash-notice{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:9px;background:#0e1725}.dash-notice[data-kind=success]{border-color:#3a8c68;color:#b9f2d5}.dash-notice[data-kind=error]{border-color:#a64d4d;color:#ffd0d0}
+.muted{color:var(--muted)}.dash-notice{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:9px;background:#0e1725}.dash-notice[data-kind=success]{border-color:#3a8c68;color:#b9f2d5}.dash-notice[data-kind=error]{border-color:#a64d4d;color:#ffd0d0}
 .device-list{display:grid;gap:10px}.device-row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.device-row:last-child{border:0}
 .empty-state{max-width:650px;margin:60px auto}.empty-state .panel{padding:clamp(22px,5vw,36px)}
 @media(max-width:900px){.dash-grid,.pos-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-layout{grid-template-columns:1fr}}
-@media(max-width:620px){.dash-grid,.pos-grid,.plan-grid,.detail-list{grid-template-columns:1fr}.dashboard-shell{width:min(100% - 24px,1180px)}.dash-title{align-items:stretch}.dash-select{width:100%}}
+@media(max-width:620px){.dash-grid,.pos-grid,,.detail-list{grid-template-columns:1fr}.dashboard-shell{width:min(100% - 24px,1180px)}.dash-title{align-items:stretch}.dash-select{width:100%}}
  .brand-text{display:inline-flex;align-items:center;font-weight:800;font-size:1.35rem;letter-spacing:.02em;color:#f7b84b;text-decoration:none;white-space:nowrap}
 </style>
 </head>
@@ -37,18 +34,18 @@
 <main class="dashboard-shell" data-dashboard>
 <header class="dash-header">
 <a class="brand" href="index.html" aria-label="Funtastik POS home"><span class="brand-text">Funtastik POS</span></a>
-<div class="dash-actions"><a href="index.html" aria-label="Return to Funtastik home">Home</a><a href="pricing.html">Public pricing</a><a href="#restaurant-settings" data-settings-link hidden>Settings</a><button class="quiet" type="button" data-signout>Log out</button></div>
+<div class="dash-actions"><a href="index.html" aria-label="Return to Funtastik home">Home</a><a href="#restaurant-settings" data-settings-link hidden>Settings</a><button class="quiet" type="button" data-signout>Log out</button></div>
 </header>
-<div class="dash-title"><div><p class="eyebrow">Restaurant workspace</p><h1>Dashboard</h1><p>Restaurant operations, connected POS and subscription in one place.</p></div><select class="dash-select" data-restaurant-select aria-label="Select restaurant" hidden></select></div>
+<div class="dash-title"><div><p class="eyebrow">Restaurant workspace</p><h1>Dashboard</h1><p>Restaurant operations and all four connected POS workspaces in one place.</p></div><select class="dash-select" data-restaurant-select aria-label="Select restaurant" hidden></select></div>
 <p class="dash-notice" data-dashboard-message role="status" aria-live="polite" hidden></p>
 <section class="dash-home" data-create-state hidden>
 <div class="dash-grid">
 <article class="dash-card"><span class="kicker">Account</span><strong>Connected</strong><small data-account-email>Google account connected</small></article>
 <article class="dash-card"><span class="kicker">Restaurant workspace</span><strong>Setup pending</strong><small>Your restaurant profile can be completed later</small></article>
-<article class="dash-card"><span class="kicker">Subscription</span><strong>3-day trial</strong><small>Trial eligibility and access are verified by your account service</small></article>
+<article class="dash-card"><span class="kicker">Product access</span><strong>Free forever</strong><small>All four POS workspaces are available</small></article>
 <article class="dash-card"><span class="kicker">POS terminals</span><strong>—</strong><small>Live device count appears after workspace provisioning</small></article>
 </div>
-<section class="dash-section"><h2>All four POS workspaces</h2><p class="muted">Choose a workspace below. Access is verified securely against your restaurant membership and subscription.</p>
+<section class="dash-section"><h2>All four POS workspaces</h2><p class="muted">Choose any workspace. Every Funtastik POS feature is available at no cost.</p>
 <div class="pos-grid">
 <article class="pos-card"><h3>Master POS</h3><p>Restaurant profile, menu, categories, variants, add-ons, tables, staff, permissions and terminals.</p><a href="master-pos.html">Open Master POS →</a></article>
 <article class="pos-card"><h3>Billing POS</h3><p>Orders, checkout, discounts, taxes, split payments, receipts, refunds and reconciliation.</p><a href="billing-pos.html">Open Billing POS →</a></article>
@@ -56,12 +53,12 @@
 <article class="pos-card"><h3>Kitchen POS</h3><p>KOT queue, kitchen stations, ticket routing, preparation status and ready orders.</p><a href="kitchen-pos.html">Open Kitchen POS →</a></article>
 </div></section>
 <section class="dash-section"><h2>Complete your restaurant profile when ready</h2><p class="muted">Restaurant name, menu, tables, staff and terminal setup can be completed later. Live sales, order, table and kitchen metrics appear once your private restaurant workspace is provisioned and operational data exists.</p><a class="button" href="setup-restaurant.html">Complete restaurant profile</a></section>
-<section class="dash-section"><h2>What happens next?</h2><p class="muted">Use the POS workspaces after your account has a provisioned restaurant and active trial or subscription. After your 3-day trial, choose a paid plan and complete payment to continue.</p></section>
+<section class="dash-section"><h2>What happens next?</h2><p class="muted">All four POS workspaces are free to use. Complete your restaurant profile whenever you are ready.</p></section>
 </section>
 <section data-workspace hidden>
 <div class="dash-grid">
 <article class="dash-card"><span class="kicker">Restaurant</span><strong data-stat-name>—</strong><small data-stat-status>—</small></article>
-<article class="dash-card"><span class="kicker">Subscription</span><strong data-stat-plan>—</strong><small data-stat-period>—</small></article>
+<article class="dash-card"><span class="kicker">Product access</span><strong>Free</strong><small>All workspaces enabled</small></article>
 <article class="dash-card"><span class="kicker">Connected devices</span><strong data-stat-devices>—</strong><small>Registered terminals</small></article>
 <article class="dash-card"><span class="kicker">Your access</span><strong data-stat-role>—</strong><small>Restaurant membership</small></article>
 </div>
@@ -71,20 +68,15 @@
 <div><span>Currency</span><strong data-detail-currency>—</strong></div><div><span>Time zone</span><strong data-detail-timezone>—</strong></div>
 <div><span>Restaurant ID</span><strong data-detail-id>—</strong></div><div><span>Created</span><strong data-detail-created>—</strong></div>
 </div></section>
-<section class="dash-section"><h2>Subscription overview</h2><div class="detail-list">
-<div><span>Current plan</span><strong data-sub-plan>—</strong></div><div><span>Subscription status</span><strong data-sub-status>—</strong></div>
-<div><span>Valid until</span><strong data-sub-until>—</strong></div><div><span>Device / staff allowance</span><strong data-sub-limits>—</strong></div>
-</div><p class="muted" data-sub-description></p></section>
+
 </div>
-<section class="dash-section"><h2>Your POS workspaces</h2><p class="muted">Open the workspace allowed for your restaurant role and subscription.</p><div class="pos-grid" data-pos-grid></div></section>
-<section class="dash-section"><h2>Plans and pricing</h2><p class="muted">INR pricing per outlet. Annual billing includes two months free. Your free 3-day trial includes all POS features and starts on first Google sign-in. After it expires, choose a paid plan and access resumes after payment verification.</p><div class="plan-grid" data-plan-grid></div>
-<form data-checkout-form hidden><input type="hidden" name="plan_id"><label for="billing-period">Billing period</label><select class="dash-select" id="billing-period" name="billing_period"><option value="monthly">Monthly</option><option value="annual">Annual</option></select><p class="muted" data-checkout-price></p><button type="submit">Continue to secure payment</button></form>
-</section>
+<section class="dash-section"><h2>Your POS workspaces</h2><p class="muted">All four workspaces are available to your restaurant team.</p><div class="pos-grid" data-pos-grid></div></section>
+
 <section class="dash-section"><h2>Registered POS devices</h2><div class="device-list" data-device-list><p class="muted">No devices registered yet.</p></div></section><section class="dash-section" id="restaurant-settings"><h2>Restaurant settings</h2><p class="muted">Update your restaurant profile and regional settings. Only owners and managers can edit these details.</p><form data-restaurant-settings-form><label for="settings-restaurant-name">Restaurant name</label><input id="settings-restaurant-name" name="name" minlength="2" maxlength="120" required><label for="settings-timezone">Time zone</label><select class="dash-select" id="settings-timezone" name="timezone"><option value="Asia/Kolkata">India Standard Time (IST)</option><option value="Asia/Dubai">Gulf Standard Time</option><option value="UTC">UTC</option></select><label for="settings-currency">Currency</label><select class="dash-select" id="settings-currency" name="currency_code"><option value="INR">INR — Indian Rupee</option><option value="USD">USD — US Dollar</option><option value="AED">AED — UAE Dirham</option></select><p class="dash-notice" data-settings-message role="status" aria-live="polite" hidden></p><button type="submit">Save restaurant settings</button></form></section>
 </section>
 <footer><a href="privacy.html">Privacy policy</a><a href="mailto:support@funtastikpos.co.in">support@funtastikpos.co.in</a><span>© 2026 Funtastik POS</span></footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="https://checkout.razorpay.com/v1/checkout.js"></script><script src="dashboard.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="dashboard.js"></script>
 <script>document.querySelectorAll("[data-signout]").forEach(button=>button.addEventListener("click",async()=>{const c=window.funtastikDashboardClient;if(c)await c.auth.signOut();window.location.href="login.html";}));</script>
 
 </body></html>

@@ -11,7 +11,6 @@ import '../data/order_repository.dart';
 import '../data/advanced_billing_repository.dart';
 import '../services/receipt_service.dart';
 import '../services/thermal_print_service.dart';
-import '../services/razorpay_payment_gateway.dart';
 
 class OrdersPage extends StatefulWidget {
   const OrdersPage({super.key, required this.actor});
@@ -26,8 +25,6 @@ class _OrdersPageState extends State<OrdersPage> {
   final advancedBilling = AdvancedBillingRepository(AppDatabase.instance);
   final receiptService = ReceiptService();
   final thermalPrintService = ThermalPrintService();
-  RazorpayPaymentGateway? _refundGateway;
-  RazorpayPaymentGateway get refundGateway => _refundGateway ??= RazorpayPaymentGateway();
   List<Map<String, Object?>> orders = [];
   bool loading = true;
   String? error;
@@ -38,7 +35,6 @@ class _OrdersPageState extends State<OrdersPage> {
 
   @override
   void dispose() {
-    _refundGateway?.dispose();
     super.dispose();
   }
 
@@ -222,120 +218,6 @@ class _OrdersPageState extends State<OrdersPage> {
       ));
     } finally {
       if (mounted) setState(() => updating.remove(orderId));
-    }
-  }
-
-  Future<void> _refundRazorpayPayment(
-    Map<String, Object?> order,
-    Map<String, Object?> payment,
-    int remainingPaise,
-  ) async {
-    final details = await showDialog<Map<String, Object?>>(
-      context: context,
-      builder: (_) => _RazorpayRefundDialog(
-        maxRefundablePaise: remainingPaise,
-        showAmounts: canViewBillAmounts,
-      ),
-    );
-    if (details == null || !mounted) return;
-    final paymentId = payment['id'] as String;
-    final intentId = payment['provider_intent_id'] as String?;
-    if (intentId == null || intentId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This online payment is missing its secure refund reference.')),
-      );
-      return;
-    }
-    final key = RazorpayPaymentGateway.newIdempotencyKey();
-    final amount = details['amount_paise'] as int;
-    final reason = details['reason'] as String;
-    final messenger = ScaffoldMessenger.of(context);
-    setState(() => updating.add(order['id'] as String));
-    try {
-      await repository.recordRazorpayRefund(
-        actor: widget.actor, paymentId: paymentId, amountPaise: amount,
-        reason: reason, idempotencyKey: key, status: 'pending',
-      );
-      final response = await refundGateway.refund(
-        intentId: intentId, amountPaise: amount, reason: reason,
-        idempotencyKey: key,
-      );
-      final status = response['status'];
-      if (!['pending', 'processed', 'failed'].contains(status)) {
-        throw const FormatException('Refund service returned an unknown status.');
-      }
-      await repository.recordRazorpayRefund(
-        actor: widget.actor, paymentId: paymentId, amountPaise: amount,
-        reason: reason, idempotencyKey: key, status: status as String,
-        providerRefundId: response['refund_id'] as String?,
-      );
-      await refresh(showLoading: false);
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text(
-        status == 'processed' && canViewBillAmounts ? 'Razorpay refund processed: ${money(amount)}' :
-        status == 'processed' ? 'Razorpay refund processed.' :
-        status == 'pending' ? 'Razorpay refund submitted and is pending confirmation.' :
-        'Razorpay refund failed. Review the payment before retrying.',
-      )));
-    } catch (e) {
-      if (mounted) messenger.showSnackBar(SnackBar(
-        content: Text('Refund remains reserved for safe retry: $e'),
-      ));
-    } finally {
-      if (mounted) setState(() => updating.remove(order['id'] as String));
-    }
-  }
-
-  Future<void> _checkRazorpayRefundStatus(
-    Map<String, Object?> order,
-    Map<String, Object?> payment,
-    Map<String, Object?> refund,
-  ) async {
-    final intentId = payment['provider_intent_id'] as String?;
-    if (intentId == null || intentId.isEmpty) return;
-    final key = refund['idempotency_key'] as String;
-    final messenger = ScaffoldMessenger.of(context);
-    setState(() => updating.add(order['id'] as String));
-    try {
-      // A pending refund must be checked against the webhook-reconciled
-      // ledger. Do not POST another refund merely to refresh its status.
-      final remoteRefunds = await refundGateway.listRefunds(intentId: intentId);
-      Map<String, dynamic>? remote;
-      for (final row in remoteRefunds) {
-        if (row['idempotency_key'] == key) {
-          remote = row;
-          break;
-        }
-      }
-      if (remote == null) {
-        if (mounted) messenger.showSnackBar(const SnackBar(
-          content: Text('Refund is still awaiting provider confirmation.'),
-        ));
-        return;
-      }
-      final status = remote['status'];
-      if (!['pending', 'processed', 'failed'].contains(status)) {
-        throw const FormatException('Refund status service returned an unknown state.');
-      }
-      await repository.recordRazorpayRefund(
-        actor: widget.actor, paymentId: payment['id'] as String,
-        amountPaise: remote['amount_paise'] as int,
-        reason: remote['reason'] as String,
-        idempotencyKey: key, status: status as String,
-        providerRefundId: remote['razorpay_refund_id'] as String?,
-      );
-      await refresh(showLoading: false);
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text(
-        status == 'processed' && canViewBillAmounts ? 'Refund confirmed: ${money(remote['amount_paise'])}' :
-        status == 'processed' ? 'Refund confirmed.' :
-        status == 'pending' ? 'Refund is still pending confirmation.' :
-        'Refund failed at the provider. You can now submit a new attempt.',
-      )));
-    } catch (e) {
-      if (mounted) messenger.showSnackBar(SnackBar(
-        content: Text('Could not check refund status: $e'),
-      ));
-    } finally {
-      if (mounted) setState(() => updating.remove(order['id'] as String));
     }
   }
 
@@ -733,35 +615,6 @@ class _OrdersPageState extends State<OrdersPage> {
       final payments = canViewBillAmounts
           ? await repository.getOrderPayments(id, actor: widget.actor)
           : <Map<String, Object?>>[];
-      var paymentRefunds = canViewBillAmounts
-          ? await repository.getPaymentRefundRecords(id, actor: widget.actor)
-          : <Map<String, Object?>>[];
-      // Webhooks reconcile the cloud ledger. Pull that authoritative status
-      // into SQLite when an owner/manager opens the order, so a completed
-      // refund does not remain locally stuck at "pending".
-      if (canViewBillAmounts && ['owner', 'manager'].contains(widget.actor.user.role)) {
-        for (final payment in payments.where((p) => p['payment_provider'] == 'razorpay')) {
-          final intentId = payment['provider_intent_id'] as String?;
-          if (intentId == null || intentId.isEmpty) continue;
-          try {
-            final remoteRefunds = await refundGateway.listRefunds(intentId: intentId);
-            for (final remote in remoteRefunds) {
-              await repository.recordRazorpayRefund(
-                actor: widget.actor, paymentId: payment['id'] as String,
-                amountPaise: remote['amount_paise'] as int,
-                reason: remote['reason'] as String,
-                idempotencyKey: remote['idempotency_key'] as String,
-                status: remote['status'] as String,
-                providerRefundId: remote['razorpay_refund_id'] as String?,
-              );
-            }
-          } catch (_) {
-            // Preserve local history if the terminal is offline or the cloud
-            // status endpoint is temporarily unavailable.
-          }
-        }
-        paymentRefunds = await repository.getPaymentRefundRecords(id, actor: widget.actor);
-      }
       final splitBills = (canViewBillAmounts || canCollectPayments)
           ? await advancedBilling.getSplitBills(id, actor: widget.actor)
           : <Map<String, Object?>>[];
@@ -825,42 +678,15 @@ class _OrdersPageState extends State<OrdersPage> {
                 const Divider(),
                 const Text('PAYMENTS', style: TextStyle(fontWeight: FontWeight.bold)),
                 if (payments.isEmpty) const Text('No payments recorded.'),
-                for (final payment in payments) ...[
-                  Builder(builder: (context) {
-                    final paymentRefundRows = paymentRefunds.where((r) => r['payment_id'] == payment['id']).toList();
-                    final reserved = paymentRefundRows.where((r) => r['status'] == 'pending' || r['status'] == 'processed')
-                      .fold<int>(0, (sum, r) => sum + (r['amount_paise'] as int));
-                    final remaining = (payment['amount_paise'] as int) - reserved;
-                    return Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [
-                          Expanded(child: Text(
-                            (payment['payment_provider'] == 'razorpay' ? 'RAZORPAY' : label(payment['payment_method'] as String)) +
-                            (canViewBillAmounts ? ' • ${money(payment['amount_paise'])}' : '') + ' • ' + label(payment['status'] as String))),
-                          if (['owner', 'manager'].contains(widget.actor.user.role) &&
-                              payment['payment_provider'] == 'razorpay' && remaining >= 100 &&
-                              payment['status'] == 'captured')
-                            TextButton(onPressed: updating.contains(id) ? null : () {
-                              Navigator.pop(dialogContext, 'razorpay_refund:${payment['id']}');
-                            }, child: const Text('Refund')),
-                        ]),
-                        for (final refund in paymentRefundRows)
-                          Padding(padding: const EdgeInsets.only(left: 12, top: 2), child: Row(children: [
-                            Expanded(child: Text(
-                              (canViewBillAmounts ? 'Refund ${money(refund['amount_paise'])}' : 'Refund') +
-                              ' • ${label(refund['status'] as String)}',
-                            )),
-                            if (['owner', 'manager'].contains(widget.actor.user.role) &&
-                                (refund['status'] == 'pending' || refund['status'] == 'failed'))
-                              TextButton(onPressed: updating.contains(id) ? null : () {
-                                Navigator.pop(dialogContext, 'razorpay_retry:${refund['id']}');
-                              }, child: Text(refund['status'] == 'pending'
-                                ? 'Check status' : 'Retry new attempt')),
-                          ])),
-                      ],
-                    ));
-                  }),
-                ],
+                for (final payment in payments)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Text(
+                      label(payment['payment_method'] as String) +
+                      (canViewBillAmounts ? ' • ${money(payment['amount_paise'])}' : '') +
+                      ' • ' + label(payment['status'] as String),
+                    ),
+                  ),
                 const Divider(),
                 if (canViewBillAmounts) ...[
                   _totalRow('Subtotal', money(order['subtotal_paise'])),
@@ -869,7 +695,6 @@ class _OrdersPageState extends State<OrdersPage> {
                   _totalRow('Service charge', money(order['service_charge_paise'])),
                   _totalRow('Total', money(order['total_paise'])),
                   _totalRow('Paid', money(order['paid_paise'])),
-                  _totalRow('Refunded', money(payments.where((p) => p['status'] == 'refunded').fold<int>(0, (sum, p) => sum + (p['amount_paise'] as int)))),
                   _totalRow('Balance', money((order['total_paise'] as int) - (order['paid_paise'] as int))),
                 ],
                 if (receiptHistory.isNotEmpty) ...[
@@ -925,8 +750,7 @@ class _OrdersPageState extends State<OrdersPage> {
               ),
             ],
             if (['owner', 'manager'].contains(widget.actor.user.role) &&
-                order['payment_status'] == 'paid' &&
-                payments.every((p) => p['payment_provider'] != 'razorpay'))
+                order['payment_status'] == 'paid')
               TextButton.icon(
                 onPressed: () => Navigator.pop(dialogContext, 'refund'),
                 icon: const Icon(Icons.currency_exchange),
@@ -942,31 +766,7 @@ class _OrdersPageState extends State<OrdersPage> {
       // can trigger Flutter's inherited-element deactivation assertion.
       if (detailsAction == 'refund' && mounted) {
         await _refundOrder(order);
-      } else if (detailsAction is String && detailsAction.startsWith('razorpay_refund:') && mounted) {
-        final paymentId = detailsAction.substring('razorpay_refund:'.length);
-        final payment = payments.firstWhere((p) => p['id'] == paymentId);
-        final savedRefunds = paymentRefunds.where((r) => r['payment_id'] == paymentId);
-        final reserved = savedRefunds.where((r) => r['status'] == 'pending' || r['status'] == 'processed')
-          .fold<int>(0, (sum, r) => sum + (r['amount_paise'] as int));
-        await _refundRazorpayPayment(order, payment, (payment['amount_paise'] as int) - reserved);
-      } else if (detailsAction is String && detailsAction.startsWith('razorpay_retry:') && mounted) {
-        final refundId = detailsAction.substring('razorpay_retry:'.length);
-        final refund = paymentRefunds.firstWhere((r) => r['id'] == refundId);
-        final payment = payments.firstWhere((p) => p['id'] == refund['payment_id']);
-        if (refund['status'] == 'pending') {
-          await _checkRazorpayRefundStatus(order, payment, refund);
-        } else if (refund['status'] == 'failed') {
-          final paymentRefundRows = paymentRefunds.where((r) => r['payment_id'] == payment['id']);
-          final reserved = paymentRefundRows
-            .where((r) => r['status'] == 'pending' || r['status'] == 'processed')
-            .fold<int>(0, (sum, r) => sum + (r['amount_paise'] as int));
-          final remaining = (payment['amount_paise'] as int) - reserved;
-          if (remaining >= 100) {
-            // A definitive failure releases its reservation. A new attempt
-            // gets a fresh idempotency key and explicit amount/reason review.
-            await _refundRazorpayPayment(order, payment, remaining);
-          }
-        }
+
       }
     } catch (e) {
       if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.toString())));
@@ -1194,68 +994,3 @@ class _RefundReasonDialogState extends State<_RefundReasonDialog> {
     );
   }
 }
-class _RazorpayRefundDialog extends StatefulWidget {
-  const _RazorpayRefundDialog({
-    required this.maxRefundablePaise,
-    required this.showAmounts,
-  });
-  final int maxRefundablePaise;
-  final bool showAmounts;
-
-  @override
-  State<_RazorpayRefundDialog> createState() => _RazorpayRefundDialogState();
-}
-
-class _RazorpayRefundDialogState extends State<_RazorpayRefundDialog> {
-  final amount = TextEditingController();
-  final reason = TextEditingController();
-
-  @override
-  void dispose() {
-    amount.dispose();
-    reason.dispose();
-    super.dispose();
-  }
-
-  int? _parsePaise(String value) {
-    final parts = value.trim().split('.');
-    if (parts.length > 2 || parts.first.isEmpty ||
-        (parts.length == 2 && (parts[1].isEmpty || parts[1].length > 2))) return null;
-    final rupees = int.tryParse(parts.first);
-    if (rupees == null || rupees < 0 || rupees > 90000000000000) return null;
-    final fraction = parts.length == 1 ? 0 : int.tryParse(parts[1].padRight(2, '0'));
-    if (fraction == null) return null;
-    return rupees * 100 + fraction;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final parsed = _parsePaise(amount.text);
-    final cleanReason = reason.text.trim();
-    final valid = parsed != null && parsed >= 100 &&
-        parsed <= widget.maxRefundablePaise && cleanReason.isNotEmpty;
-    return AlertDialog(
-      title: const Text('Razorpay refund'),
-      content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 420),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (widget.showAmounts)
-            Text('Remaining refundable amount: ₹${(widget.maxRefundablePaise / 100).toStringAsFixed(2)}'),
-          const SizedBox(height: 12),
-          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Refund amount (₹)', border: OutlineInputBorder())),
-          const SizedBox(height: 10),
-          TextField(controller: reason, maxLength: 500, onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Reason', border: OutlineInputBorder())),
-          const Text('A pending status is not a completed bank reversal.'),
-        ])),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: valid ? () => Navigator.pop(context, {
-          'amount_paise': parsed, 'reason': cleanReason,
-        }) : null, child: const Text('Submit refund')),
-      ],
-    );
-  }
-}
-

@@ -7,22 +7,6 @@
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
       })
     : null;
-  const pendingPlanKey = "funtastik.pendingPlanCode";
-  const validPlanCode = value => /^[a-z0-9_]{2,40}$/.test(String(value || ""));
-  function rememberSelectedPlan() {
-    const selected = new URLSearchParams(window.location.search).get("plan");
-    if (validPlanCode(selected)) {
-      try { window.localStorage.setItem(pendingPlanKey, selected); } catch (_) {}
-    }
-  }
-  function pendingPlan() {
-    try {
-      const value = window.localStorage.getItem(pendingPlanKey);
-      return validPlanCode(value) ? value : "";
-    } catch (_) { return ""; }
-  }
-  rememberSelectedPlan();
-
   function showMessage(host, text) {
     const notice = host?.querySelector("[data-message]");
     if (notice) { notice.textContent = text; notice.hidden = !text; }
@@ -42,8 +26,6 @@
     if (error) throw error;
     if (!data.session) throw new Error("Google sign-in did not return an active session.");
     const destination = new URL("dashboard.html", window.location.href);
-    const selectedPlan = pendingPlan();
-    if (selectedPlan) destination.searchParams.set("plan", selectedPlan);
     window.location.replace(destination.href);
   }
 
@@ -54,7 +36,6 @@
         showMessage(host, "Google sign-in is not configured. Check the Supabase URL and publishable key.");
         return;
       }
-      rememberSelectedPlan();
       button.disabled = true;
       const original = button.textContent;
       button.textContent = "Connecting to Google…";
