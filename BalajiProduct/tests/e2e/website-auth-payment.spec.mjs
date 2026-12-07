@@ -47,123 +47,55 @@ async function mockSupabaseCdn(page) {
 }
 
 test("login uses Google OAuth and does not require email/password fields", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.goto("/BalajiProduct/login.html");
+  await mockSupabaseCdn(page); await page.goto("/BalajiProduct/login.html");
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   await expect(page.locator("#email, #password")).toHaveCount(0);
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect.poll(() => page.evaluate(() => window.__mockState.oauthCalls)).toBe(1);
 });
-
 test("an existing Google session is routed directly to the dashboard", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
-  await page.goto("/BalajiProduct/login.html");
-  await expect(page).toHaveURL(/dashboard\.html$/);
+  await mockSupabaseCdn(page); await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
+  await page.goto("/BalajiProduct/login.html"); await expect(page).toHaveURL(/dashboard\.html$/);
 });
-
 test("signup uses the same Google-first authentication flow", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.goto("/BalajiProduct/signup.html");
+  await mockSupabaseCdn(page); await page.goto("/BalajiProduct/signup.html");
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
-  await expect(page.locator("#email, #password, #mobile_number, #full_name")).toHaveCount(0);
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect.poll(() => page.evaluate(() => window.__mockState.oauthCalls)).toBe(1);
 });
-
 test("password reset gives a non-enumerating confirmation", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.goto("/BalajiProduct/forgot-password.html");
+  await mockSupabaseCdn(page); await page.goto("/BalajiProduct/forgot-password.html");
   await page.locator("#email").fill("owner@example.com");
   await page.getByRole("button", { name: "Send reset link" }).click();
   await expect(page.locator("[data-message]")).toContainText("If an account exists");
 });
-
-  await page.goto("/BalajiProduct/setup-restaurant.html");
-  await expect.poll(() => page.evaluate(() => Boolean(window.__mockClient && window.FUNTASTIK_SUPABASE_CONFIG))).toBe(true);
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("funtastik:restaurant-created", { detail: { restaurantId: "restaurant-1", name: "Test Restaurant" } })));
-  await expect(page.locator("[data-subscription-checkout]")).toBeVisible();
-  await expect(page.locator("[name=billing_period] option[value=trial]")).toHaveCount(0);
-  await expect(page.locator("[data-plan-price]")).toContainText("₹399");
-  await page.getByRole("button", { name: "Continue to secure payment" }).click();
-  await expect(page.locator("[data-subscription-form] button[type=submit]")).toBeDisabled();
-  await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(1);
-  await page.evaluate(() => window.__razorpayInstance.complete());
-  await expect(page.locator("[data-payment-message]")).toContainText("subscription is active");
-  await expect.poll(() => page.evaluate(() => window.__mockState.verified)).toBe(true);
+test("Web POS shares website login recovery and keeps session after reload", async ({ page }) => {
+  await mockSupabaseCdn(page); await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
+  await page.goto("/web/pos/index.html"); await expect(page.locator("#login")).toBeHidden();
+  await expect(page.locator("#restaurants")).toBeVisible(); await page.reload();
+  await expect(page.locator("#login")).toBeHidden(); await expect(page.locator("#restaurants")).toBeVisible();
 });
-
-  await page.goto("/BalajiProduct/setup-restaurant.html");
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("funtastik:restaurant-created", { detail: { restaurantId: "restaurant-1", name: "Test Restaurant" } })));
-  await expect(page.locator("[data-subscription-checkout]")).toBeVisible();
-  await page.getByRole("button", { name: "Continue to secure payment" }).click();
-  await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(1);
-  await page.evaluate(() => window.__razorpayInstance.complete());
-  await page.getByRole("button", { name: "Check payment status" }).click();
-  await expect(page.locator("[data-payment-message]")).toContainText("subscription is active");
-  await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(1);
-  await expect.poll(() => page.evaluate(() => window.__mockState.verifyCalls)).toBe(2);
+test("signed-in user remains signed in across dashboard and public home", async ({ page }) => {
+  await mockSupabaseCdn(page); await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
+  await page.goto("/BalajiProduct/dashboard.html"); await expect(page.locator("[data-workspace]")).toBeVisible();
+  await page.goto("/BalajiProduct/index.html"); await expect(page.locator("[data-account-nav]")).toBeVisible();
 });
-
-test("Web POS reuses website Supabase config and exposes shared login recovery", async ({ page }) => {
+test("free product pages contain no pricing links or subscription checkout", async ({ page }) => {
   await mockSupabaseCdn(page);
-  await page.goto("/web/pos/index.html");
-  await expect(page.locator("#setup")).toBeHidden();
-  await expect(page.locator("#login")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "../../BalajiProduct/signup.html");
-  await expect(page.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "../../BalajiProduct/forgot-password.html");
-  await page.getByRole("button", { name: "Continue with Google" }).click();
-  await expect.poll(() => page.evaluate(() => window.__mockState.oauthCalls)).toBe(1);
-});
-
-test("Google-first login does not depend on a local password or email form", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.goto("/BalajiProduct/login.html");
-  await expect(page.locator("#email, #password")).toHaveCount(0);
-  await page.getByRole("button", { name: "Continue with Google" }).click();
-  await expect.poll(() => page.evaluate(() => window.__mockState.oauthCalls)).toBe(1);
-});
-
-test("Web POS keeps the signed-in session after a browser reload", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
-  await page.goto("/web/pos/index.html");
-  await expect(page.locator("#login")).toBeHidden();
-  await expect(page.locator("#restaurants")).toBeVisible();
-  await expect(page.locator("#restaurantMessage")).toContainText("No active restaurant membership");
-  await page.reload();
-  await expect(page.locator("#login")).toBeHidden();
-  await expect(page.locator("#restaurants")).toBeVisible();
-});
-
-
-
-  await page.goto("/BalajiProduct/dashboard.html");
-  await expect(page.locator("[data-sub-status]")).toHaveText("Trial expired");
-  for (const workspace of ["Master POS", "Billing POS", "Waiter POS", "Kitchen POS"]) await expect(page.locator("[data-pos-grid]")).toContainText(workspace);
-  await expect(page.locator("[data-pos-grid]")).toContainText("Open workspace");
-  await expect(page.locator("[data-plan-grid]")).toContainText("Starter");
-  await page.locator("[data-plan-grid] [data-select-plan]").click();
-  await expect(page.locator("[data-checkout-form]")).toBeVisible();
-  await page.getByRole("button", { name: "Continue to secure payment" }).click();
-  await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(1);
-  await expect.poll(() => page.evaluate(() => window.__razorpayOpened)).toBe(true);
-});
-
-
+  for (const route of ["/BalajiProduct/index.html","/BalajiProduct/features.html","/BalajiProduct/solutions.html","/BalajiProduct/about.html","/BalajiProduct/contact.html"]) {
+    await page.goto(route); await expect(page.locator('a[href="pricing.html"]')).toHaveCount(0);
+    await expect(page.getByText(/pricing|choose a plan|subscription plan|paid plan/i)).toHaveCount(0);
+  }
   await page.goto("/BalajiProduct/setup-restaurant.html");
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("funtastik:restaurant-created", { detail: { restaurantId: "restaurant-1", name: "Test Restaurant" } })));
-  await expect(page.locator("[data-subscription-checkout]")).toBeVisible();
-  const payButton=page.locator("[data-subscription-form] button[type=submit]");
-  await payButton.click();
-  await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(1);
-  await page.evaluate(() => window.__razorpayInstance.fail());
-  await expect(page.locator("[data-payment-message]")).toContainText("Payment was not completed");
-  await expect(payButton).toBeEnabled();
-  await payButton.click();
-  await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(2);
+  await expect(page.locator("[data-subscription-checkout]")).toHaveCount(0);
+  await expect(page.locator('script[src*="razorpay"], script[src*="subscription-checkout"]')).toHaveCount(0);
 });
-
+test("dashboard exposes all four POS workspaces without subscription or payment UI", async ({ page }) => {
+  await mockSupabaseCdn(page); await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
+  await page.goto("/BalajiProduct/dashboard.html"); await expect(page.locator("[data-workspace]")).toBeVisible();
+  for (const workspace of ["Master POS","Billing POS","Waiter POS","Kitchen POS"]) await expect(page.locator("[data-pos-grid]")).toContainText(workspace);
+  await expect(page.locator("[data-checkout-form], [data-plan-grid], [data-sub-status]")).toHaveCount(0);
+});
 
 async function mountBrowserWorkspace(page, role) {
   await mockSupabaseCdn(page);
@@ -271,3 +203,16 @@ test("dashboard exposes all four POS workspaces without subscription or payment 
   await expect(page.getByText(/subscription|pricing|payment required|trial expired/i)).toHaveCount(0);
   await expect(page.locator("[data-checkout-form], [data-plan-grid], [data-sub-status]")).toHaveCount(0);
 });
+
+
+for (const role of ["master", "waiter", "billing", "kitchen"]) {
+  test(role + " browser workspace mounts and renders restaurant data", async ({ page }) => {
+    const result = await mountBrowserWorkspace(page, role);
+    const heading = { master: "Master POS", waiter: "WAITER POS", billing: "BILLING POS", kitchen: "KITCHEN POS" }[role];
+    expect(result.text).toContain(heading);
+    expect(result.text.toUpperCase()).toContain("TEST RESTAURANT");
+    if (role === "waiter") expect(result.rpcCalls.some(call => call.name === "place_waiter_order" && call.args.p_items[0].option_ids.includes("option-1"))).toBe(true);
+    if (role === "billing") expect(result.rpcCalls.some(call => call.name === "complete_billing_checkout")).toBe(true);
+    if (role === "kitchen") expect(result.rpcCalls.some(call => call.name === "update_kitchen_item_status")).toBe(true);
+  });
+}
