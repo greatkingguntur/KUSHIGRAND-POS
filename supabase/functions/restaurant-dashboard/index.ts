@@ -16,25 +16,10 @@ Deno.serve(async(req:Request)=>{
   const {data:members,error:memberError}=await admin.from("restaurant_memberships")
     .select("restaurant_id,role,permissions").eq("user_id",userData.user.id).eq("status","active");
   if(memberError){console.error("Dashboard membership lookup failed",memberError);return json(500,{error:"restaurant_lookup_failed"});}
-  let memberships=members??[];
-  if(!memberships.length){
-    // Create the initial private workspace; this never creates a trial or subscription.
-    const {error:provisionError}=await admin.rpc("provision_free_restaurant_workspace",{
-      p_user_id:userData.user.id,
-      p_restaurant_name:"My Restaurant"
-    });
-    if(provisionError){
-      console.error("Free workspace provisioning failed",provisionError);
-      return json(503,{error:"first_login_workspace_unavailable"});
-    }
-    const {data:createdMemberships,error:createdMembershipError}=await admin.from("restaurant_memberships")
-      .select("restaurant_id,role,permissions").eq("user_id",userData.user.id).eq("status","active");
-    if(createdMembershipError){
-      console.error("First-login membership lookup failed",createdMembershipError);
-      return json(500,{error:"restaurant_lookup_failed"});
-    }
-    memberships=createdMemberships??[];
-  }
+  // A Google-authenticated account starts with its own account dashboard.
+  // The owner explicitly creates a restaurant profile; never silently create
+  // a placeholder restaurant during login or dashboard loading.
+  const memberships=members??[];
   const ids=memberships.map((m:any)=>m.restaurant_id);
   // Keep the dashboard's restaurant lookup compatible with production schemas
   // that may not yet expose optional profile columns in PostgREST's schema cache.
