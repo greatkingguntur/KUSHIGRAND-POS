@@ -24,16 +24,31 @@ async function start(){
     window.location.replace("login.html?next="+encodeURIComponent(workspace+"-pos.html"));
     return;
   }
-  // Authentication is the only Web POS entry requirement.
-  // No restaurant profile, restaurant lookup, membership, approval,
-  // subscription, or terminal record is required to open a workspace.
+  // Authentication alone opens every workspace. For Master POS, resolve an
+  // existing active membership opportunistically so authorised operations can
+  // load without forcing restaurant creation or blocking workspace access.
   root.dataset.restaurantId="";
   root.dataset.membershipRole="account";
   root.dataset.restaurantName="";
+  if(workspace==="master"){
+    const {data:memberships,error:membershipError}=await client
+      .from("restaurant_memberships")
+      .select("restaurant_id,role,restaurants(name)")
+      .eq("user_id",data.session.user.id)
+      .eq("status","active");
+    if(!membershipError&&memberships?.length===1){
+      const membership=memberships[0];
+      root.dataset.restaurantId=membership.restaurant_id;
+      root.dataset.membershipRole=membership.role;
+      root.dataset.restaurantName=membership.restaurants?.name||"Restaurant workspace";
+    }else if(!membershipError&&memberships?.length>1){
+      root.dataset.masterMembershipCount=String(memberships.length);
+    }
+  }
   const name=root.querySelector("[data-workspace-restaurant]");
-  if(name)name.textContent="Web POS workspace";
+  if(name)name.textContent=root.dataset.restaurantName||"Master POS";
   const role=root.querySelector("[data-workspace-role]");
-  if(role)role.textContent="Signed-in account";
+  if(role)role.textContent=root.dataset.restaurantId?(root.dataset.membershipRole||"Member"):"Signed-in account";
   const plan=root.querySelector("[data-workspace-plan]");
   if(plan)plan.textContent="Free access";
   showWorkspace();
