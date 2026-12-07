@@ -1,3 +1,4 @@
+import { validateMenuCategory, validateMenuItem } from "./menu-policy.js";
 function requireRestaurantId(restaurantId) {
   if (!restaurantId || typeof restaurantId !== "string") throw new Error("A restaurant context is required.");
 }
@@ -61,8 +62,8 @@ export async function loadMenu(client, restaurantId, { includeUnavailable = fals
 
 export async function saveMenuCategory(client, restaurantId, category) {
   requireRestaurantId(restaurantId);
+  const categoryError=validateMenuCategory(category);if(categoryError)throw new Error(categoryError);
   const payload = { restaurant_id: restaurantId, name: String(category.name || "").trim(), sort_order: category.sort_order ?? 0, is_active: category.is_active ?? true };
-  if (!payload.name) throw new Error("Category name is required.");
   const query = category.id
     ? client.from("menu_categories").update(payload).eq("id", category.id).eq("restaurant_id", restaurantId)
     : client.from("menu_categories").insert(payload);
@@ -73,8 +74,8 @@ export async function saveMenuCategory(client, restaurantId, category) {
 
 export async function saveMenuItem(client, restaurantId, item) {
   requireRestaurantId(restaurantId);
+  const itemError=validateMenuItem(item);if(itemError)throw new Error(itemError);
   const price = Number(item.price_paise);
-  if (!String(item.name || "").trim() || !Number.isSafeInteger(price) || price < 0) throw new Error("Enter a valid item name and price.");
   const payload = {
     restaurant_id: restaurantId, category_id: item.category_id || null,
     name: String(item.name).trim(), description: String(item.description || ""),
