@@ -64,7 +64,7 @@ test("shows payment recovery immediately when gateway order creation fails",asyn
    auth:{getSession:async()=>({data:{session:window.__authSession||null},error:null}),signInWithPassword:async()=>{window.__authSession=session;return {data:{session},error:null};},getUser:async()=>({data:{user},error:null}),signInWithOAuth:async()=>({error:null}),signOut:async()=>({error:null}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},
    from:table=>query(table),channel:()=>({on(){return this;},subscribe(){return this;}}),removeChannel:async()=>({}),
    rpc:async(name)=>({data:name==="restaurant_has_app_entitlement"?true:null,error:null}),
-   functions:{invoke:async(name,{body})=>body.action==="create_order"?{data:{error:"temporary_gateway_failure"},error:{message:"Gateway order request failed"}}:{data:null,error:null}}
+   functions:{invoke:async(name,{body})=>{if(body.action==="create_order"){window.__recoveryCalls=(window.__recoveryCalls||0)+1;if(window.__recoveryCalls===1)return {data:{error:"temporary_gateway_failure"},error:{message:"Gateway order request failed"}};return {data:{status:"captured",intent_id:"intent-1"},error:null};}return {data:null,error:null};}}
   };
  });
  await page.route("**/functions/v1/web-pos-terminal",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({device_id:"device-1",device_token:"x".repeat(64),expires_at:"2026-12-08T00:00:00Z"})}));
@@ -76,6 +76,11 @@ test("shows payment recovery immediately when gateway order creation fails",asyn
  await bill.locator("select").nth(1).selectOption("upi");await bill.locator('input[aria-label="Payment amount in rupees"]').fill("50.00");
  await bill.getByRole("button",{name:"Complete checkout"}).click();
  await expect(bill).toContainText("temporary_gateway_failure");
- await expect(bill.getByRole("button",{name:"Reconcile pending payment"})).toBeVisible();
+ const reconcile=bill.getByRole("button",{name:"Reconcile pending payment"});
+ await expect(reconcile).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>Boolean(localStorage.getItem("funtastik.webpos.pending-checkout.restaurant-1")))).toBe(true);
+ await reconcile.click();
+ await expect(bill).toContainText("Previously captured payment reconciled and bill completed.");
+ await expect(reconcile).toBeHidden();
+ await expect.poll(()=>page.evaluate(()=>window.__recoveryCalls)).toBe(2);
 });
