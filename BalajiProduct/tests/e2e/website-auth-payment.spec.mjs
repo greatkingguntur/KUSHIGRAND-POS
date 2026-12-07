@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 const mockSupabase = `
-window.__mockState = { session: localStorage.getItem("mock-auth-session") ? { access_token: "test-token", user: { id: "user-1", email: "owner@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" } } : null, confirmed: localStorage.getItem("mock-unconfirmed") !== "1", orderCalls: 0, verified: false, verifyCalls: 0, failFirstVerify: localStorage.getItem("mock-fail-first-verify") === "1" };
+window.__mockState = { session: localStorage.getItem("mock-auth-session") ? { access_token: "test-token", user: { id: "user-1", email: "owner@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" } } : null, confirmed: localStorage.getItem("mock-unconfirmed") !== "1",  };
 window.__mockClient = {
   auth: {
     getSession: async () => ({ data: { session: window.__mockState.session }, error: null }),
@@ -30,11 +30,7 @@ window.__mockClient = {
   },
   functions: {
     invoke: async (name, { body }) => {
-      if (name === "restaurant-dashboard") window.__mockState.dashboardCalls = (window.__mockState.dashboardCalls || 0) + 1;
-      if (body.action === "plans") return { data: { restaurants: [{ restaurant_id: "restaurant-1", restaurants: { name: "Test Restaurant", status: "active" } }], plans: [{ id: "starter-id", code: "starter", name: "Starter", trial_days: 3, trial_price_paise: 0, monthly_price_paise: 39900, annual_price_paise: 399000 }] }, error: null };
-      if (body.action === "create_order") { window.__mockState.orderCalls++; return { data: { order_id: "order_test_1", amount: body.billing_period === "annual" ? 399000 : 39900, currency: "INR", key_id: "rzp_test_key", plan_id: "starter-id", billing_period: body.billing_period }, error: null }; }
-      if (body.action === "verify_payment") { window.__mockState.verifyCalls++; if (window.__mockState.failFirstVerify && window.__mockState.verifyCalls === 1) return { data: null, error: { message: "Temporary verification failure" } }; window.__mockState.verified = true; return { data: { status: "active", subscription_id: "subscription-1" }, error: null }; }
-      if (name === "restaurant-dashboard" || body.action === "dashboard") return { data: { restaurants: [{ restaurant_id: "restaurant-1", role: "owner", restaurants: { id: "restaurant-1", name: "Test Restaurant", status: "active", currency_code: "INR", timezone: "Asia/Kolkata", created_at: "2026-01-01T00:00:00Z" } }], subscriptions: localStorage.getItem("mock-active-subscription") === "1" ? [{ restaurant_id: "restaurant-1", status: "active", current_period_ends_at: "2027-01-01T00:00:00Z", subscription_plans: { id: "starter-id", code: "starter", name: "Starter", monthly_price_paise: 39900, annual_price_paise: 399000, max_devices: 2, max_staff: 5, features: { enabled_apps: ["master", "billing", "kitchen"] } } }] : [{ restaurant_id: "restaurant-1", status: "trialing", trial_started_at: "2026-12-07T00:00:00Z", trial_ends_at: localStorage.getItem("mock-expired-trial") === "1" ? "2026-12-06T00:00:00Z" : "2026-12-10T00:00:00Z", subscription_plans: { id: "starter-id", code: "starter", name: "Starter", monthly_price_paise: 39900, annual_price_paise: 399000, max_devices: 2, max_staff: 5, features: { enabled_apps: ["master", "billing", "kitchen"] } } }], plans: [{ id: "starter-id", code: "starter", name: "Starter", description: "Core restaurant operations", trial_days: 3, trial_price_paise: 0, monthly_price_paise: 39900, annual_price_paise: 399000, max_devices: 2, max_staff: 5, features: { enabled_apps: ["master", "billing", "kitchen"] } }], devices: [] }, error: null };
+      if (name === "restaurant-dashboard") window.__mockState.dashboardCalls = (window.__mockState.dashboardCalls || 0) + 1;      if (name === "restaurant-dashboard") return { data: { restaurants: [{ restaurant_id: "restaurant-1", role: "owner", restaurants: { id: "restaurant-1", name: "Test Restaurant", status: "active", currency_code: "INR", timezone: "Asia/Kolkata", created_at: "2026-01-01T00:00:00Z" } }], devices: [] }, error: null };
       return { data: {}, error: null };
     }
   }
@@ -46,10 +42,7 @@ async function mockSupabaseCdn(page) {
   await page.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2", route =>
     route.fulfill({ status: 200, contentType: "text/javascript", body: mockSupabase }));
   await page.route("**/supabase-config.js", route =>
-    route.fulfill({ status: 200, contentType: "text/javascript", body: mockSupabase + "window.FUNTASTIK_SUPABASE_CONFIG={url:'https://test.supabase.co',anonKey:'sb_publishable_test'};" }));
-  await page.route("https://checkout.razorpay.com/v1/checkout.js", route =>
-    route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
-  await page.route("https://esm.sh/@supabase/supabase-js@2.49.8", route =>
+    route.fulfill({ status: 200, contentType: "text/javascript", body: mockSupabase + "window.FUNTASTIK_SUPABASE_CONFIG={url:'https://test.supabase.co',anonKey:'sb_publishable_test'};" }));  await page.route("https://esm.sh/@supabase/supabase-js@2.49.8", route =>
     route.fulfill({ status: 200, contentType: "text/javascript", body: "export const createClient = () => window.__mockClient;" }));
 }
 
@@ -86,19 +79,6 @@ test("password reset gives a non-enumerating confirmation", async ({ page }) => 
   await expect(page.locator("[data-message]")).toContainText("If an account exists");
 });
 
-test("free trial is not offered in Razorpay checkout; paid monthly checkout verifies before activation", async ({ page }) => {
-  page.on("pageerror", error => console.log("BROWSER_PAGE_ERROR: " + error.message));
-  page.on("console", message => { if (message.type() === "error") console.log("BROWSER_CONSOLE_ERROR: " + message.text()); });
-  await mockSupabaseCdn(page);
-  await page.addInitScript(() => {
-    localStorage.setItem("mock-auth-session", "1");
-    window.Razorpay = class {
-      constructor(options) { window.__razorpayOptions = options; window.__razorpayInstance = this; this.handlers = {}; }
-      on(name, handler) { this.handlers[name] = handler; }
-      open() { window.__razorpayOpened = true; }
-      complete() { window.__razorpayOptions.handler({ razorpay_order_id: "order_test_1", razorpay_payment_id: "pay_test_1", razorpay_signature: "a".repeat(64) }); }
-    };
-  });
   await page.goto("/BalajiProduct/setup-restaurant.html");
   await expect.poll(() => page.evaluate(() => Boolean(window.__mockClient && window.FUNTASTIK_SUPABASE_CONFIG))).toBe(true);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("funtastik:restaurant-created", { detail: { restaurantId: "restaurant-1", name: "Test Restaurant" } })));
@@ -113,18 +93,6 @@ test("free trial is not offered in Razorpay checkout; paid monthly checkout veri
   await expect.poll(() => page.evaluate(() => window.__mockState.verified)).toBe(true);
 });
 
-test("paid subscription verification can be retried without creating a second order", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.addInitScript(() => {
-    localStorage.setItem("mock-auth-session", "1");
-    localStorage.setItem("mock-fail-first-verify", "1");
-    window.Razorpay = class {
-      constructor(options) { window.__razorpayOptions = options; window.__razorpayInstance = this; }
-      on() {}
-      open() {}
-      complete() { return window.__razorpayOptions.handler({ razorpay_order_id: "order_test_1", razorpay_payment_id: "pay_test_1", razorpay_signature: "a".repeat(64) }); }
-    };
-  });
   await page.goto("/BalajiProduct/setup-restaurant.html");
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("funtastik:restaurant-created", { detail: { restaurantId: "restaurant-1", name: "Test Restaurant" } })));
   await expect(page.locator("[data-subscription-checkout]")).toBeVisible();
@@ -137,19 +105,6 @@ test("paid subscription verification can be retried without creating a second or
   await expect.poll(() => page.evaluate(() => window.__mockState.verifyCalls)).toBe(2);
 });
 
-test("dashboard loads through the independent dashboard API while checkout is paused", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
-  await page.goto("/BalajiProduct/dashboard.html");
-  await expect(page.locator("[data-workspace]")).toBeVisible();
-  await expect(page.locator("[data-stat-name]")).toHaveText("Test Restaurant");
-  await expect(page.locator("[data-pos-grid]")).toContainText("Billing POS");
-  await expect(page.locator("[data-checkout-form]")).toBeHidden();
-  await expect(page.locator("[data-plan-grid]")).toContainText("Starter");
-  await expect(page.locator("[data-checkout-form]")).toBeHidden();
-  const calls = await page.evaluate(() => window.__mockState.dashboardCalls || 0);
-  expect(calls).toBeGreaterThan(0);
-});
 test("Web POS reuses website Supabase config and exposes shared login recovery", async ({ page }) => {
   await mockSupabaseCdn(page);
   await page.goto("/web/pos/index.html");
@@ -181,40 +136,8 @@ test("Web POS keeps the signed-in session after a browser reload", async ({ page
   await expect(page.locator("#restaurants")).toBeVisible();
 });
 
-test("free trial unlocks all four POS workspaces regardless of the selected paid plan", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
-  await page.goto("/BalajiProduct/dashboard.html");
-  await expect(page.locator("[data-sub-status]")).toHaveText("trialing");
-  await expect(page.locator("[data-pos-grid]")).toContainText("Master POS");
-  await expect(page.locator("[data-pos-grid]")).toContainText("Billing POS");
-  await expect(page.locator("[data-pos-grid]")).toContainText("Waiter POS");
-  await expect(page.locator("[data-pos-grid]")).toContainText("Kitchen POS");
-  await expect(page.locator("[data-sub-description]")).toContainText("free 3-day trial");
-});
 
-test("first-login free trial unlocks every Web POS workspace directly", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
-  for (const workspace of ["master-pos.html", "billing-pos.html", "waiter-pos.html", "kitchen-pos.html"]) {
-    await page.goto("/BalajiProduct/" + workspace);
-    await expect(page.locator("[data-workspace-content]")).toBeVisible();
-    await expect(page.locator("[data-workspace-access-message]")).toBeHidden();
-    expect(await page.evaluate(() => window.__mockState.dashboardCalls)).toBe(1);
-  }
-});
 
-test("expired trial retains full development access while keeping paid checkout available", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.addInitScript(() => {
-    localStorage.setItem("mock-auth-session", "1");
-    localStorage.setItem("mock-expired-trial", "1");
-    window.Razorpay = class {
-      constructor(options) { window.__razorpayOptions = options; }
-      open() { window.__razorpayOpened = true; }
-      on() {}
-    };
-  });
   await page.goto("/BalajiProduct/dashboard.html");
   await expect(page.locator("[data-sub-status]")).toHaveText("Trial expired");
   for (const workspace of ["Master POS", "Billing POS", "Waiter POS", "Kitchen POS"]) await expect(page.locator("[data-pos-grid]")).toContainText(workspace);
@@ -227,30 +150,7 @@ test("expired trial retains full development access while keeping paid checkout 
   await expect.poll(() => page.evaluate(() => window.__razorpayOpened)).toBe(true);
 });
 
-test("active subscriber can open dashboard without being sent through payment again", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.addInitScript(() => {
-    localStorage.setItem("mock-auth-session", "1");
-    localStorage.setItem("mock-active-subscription", "1");
-  });
-  await page.goto("/BalajiProduct/dashboard.html");
-  await expect(page.locator("[data-workspace]")).toBeVisible();
-  await expect(page.locator("[data-sub-status]")).toHaveText("active");
-  await expect(page.locator("[data-checkout-form]")).toBeHidden();
-  await expect(page.locator("[data-pos-grid]")).toContainText("Billing POS");
-});
 
-test("failed Razorpay attempt unlocks a safe retry without overlapping orders", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.addInitScript(() => {
-    localStorage.setItem("mock-auth-session", "1");
-    window.Razorpay = class {
-      constructor(options) { window.__razorpayOptions = options; window.__razorpayInstance = this; this.handlers = {}; }
-      on(name, handler) { this.handlers[name] = handler; }
-      open() {}
-      fail() { this.handlers["payment.failed"]?.({ error: { description: "Payment declined" } }); }
-    };
-  });
   await page.goto("/BalajiProduct/setup-restaurant.html");
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("funtastik:restaurant-created", { detail: { restaurantId: "restaurant-1", name: "Test Restaurant" } })));
   await expect(page.locator("[data-subscription-checkout]")).toBeVisible();
@@ -264,25 +164,6 @@ test("failed Razorpay attempt unlocks a safe retry without overlapping orders", 
   await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(2);
 });
 
-test("public pricing displays the locked monthly and annual amounts with a free 3-day trial", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.route("https://test.supabase.co/functions/v1/public-subscription-plans", route =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ plans: [
-      { id: "starter", code: "starter", name: "Starter", description: "Starter plan", monthly_price_paise: 39900, annual_price_paise: 399000, trial_days: 3, trial_price_paise: 0, max_devices: 2, max_staff: 5, features: {} },
-      { id: "growth", code: "growth", name: "Growth", description: "Growth plan", monthly_price_paise: 69900, annual_price_paise: 699000, trial_days: 3, trial_price_paise: 0, max_devices: 5, max_staff: 15, features: {} },
-      { id: "professional", code: "professional", name: "Professional", description: "Professional plan", monthly_price_paise: 99900, annual_price_paise: 999000, trial_days: 3, trial_price_paise: 0, max_devices: 10, max_staff: 30, features: {} }
-    ] }) }));
-  await page.goto("/BalajiProduct/pricing.html");
-  const plans=page.locator("[data-pricing-plans] .plan");
-  await expect(plans).toHaveCount(3);
-  await expect(plans.nth(0)).toContainText("₹399");
-  await expect(plans.nth(0)).toContainText("₹3,990");
-  await expect(page.locator(".intro")).toContainText("free 3-day trial");
-  await expect(plans.nth(1)).toContainText("₹699");
-  await expect(plans.nth(1)).toContainText("₹6,990");
-  await expect(plans.nth(2)).toContainText("₹999");
-  await expect(plans.nth(2)).toContainText("₹9,990");
-});
 
 async function mountBrowserWorkspace(page, role) {
   await mockSupabaseCdn(page);
@@ -366,18 +247,27 @@ for (const role of ["master", "waiter", "billing", "kitchen"]) {
   });
 }
 
-test("signed-in user remains signed in across dashboard, public pricing and homepage", async ({ page }) => {
+
+test("free product pages contain no pricing links or subscription checkout", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  for (const route of ["/BalajiProduct/index.html","/BalajiProduct/features.html","/BalajiProduct/solutions.html","/BalajiProduct/about.html","/BalajiProduct/contact.html"]) {
+    await page.goto(route);
+    await expect(page.locator('a[href="pricing.html"]')).toHaveCount(0);
+    await expect(page.getByText(/pricing|choose a plan|subscription plan|paid plan/i)).toHaveCount(0);
+  }
+  await page.goto("/BalajiProduct/setup-restaurant.html");
+  await expect(page.locator("[data-subscription-checkout]")).toHaveCount(0);
+  await expect(page.locator('script[src*="razorpay"], script[src*="subscription-checkout"]')).toHaveCount(0);
+});
+test("dashboard exposes all four POS workspaces without subscription or payment UI", async ({ page }) => {
   await mockSupabaseCdn(page);
   await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
-  await page.goto("/BalajiProduct/pricing.html");
-  await expect(page.locator("[data-account-nav]")).toBeVisible();
-  await expect(page.locator("[data-account-identity]")).toHaveText("owner@example.com");
-  await expect(page.locator('.nav a[href="login.html"], .nav a[href="signup.html"]')).toHaveCount(0);
-  await page.getByRole("link", { name: "Home" }).click();
-  await expect(page).toHaveURL(/index\.html$/);
-  await expect(page.locator("[data-account-nav]")).toBeVisible();
-  await expect(page.locator("[data-account-identity]")).toHaveText("owner@example.com");
-  await expect(page.locator('.nav a[href="login.html"], .nav a[href="signup.html"]')).toHaveCount(0);
-  await page.getByRole("link", { name: "Dashboard" }).click();
-  await expect(page).toHaveURL(/dashboard\.html/);
+  await page.goto("/BalajiProduct/dashboard.html");
+  await expect(page.locator("[data-workspace]")).toBeVisible();
+  await expect(page.locator("[data-pos-grid]")).toContainText("Master POS");
+  await expect(page.locator("[data-pos-grid]")).toContainText("Billing POS");
+  await expect(page.locator("[data-pos-grid]")).toContainText("Waiter POS");
+  await expect(page.locator("[data-pos-grid]")).toContainText("Kitchen POS");
+  await expect(page.getByText(/subscription|pricing|payment required|trial expired/i)).toHaveCount(0);
+  await expect(page.locator("[data-checkout-form], [data-plan-grid], [data-sub-status]")).toHaveCount(0);
 });
