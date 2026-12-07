@@ -5,7 +5,8 @@ const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{};
 const client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function mount(){
- const restaurantId=root.dataset.restaurantId,grid=root.querySelector('[data-master-operations] .grid');
+ const restaurantId=root.dataset.restaurantId;if(!restaurantId)return;
+ const grid=root.querySelector('[data-master-operations] .grid');
  if(!grid||grid.querySelector('[data-kitchen-stations]'))return;
  const card=document.createElement("article");card.className="card";card.dataset.kitchenStations="";
  card.innerHTML='<h2>Kitchen stations & routing</h2><p class="muted">Create preparation stations and route each menu item to its responsible station.</p><p data-station-message role="status" aria-live="polite"></p><form data-station-form><label>Station name <input name="name" maxlength="80" required></label><label>Display order <input name="sort_order" type="number" min="0" step="1" value="0"></label><button type="submit">Add kitchen station</button></form><form data-route-form><label>Menu item <select name="item" required data-route-item></select></label><label>Kitchen station <select name="station" required data-route-station></select></label><button type="submit">Assign station</button></form><div data-station-list></div>';
