@@ -109,11 +109,21 @@ test("free product pages contain no pricing links or subscription checkout", asy
   await expect(page.locator("[data-subscription-checkout]")).toHaveCount(0);
   await expect(page.locator('script[src*="razorpay"], script[src*="subscription-checkout"]')).toHaveCount(0);
 });
-test("dashboard exposes all four POS workspaces without subscription or payment UI", async ({ page }) => {
+test("dashboard exposes all four POS workspaces without restaurant setup", async ({ page }) => {
   await mockSupabaseCdn(page); await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
-  await page.goto("/BalajiProduct/dashboard.html"); await expect(page.locator("[data-workspace]")).toBeVisible();
-  for (const workspace of ["Master POS","Billing POS","Waiter POS","Kitchen POS"]) await expect(page.locator("[data-pos-grid]")).toContainText(workspace);
+  await page.goto("/BalajiProduct/dashboard.html"); await expect(page.locator("[data-create-state]")).toBeVisible();
+  for (const href of ["master-pos.html","billing-pos.html","waiter-pos.html","kitchen-pos.html"]) await expect(page.locator('[data-create-state] a[href="'+href+'"]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__mockState.dashboardCalls || 0)).toBe(0);
   await expect(page.locator("[data-checkout-form], [data-plan-grid], [data-sub-status]")).toHaveCount(0);
+});
+test("all four POS workspaces open for a signed-in account without restaurant data", async ({ page }) => {
+  await mockSupabaseCdn(page); await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
+  for (const route of ["master-pos.html","billing-pos.html","waiter-pos.html","kitchen-pos.html"]) {
+    await page.goto("/BalajiProduct/"+route);
+    await expect(page.locator("[data-workspace-content]")).toBeVisible();
+    await expect(page.locator("[data-workspace-access-message]")).toBeHidden();
+    await expect.poll(() => page.evaluate(() => window.__mockState.dashboardCalls || 0)).toBe(0);
+  }
 });
 
 async function mountBrowserWorkspace(page, role) {
