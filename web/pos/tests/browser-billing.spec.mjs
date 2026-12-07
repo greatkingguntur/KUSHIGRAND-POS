@@ -6,10 +6,11 @@ test("Billing POS verifies Razorpay capture before settling the bill",async({pag
  await page.addInitScript(()=>{
   const user={id:"owner-1",email:"owner@example.com",email_confirmed_at:"2026-12-07T00:00:00Z"};
   const session={access_token:"test-token",user};
+  const membership={restaurant_id:"restaurant-1",role:"owner",status:"active",restaurants:{id:"restaurant-1",name:"Demo Restaurant",status:"active"}};
   const order={id:"order-1",order_number:101,status:"submitted",table_id:"table-1",created_at:"2026-12-07T10:00:00Z",restaurant_order_items:[{id:"line-1",item_name:"Masala Dosa",quantity:1,unit_price_paise:5000,status:"pending"}]};
   window.__checkoutArgs=null;window.__gatewayOpened=false;
   window.Razorpay=class{constructor(options){this.options=options;this.handlers={};window.__razorpay=this;}on(name,handler){this.handlers[name]=handler;}open(){window.__gatewayOpened=true;}};
-  const query=(table)=>({select(){return this;},eq(){return this;},not(){return this;},order(){return this;},limit(){return this;},then(resolve){resolve({data:table==="restaurant_orders"?[order]:[],error:null});}});
+  const query=table=>({select(){return this;},eq(){return this;},not(){return this;},order(){return this;},limit(){return this;},then(resolve){resolve({data:table==="restaurant_memberships"?[membership]:table==="restaurant_orders"?[order]:[],error:null});}});
   window.__fakeSupabaseClient={
    auth:{getSession:async()=>({data:{session:window.__authSession||null},error:null}),signInWithPassword:async()=>{window.__authSession=session;return {data:{session},error:null};},getUser:async()=>({data:{user},error:null}),signInWithOAuth:async()=>({error:null}),signOut:async()=>({error:null}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},
    from:table=>query(table),
@@ -24,6 +25,7 @@ test("Billing POS verifies Razorpay capture before settling the bill",async({pag
  await page.locator("#email").fill("owner@example.com");
  await page.locator("#password").fill("correct-password");
  await page.locator("#loginButton").click();
+ await expect(page.locator("#restaurantList button")).toHaveCount(1);
  await page.locator("#restaurantList button").click();
  await page.locator("#workspaceRole").selectOption("billing");
  await page.locator("#enrollButton").click();
