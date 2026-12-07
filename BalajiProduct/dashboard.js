@@ -43,27 +43,7 @@ async function invoke(body){
  if(result?.error)throw new Error("Subscription service error: "+String(result.error).slice(0,80));
  return result;
 }
-function showEmpty(){
- $("[data-create-state]").hidden=false;$("[data-workspace]").hidden=true;
- const form=$("[data-create-restaurant-form]");
- if(form&&!form.dataset.bound){
-  form.dataset.bound="true";
-  form.addEventListener("submit",async event=>{
-   event.preventDefault();const button=form.querySelector("button[type=submit]"),status=form.querySelector("[data-create-message]");
-   button.disabled=true;button.textContent="Creating restaurant…";status.hidden=true;
-   try{
-    const values=new FormData(form);
-    const {data:restaurantId,error}=await client.rpc("create_restaurant",{p_name:String(values.get("name")||"").trim(),p_timezone:String(values.get("timezone")||"Asia/Kolkata"),p_currency_code:String(values.get("currency_code")||"INR")});
-    if(error)throw error;
-    if(!restaurantId)throw new Error("Restaurant profile was not created. Please retry.");
-    notice("Restaurant created. Your free trial is being activated…","success");
-    await load();
-    notice("Your restaurant is ready. Your free 3-day trial is active.","success");
-   }catch(error){status.textContent=error.message||"Unable to create restaurant. Please try again.";status.dataset.kind="error";status.hidden=false;}
-   finally{button.disabled=false;button.textContent="Create restaurant and start free trial";}
-  });
- }
-}
+function showEmpty(){ $("[data-create-state]").hidden=false;$("[data-workspace]").hidden=true; }
 function showWorkspace(){ $("[data-create-state]").hidden=true;$("[data-workspace]").hidden=false; }
 function roleApps(role){
  if(role==="owner"||role==="manager")return [["Master POS","master-pos.html","Manage restaurant, menu, tables and staff"],["Billing POS","billing-pos.html","Orders, checkout, payments and receipts"],["Waiter POS","waiter-pos.html","Tables, service and order progress"],["Kitchen POS","kitchen-pos.html","KOT tickets and preparation status"]];
