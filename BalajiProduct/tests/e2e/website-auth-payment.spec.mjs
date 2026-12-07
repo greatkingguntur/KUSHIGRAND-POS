@@ -34,7 +34,7 @@ window.__mockClient = {
       if (body.action === "plans") return { data: { restaurants: [{ restaurant_id: "restaurant-1", restaurants: { name: "Test Restaurant", status: "active" } }], plans: [{ id: "starter-id", code: "starter", name: "Starter", trial_days: 3, trial_price_paise: 0, monthly_price_paise: 39900, annual_price_paise: 399000 }] }, error: null };
       if (body.action === "create_order") { window.__mockState.orderCalls++; return { data: { order_id: "order_test_1", amount: body.billing_period === "annual" ? 399000 : 39900, currency: "INR", key_id: "rzp_test_key", plan_id: "starter-id", billing_period: body.billing_period }, error: null }; }
       if (body.action === "verify_payment") { window.__mockState.verifyCalls++; if (window.__mockState.failFirstVerify && window.__mockState.verifyCalls === 1) return { data: null, error: { message: "Temporary verification failure" } }; window.__mockState.verified = true; return { data: { status: "active", subscription_id: "subscription-1" }, error: null }; }
-      if (name === "restaurant-dashboard" || body.action === "dashboard") return { data: { restaurants: [{ restaurant_id: "restaurant-1", role: "owner", restaurants: { id: "restaurant-1", name: "Test Restaurant", status: "active", currency_code: "INR", timezone: "Asia/Kolkata", created_at: "2026-01-01T00:00:00Z" } }], subscriptions: localStorage.getItem("mock-active-subscription") === "1" ? [{ restaurant_id: "restaurant-1", status: "active", current_period_ends_at: "2027-01-01T00:00:00Z", subscription_plans: { id: "starter-id", code: "starter", name: "Starter", monthly_price_paise: 39900, annual_price_paise: 399000, max_devices: 2, max_staff: 5, features: { enabled_apps: ["master", "billing", "kitchen"] } } }] : [], plans: [{ id: "starter-id", code: "starter", name: "Starter", description: "Core restaurant operations", trial_days: 3, trial_price_paise: 0, monthly_price_paise: 39900, annual_price_paise: 399000, max_devices: 2, max_staff: 5, features: { enabled_apps: ["master", "billing", "kitchen"] } }], devices: [] }, error: null };
+      if (name === "restaurant-dashboard" || body.action === "dashboard") return { data: { restaurants: [{ restaurant_id: "restaurant-1", role: "owner", restaurants: { id: "restaurant-1", name: "Test Restaurant", status: "active", currency_code: "INR", timezone: "Asia/Kolkata", created_at: "2026-01-01T00:00:00Z" } }], subscriptions: localStorage.getItem("mock-active-subscription") === "1" ? [{ restaurant_id: "restaurant-1", status: "active", current_period_ends_at: "2027-01-01T00:00:00Z", subscription_plans: { id: "starter-id", code: "starter", name: "Starter", monthly_price_paise: 39900, annual_price_paise: 399000, max_devices: 2, max_staff: 5, features: { enabled_apps: ["master", "billing", "kitchen"] } } }] : [{ restaurant_id: "restaurant-1", status: "trialing", trial_started_at: "2026-12-07T00:00:00Z", trial_ends_at: localStorage.getItem("mock-expired-trial") === "1" ? "2026-12-06T00:00:00Z" : "2026-12-10T00:00:00Z", subscription_plans: { id: "starter-id", code: "starter", name: "Starter", monthly_price_paise: 39900, annual_price_paise: 399000, max_devices: 2, max_staff: 5, features: { enabled_apps: ["master", "billing", "kitchen"] } } }], plans: [{ id: "starter-id", code: "starter", name: "Starter", description: "Core restaurant operations", trial_days: 3, trial_price_paise: 0, monthly_price_paise: 39900, annual_price_paise: 399000, max_devices: 2, max_staff: 5, features: { enabled_apps: ["master", "billing", "kitchen"] } }], devices: [] }, error: null };
       return { data: {}, error: null };
     }
   }
@@ -60,6 +60,13 @@ test("login uses Google OAuth and does not require email/password fields", async
   await expect(page.locator("#email, #password")).toHaveCount(0);
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect.poll(() => page.evaluate(() => window.__mockState.oauthCalls)).toBe(1);
+});
+
+test("an existing Google session is routed directly to the dashboard", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
+  await page.goto("/BalajiProduct/login.html");
+  await expect(page).toHaveURL(/dashboard\.html$/);
 });
 
 test("signup uses the same Google-first authentication flow", async ({ page }) => {
@@ -138,7 +145,8 @@ test("dashboard loads through the independent dashboard API while checkout is pa
   await expect(page.locator("[data-stat-name]")).toHaveText("Test Restaurant");
   await expect(page.locator("[data-pos-grid]")).toContainText("Billing POS");
   await expect(page.locator("[data-checkout-form]")).toBeHidden();
-  await expect(page.getByText("Online subscription checkout is temporarily paused")).toBeVisible();
+  await expect(page.locator("[data-plan-grid]")).toContainText("Starter");
+  await expect(page.locator("[data-checkout-form]")).toBeHidden();
   const calls = await page.evaluate(() => window.__mockState.dashboardCalls || 0);
   expect(calls).toBeGreaterThan(0);
 });
@@ -171,6 +179,41 @@ test("Web POS keeps the signed-in session after a browser reload", async ({ page
   await page.reload();
   await expect(page.locator("#login")).toBeHidden();
   await expect(page.locator("#restaurants")).toBeVisible();
+});
+
+test("free trial unlocks all four POS workspaces regardless of the selected paid plan", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
+  await page.goto("/BalajiProduct/dashboard.html");
+  await expect(page.locator("[data-sub-status]")).toHaveText("trialing");
+  await expect(page.locator("[data-pos-grid]")).toContainText("Master POS");
+  await expect(page.locator("[data-pos-grid]")).toContainText("Billing POS");
+  await expect(page.locator("[data-pos-grid]")).toContainText("Waiter POS");
+  await expect(page.locator("[data-pos-grid]")).toContainText("Kitchen POS");
+  await expect(page.locator("[data-sub-description]")).toContainText("free 3-day trial");
+});
+
+test("expired free trial restricts POS workspaces and displays subscription plans", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("mock-auth-session", "1");
+    localStorage.setItem("mock-expired-trial", "1");
+    window.Razorpay = class {
+      constructor(options) { window.__razorpayOptions = options; }
+      open() { window.__razorpayOpened = true; }
+      on() {}
+    };
+  });
+  await page.goto("/BalajiProduct/dashboard.html");
+  await expect(page.locator("[data-sub-status]")).toHaveText("Trial expired");
+  await expect(page.locator("[data-pos-grid]")).toContainText("POS access is currently restricted");
+  await expect(page.locator("[data-pos-grid]")).not.toContainText("Open workspace");
+  await expect(page.locator("[data-plan-grid]")).toContainText("Starter");
+  await page.locator("[data-plan-grid] [data-select-plan]").click();
+  await expect(page.locator("[data-checkout-form]")).toBeVisible();
+  await page.getByRole("button", { name: "Continue to secure payment" }).click();
+  await expect.poll(() => page.evaluate(() => window.__mockState.orderCalls)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__razorpayOpened)).toBe(true);
 });
 
 test("active subscriber can open dashboard without being sent through payment again", async ({ page }) => {
@@ -311,3 +354,19 @@ for (const role of ["master", "waiter", "billing", "kitchen"]) {
     if (role === "kitchen") expect(text.rpcCalls.some(call => call.name === "update_kitchen_item_status")).toBe(true);
   });
 }
+
+test("signed-in user remains signed in across dashboard, public pricing and homepage", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
+  await page.goto("/BalajiProduct/pricing.html");
+  await expect(page.locator("[data-account-nav]")).toBeVisible();
+  await expect(page.locator("[data-account-identity]")).toHaveText("owner@example.com");
+  await expect(page.locator('.nav a[href="login.html"], .nav a[href="signup.html"]')).toHaveCount(0);
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(page).toHaveURL(/index\.html$/);
+  await expect(page.locator("[data-account-nav]")).toBeVisible();
+  await expect(page.locator("[data-account-identity]")).toHaveText("owner@example.com");
+  await expect(page.locator('.nav a[href="login.html"], .nav a[href="signup.html"]')).toHaveCount(0);
+  await page.getByRole("link", { name: "Dashboard" }).click();
+  await expect(page).toHaveURL(/dashboard\.html/);
+});

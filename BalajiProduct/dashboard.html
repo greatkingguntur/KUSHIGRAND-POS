@@ -37,31 +37,24 @@
 <main class="dashboard-shell" data-dashboard>
 <header class="dash-header">
 <a class="brand" href="index.html" aria-label="Funtastik POS home"><span class="brand-text">Funtastik POS</span></a>
-<div class="dash-actions"><a href="pricing.html">Public pricing</a><button class="quiet" type="button" data-signout>Log out</button></div>
+<div class="dash-actions"><a href="pricing.html">Public pricing</a><a href="#restaurant-settings" data-settings-link hidden>Settings</a><button class="quiet" type="button" data-signout>Log out</button></div>
 </header>
 <div class="dash-title"><div><p class="eyebrow">Restaurant workspace</p><h1>Dashboard</h1><p>Restaurant operations, connected POS and subscription in one place.</p></div><select class="dash-select" data-restaurant-select aria-label="Select restaurant" hidden></select></div>
 <p class="dash-notice" data-dashboard-message role="status" aria-live="polite" hidden></p>
 <section class="dash-home" data-create-state hidden>
 <div class="dash-grid">
-<article class="dash-card"><span class="kicker">Account</span><strong>Connected</strong><small>Google sign-in successful</small></article>
-<article class="dash-card"><span class="kicker">Restaurant workspace</span><strong>Not linked</strong><small>Workspace provisioning is pending</small></article>
-<article class="dash-card"><span class="kicker">Subscription</span><strong>Not started</strong><small>Choose a plan when your workspace is ready</small></article>
-<article class="dash-card"><span class="kicker">POS terminals</span><strong>0</strong><small>No terminals connected yet</small></article>
+<article class="dash-card"><span class="kicker">Account</span><strong>Connected</strong><small data-account-email>Google account connected</small></article>
+<article class="dash-card"><span class="kicker">Restaurant workspace</span><strong>Not created</strong><small>Your free 3-day trial starts with your first Google sign-in</small></article>
+<article class="dash-card"><span class="kicker">Subscription</span><strong>Free trial available</strong><small>Complete secure checkout to continue</small></article>
+<article class="dash-card"><span class="kicker">POS terminals</span><strong>0</strong><small>Connect terminals after setup</small></article>
 </div>
 <section class="dash-section">
-<h2>Welcome to your dashboard</h2>
-<p class="muted">You are signed in successfully. This is your Funtastik POS dashboard; no restaurant setup form, restaurant ID entry, or extra verification is required to reach it.</p>
-<p class="muted">Your restaurant workspace and POS launch options will appear here when workspace access is provisioned for this Google account.</p>
+<h2>Create your restaurant profile</h2>
+<p class="muted">Your free 3-day trial starts from your first successful Google sign-in. You can access all POS features during the trial without a card or payment. Choose a subscription after the trial ends to continue.</p>
+<p class="muted">Create your restaurant profile to configure your workspace. Your trial access is already active.</p>
+<a class="button" href="setup-restaurant.html">Create restaurant profile</a>
 </section>
-<section class="dash-section">
-<h2>POS workspaces</h2>
-<div class="pos-grid">
-<article class="pos-card"><h3>Master POS</h3><p>Restaurant administration, menu, tables and staff</p><span class="muted">Awaiting workspace access</span></article>
-<article class="pos-card"><h3>Billing POS</h3><p>Orders, checkout, payments and receipts</p><span class="muted">Awaiting workspace access</span></article>
-<article class="pos-card"><h3>Waiter POS</h3><p>Tables, service and order progress</p><span class="muted">Awaiting workspace access</span></article>
-<article class="pos-card"><h3>Kitchen POS</h3><p>KOT tickets and preparation status</p><span class="muted">Awaiting workspace access</span></article>
-</div>
-</section>
+<section class="dash-section"><h2>What happens next?</h2><p class="muted">Set up your restaurant profile, menu, tables, staff and terminals. After your 3-day trial, select a paid plan and complete payment to keep using POS features.</p></section>
 </section>
 <section data-workspace hidden>
 <div class="dash-grid">
@@ -82,14 +75,14 @@
 </div><p class="muted" data-sub-description></p></section>
 </div>
 <section class="dash-section"><h2>Your POS workspaces</h2><p class="muted">Open the workspace allowed for your restaurant role and subscription.</p><div class="pos-grid" data-pos-grid></div></section>
-<section class="dash-section"><h2>Plans and pricing</h2><p class="muted">INR pricing per outlet. Annual billing includes two months free. Paid trial: ₹39 for 7 days, once per outlet.</p><p class="dash-notice" role="status">Online subscription checkout is temporarily paused while we validate dashboard access. Your existing restaurant access is unchanged.</p><div class="plan-grid" data-plan-grid></div>
-<form data-checkout-form hidden><input type="hidden" name="plan_id"><label for="billing-period">Billing period</label><select class="dash-select" id="billing-period" name="billing_period"><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="trial">7-day paid trial · ₹39</option></select><p class="muted" data-checkout-price></p><button type="submit">Continue to secure payment</button></form>
+<section class="dash-section"><h2>Plans and pricing</h2><p class="muted">INR pricing per outlet. Annual billing includes two months free. Your free 3-day trial includes all POS features and starts on first Google sign-in. After it expires, choose a paid plan and access resumes after payment verification.</p><div class="plan-grid" data-plan-grid></div>
+<form data-checkout-form hidden><input type="hidden" name="plan_id"><label for="billing-period">Billing period</label><select class="dash-select" id="billing-period" name="billing_period"><option value="monthly">Monthly</option><option value="annual">Annual</option></select><p class="muted" data-checkout-price></p><button type="submit">Continue to secure payment</button></form>
 </section>
-<section class="dash-section"><h2>Registered POS devices</h2><div class="device-list" data-device-list><p class="muted">No devices registered yet.</p></div></section>
+<section class="dash-section"><h2>Registered POS devices</h2><div class="device-list" data-device-list><p class="muted">No devices registered yet.</p></div></section><section class="dash-section" id="restaurant-settings"><h2>Restaurant settings</h2><p class="muted">Update your restaurant profile and regional settings. Only owners and managers can edit these details.</p><form data-restaurant-settings-form><label for="settings-restaurant-name">Restaurant name</label><input id="settings-restaurant-name" name="name" minlength="2" maxlength="120" required><label for="settings-timezone">Time zone</label><select class="dash-select" id="settings-timezone" name="timezone"><option value="Asia/Kolkata">India Standard Time (IST)</option><option value="Asia/Dubai">Gulf Standard Time</option><option value="UTC">UTC</option></select><label for="settings-currency">Currency</label><select class="dash-select" id="settings-currency" name="currency_code"><option value="INR">INR — Indian Rupee</option><option value="USD">USD — US Dollar</option><option value="AED">AED — UAE Dirham</option></select><p class="dash-notice" data-settings-message role="status" aria-live="polite" hidden></p><button type="submit">Save restaurant settings</button></form></section>
 </section>
 <footer><a href="privacy.html">Privacy policy</a><a href="mailto:support@funtastikpos.co.in">support@funtastikpos.co.in</a><span>© 2026 Funtastik POS</span></footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="dashboard.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="https://checkout.razorpay.com/v1/checkout.js"></script><script src="dashboard.js"></script>
 <script>document.querySelectorAll("[data-signout]").forEach(button=>button.addEventListener("click",async()=>{const c=window.funtastikDashboardClient;if(c)await c.auth.signOut();window.location.href="login.html";}));</script>
 
 </body></html>
