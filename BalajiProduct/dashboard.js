@@ -43,7 +43,27 @@ async function invoke(body){
  if(result?.error)throw new Error("Subscription service error: "+String(result.error).slice(0,80));
  return result;
 }
-function showEmpty(){ $("[data-create-state]").hidden=false;$("[data-workspace]").hidden=true; }
+function showEmpty(){
+ $("[data-create-state]").hidden=false;$("[data-workspace]").hidden=true;
+ const form=$("[data-create-restaurant-form]");
+ if(form&&!form.dataset.bound){
+  form.dataset.bound="true";
+  form.addEventListener("submit",async event=>{
+   event.preventDefault();const button=form.querySelector("button[type=submit]"),status=form.querySelector("[data-create-message]");
+   button.disabled=true;button.textContent="Creating restaurant…";status.hidden=true;
+   try{
+    const values=new FormData(form);
+    const {data:restaurantId,error}=await client.rpc("create_restaurant",{p_name:String(values.get("name")||"").trim(),p_timezone:String(values.get("timezone")||"Asia/Kolkata"),p_currency_code:String(values.get("currency_code")||"INR")});
+    if(error)throw error;
+    if(!restaurantId)throw new Error("Restaurant profile was not created. Please retry.");
+    notice("Restaurant created. Your free trial is being activated…","success");
+    await load();
+    notice("Your restaurant is ready. Your free 3-day trial is active.","success");
+   }catch(error){status.textContent=error.message||"Unable to create restaurant. Please try again.";status.dataset.kind="error";status.hidden=false;}
+   finally{button.disabled=false;button.textContent="Create restaurant and start free trial";}
+  });
+ }
+}
 function showWorkspace(){ $("[data-create-state]").hidden=true;$("[data-workspace]").hidden=false; }
 function roleApps(role){
  if(role==="owner"||role==="manager")return [["Master POS","master-pos.html","Manage restaurant, menu, tables and staff"],["Billing POS","billing-pos.html","Orders, checkout, payments and receipts"],["Waiter POS","waiter-pos.html","Tables, service and order progress"],["Kitchen POS","kitchen-pos.html","KOT tickets and preparation status"]];
@@ -67,7 +87,7 @@ function renderRestaurant(id){
  $("[data-sub-limits]").textContent=plan?plan.max_devices+" devices · "+plan.max_staff+" staff":"Select a plan";
  $("[data-sub-description]").textContent=plan?.description||"Choose a subscription below. POS access activates after payment verification.";
  const apps=roleApps(role);$("[data-pos-grid]").innerHTML=apps.map(a=>'<article class="pos-card"><h3>'+a[0]+'</h3><p>'+a[2]+'</p><a href="'+a[1]+'">Open workspace →</a></article>').join("")||'<p class="muted">No POS workspace is assigned to this role.</p>';
- const canManage=false;
+ const canManage=role==="owner"||role==="manager";
  $("[data-plan-grid]").innerHTML=data.plans.map(p=>'<article class="plan-card"><h3>'+safe(p.name)+'</h3><p>'+safe(p.description)+'</p><div class="plan-price">'+money(p.monthly_price_paise)+'</div><p>per outlet / month</p><p>'+money(p.annual_price_paise)+' per year · 2 months free</p><ul><li>Up to '+p.max_devices+' devices</li><li>Up to '+p.max_staff+' staff</li><li>'+safe((p.features?.enabled_apps||[]).join(", ").toUpperCase())+'</li></ul>'+(canManage?'<button type="button" data-select-plan="'+p.id+'">'+(plan?.id===p.id?"Current plan":"Choose "+safe(p.name))+'</button>':'')+'</article>').join("");
  const requestedCode=new URLSearchParams(window.location.search).get("plan");
  let savedCode="";try{savedCode=window.localStorage.getItem("funtastik.pendingPlanCode")||"";}catch(_){}
@@ -77,6 +97,28 @@ function renderRestaurant(id){
  $("[data-checkout-form]").hidden=!canManage||!selectedPlan;
  if(selectedPlan){$("[data-checkout-form] [name=plan_id]").value=selectedPlan.id;updateCheckoutPrice();}
  $("[data-device-list]").innerHTML=devices.length?devices.map(d=>'<div class="device-row"><span><strong>'+safe(d.display_name)+'</strong><br><small class="muted">'+safe(d.app_role)+' · '+safe(d.platform)+'</small></span><span class="status">'+safe(d.status)+'</span></div>').join(""):'<p class="muted">No POS devices registered yet. Register terminals from Master POS.</p>';
+ const settingsForm=$("[data-restaurant-settings-form]");
+ if(settingsForm){
+  settingsForm.elements.name.value=restaurant.name||"";
+  settingsForm.elements.timezone.value=restaurant.timezone||"Asia/Kolkata";
+  settingsForm.elements.currency_code.value=restaurant.currency_code||"INR";
+  const editable=role==="owner"||role==="manager";
+  for(const control of settingsForm.elements)control.disabled=!editable;
+  if(!settingsForm.dataset.bound){
+   settingsForm.dataset.bound="true";
+   settingsForm.addEventListener("submit",async event=>{
+    event.preventDefault();const button=settingsForm.querySelector("button"),message=settingsForm.querySelector("[data-settings-message]");
+    button.disabled=true;message.hidden=true;
+    try{
+     const values=new FormData(settingsForm);
+     const {error}=await client.rpc("update_restaurant_profile",{p_restaurant_id:current.restaurant_id,p_name:String(values.get("name")||"").trim(),p_timezone:String(values.get("timezone")||"Asia/Kolkata"),p_currency_code:String(values.get("currency_code")||"INR")});
+     if(error)throw error;
+     notice("Restaurant settings saved.","success");await load();
+    }catch(error){message.textContent=error.message||"Unable to save restaurant settings.";message.dataset.kind="error";message.hidden=false;}
+    finally{button.disabled=!editable;button.textContent="Save restaurant settings";}
+   });
+  }
+ }
 }
 function updateCheckoutPrice(){if(!selectedPlan)return;const period=$("[name=billing_period]").value;const amount=period==="trial"?selectedPlan.trial_price_paise:period==="annual"?selectedPlan.annual_price_paise:selectedPlan.monthly_price_paise;$("[data-checkout-price]").textContent=money(amount)+(period==="trial"?" for "+selectedPlan.trial_days+" days":" / "+(period==="annual"?"year":"month"));}
 async function load(){
