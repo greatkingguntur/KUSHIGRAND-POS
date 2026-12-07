@@ -29,6 +29,7 @@ window.__mockClient = {
   },
   functions: {
     invoke: async (name, { body }) => {
+      if (name === "restaurant-dashboard") window.__mockState.dashboardCalls = (window.__mockState.dashboardCalls || 0) + 1;
       if (body.action === "plans") return { data: { restaurants: [{ restaurant_id: "restaurant-1", restaurants: { name: "Test Restaurant", status: "active" } }], plans: [{ id: "starter-id", code: "starter", name: "Starter", trial_days: 7, trial_price_paise: 3900, monthly_price_paise: 39900, annual_price_paise: 399000 }] }, error: null };
       if (body.action === "create_order") { window.__mockState.orderCalls++; return { data: { order_id: "order_test_1", amount: 3900, currency: "INR", key_id: "rzp_test_key", plan_id: "starter-id", billing_period: "trial" }, error: null }; }
       if (body.action === "verify_payment") { window.__mockState.verifyCalls++; if (window.__mockState.failFirstVerify && window.__mockState.verifyCalls === 1) return { data: null, error: { message: "Temporary verification failure" } }; window.__mockState.verified = true; return { data: { status: "trialing", subscription_id: "subscription-1" }, error: null }; }
