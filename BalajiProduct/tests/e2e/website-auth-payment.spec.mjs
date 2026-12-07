@@ -53,34 +53,22 @@ async function mockSupabaseCdn(page) {
     route.fulfill({ status: 200, contentType: "text/javascript", body: "export const createClient = () => window.__mockClient;" }));
 }
 
-test("owner can sign in and unconfirmed accounts are not admitted", async ({ page }) => {
+test("login uses Google OAuth and does not require email/password fields", async ({ page }) => {
   await mockSupabaseCdn(page);
   await page.goto("/BalajiProduct/login.html");
-  await page.locator("#email").fill("owner@example.com");
-  await page.locator("#password").fill("CorrectPass123!");
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page).toHaveURL(/setup-restaurant\.html$/);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  await expect(page.locator("#email, #password")).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect.poll(() => page.evaluate(() => window.__mockState.oauthCalls)).toBe(1);
 });
 
-test("invalid credentials show a safe login error", async ({ page }) => {
-  await mockSupabaseCdn(page);
-  await page.goto("/BalajiProduct/login.html");
-  await page.locator("#email").fill("owner@example.com");
-  await page.locator("#password").fill("wrong-password");
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.locator("[data-message]")).toContainText("Email or password is incorrect.");
-});
-
-test("signup requests email verification", async ({ page }) => {
+test("signup uses the same Google-first authentication flow", async ({ page }) => {
   await mockSupabaseCdn(page);
   await page.goto("/BalajiProduct/signup.html");
-  await page.locator("#full_name").fill("Test Owner");
-  await page.locator("#email").fill("owner@example.com");
-  await page.locator("#mobile_number").fill("+91 98765 43210");
-  await page.locator("#password").fill("CorrectPass123!");
-  await page.locator("#confirm_password").fill("CorrectPass123!");
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.locator("[data-message]")).toContainText("verify your email");
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  await expect(page.locator("#email, #password, #mobile_number, #full_name")).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect.poll(() => page.evaluate(() => window.__mockState.oauthCalls)).toBe(1);
 });
 
 test("password reset gives a non-enumerating confirmation", async ({ page }) => {
@@ -164,15 +152,12 @@ test("Web POS reuses website Supabase config and exposes shared login recovery",
   await expect.poll(() => page.evaluate(() => window.__mockState.oauthCalls)).toBe(1);
 });
 
-test("unverified email cannot complete sign-in", async ({ page }) => {
+test("Google-first login does not depend on a local password or email form", async ({ page }) => {
   await mockSupabaseCdn(page);
-  await page.addInitScript(() => localStorage.setItem("mock-unconfirmed", "1"));
   await page.goto("/BalajiProduct/login.html");
-  await page.locator("#email").fill("owner@example.com");
-  await page.locator("#password").fill("CorrectPass123!");
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page).toHaveURL(/login\.html$/);
-  await expect(page.locator("[data-message]")).toContainText("verify your email");
+  await expect(page.locator("#email, #password")).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect.poll(() => page.evaluate(() => window.__mockState.oauthCalls)).toBe(1);
 });
 
 test("Web POS keeps the signed-in session after a browser reload", async ({ page }) => {
