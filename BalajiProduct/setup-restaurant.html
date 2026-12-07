@@ -17,7 +17,7 @@
       <p class="eyebrow">Step 2 · Restaurant setup</p>
       <h1>Set up your restaurant</h1>
       <p class="intro">Your verified owner account can create the restaurant profile that will own its staff, menus, tables and POS devices.</p>
-      <form data-auth="restaurant">
+      <form data-auth="restaurant" hidden>
         <label for="restaurant_name">Restaurant name</label>
         <input id="restaurant_name" name="restaurant_name" required minlength="2" maxlength="120" autocomplete="organization">
         <p class="notice" data-message hidden role="status" aria-live="polite"></p>
@@ -32,13 +32,11 @@
         <p class="hint">You can safely leave this page. Do not submit the restaurant form again for this profile.</p>
 
       </section>
-      <section class="purchase-enquiry" data-subscription-checkout hidden>
+      <section class="purchase-enquiry" data-subscription-checkout>
         <h2>Choose your Funtastik POS subscription</h2>
         <p>Choose a monthly or annual subscription, or start with the ₹39 paid 7-day trial. Pay securely through Razorpay using the payment methods enabled for your account. Access activates only after payment verification.</p>
         <form data-subscription-form>
-          <label for="billing_restaurant">Restaurant</label>
-          <select id="billing_restaurant" name="restaurant_id" required></select>
-          <label for="billing_plan">Subscription plan</label>
+                    <label for="billing_plan">Subscription plan</label>
           <select id="billing_plan" name="plan_id" required></select>
           <label for="billing_period">Billing period</label>
           <select id="billing_period" name="billing_period" required>
