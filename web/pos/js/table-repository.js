@@ -1,3 +1,4 @@
+import { validateDiningTable } from "./table-policy.js";
 function requireRestaurantId(restaurantId) {
   if (!restaurantId || typeof restaurantId !== "string") throw new Error("A restaurant context is required.");
 }
@@ -15,11 +16,9 @@ export async function loadDiningTables(client, restaurantId, { includeInactive =
 
 export async function saveDiningTable(client, restaurantId, table) {
   requireRestaurantId(restaurantId);
+  const issue=validateDiningTable(table);if(issue)throw new Error(issue);
   const capacity = Number(table.capacity);
   const name = String(table.name || "").trim();
-  if (!name || !Number.isInteger(capacity) || capacity < 1 || capacity > 100) {
-    throw new Error("Enter a table name and a capacity from 1 to 100.");
-  }
   const payload = {
     restaurant_id: restaurantId, name, section: String(table.section || "Main").trim() || "Main",
     capacity, status: table.status || "available", sort_order: table.sort_order ?? 0,
