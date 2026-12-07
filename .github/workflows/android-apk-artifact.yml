@@ -94,13 +94,29 @@ jobs:
           print("Verified Android compileSdk = 37")
           PY
 
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
       - name: Prepare APK output directory
         run: mkdir -p build/pos-artifacts
 
       - name: Build Master POS APK
         run: |
-          flutter build apk --debug --dart-define=POS_APP=main
-          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-master-pos.apk
+          for attempt in 1 2 3 4 5; do
+            if flutter build apk --debug --dart-define=POS_APP=main; then
+              cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-master-pos.apk
+              exit 0
+            fi
+            if [[ "$attempt" -eq 5 ]]; then
+              echo "Master POS APK build failed after 5 attempts" >&2
+              exit 1
+            fi
+            delay=$((attempt * 30))
+            echo "Gradle dependency/build attempt $attempt failed; retrying in ${delay}s"
+            sleep "$delay"
+          done
 
       - name: Configure Billing POS application ID
         shell: bash
@@ -118,8 +134,19 @@ jobs:
 
       - name: Build Billing POS APK
         run: |
-          flutter build apk --debug --dart-define=POS_APP=billing
-          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-billing-pos.apk
+          for attempt in 1 2 3 4 5; do
+            if flutter build apk --debug --dart-define=POS_APP=billing; then
+              cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-billing-pos.apk
+              exit 0
+            fi
+            if [[ "$attempt" -eq 5 ]]; then
+              echo "Billing POS APK build failed after 5 attempts" >&2
+              exit 1
+            fi
+            delay=$((attempt * 30))
+            echo "Gradle dependency/build attempt $attempt failed; retrying in ${delay}s"
+            sleep "$delay"
+          done
 
       - name: Configure Waiter POS application ID
         shell: bash
@@ -137,8 +164,19 @@ jobs:
 
       - name: Build Waiter POS APK
         run: |
-          flutter build apk --debug --dart-define=POS_APP=server
-          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-waiter-pos.apk
+          for attempt in 1 2 3 4 5; do
+            if flutter build apk --debug --dart-define=POS_APP=server; then
+              cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-waiter-pos.apk
+              exit 0
+            fi
+            if [[ "$attempt" -eq 5 ]]; then
+              echo "Waiter POS APK build failed after 5 attempts" >&2
+              exit 1
+            fi
+            delay=$((attempt * 30))
+            echo "Gradle dependency/build attempt $attempt failed; retrying in ${delay}s"
+            sleep "$delay"
+          done
 
       - name: Configure Kitchen POS application ID
         shell: bash
@@ -156,8 +194,19 @@ jobs:
 
       - name: Build Kitchen POS APK
         run: |
-          flutter build apk --debug --dart-define=POS_APP=kitchen
-          cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-kitchen-pos.apk
+          for attempt in 1 2 3 4 5; do
+            if flutter build apk --debug --dart-define=POS_APP=kitchen; then
+              cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-kitchen-pos.apk
+              exit 0
+            fi
+            if [[ "$attempt" -eq 5 ]]; then
+              echo "Kitchen POS APK build failed after 5 attempts" >&2
+              exit 1
+            fi
+            delay=$((attempt * 30))
+            echo "Gradle dependency/build attempt $attempt failed; retrying in ${delay}s"
+            sleep "$delay"
+          done
 
       - name: Verify all four APKs exist and report sizes
         shell: bash
