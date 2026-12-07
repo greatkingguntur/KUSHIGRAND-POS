@@ -17,7 +17,11 @@ Deno.serve(async(req:Request)=>{
     .select("restaurant_id,role,permissions").eq("user_id",userData.user.id).eq("status","active");
   if(memberError){console.error("Dashboard membership lookup failed",memberError);return json(500,{error:"restaurant_lookup_failed"});}
   const memberships=members??[];
-  if(!memberships.length) return json(200,{restaurants:[],plans:[],subscriptions:[],devices:[]});
+  const {data:availablePlans,error:availablePlansError}=await admin.from("subscription_plans")
+    .select("id,code,name,description,monthly_price_paise,annual_price_paise,trial_days,trial_price_paise,max_devices,max_staff,features")
+    .eq("is_active",true).order("monthly_price_paise");
+  if(availablePlansError){console.error("Dashboard plan lookup failed",availablePlansError);return json(500,{error:"dashboard_plan_lookup_failed"});}
+  if(!memberships.length) return json(200,{restaurants:[],plans:availablePlans??[],subscriptions:[],devices:[]});
   const ids=memberships.map((m:any)=>m.restaurant_id);
   // Keep the dashboard's restaurant lookup compatible with production schemas
   // that may not yet expose optional profile columns in PostgREST's schema cache.
@@ -26,7 +30,7 @@ Deno.serve(async(req:Request)=>{
   const [restaurantResult,subscriptionResult,planResult,deviceResult]=await Promise.all([
     admin.from("restaurants").select("id,name,status").in("id",ids),
     admin.from("restaurant_subscriptions").select("restaurant_id,plan_id,status,trial_started_at,trial_ends_at,current_period_starts_at,current_period_ends_at,grace_ends_at,updated_at").in("restaurant_id",ids),
-    admin.from("subscription_plans").select("id,code,name,description,monthly_price_paise,annual_price_paise,trial_days,trial_price_paise,max_devices,max_staff,features").eq("is_active",true).order("monthly_price_paise"),
+    Promise.resolve({data:availablePlans??[],error:null}),
     admin.from("pos_devices").select("id,restaurant_id,display_name,app_role,platform,status,last_seen_at,created_at").in("restaurant_id",ids).order("created_at",{ascending:false})
   ]);
   if(restaurantResult.error){
