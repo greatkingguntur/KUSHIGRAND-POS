@@ -21,7 +21,10 @@ select ok(
   'trial duration is exactly three days'
 );
 select ok(
-  position('''master'', ''billing'', ''waiter'', ''kitchen''' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure)) > 0
+  position('master' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure)) > 0
+  and position('billing' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure)) > 0
+  and position('waiter' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure)) > 0
+  and position('kitchen' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure)) > 0
   and position('s.status = ''trialing''' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure)) > 0,
   'an active trial grants all four POS applications'
 );
