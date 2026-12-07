@@ -93,7 +93,7 @@ jobs:
           )
           for function in "${functions[@]}"; do
             echo "Deploying $function"
-            supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF"
+            supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF" --yes
           done
 
       - name: Deploy Razorpay subscription checkout and webhook
