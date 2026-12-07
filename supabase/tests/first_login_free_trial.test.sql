@@ -1,5 +1,5 @@
 begin;
-select plan(8);
+select plan(10);
 
 select has_table('public','account_trials','one durable trial record exists per owner account');
 select has_function('public','provision_first_login_trial',array['uuid','text'],'trusted first-login trial provisioner exists');
@@ -29,6 +29,17 @@ select ok(
   position('s.status = ''active''' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure))
   > position('s.status = ''trialing''' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure)),
   'paid subscriptions continue to use their selected plan entitlements'
+);
+
+select ok(
+  position('s.status = ''trialing''' in pg_get_functiondef('public.is_restaurant_member(uuid)'::regprocedure)) > 0
+  and position('trial_ends_at > now()' in pg_get_functiondef('public.is_restaurant_member(uuid)'::regprocedure)) > 0,
+  'tenant reads are blocked after the free trial expires'
+);
+select ok(
+  position('s.status = ''active''' in pg_get_functiondef('public.has_restaurant_role(uuid,text[])'::regprocedure))
+  > position('s.status = ''trialing''' in pg_get_functiondef('public.has_restaurant_role(uuid,text[])'::regprocedure)),
+  'role-guarded operations require a live trial or paid subscription'
 );
 
 select * from finish();
