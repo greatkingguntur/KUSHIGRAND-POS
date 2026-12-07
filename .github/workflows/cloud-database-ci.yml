@@ -46,8 +46,8 @@ jobs:
 
       - name: Select an available isolated Supabase port range
         run: |
-          # Choose a free contiguous range per runner; fixed high ports can
-          # still collide when GitHub schedules unrelated jobs on shared hosts.
+          # Pick a free contiguous range on this runner. GITHUB_ENV exposes
+          # the selected base to the following step.
           python3 - <<'PY' >> "$GITHUB_ENV"
           import random, socket
           rng = random.SystemRandom()
@@ -69,6 +69,9 @@ jobs:
           else:
               raise SystemExit("Could not find seven available consecutive ports")
           PY
+
+      - name: Configure isolated Supabase ports
+        run: |
           sed -i "s/^port = 54321$/port = ${SUPABASE_BASE_PORT}/" supabase/config.toml
           sed -i "s/^port = 54322$/port = $((SUPABASE_BASE_PORT + 1))/" supabase/config.toml
           sed -i "s/^shadow_port = 54320$/shadow_port = $((SUPABASE_BASE_PORT - 1))/" supabase/config.toml
