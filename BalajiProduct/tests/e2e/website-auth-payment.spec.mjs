@@ -138,7 +138,8 @@ test("dashboard loads through the independent dashboard API while checkout is pa
   await expect(page.locator("[data-stat-name]")).toHaveText("Test Restaurant");
   await expect(page.locator("[data-pos-grid]")).toContainText("Billing POS");
   await expect(page.locator("[data-checkout-form]")).toBeHidden();
-  await expect(page.getByText("Online subscription checkout is temporarily paused")).toBeVisible();
+  await expect(page.locator("[data-plan-grid]")).toContainText("Starter");
+  await expect(page.locator("[data-checkout-form]")).toBeHidden();
   const calls = await page.evaluate(() => window.__mockState.dashboardCalls || 0);
   expect(calls).toBeGreaterThan(0);
 });
