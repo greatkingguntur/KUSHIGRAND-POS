@@ -30,7 +30,6 @@ import 'services/terminal_background_sync.dart';
 import 'services/terminal_connection_settings.dart';
 import 'services/lan_sync_transport.dart';
 import 'services/cloud_owner_auth_service.dart';
-import 'services/cloud_owner_auth_service.dart';
 
 const String posAppMode = String.fromEnvironment('POS_APP', defaultValue: 'main');
 
