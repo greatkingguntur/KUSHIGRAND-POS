@@ -12,7 +12,7 @@ async function mockSupabase(page,{verified=true,oauth=false,persisted=false}={})
     signInWithPassword:async()=>({data:{session},error:null}),
     getUser:async()=>({data:{user},error:null}),
     signInWithOAuth:async({options})=>{window.__oauthRedirect=options.redirectTo;return {error:null};},
-    signOut:async()=>({error:null}),
+    signOut:async()=>{window.__signOutCalls=(window.__signOutCalls||0)+1;return {error:null};},
     onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})
    },
    from:()=>query,
@@ -63,4 +63,14 @@ test("Web POS restores a verified persistent Supabase session without asking for
  await expect(page.locator("#login")).toBeHidden();
  await expect(page.locator("#restaurants")).toBeVisible();
  await expect(page.getByText("Demo Restaurant")).toBeVisible();
+});
+
+test("Web POS signs out an unverified persisted session before showing login",async({page})=>{
+ await mockSupabase(page,{verified:false,persisted:true});
+ await page.goto("/web/pos/index.html");
+ await page.evaluate(()=>localStorage.setItem("funtastik.webpos.supabase.v1",JSON.stringify({url:"https://test.supabase.co",key:"test-publishable-key"})));
+ await page.reload();
+ await expect(page.locator("#login")).toBeVisible();
+ await expect(page.locator("#restaurants")).toBeHidden();
+ await expect.poll(()=>page.evaluate(()=>window.__signOutCalls||0)).toBe(1);
 });

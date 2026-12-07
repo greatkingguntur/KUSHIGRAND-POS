@@ -166,7 +166,7 @@ if(isValidSupabaseConfig({url:config?.url,key:config?.key||config?.anonKey})){
   const {data,error}=await supabase.auth.getSession();if(error)throw error;
   session=data.session;
   if(isVerifiedSession(session)){showSignedIn();await loadRestaurants();}
-  else show('login',true);
+  else {if(session)await supabase.auth.signOut();show('login',true);}
  }catch(error){message('setupMessage',error.message||'Unable to connect to Funtastik account services.','error');show('setup',true);}
 }
 </script>
