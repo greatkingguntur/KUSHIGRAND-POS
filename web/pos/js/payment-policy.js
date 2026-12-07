@@ -14,4 +14,3 @@ export function analyzePaymentBreakdown(payments,expectedTotalPaise){
 export function nextPaymentMethod(payments){
  return Array.isArray(payments)&&payments.every(payment=>payment?.method==="cash")?"upi":"cash";
 }
-export function requiresGatewayCheckout(){return false;}
