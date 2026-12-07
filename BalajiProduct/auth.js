@@ -183,10 +183,27 @@
         if (userError) throw userError;
         if (!userData.user?.email_confirmed_at) throw new Error("Verify your email before creating a restaurant.");
         const name = new FormData(setupForm).get("restaurant_name").trim();
-        const { data: restaurantId, error } = await client.rpc("create_restaurant", {
-          p_name: name, p_timezone: "Asia/Kolkata", p_currency_code: "INR"
+        const checkoutId = window.localStorage.getItem("funtastik.paidOwnerCheckoutId");
+        if (!checkoutId) throw new Error("Complete and verify your subscription payment before creating a restaurant profile.");
+        let restaurantId = window.localStorage.getItem("funtastik.pendingPaidRestaurantId");
+        if (!restaurantId) {
+          const { data: createdId, error } = await client.rpc("create_restaurant", {
+            p_name: name, p_timezone: "Asia/Kolkata", p_currency_code: "INR"
+          });
+          if (error) throw error;
+          restaurantId = createdId;
+          if (typeof restaurantId !== "string" || !restaurantId) throw new Error("Restaurant creation did not return a valid ID.");
+          window.localStorage.setItem("funtastik.pendingPaidRestaurantId", restaurantId);
+        }
+        const { data: activation, error: activationError } = await client.functions.invoke("razorpay-subscriptions", {
+          body: { action: "complete_owner_checkout", checkout_id: checkoutId, restaurant_id: restaurantId }
         });
-        if (error) throw error;
+        if (activationError || activation?.error || activation?.status !== "active") {
+          console.error("Paid owner checkout activation failed", activationError || activation);
+          throw new Error("Your restaurant was created, but subscription activation is pending. Please retry; do not make another payment.");
+        }
+        window.localStorage.removeItem("funtastik.paidOwnerCheckoutId");
+        window.localStorage.removeItem("funtastik.pendingPaidRestaurantId");
         const successPanel = document.querySelector("[data-restaurant-success]");
         const successName = document.querySelector("[data-restaurant-name]");
         if (!successPanel || !successName) throw new Error("Restaurant was created, but the confirmation panel could not be displayed. Please contact support before trying again.");
