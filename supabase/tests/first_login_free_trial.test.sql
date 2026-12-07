@@ -1,8 +1,8 @@
 begin;
 select plan(7);
 select has_function('public','provision_free_restaurant_workspace',array['uuid','text'],'free first-login workspace provisioner exists');
-select ok(not has_function('public','provision_first_login_trial',array['uuid','text']),'trial provisioner is removed');
-select ok(not has_table('public','account_trials'),'account trial ledger is removed');
+select ok(to_regprocedure('public.provision_first_login_trial(uuid,text)') is null,'trial provisioner is removed');
+select ok(to_regclass('public.account_trials') is null,'account trial ledger is removed');
 select ok(not has_function_privilege('authenticated','public.provision_free_restaurant_workspace(uuid,text)','EXECUTE'),'restaurant clients cannot provision arbitrary workspaces');
 select ok(has_function_privilege('service_role','public.provision_free_restaurant_workspace(uuid,text)','EXECUTE'),'trusted backend can provision free workspaces');
 select ok(position('pg_advisory_xact_lock' in pg_get_functiondef('public.provision_free_restaurant_workspace(uuid,text)'::regprocedure))>0,'workspace provisioning is serialized per account');
