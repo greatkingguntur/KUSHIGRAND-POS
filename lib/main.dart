@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 // Flutter 3.50 deprecates the umbrella import; keep it until the stable
 // Material UI package migration is complete for this app.
@@ -39,10 +39,10 @@ const _secureStorage = FlutterSecureStorage();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Supabase.initialize(
+  await sb.Supabase.initialize(
     url: const String.fromEnvironment('SUPABASE_URL', defaultValue: 'https://fviuwzfjaajlcpmucoct.supabase.co'),
     anonKey: const String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: 'sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB'),
-    authOptions: const FlutterAuthClientOptions(authFlowType: AuthFlowType.pkce),
+    authOptions: const sb.FlutterAuthClientOptions(authFlowType: sb.AuthFlowType.pkce),
   );
   await AppDatabase.instance.database;
   await TerminalBackgroundSyncScheduler.instance.initialize();
@@ -92,13 +92,13 @@ class _AuthGateState extends State<AuthGate> {
   bool obscurePin = true;
   String? error;
   AuthSession? session;
-  StreamSubscription<AuthState>? _cloudAuthSubscription;
+  StreamSubscription<sb.AuthState>? _cloudAuthSubscription;
 
   @override
   void initState() {
     super.initState();
-    _cloudAuthSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((event) {
-      if (event.event == AuthChangeEvent.signedIn && event.session != null) _completeCloudOwnerSignIn();
+    _cloudAuthSubscription = sb.Supabase.instance.client.auth.onAuthStateChange.listen((event) {
+      if (event.event == sb.AuthChangeEvent.signedIn && event.session != null) _completeCloudOwnerSignIn();
     });
     _load();
   }
