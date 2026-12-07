@@ -59,17 +59,22 @@ async function importAndroidCatalog(){
   const categoryRead=await client.from("menu_categories").select("id,name").eq("restaurant_id",restaurantId);
   if(categoryRead.error)throw categoryRead.error;
   const categoryIds=new Map((categoryRead.data||[]).map(x=>[x.name,x.id]));
-  const rows=entries.map(x=>({
+  const rows=entries.map(x=>{
+   const name=String(x.name||"").replace(/\\s+/g," ").trim();
+   if(!name||name.length>120)throw new Error("Menu item name must contain 1–120 characters: "+(x.sourceId||"unknown catalogue item"));
+   const price=Number(x.priceRupees);
+   if(!Number.isFinite(price)||price<0)throw new Error("Invalid menu price for "+name);
+   return {
    restaurant_id:restaurantId,
    catalog_source_id:x.sourceId,
    category_id:categoryIds.get(x.category)||null,
-   name:x.name,
-   price_paise:Math.round(Number(x.priceRupees)*100),
+   name,
+   price_paise:Math.round(price*100),
    is_available:true,
    is_vegetarian:x.vegetarian!==false,
    source_page:x.sourcePage,
    needs_review:true
-  }));
+  };});
   let inserted=0;
   for(let i=0;i<rows.length;i+=75){
    const result=await client.from("menu_items")
