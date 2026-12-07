@@ -41,13 +41,9 @@ async function start(){
  const memberships=data.restaurants||[];
  const requested=new URLSearchParams(window.location.search).get("restaurant");
  const membership=requested
-  ? memberships.find(x=>x.restaurant_id===requested&&requiredRoles[workspace]?.includes(x.role))
-  : memberships.find(x=>requiredRoles[workspace]?.includes(x.role));
- if(!membership){block("Your account does not have permission to open "+(titles[workspace]||"this workspace")+". Ask your restaurant owner to assign the correct role.");return;}
- if(!requiredRoles[workspace]?.includes(membership.role)){
-  block("Your assigned role ("+membership.role+") cannot access "+(titles[workspace]||"this workspace")+".");
-  return;
- }
+  ? memberships.find(x=>x.restaurant_id===requested)
+  : memberships.find(x=>x.restaurants?.status==="active")||memberships[0];
+ if(!membership){block("Your private restaurant workspace is not available yet. Open your dashboard and retry.");return;}
  if(membership.restaurants?.status!=="active"){
   block("This restaurant is awaiting platform approval or is currently unavailable. POS access will open after approval.");
   return;
@@ -58,6 +54,11 @@ async function start(){
  const active=subscription?.status==="active"&&(!subscription.current_period_ends_at||new Date(subscription.current_period_ends_at).getTime()>now);
  const trial=subscription?.status==="trialing"&&subscription.trial_ends_at&&new Date(subscription.trial_ends_at).getTime()>now;
  if(!active&&!trial){block("An active Funtastik subscription or paid trial is required. Open your dashboard to activate a plan.");return;}
+ // Trial accounts receive all four workspaces regardless of their assigned operational role.
+ if(!trial&&!requiredRoles[workspace]?.includes(membership.role)){
+  block("Your assigned role ("+membership.role+") cannot access "+(titles[workspace]||"this workspace")+".");
+  return;
+ }
  // A live 3-day trial unlocks every Web POS workspace, even when the
  // lowest-priced plan's paid enabled_apps list is narrower. Paid accounts
  // continue to follow their purchased plan entitlements.
@@ -68,7 +69,7 @@ async function start(){
    return;
   }
  }
- if(workspace==="master"&&!["owner","manager"].includes(membership.role)){
+ if(!trial&&workspace==="master"&&!["owner","manager"].includes(membership.role)){
   block("Only restaurant owners and managers can access Master POS.");
   return;
  }
