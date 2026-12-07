@@ -20,6 +20,80 @@ Deno.serve(async(req:Request)=>{
   if(!parsed.ok) return json(parsed.error==="request_too_large"?413:400,{error:parsed.error});
   if(!parsed.value||typeof parsed.value!=="object"||Array.isArray(parsed.value)) return json(400,{error:"invalid_request"});
   const body=parsed.value as Record<string,unknown>,admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+  if(body.action==="create_owner_order"){
+    if(!keyId||!keySecret||!razorpayMode) return json(503,{error:"payment_service_not_configured"});
+    if(typeof body.plan_id!=="string"||!["trial","monthly","annual"].includes(String(body.billing_period)))
+      return json(400,{error:"invalid_subscription_order"});
+    const period=body.billing_period as "trial"|"monthly"|"annual";
+    const {data:plan,error:planError}=await admin.from("subscription_plans")
+      .select("id,monthly_price_paise,annual_price_paise,trial_days,trial_price_paise,is_active")
+      .eq("id",body.plan_id).eq("is_active",true).maybeSingle();
+    if(planError||!plan)return json(404,{error:"active_plan_not_found"});
+    const amount=period==="trial"?plan.trial_price_paise:(period==="monthly"?plan.monthly_price_paise:plan.annual_price_paise);
+    if(!Number.isSafeInteger(amount)||amount<100)return json(400,{error:"plan_price_not_configured"});
+    if(period==="trial"&&(!Number.isInteger(plan.trial_days)||plan.trial_days<1))return json(400,{error:"paid_trial_not_available"});
+    const {data:existing,error:existingError}=await admin.from("razorpay_owner_checkouts")
+      .select("id").eq("owner_user_id",userData.user.id).eq("status","paid").limit(1).maybeSingle();
+    if(existingError)return json(500,{error:"pending_checkout_lookup_failed"});
+    if(existing)return json(409,{error:"paid_checkout_already_pending_profile"});
+    const {data:checkout,error:insertError}=await admin.from("razorpay_owner_checkouts").insert({
+      owner_user_id:userData.user.id,plan_id:plan.id,billing_period:period,amount_paise:amount
+    }).select("id").single();
+    if(insertError||!checkout)return json(500,{error:"payment_order_reservation_failed"});
+    const response=await fetch("https://api.razorpay.com/v1/orders",{
+      method:"POST",headers:{"Authorization":"Basic "+btoa(keyId+":"+keySecret),"Content-Type":"application/json"},
+      body:JSON.stringify({amount,currency:"INR",receipt:checkout.id,notes:{owner_user_id:userData.user.id,plan_id:plan.id,billing_period:period,purpose:"funtastik_owner_onboarding"}})
+    });
+    const provider=await response.json().catch(()=>({}));
+    if(!response.ok||typeof provider.id!=="string"){
+      await admin.from("razorpay_owner_checkouts").update({status:"failed",updated_at:new Date().toISOString()}).eq("id",checkout.id);
+      return json(502,{error:"razorpay_order_creation_failed"});
+    }
+    const {error:persistError}=await admin.from("razorpay_owner_checkouts")
+      .update({razorpay_order_id:provider.id,status:"created",updated_at:new Date().toISOString()}).eq("id",checkout.id);
+    if(persistError)return json(500,{error:"order_persistence_failed"});
+    return json(200,{checkout_id:checkout.id,order_id:provider.id,amount,currency:"INR",key_id:keyId,plan_id:plan.id,billing_period:period});
+  }
+  if(body.action==="verify_owner_payment"){
+    if(!keyId||!keySecret||!razorpayMode)return json(503,{error:"payment_service_not_configured"});
+    if(typeof body.checkout_id!=="string"||typeof body.order_id!=="string"||typeof body.payment_id!=="string"||
+       typeof body.signature!=="string"||!/^[a-f0-9]{64}$/i.test(body.signature))
+      return json(400,{error:"invalid_payment_verification"});
+    const {data:checkout}=await admin.from("razorpay_owner_checkouts")
+      .select("id,owner_user_id,razorpay_order_id,amount_paise,status,billing_period")
+      .eq("id",body.checkout_id).eq("owner_user_id",userData.user.id).maybeSingle();
+    if(!checkout||checkout.razorpay_order_id!==body.order_id)return json(404,{error:"owner_checkout_not_found"});
+    const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(keySecret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+    const bytes=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(body.order_id+"|"+body.payment_id));
+    const expected=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+    let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^String(body.signature).toLowerCase().charCodeAt(i);
+    if(diff!==0)return json(400,{error:"invalid_payment_signature"});
+    const remote=await fetch("https://api.razorpay.com/v1/payments/"+encodeURIComponent(body.payment_id),{
+      headers:{"Authorization":"Basic "+btoa(keyId+":"+keySecret)}
+    });
+    const payment=await remote.json().catch(()=>({}));
+    if(!remote.ok||payment.status!=="captured"||payment.order_id!==body.order_id||
+       payment.amount!==checkout.amount_paise||payment.currency!=="INR")
+      return json(409,{error:"payment_not_captured_or_mismatch"});
+    if(checkout.status==="completed")return json(200,{status:"completed",checkout_id:checkout.id});
+    const {error:updateError}=await admin.from("razorpay_owner_checkouts").update({
+      status:"paid",razorpay_payment_id:body.payment_id,paid_at:new Date().toISOString(),updated_at:new Date().toISOString()
+    }).eq("id",checkout.id).in("status",["created","paid"]);
+    if(updateError)return json(500,{error:"payment_recording_failed"});
+    return json(200,{status:"paid",checkout_id:checkout.id,next_step:"create_restaurant_profile"});
+  }
+  if(body.action==="complete_owner_checkout"){
+    if(typeof body.checkout_id!=="string"||typeof body.restaurant_id!=="string")
+      return json(400,{error:"invalid_owner_checkout_completion"});
+    const {data:subscriptionId,error:completeError}=await admin.rpc("complete_razorpay_owner_checkout",{
+      p_checkout_id:body.checkout_id,p_owner_user_id:userData.user.id,p_restaurant_id:body.restaurant_id
+    });
+    if(completeError){
+      console.error("Owner checkout completion failed",completeError);
+      return json(409,{error:"owner_checkout_completion_failed"});
+    }
+    return json(200,{status:"active",subscription_id:subscriptionId});
+  }
   if(body.action==="verify_payment"){
     if(!keyId||!keySecret||!razorpayMode) return json(503,{error:"payment_service_not_configured"});
     if(typeof body.order_id!=="string"||typeof body.payment_id!=="string"||typeof body.signature!=="string"||!/^[a-f0-9]{64}$/i.test(body.signature))
