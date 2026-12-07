@@ -80,7 +80,10 @@ const roleNames={master:'Master POS',billing:'Billing POS',waiter:'Waiter POS',k
 
 function message(id,text,type='notice'){const el=$(id);el.className=type;el.textContent=text;}
 function show(id,on=true){$(id).classList.toggle('hidden',!on);}
-function configure(url,key){supabase=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});}
+function configure(url,key){
+ supabase=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ supabase.auth.onAuthStateChange((event,nextSession)=>{if(event==='SIGNED_OUT')clearWorkspaceSession();else if(nextSession)session=nextSession;});
+}
 function showSignedIn(){show('setup',false);show('login',false);show('restaurants',true);show('signOut',true);}
 async function loadRestaurants(){
  show('login',false);show('restaurants',true);$('restaurantList').replaceChildren();
@@ -148,7 +151,6 @@ $('enrollButton').addEventListener('click',async()=>{
 });
 function clearWorkspaceSession(){try{disposeWorkspace?.();}catch{}disposeWorkspace=null;session=null;selectedRestaurant=null;enrolledDevice=null;availableRoles=[];for(const id of ['terminal','restaurants','masterWorkspace','waiterWorkspace','billingWorkspace','kitchenWorkspace'])show(id,false);show('signOut',false);show('login',true);}
 $('signOut').addEventListener('click',async()=>{await supabase?.auth.signOut();clearWorkspaceSession();});
-supabase.auth.onAuthStateChange((event,nextSession)=>{if(event==='SIGNED_OUT')clearWorkspaceSession();else if(nextSession)session=nextSession;});
 let config=null;
 try{config=JSON.parse(localStorage.getItem(CONFIG_KEY)||"null");}catch{}
 if(!config?.url||!(config.key||config.anonKey)){
