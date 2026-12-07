@@ -10,7 +10,7 @@ export function clearPendingCheckout(storage,key){try{storage?.removeItem?.(key)
 export function readPendingCheckout(storage,key,restaurantId){
  let value;try{value=JSON.parse(storage?.getItem?.(key)||"null");}catch{clearPendingCheckout(storage,key);return null;}
  const now=Date.now();
- if(!isPlainObject(value)||!Number.isSafeInteger(value.createdAt)||value.createdAt>now+MAX_CLOCK_SKEW_MS||now-value.createdAt>MAX_PENDING_AGE_MS||value.restaurantId&&value.restaurantId!==restaurantId||
+ if(!isPlainObject(value)||!Number.isSafeInteger(value.createdAt)||value.createdAt>now+MAX_CLOCK_SKEW_MS||now-value.createdAt>MAX_PENDING_AGE_MS||value.restaurantId!==restaurantId||
   typeof value.checkoutKey!=="string"||!/^[A-Za-z0-9:_-]{16,128}$/.test(value.checkoutKey)||
   typeof value.orderId!=="string"||!value.orderId||
   !Number.isSafeInteger(value.onlineAmount)||value.onlineAmount<100||
