@@ -18,7 +18,7 @@ async function invokeDashboard(){
    if(response&&typeof response.clone==="function"){
     const payload=await response.clone().json();
     if(typeof payload?.error==="string"&&/^[a-z0-9_]{1,80}$/i.test(payload.error))
-     detail="Dashboard service error: "+payload.error;
+     detail="Dashboard service error: "+payload.error+(payload.error_code?" (database code: "+String(payload.error_code).slice(0,20)+")":"");
    }
   }catch(_){}
   throw new Error(detail);
