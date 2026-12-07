@@ -6,48 +6,36 @@ const config=window.FUNTASTIK_SUPABASE_CONFIG||{};
 const workspace=root.dataset.posWorkspace;
 const notice=root.querySelector("[data-workspace-access-message]");
 const content=root.querySelector("[data-workspace-content]");
-
 function showWorkspace(){
-  // A restaurant profile is NOT a prerequisite for entering any Web POS module.
-  // Keep the workspace UI available immediately after account authentication.
   if(notice)notice.hidden=true;
   if(content)content.hidden=false;
   const action=root.querySelector("[data-workspace-dashboard]");
   if(action)action.hidden=true;
   document.dispatchEvent(new CustomEvent("funtastik:workspace-ready"));
 }
-
 async function start(){
   if(!config.url||!config.anonKey||!window.supabase?.createClient){
     if(notice){notice.hidden=false;notice.textContent="Funtastik account services are temporarily unavailable. Please refresh or contact support.";}
     return;
   }
-  const client=window.supabase.createClient(config.url,config.anonKey,{
-    auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
-  });
-  const {data:sessionData,error:sessionError}=await client.auth.getSession();
-  if(sessionError||!sessionData.session){
+  const client=window.supabase.createClient(config.url,config.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  const {data,error}=await client.auth.getSession();
+  if(error||!data.session){
     window.location.replace("login.html?next="+encodeURIComponent(workspace+"-pos.html"));
     return;
   }
-  const {data:userData,error:userError}=await client.auth.getUser();
-  if(userError||!userData.user){
-    window.location.replace("login.html");
-    return;
-  }
-
-  // Do not call restaurant-dashboard here. Do not require a restaurant,
-  // membership, approval, terminal, subscription or profile to enter Web POS.
-  // Restaurant-scoped data setup is a separate, optional workflow.
+  // Authentication is the only Web POS entry requirement.
+  // No restaurant profile, restaurant lookup, membership, approval,
+  // subscription, or terminal record is required to open a workspace.
   root.dataset.restaurantId="";
-  root.dataset.membershipRole="owner";
+  root.dataset.membershipRole="account";
   root.dataset.restaurantName="";
   const name=root.querySelector("[data-workspace-restaurant]");
-  if(name)name.textContent="Personal workspace";
+  if(name)name.textContent="Web POS workspace";
   const role=root.querySelector("[data-workspace-role]");
-  if(role)role.textContent="Account access";
-  const planLabel=root.querySelector("[data-workspace-plan]");
-  if(planLabel)planLabel.textContent="Free access";
+  if(role)role.textContent="Signed-in account";
+  const plan=root.querySelector("[data-workspace-plan]");
+  if(plan)plan.textContent="Free access";
   showWorkspace();
 }
 start().catch(error=>{
