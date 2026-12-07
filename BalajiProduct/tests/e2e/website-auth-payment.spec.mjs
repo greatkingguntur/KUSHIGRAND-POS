@@ -200,8 +200,8 @@ test("first-login free trial unlocks every Web POS workspace directly", async ({
     await page.goto("/BalajiProduct/" + workspace);
     await expect(page.locator("[data-workspace-content]")).toBeVisible();
     await expect(page.locator("[data-workspace-access-message]")).toBeHidden();
+    expect(await page.evaluate(() => window.__mockState.dashboardCalls)).toBe(1);
   }
-  expect(await page.evaluate(() => window.__mockState.dashboardCalls)).toBeGreaterThanOrEqual(4);
 });
 
 test("expired free trial restricts POS workspaces and displays subscription plans", async ({ page }) => {
