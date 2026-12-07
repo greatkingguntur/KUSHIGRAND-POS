@@ -312,3 +312,19 @@ for (const role of ["master", "waiter", "billing", "kitchen"]) {
     if (role === "kitchen") expect(text.rpcCalls.some(call => call.name === "update_kitchen_item_status")).toBe(true);
   });
 }
+
+test("signed-in user remains signed in across dashboard, public pricing and homepage", async ({ page }) => {
+  await mockSupabaseCdn(page);
+  await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
+  await page.goto("/BalajiProduct/pricing.html");
+  await expect(page.locator("[data-account-nav]")).toBeVisible();
+  await expect(page.locator("[data-account-identity]")).toHaveText("owner@example.com");
+  await expect(page.locator('.nav a[href="login.html"], .nav a[href="signup.html"]')).toHaveCount(0);
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(page).toHaveURL(/index\.html$/);
+  await expect(page.locator("[data-account-nav]")).toBeVisible();
+  await expect(page.locator("[data-account-identity]")).toHaveText("owner@example.com");
+  await expect(page.locator('.nav a[href="login.html"], .nav a[href="signup.html"]')).toHaveCount(0);
+  await page.getByRole("link", { name: "Dashboard" }).click();
+  await expect(page).toHaveURL(/dashboard\.html/);
+});
