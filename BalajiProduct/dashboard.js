@@ -88,10 +88,7 @@ async function load(){
  select.addEventListener("change",()=>renderRestaurant(select.value));
  showWorkspace();renderRestaurant(select.value||data.restaurants[0].restaurant_id);
 }
-$("[data-create-restaurant]").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget,button=form.querySelector("button");button.disabled=true;button.textContent="Creating restaurant…";notice("");
- try{const {data:id,error}=await client.rpc("create_restaurant",{p_name:new FormData(form).get("restaurant_name").trim(),p_timezone:"Asia/Kolkata",p_currency_code:"INR"});if(error)throw error;notice("Restaurant profile created. Loading your dashboard…","success");await load();}
- catch(err){notice(err.message||"Could not create restaurant.");}finally{button.disabled=false;button.textContent="Create restaurant profile";}});
- $("[name=billing_period]").addEventListener("change",updateCheckoutPrice);
+$("[name=billing_period]").addEventListener("change",updateCheckoutPrice);
  let checkoutInProgress=false;
  let verificationPending=false;
  let paymentRetryButton=null;
