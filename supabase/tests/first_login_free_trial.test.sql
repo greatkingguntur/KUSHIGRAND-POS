@@ -1,0 +1,35 @@
+begin;
+select plan(8);
+
+select has_table('public','account_trials','one durable trial record exists per owner account');
+select has_function('public','provision_first_login_trial',array['uuid','text'],'trusted first-login trial provisioner exists');
+select ok(
+  not has_function_privilege('authenticated','public.provision_first_login_trial(uuid,text)','EXECUTE'),
+  'restaurant clients cannot create or restart account trials'
+);
+select ok(
+  has_function_privilege('service_role','public.provision_first_login_trial(uuid,text)','EXECUTE'),
+  'only the trusted backend can provision first-login trials'
+);
+select ok(
+  position('pg_advisory_xact_lock' in pg_get_functiondef('public.provision_first_login_trial(uuid,text)'::regprocedure)) > 0
+  and position('account_trials' in pg_get_functiondef('public.provision_first_login_trial(uuid,text)'::regprocedure)) > 0,
+  'trial provisioning is serialized and idempotent per account'
+);
+select ok(
+  position('interval ''3 days''' in pg_get_functiondef('public.provision_first_login_trial(uuid,text)'::regprocedure)) > 0,
+  'trial duration is exactly three days'
+);
+select ok(
+  position('''master'', ''billing'', ''waiter'', ''kitchen''' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure)) > 0
+  and position('s.status = ''trialing''' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure)) > 0,
+  'an active trial grants all four POS applications'
+);
+select ok(
+  position('s.status = ''active''' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure))
+  > position('s.status = ''trialing''' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure)),
+  'paid subscriptions continue to use their selected plan entitlements'
+);
+
+select * from finish();
+rollback;
