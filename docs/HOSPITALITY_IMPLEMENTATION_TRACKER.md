@@ -38,9 +38,9 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | 14 Reports | 13 | 0 | 0 | 13 | 0 |
 | 15 Backend | 17 | 0 | 3 | 14 | 0 |
 | 16 Permissions | 8 | 0 | 0 | 8 | 0 |
-| 17 UI/UX | 10 | 0 | 1 | 9 | 0 |
+| 17 UI/UX | 10 | 0 | 2 | 8 | 0 |
 | 18 Testing/delivery | 15 | 0 | 0 | 15 | 0 |
-| **Operational total** | **200** | **0** | **37** | **163** | **0** |\n\nCommercial entitlement requirements: 10 total — 0 implemented, 9 in progress, 1 not implemented. **Combined total: 210 requirements — 0 implemented, 46 in progress, 164 not implemented.**
+| **Operational total** | **200** | **0** | **38** | **162** | **0** |\n\nCommercial entitlement requirements: 10 total — 0 implemented, 9 in progress, 1 not implemented. **Combined total: 210 requirements — 0 implemented, 47 in progress, 163 not implemented.**
 
 ## 01 — Room Management
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
@@ -291,7 +291,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | UX-05 | Responsive tablet and mobile layouts | NOT IMPLEMENTED | — |
 | UX-06 | Maintain compact layouts and full browser width | NOT IMPLEMENTED | — |
 | UX-07 | Provide visual room and hall grids | NOT IMPLEMENTED | — |
-| UX-08 | Provide reservation and event calendars | NOT IMPLEMENTED | — |
+| UX-08 | Provide reservation and event calendars | IN PROGRESS | PR #420 adds date-range and status-filtered reservation workspace; month-grid calendar and event calendar pending |
 | UX-09 | Provide search, filters and pagination | NOT IMPLEMENTED | — |
 | UX-10 | Provide loading, empty, success and error states; no dummy/placeholder functionality | NOT IMPLEMENTED | — |
 
