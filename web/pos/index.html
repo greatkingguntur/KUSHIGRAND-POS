@@ -139,7 +139,7 @@ $('enrollButton').addEventListener('click',async()=>{
   const result=await response.json();if(!response.ok)throw new Error(result.error||'Terminal registration failed.');
   enrolledDevice=result;
   const selectedRole=$('workspaceRole').value;
-  if(selectedRole==='master') { const { mountMasterWorkspace }=await import('./js/master-workspace.js'); disposeWorkspace=await mountMasterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
+  if(selectedRole==='master') { const { mountMasterWorkspace }=await import('./js/master-workspace.js'); const disposeMaster=await mountMasterWorkspace({client:supabase,restaurant:selectedRestaurant}); const { mountHospitalityReservationsEntry }=await import('./js/hospitality-reservations-workspace.js'); const disposeHospitality=await mountHospitalityReservationsEntry({client:supabase,restaurant:selectedRestaurant}); disposeWorkspace=()=>{disposeHospitality?.();disposeMaster?.();}; }
   if(selectedRole==='waiter') { const { mountWaiterWorkspace }=await import('./js/waiter-workspace.js'); disposeWorkspace=await mountWaiterWorkspace({client:supabase,restaurant:selectedRestaurant}); }
   if(selectedRole==='kitchen') { const { mountKitchenWorkspace }=await import('./js/kitchen-workspace.js'); disposeWorkspace=await mountKitchenWorkspace({client:supabase,restaurant:selectedRestaurant}); }
   if(selectedRole==='billing') { const { mountBillingWorkspace }=await import('./js/billing-workspace.js'); disposeWorkspace=await mountBillingWorkspace({client:supabase,restaurant:selectedRestaurant,device:{deviceId:result.device_id,deviceToken:result.device_token}}); }
