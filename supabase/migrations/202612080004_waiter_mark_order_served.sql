@@ -19,18 +19,14 @@ end; $$;
 revoke all on function public.mark_waiter_order_served(uuid,uuid) from public,anon;
 grant execute on function public.mark_waiter_order_served(uuid,uuid) to authenticated;
 create or replace function public.place_waiter_order(
-  p_restaurant_id uuid,
-  p_table_id uuid,
-  p_guest_count integer,
-  p_customer_name text,
-  p_notes text,
-  p_items jsonb
+  p_restaurant_id uuid, p_table_id uuid, p_guest_count integer,
+  p_customer_name text, p_notes text, p_items jsonb
 )
 returns uuid
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_user uuid := auth.uid();
   v_order uuid;
@@ -56,7 +52,8 @@ begin
 
   for v_line in select value from jsonb_array_elements(p_items) loop
     if jsonb_typeof(v_line.value)<>'object' then raise exception 'Invalid order item' using errcode='22023'; end if;
-    if coalesce(v_line.value->>'menu_item_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12} 'Invalid menu item' using errcode='22023';
+    if coalesce(v_line.value->>'menu_item_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+      raise exception 'Invalid menu item' using errcode='22023';
     end if;
     v_quantity := (v_line.value->>'quantity')::integer;
     if v_quantity not between 1 and 100 then raise exception 'Quantity must be between 1 and 100' using errcode='22023'; end if;
@@ -96,7 +93,7 @@ begin
    where restaurant_id=p_restaurant_id and id=p_table_id;
   return v_order;
 end;
-$;
+$$;
 
 revoke all on function public.place_waiter_order(uuid,uuid,integer,text,text,jsonb) from public,anon;
 grant execute on function public.place_waiter_order(uuid,uuid,integer,text,text,jsonb) to authenticated;
