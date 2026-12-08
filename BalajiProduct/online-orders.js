@@ -102,7 +102,7 @@ async function loadSetup(){
  const storeStates=storeAvailability.data||[];
  $("[data-store-availability]").innerHTML=connections.map(c=>{const s=storeStates.find(x=>x.connection_id===c.id);const state=s?(s.sync_status.replaceAll("_"," ")+" · confirmed "+(s.confirmed_available===null?"unknown":s.confirmed_available?"open":"closed")+" · desired "+(s.desired_available?"open":"closed")):"Not configured";const controls=["owner","manager"].includes(root.dataset.membershipRole)&&c.connection_status==="active"?'<button type="button" data-set-store-availability="'+esc(c.id)+'" data-availability="true">Open outlet</button><button type="button" data-set-store-availability="'+esc(c.id)+'" data-availability="false">Pause outlet</button>':"";return '<tr><td>'+esc(c.channel)+'</td><td>'+esc(c.display_name||c.external_outlet_id)+'</td><td>'+esc(c.connection_status)+'</td><td>'+esc(state)+(s&&s.last_error_code?' · '+esc(s.last_error_code):'')+'</td><td>'+controls+'</td></tr>';}).join("")||'<tr><td colspan="5">No outlets registered.</td></tr>';
  const capabilityRows=capabilityResult.data||[];
- $("[data-channel-connections]").innerHTML=connections.map(c=>{const cap=capabilityRows.find(x=>x.connection_id===c.id);const supported=cap?["receives_orders","accepts_orders","updates_order_status","updates_item_availability","updates_store_availability","provides_settlements","provides_rider_updates"].filter(k=>cap[k]).map(k=>k.replaceAll("_"," ")).join(", "):"Not verified";return '<tr><td>'+esc(c.channel)+'</td><td>'+esc(c.display_name||c.external_outlet_id)+'</td><td>'+esc(c.connection_status)+'</td><td>'+esc(supported)+'</td></tr>';}).join("")||'<tr><td colspan="4">No outlets registered.</td></tr>';
+ $("[data-channel-connections]").innerHTML=connections.map(c=>{const cap=capabilityRows.find(x=>x.connection_id===c.id);const supported=cap?["receives_orders","accepts_orders","updates_order_status","updates_item_availability","updates_store_availability","provides_settlements","provides_rider_updates"].filter(k=>cap[k]).map(k=>k.replaceAll("_"," ")).join(", "):"Not verified";const action=["owner","manager"].includes(root.dataset.membershipRole)&&c.connection_status!=="disconnected"?'<button type="button" data-disconnect-channel="'+esc(c.id)+'">Disconnect</button>':"";return '<tr><td>'+esc(c.channel)+'</td><td>'+esc(c.display_name||c.external_outlet_id)+'</td><td>'+esc(c.connection_status)+'</td><td>'+esc(supported)+'</td><td>'+action+'</td></tr>';}).join("")||'<tr><td colspan="4">No outlets registered.</td></tr>';
  $("[data-menu-mappings]").innerHTML=(mr.data||[]).map(m=>{const a=availabilityRows.find(x=>x.mapping_id===m.id);const state=a?(a.sync_status.replaceAll("_"," ")+' · confirmed '+(a.confirmed_available===null?'unknown':a.confirmed_available?'available':'unavailable')+' · desired '+(a.desired_available?'available':'unavailable')):'Not configured';const controls=["owner","manager"].includes(root.dataset.membershipRole)?'<button type="button" data-set-availability="'+esc(m.id)+'" data-availability="true">Set available</button><button type="button" data-set-availability="'+esc(m.id)+'" data-availability="false">Set unavailable</button>':'';return '<tr><td>'+esc(m.channel)+'</td><td>'+esc(m.external_item_id)+'</td><td>'+esc(m.external_variant_id||"—")+'</td><td>'+esc(m.menu_items?.name||"Menu item")+'</td><td>'+esc(m.mapping_status)+'</td><td>'+esc(state)+(a&&a.last_error_code?' · '+esc(a.last_error_code):'')+'</td><td>'+controls+'</td></tr>';}).join("")||'<tr><td colspan="7">No menu mappings created.</td></tr>';
  $("[data-mapping-connection]").innerHTML='<option value="">Select outlet</option>'+connections.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.channel+" · "+(c.display_name||c.external_outlet_id))+'</option>').join("");
  $("[data-local-menu-item]").innerHTML='<option value="">Select menu item</option>'+menu.map(i=>'<option value="'+esc(i.id)+'">'+esc(i.name)+'</option>').join("");
@@ -175,6 +175,21 @@ $("[data-store-availability]").addEventListener("click",async event=>{
   setupMessage(data?"Outlet availability command queued. Confirmed marketplace state changes only after partner delivery succeeds.":"This outlet already has the requested confirmed state.");
   await loadSetup();
  }catch(error){setupMessage(error.message||"Unable to queue outlet availability.",true);button.disabled=false;button.textContent=desired?"Open outlet":"Pause outlet";}
+});
+
+
+$("[data-channel-connections]").addEventListener("click",async event=>{
+ const button=event.target.closest("[data-disconnect-channel]");if(!button)return;
+ if(!["owner","manager"].includes(root.dataset.membershipRole)){setupMessage("Only restaurant owners and managers can disconnect an outlet.",true);return;}
+ const connectionId=button.dataset.disconnectChannel;if(!connectionId||button.disabled)return;
+ if(!window.confirm("Disconnect this marketplace outlet? Pending partner commands will no longer be leased."))return;
+ button.disabled=true;button.textContent="Disconnecting…";
+ try{
+  const {error}=await db.rpc("disconnect_online_channel_connection",{p_restaurant_id:restaurantId,p_connection_id:connectionId});
+  if(error)throw error;
+  setupMessage("Marketplace outlet disconnected. A trusted partner verification is required before it can be reactivated.");
+  await loadSetup();
+ }catch(error){setupMessage(error.message||"Unable to disconnect marketplace outlet.",true);button.disabled=false;button.textContent="Disconnect";}
 });
 
 $("[data-menu-mappings]").addEventListener("click",async event=>{
