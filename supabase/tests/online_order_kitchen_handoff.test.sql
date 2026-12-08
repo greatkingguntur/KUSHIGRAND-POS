@@ -1,5 +1,5 @@
 begin;
-select plan(8);
+select plan(10);
 
 select has_table('public', 'online_order_kitchen_handoffs',
   'online order kitchen handoff ledger exists');
@@ -52,6 +52,15 @@ select ok(
        and tablename = 'online_order_kitchen_handoffs'
   ),
   'kitchen handoff changes are published for realtime subscribers'
+);
+
+select ok(
+  not has_table_privilege('authenticated','public.online_order_kitchen_handoffs','INSERT'),
+  'authenticated clients cannot create handoff ledger rows directly'
+);
+select ok(
+  not has_table_privilege('authenticated','public.online_order_kitchen_handoffs','UPDATE'),
+  'authenticated clients cannot mutate handoff ledger rows directly'
 );
 
 select * from finish();
