@@ -1,0 +1,73 @@
+/* Funtastik POS — shared premium light theme
+   Presentation-only overrides. No workflow, data, permissions or event behaviour is changed. */
+:root{
+  color-scheme:light!important;
+  --bg:#f7f6f1!important;--page:#f7f6f1;--panel:#ffffff!important;
+  --surface:#ffffff;--surface-soft:#fffaf1;--text:#202b3a!important;
+  --muted:#687587!important;--accent:#e5a12d!important;
+  --gold:#e5a12d;--line:#e7e5df!important;--border:#e7e5df;
+  --green:#25805f;--green-soft:#eaf5ef;--danger:#c74747;
+}
+html{color-scheme:light!important;background:#f7f6f1}
+body{background:radial-gradient(ellipse at 88% 0%,#fff0d4 0,transparent 34%),#f7f6f1!important;color:#202b3a!important}
+body,button,input,select,textarea{font-family:"DM Sans",Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:#a86d13}
+h1,h2,h3,h4,h5,strong,b{color:inherit}
+p,.muted,small,.lead,.eyebrow{color:#687587}
+header,footer,.master-appbar{background:#ffffffed!important;color:#202b3a!important;border-color:#e7e5df!important;backdrop-filter:blur(14px)}
+header a,footer a,nav a{color:#536174}
+nav a:hover,header nav a:hover,header nav a:focus-visible{background:#fff4df!important;color:#98600f!important;border-color:#edc77e!important}
+.panel,.card,.workspace-tile,.metric,.calendar,.calendar-panel,.queue,.ticket,.order-card,.line,.payment-row,.feature,.table-card,.table-tile,.menu-item,.menu-result,.cart,.cart-panel,.kitchen-ticket,.ticket-card,.stat-card,.summary-card{
+  background:#fff!important;color:#202b3a!important;border:1px solid #e7e5df!important;
+  box-shadow:0 8px 26px rgba(39,48,61,.055);
+}
+.workspace-tile{background:linear-gradient(145deg,#fff,#fffaf1)!important;border-radius:18px!important}
+.workspace-tile:hover,.card:hover{border-color:#edc77e!important}
+input,select,textarea{background:#fff!important;color:#202b3a!important;border:1px solid #d9dee5!important;border-radius:10px!important;box-shadow:inset 0 1px 2px rgba(20,30,40,.025)}
+input::placeholder,textarea::placeholder{color:#98a2af!important}
+input:focus,select:focus,textarea:focus{outline:3px solid rgba(229,161,45,.18)!important;border-color:#d89a2c!important}
+button,.btn,[type=button],[type=submit]{background:#f2b544!important;color:#30230c!important;border:1px solid #e6a52f!important;border-radius:10px!important;font-weight:750;box-shadow:0 3px 9px rgba(190,130,34,.10)}
+button:hover,.btn:hover,[type=button]:hover,[type=submit]:hover{background:#e9a82f!important;transform:translateY(-1px)}
+button.secondary,.secondary,button[ data-secondary],.btn.secondary{background:#fff!important;color:#354256!important;border-color:#dce1e7!important;box-shadow:none}
+button:disabled,[type=submit]:disabled{opacity:.48;cursor:not-allowed;transform:none}
+table{color:#263346;border-color:#e7e5df}
+th{background:#f6f4ee!important;color:#586578!important}
+td,th{border-color:#e7e5df!important}
+hr{border:0;border-top:1px solid #e7e5df}
+[hidden]{display:none!important}
+:focus-visible{outline-color:#d99a2c!important}
+.badge,.pill,.status{border-radius:999px}
+.dashboard-shell{color:#202b3a}
+.dash-header .brand-text,.brand,.brand-text{color:#b87918!important}
+.dash-actions a{color:#a86d13!important}
+.workspace-tile .tile-icon{color:#b87918}
+.metric{background:#fff!important;border-radius:16px!important}
+.metric strong,.metric b,.metric-value{color:#202b3a!important}
+.sales-split>*,.sales-panel,.chart-panel{background:#fff!important;border-color:#e7e5df!important}
+.calendar-day{background:#fff!important;border-color:#e7e5df!important;color:#354256!important}
+.calendar-day:hover,.calendar-day.is-selected{background:#fff4df!important;border-color:#e4ad47!important}
+.calendar-day .day-sales{color:#25805f!important}
+.master-content,.wrap,.dashboard-shell{max-width:1440px}
+.master-appbar,.master-appbar .wrap{color:#202b3a!important}
+.master-appbar .brand{color:#b87918!important}
+.master-operations-grid>.card,.grid>.card{background:#fff!important}
+.waiter-table-counts span,.table-picker-grid>*,.table-grid>*{background:#fff!important;color:#263346!important;border-color:#e2e5e9!important}
+.waiter-table-counts span strong,.table-picker-grid strong{color:#202b3a!important}
+.table.available,.table-tile.available,.status-available{background:#eaf5ef!important;color:#247451!important;border-color:#cce6d7!important}
+.table.occupied,.table-tile.occupied,.status-occupied{background:#fff1df!important;color:#956018!important;border-color:#f0d5a8!important}
+.table.reserved,.table-tile.reserved,.status-reserved{background:#f0edff!important;color:#6651a0!important;border-color:#ddd5fa!important}
+#billing-cart,.billing-cart{background:#fff!important;color:#202b3a!important;border:1px solid #dce7df!important;box-shadow:0 12px 30px rgba(30,50,40,.07)}
+#billing-cart h2{color:#202b3a!important}
+.order-types{border-color:#dce3dd!important}
+.order-types button{background:#fff!important;color:#354256!important;border-color:#dce3dd!important}
+.order-types button[aria-pressed=true],.order-types button.active{background:#eaf5ef!important;color:#247451!important}
+.queue .empty,.empty{color:#778395}
+.kitchen-ticket,.ticket-card{border-radius:15px!important}
+.kitchen-ticket [data-status="ready"],.ticket-card [data-status="ready"]{background:#eaf5ef!important;color:#247451!important}
+@media(max-width:700px){
+  .dashboard-shell,.wrap,.master-content{width:calc(100% - 24px)!important}
+  .workspace-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  header,header nav{gap:8px}
+  .panel,.card{border-radius:14px!important}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
