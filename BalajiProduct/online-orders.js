@@ -48,8 +48,8 @@ $("[data-online-order-list]").addEventListener("click",async event=>{
  try{
   const {data,error}=await db.rpc("handoff_online_order_to_kitchen",{p_restaurant_id:restaurantId,p_online_order_id:orderId});
   if(error)throw error;
-  message("Order sent to the local Kitchen POS queue. Marketplace acceptance/status has not been changed.");
   await load();
+  message("Order sent to the local Kitchen POS queue. Marketplace acceptance/status has not been changed.");
  }catch(error){message(error.message||"Unable to send this order to the kitchen.",true);button.disabled=false;button.textContent="Send to Kitchen";}
 });
 const detailsDialog=$("[data-order-details]");
