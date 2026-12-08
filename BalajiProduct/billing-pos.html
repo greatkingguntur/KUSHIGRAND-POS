@@ -92,6 +92,36 @@ header nav a:hover,header nav a:focus-visible{background:#263b55;border-color:va
 .more-menu a{display:flex;align-items:center;padding:11px 12px;border-radius:9px;background:#101827;color:var(--text);text-decoration:none;font-size:.92rem;font-weight:650}
 .more-menu a:hover,.more-menu a:focus-visible{background:#263b55;color:var(--accent);outline:2px solid var(--accent);outline-offset:1px}
 @media(max-width:640px){.more-nav{min-width:0;flex:1}.more-nav>summary{width:100%;min-height:58px;padding:10px 4px;font-size:clamp(.78rem,3.2vw,.95rem)}.more-menu{right:0;left:auto}}
+
+/* Full-viewport Billing POS: use the available screen instead of a narrow
+   centred content column and a short floating order card. */
+html,body{min-height:100%;min-height:100svh}
+body{min-height:100svh;display:flex;flex-direction:column}
+.wrap{width:100%;max-width:none;margin-inline:auto;padding-inline:clamp(12px,2.2vw,32px)}
+header.wrap{padding-top:14px;padding-bottom:14px}
+main.wrap{flex:1;display:flex;flex-direction:column}
+main[data-pos-workspace="billing"]>section[data-workspace-content]{flex:1;display:flex;flex-direction:column}
+main[data-pos-workspace="billing"]>section[data-workspace-content]>h1,
+main[data-pos-workspace="billing"]>section[data-workspace-content]>p{flex:0 0 auto}
+.billing-steps{flex:0 0 auto}
+#billing-cart{width:100%;max-width:none;flex:1;min-height:max(620px,calc(100svh - 420px));margin:0 0 18px;padding:clamp(18px,2.2vw,32px);border-radius:22px}
+#billing-cart .cart-list{min-height:clamp(220px,34svh,520px)}
+#billing-cart .order-types button{min-height:52px;font-size:clamp(.95rem,1.2vw,1.1rem)}
+#billing-cart [data-create-billing-order]{min-height:58px;font-size:1.05rem}
+main[data-pos-workspace="billing"]>section[data-workspace-content]>[data-menu-browser]{flex:1}
+.menu-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))}
+footer.wrap{padding-top:14px;padding-bottom:14px}
+@media(max-width:760px){
+ .wrap{padding-inline:12px}
+ header.wrap{padding-top:12px;padding-bottom:12px}
+ #billing-cart{min-height:max(680px,calc(100svh - 360px));padding:18px 14px}
+ #billing-cart .cart-list{min-height:clamp(280px,38svh,620px)}
+ .billing-steps{gap:8px}
+}
+@media(min-width:761px){
+ #billing-cart{min-height:max(680px,calc(100svh - 340px))}
+ #billing-cart .cart-list{min-height:clamp(280px,36svh,560px)}
+}
 </style></head><body>
 <header class="wrap"><a class="brand" href="index.html">Funtastik POS</a><nav><a href="master-pos.html">Master</a><a href="waiter-pos.html">Waiter</a><a href="kitchen-pos.html">Kitchen</a><a href="dashboard.html">Dashboard</a><details class="more-nav"><summary>More <span aria-hidden="true">⌄</span></summary><div class="more-menu"><a href="more.html#settings">Settings</a><a href="more.html#restaurant-profile">Restaurant Profile</a><a href="more.html#recipes">Recipe &amp; Ingredients</a><a href="more.html#qr-ordering">QR Table Ordering</a><a href="more.html#staff-attendance">Staff Attendance &amp; Shifts</a><a href="more.html#analytics-ai">Advanced Analytics &amp; AI</a></div></details></nav></header>
 <main class="wrap" data-pos-workspace="billing">

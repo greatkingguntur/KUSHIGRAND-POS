@@ -15,3 +15,6 @@ begin
   end if;
 end $$;
 commit;
+
+-- Make the new order_type column visible to PostgREST immediately.
+notify pgrst, 'reload schema';
