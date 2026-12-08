@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>Funtastik Hospitality Management</title>
+<link rel="stylesheet" href="auth.css">
+<style>
+.shell{width:calc(100% - 32px);max-width:1080px;margin:0 auto;padding:22px 0 48px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.top a{color:var(--accent);text-decoration:none}.panel{margin-top:24px;padding:clamp(18px,4vw,32px);border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,var(--panel),#17263a)}.eyebrow{color:var(--accent);font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:.75rem}.panel h1{margin:8px 0;font-size:clamp(1.6rem,4vw,2.25rem)}.muted{color:var(--muted);line-height:1.6}.status{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-weight:750;font-size:.85rem}.status.locked{color:#f3c66d;border-color:#86652f}.status.active{color:#83ddb0;border-color:#39875d}.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:20px}.actions button,.actions a{padding:11px 16px;border-radius:10px;border:1px solid var(--line);background:#243750;color:var(--text);font:inherit;text-decoration:none;cursor:pointer}.actions button.primary{background:var(--accent);color:#17202b;border-color:var(--accent);font-weight:800}.actions button:disabled{opacity:.55;cursor:not-allowed}.notice{margin-top:16px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;color:var(--muted)}.notice[data-kind=error]{border-color:#a64d4d;color:#ffd0d0}.notice[data-kind=success]{border-color:#39875d;color:#a5e5c0}.details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:24px}.detail{padding:15px;border:1px solid var(--line);border-radius:12px}.detail strong{display:block;margin-bottom:5px}.detail span{font-size:.86rem;color:var(--muted)}@media(max-width:640px){.details{grid-template-columns:1fr}.shell{width:calc(100% - 22px);padding-top:14px}}
+</style>
+</head>
+<body>
+<main class="shell" data-hospitality>
+<header class="top"><strong>🏨 Funtastik Hospitality Management</strong><a href="dashboard.html">← Back to POS Dashboard</a></header>
+<section class="panel">
+<div class="eyebrow">Separate product access</div>
+<h1>Hotel, Rooms & Function Hall Management</h1>
+<p class="muted">Manage guest stays, room service, room folios, function hall bookings and catering from one connected hospitality workspace. This service is activated separately by Funtastik Platform Admin after payment is independently verified.</p>
+<p><span class="status locked" data-entitlement-status>🔒 Checking access…</span></p>
+<p class="muted" data-entitlement-description>Checking your restaurant's Hospitality access.</p>
+<div class="actions">
+<button class="primary" type="button" data-request disabled>Request activation</button>
+<a href="dashboard.html">Return to existing POS workspaces</a>
+</div>
+<div class="notice" data-message role="status" aria-live="polite" hidden></div>
+<div class="details">
+<div class="detail"><strong>Hotel Management</strong><span>Rooms, guests, reservations, check-in/out and room service</span></div>
+<div class="detail"><strong>Guest Folio & Billing</strong><span>Room tariff, food, services, payments and checkout invoices</span></div>
+<div class="detail"><strong>Function Hall</strong><span>Event bookings, hall rental, catering packages and KOT integration</span></div>
+</div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script>
+<script>
+(function(){
+"use strict";
+const root=document.querySelector("[data-hospitality]"),cfg=window.FUNTASTIK_SUPABASE_CONFIG||{};
+const client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
+const $=s=>root.querySelector(s),button=$("[data-request]");
+let restaurantId="",isOwner=false;
+function message(text,kind="info"){const el=$("[data-message]");el.textContent=text;el.dataset.kind=kind;el.hidden=!text;}
+function showStatus(entitlement,request){
+ const active=entitlement?.status==="active";
+ const badge=$("[data-entitlement-status]");badge.className="status "+(active?"active":"locked");badge.textContent=active?"✓ Hospitality access active":"🔒 Hospitality access locked";
+ $("[data-entitlement-description]").textContent=active
+  ?"Your restaurant's Hospitality entitlement is active until "+(entitlement.expires_at?new Date(entitlement.expires_at).toLocaleString():"further notice")+". Hospitality modules will become available as implementation is released."
+  :request?.status==="pending"?"Your activation request is awaiting Platform Admin review. Once payment is received and verified, the administrator can activate access."
+  :request?.status==="rejected"?"Your previous activation request was not approved. Contact Funtastik support if you need clarification."
+  :"Hospitality Management is a separately activated service. Submit a request and the Funtastik Platform Admin will contact you with payment instructions.";
+ button.disabled=active||!isOwner||request?.status==="pending";
+ button.textContent=request?.status==="pending"?"Request pending":active?"Access active":"Request activation";
+}
+async function init(){
+ if(!client){message("Supabase account services are not configured.","error");return;}
+ const {data,error}=await client.auth.getSession();if(error||!data.session){location.replace("login.html");return;}
+ const user=data.session.user;
+ const {data:members,error:membershipError}=await client.from("restaurant_memberships").select("restaurant_id,role").eq("user_id",user.id).eq("status","active");
+ if(membershipError)throw membershipError;
+ const member=members?.[0];if(!member){message("No active restaurant membership was found. Complete restaurant setup in Master POS first.","error");return;}
+ restaurantId=member.restaurant_id;isOwner=member.role==="owner";
+ button.disabled=!isOwner;
+ const {data:result,error:invokeError}=await client.functions.invoke("hospitality-access",{body:{action:"status",restaurant_id:restaurantId}});
+ if(invokeError)throw invokeError;if(result?.error)throw new Error(result.error);
+ showStatus(result.entitlement,result.latest_request);
+ if(!isOwner)message("Only the restaurant owner can submit a Hospitality activation request. Ask your owner to request access.", "info");
+}
+button.addEventListener("click",async()=>{
+ if(!restaurantId||!isOwner)return;
+ button.disabled=true;message("Submitting your activation request…");
+ try{
+  const {data,error}=await client.functions.invoke("hospitality-access",{body:{action:"request",restaurant_id:restaurantId}});
+  if(error)throw error;if(data?.error)throw new Error(data.error);
+  showStatus(null,data.request);message(data.already_pending?"Your request is already awaiting review.":"Your Hospitality activation request has been submitted.","success");
+ }catch(error){message(error.message||"Could not submit request. Please try again.","error");button.disabled=false;}
+});
+init().catch(error=>message(error.message||"Unable to load Hospitality access.","error"));
+})();
+</script>
+</body></html>
