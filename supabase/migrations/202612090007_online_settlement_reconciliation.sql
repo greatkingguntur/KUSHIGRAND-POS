@@ -35,10 +35,11 @@ create table if not exists public.online_settlement_lines (
   other_adjustment_paise bigint not null default 0,
   net_payout_paise bigint not null check (net_payout_paise >= 0),
   settlement_reference text,
-  line_status text not null default 'unmatched' check (line_status in ('matched','variance','unmatched')),
+  order_amount_comparable boolean not null default false,
+  line_status text not null default 'unmatched' check (line_status in ('matched','variance','unmatched','not_comparable')),
   amount_variance_paise bigint,
   created_at timestamptz not null default now(),
-  unique (restaurant_id, channel, external_line_id),
+  unique (restaurant_id, batch_id, external_line_id),
   foreign key (restaurant_id,batch_id) references public.online_settlement_batches(restaurant_id,id) on delete restrict,
   foreign key (restaurant_id,order_id) references public.online_orders(restaurant_id,id) on delete restrict
 );
@@ -100,17 +101,17 @@ begin
   insert into public.online_settlement_lines(
     restaurant_id,batch_id,order_id,channel,external_line_id,external_order_id,
     reported_order_amount_paise,commission_paise,tax_withheld_paise,restaurant_discount_paise,
-    other_adjustment_paise,net_payout_paise,settlement_reference
+    other_adjustment_paise,net_payout_paise,settlement_reference,order_amount_comparable
   )
   select p_restaurant_id,v_batch_id,o.id,p_channel,trim(x.external_line_id),
     nullif(trim(coalesce(x.external_order_id,'')),''),
     x.reported_order_amount_paise,coalesce(x.commission_paise,0),coalesce(x.tax_withheld_paise,0),
     coalesce(x.restaurant_discount_paise,0),coalesce(x.other_adjustment_paise,0),
-    x.net_payout_paise,nullif(trim(coalesce(x.settlement_reference,'')),'')
+    x.net_payout_paise,nullif(trim(coalesce(x.settlement_reference,'')),''),coalesce(x.order_amount_comparable,false)
   from jsonb_to_recordset(p_lines) as x(
     external_line_id text,external_order_id text,reported_order_amount_paise bigint,
     commission_paise bigint,tax_withheld_paise bigint,restaurant_discount_paise bigint,
-    other_adjustment_paise bigint,net_payout_paise bigint,settlement_reference text
+    other_adjustment_paise bigint,net_payout_paise bigint,settlement_reference text,order_amount_comparable boolean
   )
   left join public.online_orders o on o.restaurant_id=p_restaurant_id and o.channel=p_channel and o.external_order_id=x.external_order_id
   where x.external_line_id is not null and char_length(trim(x.external_line_id)) between 1 and 200
@@ -122,13 +123,13 @@ begin
   if v_inserted_lines<>v_expected then raise exception 'Settlement contains invalid or duplicate line identifiers' using errcode='22023'; end if;
 
   update public.online_settlement_lines l
-   set line_status=case when l.order_id is null then 'unmatched' when l.reported_order_amount_paise=o.total_paise then 'matched' else 'variance' end,
-       amount_variance_paise=case when l.order_id is null then null else l.reported_order_amount_paise-o.total_paise end
+   set line_status=case when l.order_id is null then 'unmatched' when not l.order_amount_comparable then 'not_comparable' when l.reported_order_amount_paise=o.total_paise then 'matched' else 'variance' end,
+       amount_variance_paise=case when l.order_id is null or not l.order_amount_comparable then null else l.reported_order_amount_paise-o.total_paise end
   from public.online_orders o
   where l.restaurant_id=p_restaurant_id and l.batch_id=v_batch_id and l.order_id=o.id and o.restaurant_id=l.restaurant_id;
 
   update public.online_settlement_batches b
-   set batch_status=case when exists(select 1 from public.online_settlement_lines l where l.restaurant_id=p_restaurant_id and l.batch_id=v_batch_id and l.line_status in ('variance','unmatched')) then 'needs_review' else 'reconciled' end
+   set batch_status=case when exists(select 1 from public.online_settlement_lines l where l.restaurant_id=p_restaurant_id and l.batch_id=v_batch_id and l.line_status in ('variance','unmatched','not_comparable')) then 'needs_review' else 'reconciled' end
   where b.restaurant_id=p_restaurant_id and b.id=v_batch_id;
   return query select v_batch_id,v_inserted,v_inserted_lines;
 end;
