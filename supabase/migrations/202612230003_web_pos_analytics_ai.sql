@@ -45,7 +45,7 @@ join public.web_pos_ingredients i on i.id=rc.ingredient_id and i.restaurant_id=r
 group by rc.restaurant_id,rc.menu_item_id;
 
 create or replace view public.web_pos_profit_analysis_v with (security_invoker=true) as
-select ip.restaurant_id,ip.menu_item_id,ip.item_name,ip.quantity_sold,ip.gross_sales_paise,
+select ip.restaurant_id,ip.sales_date,ip.menu_item_id,ip.item_name,ip.quantity_sold,ip.gross_sales_paise,
        coalesce(rc.recipe_cost_paise,0)::bigint unit_recipe_cost_paise,
        round(ip.quantity_sold*coalesce(rc.recipe_cost_paise,0))::bigint estimated_ingredient_cost_paise,
        (ip.gross_sales_paise-round(ip.quantity_sold*coalesce(rc.recipe_cost_paise,0)))::bigint estimated_contribution_paise
