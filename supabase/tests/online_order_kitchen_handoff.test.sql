@@ -1,5 +1,5 @@
 begin;
-select plan(7);
+select plan(8);
 
 select has_table('public', 'online_order_kitchen_handoffs',
   'online order kitchen handoff ledger exists');
@@ -42,6 +42,16 @@ select ok(
        and exists (select 1 from unnest(coalesce(proconfig,array[]::text[])) setting where setting like 'search_path=%')
   ),
   'kitchen handoff pins its search path'
+);
+
+select ok(
+  exists (
+    select 1 from pg_publication_tables
+     where pubname = 'supabase_realtime'
+       and schemaname = 'public'
+       and tablename = 'online_order_kitchen_handoffs'
+  ),
+  'kitchen handoff changes are published for realtime subscribers'
 );
 
 select * from finish();
