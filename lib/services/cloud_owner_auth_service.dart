@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import 'package:sqflite/sqflite.dart';
 
@@ -15,7 +16,9 @@ class CloudOwnerAuthService {
   static Future<void> startGoogleSignIn() async {
     await sb.Supabase.instance.client.auth.signInWithOAuth(
       sb.OAuthProvider.google,
-      redirectTo: redirectUrl,
+      // Browser OAuth must return to the deployed Flutter origin. Native apps
+      // continue using the registered deep-link callback unchanged.
+      redirectTo: kIsWeb ? Uri.base.origin : redirectUrl,
     );
   }
 
