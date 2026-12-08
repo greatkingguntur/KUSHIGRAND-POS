@@ -42,20 +42,21 @@ async function loadOverview(){
  const restaurant=activeRestaurant.restaurants||{};
  const bounds=dayBounds(restaurant.timezone||"Asia/Kolkata");
  const queries=await Promise.all([
-  client.from("payment_transactions").select("amount_paise,status,paid_at").eq("restaurant_id",rid).eq("status","paid").gte("paid_at",bounds.start).lt("paid_at",bounds.end),
+  client.from("payment_transactions").select("amount_paise,refunded_amount_paise,status,paid_at").eq("restaurant_id",rid).in("status",["paid","partially_refunded"]).gte("paid_at",bounds.start).lt("paid_at",bounds.end),
+  client.from("restaurant_orders").select("id").eq("restaurant_id",rid).gte("created_at",bounds.start).lt("created_at",bounds.end),
   client.from("restaurant_orders").select("id,order_number,status,total_paise,created_at,customer_name").eq("restaurant_id",rid).gte("created_at",bounds.start).lt("created_at",bounds.end).order("created_at",{ascending:false}).limit(6),
   client.from("dining_tables").select("id,status").eq("restaurant_id",rid).eq("status","occupied"),
   client.from("kitchen_tickets").select("id,status").eq("restaurant_id",rid).in("status",["new","accepted","preparing"])
  ]);
  const failed=queries.find(q=>q.error);
  if(failed){console.error("Restaurant overview query failed",failed.error);notice("Some overview data could not be loaded. Check restaurant membership and Supabase row-level permissions.");return;}
- const [payments,orders,tables,kots]=queries;
- const total=(payments.data||[]).reduce((sum,p)=>sum+Number(p.amount_paise||0),0);
+ const [payments,orderCount,recentOrders,tables,kots]=queries;
+ const total=(payments.data||[]).reduce((sum,p)=>sum+Math.max(0,Number(p.amount_paise||0)-Number(p.refunded_amount_paise||0)),0);
  $("[data-sales]").textContent=currency(total,restaurant.currency_code||"INR");
- $("[data-orders]").textContent=String((orders.data||[]).length);
+ $("[data-orders]").textContent=String((orderCount.data||[]).length);
  $("[data-tables]").textContent=String((tables.data||[]).length);
  $("[data-kots]").textContent=String((kots.data||[]).length);
- renderRecent(orders.data||[],restaurant.currency_code||"INR");notice("");
+ renderRecent(recentOrders.data||[],restaurant.currency_code||"INR");notice("");
 }
 function selectRestaurant(){
  const picker=$("[data-restaurant-picker]");
