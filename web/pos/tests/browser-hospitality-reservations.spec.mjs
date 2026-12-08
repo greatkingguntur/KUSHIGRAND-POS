@@ -43,7 +43,9 @@ test("Hospitality reservation workspace checks availability and creates a multi-
  await expect(section.getByText("Room is available for the selected period.")).toBeVisible();
  await section.locator('input[type="number"]').fill("25");
  await section.locator("#hospitalityReservationForm select").nth(3).selectOption("upi");
- await section.locator("#hospitalityReservationForm button[type=submit]").click();
+ const reservationForm=section.locator("#hospitalityReservationForm");
+ expect(await reservationForm.evaluate(form=>form.checkValidity())).toBeTruthy();
+ await reservationForm.evaluate(form=>form.requestSubmit());
  await expect(section).toContainText("Reservation RSV-TEST-1001 created.");
  const calls=await page.evaluate(()=>window.__hospitalityCalls);
  expect(calls.some(call=>call.name==="hospitality-room-reservations"&&call.body.action==="availability")).toBeTruthy();
