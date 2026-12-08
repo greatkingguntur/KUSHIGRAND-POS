@@ -1,0 +1,16 @@
+begin;
+select plan(12);
+select has_table('public','hospitality_access_requests','Hospitality access requests table exists');
+select has_table('public','hospitality_entitlements','Hospitality entitlement table exists');
+select has_table('public','hospitality_entitlement_events','Hospitality entitlement audit table exists');
+select ok((select relrowsecurity from pg_class where oid='public.hospitality_access_requests'::regclass),'access requests have RLS enabled');
+select ok((select relrowsecurity from pg_class where oid='public.hospitality_entitlements'::regclass),'entitlements have RLS enabled');
+select ok((select relrowsecurity from pg_class where oid='public.hospitality_entitlement_events'::regclass),'entitlement events have RLS enabled');
+select ok(not has_table_privilege('authenticated','public.hospitality_access_requests','SELECT'),'authenticated clients cannot read request rows directly');
+select ok(not has_table_privilege('authenticated','public.hospitality_entitlements','SELECT'),'authenticated clients cannot read entitlement rows directly');
+select ok(not has_table_privilege('authenticated','public.hospitality_entitlement_events','INSERT'),'authenticated clients cannot forge entitlement audit events');
+select ok(has_function_privilege('authenticated','public.restaurant_has_hospitality_entitlement(uuid)','EXECUTE'),'authenticated clients can check own tenant entitlement');
+select ok(not has_function_privilege('anon','public.restaurant_has_hospitality_entitlement(uuid)','EXECUTE'),'anonymous clients cannot check Hospitality entitlement');
+select ok(has_function_privilege('service_role','public.restaurant_has_hospitality_entitlement(uuid)','EXECUTE'),'trusted backend can check Hospitality entitlement');
+select * from finish();
+rollback;
