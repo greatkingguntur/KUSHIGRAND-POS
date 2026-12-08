@@ -57,7 +57,7 @@ $("[data-channel-connection-form]").addEventListener("submit",async e=>{
   if(!["owner","manager"].includes(root.dataset.membershipRole))throw Error("Only restaurant owners and managers can register channel outlets.");
   const f=new FormData(e.currentTarget),channel=f.get("channel"),external=String(f.get("external_outlet_id")||"").trim();
   if(!external)throw Error("Enter the exact external outlet ID supplied by the approved partner.");
-  const {error}=await db.from("online_channel_connections").insert({restaurant_id:restaurantId,provider:"urbanpiper",channel,external_outlet_id:external,display_name:String(f.get("display_name")||"").trim()||null,connection_status:"pending"});
+  const {error}=await db.from("online_channel_connections").insert({restaurant_id:restaurantId,provider:f.get("provider"),channel,external_outlet_id:external,display_name:String(f.get("display_name")||"").trim()||null,connection_status:"pending"});
   if(error)throw error;e.currentTarget.reset();setupMessage("Outlet saved as pending. Live integration remains disabled until partner credentials and outlet verification are configured.");await loadSetup();
  }catch(x){setupMessage(x.message,true);}
 });
