@@ -30,14 +30,14 @@ function mount(){
   return "Available";
  }
  function renderAndroidTableViews(ts,ss,rs){
-  const states=ts.map(tableState);
-  const counts=[["Available",states.filter(x=>x==="Available").length],["Occupied",states.filter(x=>x==="Occupied").length],["Reserved",states.filter(x=>x==="Reserved").length],["Total",ts.length]];
-  $("[data-table-status-summary]").innerHTML=counts.map(([label,count])=>'<div class="table-status-pill"><span>'+label+'</span><strong>'+count+'</strong></div>').join("");
   const floors=[...new Set(ts.map(x=>x.section||"Main"))].sort((a,b)=>a.localeCompare(b));
   const floorSelect=$("[data-table-floor-filter]"),previous=floorSelect.value;
   floorSelect.innerHTML='<option value="">All floors</option>'+floors.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("");
   floorSelect.value=floors.includes(activeFloor)?activeFloor:(floors.includes(previous)?previous:"");activeFloor=floorSelect.value;
   const filtered=ts.filter(x=>!activeFloor||(x.section||"Main")===activeFloor);
+  const states=filtered.map(tableState);
+  const counts=[["Available",states.filter(x=>x==="Available").length],["Occupied",states.filter(x=>x==="Occupied").length],["Reserved",states.filter(x=>x==="Reserved").length],["Total",filtered.length]];
+  $("[data-table-status-summary]").innerHTML=counts.map(([label,count])=>'<div class="table-status-pill"><span>'+label+'</span><strong>'+count+'</strong></div>').join("");
   const cards=filtered.map(x=>{
    const state=tableState(x),stateClass=state.toLowerCase();
    return '<article class="android-table-card"><header><span aria-hidden="true">'+(x.shape==="round"?"◯":"▰")+'</span><button type="button" class="table-card-actions" data-open-table-actions="'+x.id+'" aria-label="Table actions for '+esc(x.name)+'">⋮</button></header><strong class="table-name">'+esc(x.name)+'</strong><span>'+Number(x.capacity||0)+' seats · '+esc(x.section||"Main")+'</span><span class="table-state '+stateClass+'">'+state+'</span><small>'+((x.assigned_server_id)?"Server assigned":"No server assigned")+(x.merge_group_id?" · Merged":"")+'</small></article>';
