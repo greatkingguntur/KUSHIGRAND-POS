@@ -4,12 +4,13 @@ import 'package:kushigrand_pos/widgets/pos_responsive.dart';
 
 void main() {
   Future<void> pumpAtWidth(WidgetTester tester, double width) async {
-    await tester.binding.setSurfaceSize(Size(width, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      const Directionality(
-        textDirection: TextDirection.ltr,
-        child: SizedBox.expand(),
+      MediaQuery(
+        data: MediaQueryData(size: Size(width, 900)),
+        child: const Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox.expand(),
+        ),
       ),
     );
   }
