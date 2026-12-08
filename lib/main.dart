@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'platform/web_auth_policy.dart';
 import 'data/app_database.dart';
 import 'data/auth_repository.dart';
 import 'data/dashboard_repository.dart';
@@ -134,7 +135,7 @@ class _AuthGateState extends State<AuthGate> {
       }
       // Browser POS is owner-admin only. Staff PIN accounts and LAN pairing
       // remain native terminal workflows; the browser authenticates via Google.
-      if (kIsWeb) {
+      if (WebAuthPolicy.requiresGoogleOwnerSignIn(isWeb: kIsWeb)) {
         if (mounted) {
           setState(() {
             adminLogin = true;
@@ -231,7 +232,7 @@ class _AuthGateState extends State<AuthGate> {
       if (mounted) setState(() {
         error = e.toString();
         loading = false;
-        if (kIsWeb) adminLogin = true;
+        if (WebAuthPolicy.requiresGoogleOwnerSignIn(isWeb: kIsWeb)) adminLogin = true;
       });
     }
   }
