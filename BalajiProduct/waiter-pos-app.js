@@ -8,7 +8,7 @@ function msg(s,bad=false){const el=$("[data-waiter-message]");el.textContent=s;e
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function selectedTable(){return $("[data-table-select]").value||"";}
 function currentCart(){const id=selectedTable();if(!id)return [];if(!cartsByTable.has(id))cartsByTable.set(id,[]);return cartsByTable.get(id);}
-function normalizeSearch(value){return String(value??"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase().trim().replace(/\\s+/g," ");}
+function normalizeSearch(value){return String(value??"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase().trim().replace(/\s+/g," ");}
 function renderMenu(){
  const q=normalizeSearch($("[data-menu-search]").value);
  const filtered=menu.filter(x=>{const category=categories.find(c=>c.id===x.category_id)?.name||"";return !q||normalizeSearch([x.name,x.sku,x.description,category].join(" ")).includes(q);});
