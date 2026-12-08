@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
@@ -9,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'platform/platform_startup_policy.dart';
 import 'data/app_database.dart';
 import 'data/auth_repository.dart';
 import 'data/dashboard_repository.dart';
@@ -44,7 +46,11 @@ Future<void> main() async {
     authOptions: const sb.FlutterAuthClientOptions(authFlowType: sb.AuthFlowType.pkce),
   );
   await AppDatabase.instance.database;
-  await TerminalBackgroundSyncScheduler.instance.initialize();
+  // WorkManager is an Android background execution service. The Web app
+  // keeps foreground cloud sync, but must not initialize the native worker.
+  if (PlatformStartupPolicy.shouldInitializeBackgroundSync(isWeb: kIsWeb)) {
+    await TerminalBackgroundSyncScheduler.instance.initialize();
+  }
   CloudSyncRuntime.instance.start();
   runApp(const KushiGrandPosApp());
 }
