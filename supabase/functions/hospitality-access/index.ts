@@ -46,10 +46,9 @@ Deno.serve(async(request:Request)=>{
         if(pendingError)throw pendingError;
         if(pending)return json(200,{request:pending,already_pending:true});
         const note=typeof body.customer_note==="string"?body.customer_note.trim().slice(0,1000):null;
-        const {data:created,error}=await auth.admin.from("hospitality_access_requests").insert({restaurant_id:restaurantId,requested_by:auth.actorId,customer_note:note}).select("id,status,created_at").single();
+        const {data:created,error}=await auth.admin.rpc("request_hospitality_access",{p_actor_user_id:auth.actorId,p_restaurant_id:restaurantId,p_customer_note:note}).single();
         if(error)throw error;
-        await auth.admin.from("hospitality_entitlement_events").insert({restaurant_id:restaurantId,request_id:created.id,actor_user_id:auth.actorId,action:"requested",details:{customer_note:note}});
-        return json(201,{request:created});
+        return json(created.already_pending?200:201,{request:{id:created.request_id,status:created.request_status,created_at:created.request_created_at},already_pending:created.already_pending});
       }
       const [entitlement,requestRow]=await Promise.all([
         auth.admin.from("hospitality_entitlements").select("status,starts_at,expires_at").eq("restaurant_id",restaurantId).maybeSingle(),
@@ -72,28 +71,25 @@ Deno.serve(async(request:Request)=>{
       const method=String(body.payment_method||"other");
       if(paymentReference.length<3||!Number.isSafeInteger(amount)||amount<=0||!Number.isInteger(duration)||duration<1||duration>3650||!["cash","upi","bank_transfer","card_terminal","other"].includes(method))return json(400,{error:"valid_payment_reference_amount_method_and_duration_required"});
       const requestId=typeof body.request_id==="string"?body.request_id:null;
-      const {data:entitlement,error}=await auth.admin.from("hospitality_entitlements").upsert({
-        restaurant_id:restaurantId,status:"active",starts_at:new Date().toISOString(),expires_at:new Date(Date.now()+duration*86400000).toISOString(),
-        payment_reference:paymentReference,payment_method:method,amount_paise:amount,verified_by:auth.actorId,verified_at:new Date().toISOString(),
-        source_request_id:requestId,admin_note:typeof body.admin_note==="string"?body.admin_note.trim().slice(0,1000):null,updated_at:new Date().toISOString()
-      },{onConflict:"restaurant_id"}).select("*").single();
+      const {data:entitlementId,error}=await auth.admin.rpc("admin_set_hospitality_entitlement",{
+        p_actor_user_id:auth.actorId,p_restaurant_id:restaurantId,p_action:action==="admin_renew"?"renew":"activate",
+        p_request_id:requestId,p_payment_reference:paymentReference,p_payment_method:method,p_amount_paise:amount,
+        p_duration_days:duration,p_admin_note:typeof body.admin_note==="string"?body.admin_note.trim().slice(0,1000):null
+      });
       if(error)throw error;
-      if(requestId){const {error:requestError}=await auth.admin.from("hospitality_access_requests").update({status:"approved",reviewed_at:new Date().toISOString(),reviewed_by:auth.actorId,review_note:"Payment verified and Hospitality activated."}).eq("id",requestId).eq("restaurant_id",restaurantId);if(requestError)throw requestError;}
-      await auth.admin.from("hospitality_entitlement_events").insert({restaurant_id:restaurantId,entitlement_id:entitlement.id,request_id:requestId,actor_user_id:auth.actorId,action:action==="admin_renew"?"renewed":"activated",details:{payment_reference:paymentReference,amount_paise:amount,payment_method:method,duration_days:duration}});
+      const {data:entitlement, error:readError}=await auth.admin.from("hospitality_entitlements").select("*").eq("id",entitlementId).single();
+      if(readError)throw readError;
       return json(200,{entitlement});
     }
     if(["admin_suspend","admin_revoke","admin_expire","admin_reject"].includes(action)){
       const requestId=typeof body.request_id==="string"?body.request_id:null;
       const note=typeof body.admin_note==="string"?body.admin_note.trim().slice(0,1000):null;
-      if(action==="admin_reject"&&requestId){
-        const {error}=await auth.admin.from("hospitality_access_requests").update({status:"rejected",reviewed_at:new Date().toISOString(),reviewed_by:auth.actorId,review_note:note}).eq("id",requestId).eq("restaurant_id",restaurantId).eq("status","pending");
-        if(error)throw error;
-      }else{
-        const status=action==="admin_suspend"?"suspended":action==="admin_revoke"?"revoked":"expired";
-        const {data:entitlement,error}=await auth.admin.from("hospitality_entitlements").update({status,admin_note:note,updated_at:new Date().toISOString()}).eq("restaurant_id",restaurantId).select("id").maybeSingle();
-        if(error)throw error;if(!entitlement)return json(404,{error:"hospitality_entitlement_not_found"});
-        await auth.admin.from("hospitality_entitlement_events").insert({restaurant_id:restaurantId,entitlement_id:entitlement.id,request_id:requestId,actor_user_id:auth.actorId,action:status,details:{note}});
-      }
+      const operation=action==="admin_reject"?"reject":action==="admin_suspend"?"suspend":action==="admin_revoke"?"revoke":"expire";
+      const {error}=await auth.admin.rpc("admin_set_hospitality_entitlement",{
+        p_actor_user_id:auth.actorId,p_restaurant_id:restaurantId,p_action:operation,p_request_id:requestId,
+        p_admin_note:note,p_payment_reference:null,p_payment_method:null,p_amount_paise:null,p_duration_days:null
+      });
+      if(error)throw error;
       return json(200,{ok:true});
     }
     return json(400,{error:"unsupported_action"});
