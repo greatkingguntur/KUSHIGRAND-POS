@@ -8,7 +8,7 @@ function msg(s,bad=false){const el=$("[data-waiter-message]");el.textContent=s;e
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function selectedTable(){return $("[data-table-select]").value||"";}
 function currentCart(){const id=selectedTable();if(!id)return [];if(!cartsByTable.has(id))cartsByTable.set(id,[]);return cartsByTable.get(id);}
-function normalizeSearch(value){return String(value??"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase().trim().replace(/\\s+/g," ");}
+function normalizeSearch(value){return String(value??"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase().trim().replace(/\s+/g," ");}
 function positionTableMenu(details){const summary=details.querySelector("summary"),menu=details.querySelector(".waiter-table-menu");if(!summary||!menu)return;menu.style.position="fixed";menu.style.visibility="hidden";menu.style.display="grid";menu.style.width=Math.min(260,window.innerWidth-24)+"px";menu.style.maxHeight=Math.max(140,window.innerHeight-32)+"px";menu.style.overflowY="auto";const r=summary.getBoundingClientRect(),w=menu.getBoundingClientRect().width,h=menu.getBoundingClientRect().height;const left=Math.max(12,Math.min(window.innerWidth-w-12,r.right-w));const below=window.innerHeight-r.bottom;const top=below>=Math.min(h,260)?r.bottom+6:Math.max(12,r.top-Math.min(h,window.innerHeight-24)-6);menu.style.left=left+"px";menu.style.top=top+"px";menu.style.right="auto";menu.style.visibility="visible";}
 function renderTablePicker(){
  const counts=["available","occupied","reserved","cleaning","blocked"];
