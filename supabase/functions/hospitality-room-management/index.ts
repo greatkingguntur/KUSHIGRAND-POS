@@ -68,8 +68,11 @@ Deno.serve(async(req:Request)=>{
    return json(200,{room:data});
   }
   if(action==="deactivate"){
+   const {data:room,error:readError}=await admin.from("hospitality_rooms").select("status").eq("restaurant_id",restaurantId).eq("id",roomId).eq("is_active",true).maybeSingle();
+   if(readError)throw readError;if(!room)return json(404,{error:"room_not_found"});
+   if(["reserved","occupied","checkout_pending"].includes(room.status))return json(409,{error:"room_has_active_assignment"});
    const {data,error}=await admin.from("hospitality_rooms").update({is_active:false,updated_by:identity.user.id}).eq("restaurant_id",restaurantId).eq("id",roomId).eq("is_active",true).select("id,is_active").maybeSingle();
-   if(error)throw error;if(!data)return json(404,{error:"room_not_found"});
+   if(error)throw error;if(!data)return json(409,{error:"room_changed_concurrently"});
    return json(200,{room:data});
   }
   return json(400,{error:"unsupported_action"});
