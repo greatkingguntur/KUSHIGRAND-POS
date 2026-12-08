@@ -40,7 +40,7 @@ test("Hospitality reservation workspace checks availability and creates a multi-
  ]);
  const primary=section.locator("#hospitalityReservationForm select").nth(2);
  await primary.selectOption("33333333-3333-4333-8333-333333333333");
- await expect(section.locator(".success")).toContainText("Room is available");
+ await expect(section.getByText("Room is available for the selected period.")).toBeVisible();
  await section.locator('input[type="number"]').fill("25");
  await section.locator("#hospitalityReservationForm select").nth(3).selectOption("upi");
  await section.locator("form button[type=submit]").click();
