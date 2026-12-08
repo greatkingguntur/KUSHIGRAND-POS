@@ -111,7 +111,7 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
    const guestIds=[...guests.selectedOptions].map(o=>o.value);const rupees=Number(advance.value||0);
    if(!Number.isFinite(rupees)||rupees<0||Math.round(rupees*100)>Number.MAX_SAFE_INTEGER)throw new Error("Enter a valid advance amount.");
    const result=await callHospitalityReservations({client,restaurantId:restaurant.id,action:"create",room_id:room.value,check_in_at:new Date(checkIn.value).toISOString(),check_out_at:new Date(checkOut.value).toISOString(),guest_ids:guestIds,primary_guest_id:primary.value,advance_amount_paise:Math.round(rupees*100),advance_payment_mode:rupees>0?paymentMode.value:null,special_requests:requests.value.trim()||null});
-   setMessage("Reservation "+result.reservation.booking_reference+" created.","success");form.reset();advance.value="0";paymentMode.value="";await loadReservations();await checkAvailability();
+   const bookingReference=result.reservation.booking_reference;form.reset();advance.value="0";paymentMode.value="";await loadReservations();await checkAvailability();setMessage("Reservation "+bookingReference+" created.","success");
   }catch(error){setMessage(error.message||"Unable to create reservation.","error");}
   finally{submit.disabled=false;}
  });
