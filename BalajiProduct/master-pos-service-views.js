@@ -1,0 +1,48 @@
+(function(){
+"use strict";
+const root=document.querySelector('[data-pos-workspace="master"]');if(!root)return;
+const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},db=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey):null;
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=v=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((Number(v)||0)/100);
+function init(){
+ const host=root.querySelector(".master-operations-grid");if(!host||host.querySelector("[data-service-views]"))return;
+ const panel=document.createElement("article");panel.className="card service-views";panel.dataset.serviceViews="";
+ panel.innerHTML='<h2>Table management & order history</h2><div class="service-tabs"><button data-tab="tables" class="active">Table management</button><button data-tab="orders">Order history</button></div><section data-tables><div class="service-stats" data-table-stats></div><label>Floor / section<select data-section><option value="">All floors</option></select></label><div class="service-table-grid" data-table-grid></div></section><section data-orders hidden><div class="service-stats" data-order-stats></div><div class="service-tabs"><button data-filter="all" class="active">All Orders</button><button data-filter="running">Running</button><button data-filter="tables">Tables</button></div><div class="service-filters"><label>Show orders<select data-status><option value="all">All orders</option><option value="submitted">Submitted</option><option value="preparing">Preparing</option><option value="ready">Ready</option><option value="served">Served</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label><label>Dates<input type="date" data-date></label></div><div data-order-list></div></section><button type="button" data-refresh>Refresh</button><p data-message role="status" aria-live="polite"></p>';
+ host.append(panel);
+ const $=s=>panel.querySelector(s),say=(s,bad=false)=>{const e=$("[data-message]");e.textContent=s;e.dataset.error=bad?"true":"false";};
+ let tables=[],orders=[],filter="all";
+ async function load(){
+  const rid=root.dataset.restaurantId;if(!db||!rid){say("An active restaurant membership is required to view operational records.");return;}
+  say("Loading operational records…");
+  const [t,o]=await Promise.all([
+   db.from("dining_tables").select("id,name,section,capacity,status,sort_order").eq("restaurant_id",rid).neq("status","inactive").order("section").order("sort_order"),
+   db.from("restaurant_orders").select("id,order_number,status,table_id,total_paise,created_at,source,dining_tables(name)").eq("restaurant_id",rid).order("created_at",{ascending:false}).limit(250)
+  ]);
+  if(t.error)throw t.error;if(o.error)throw o.error;tables=t.data||[];orders=o.data||[];
+  const sections=[...new Set(tables.map(x=>x.section||"Main"))];$("[data-section]").innerHTML='<option value="">All floors</option>'+sections.map(x=>'<option>'+esc(x)+'</option>').join("");
+  renderTables();renderOrders();say("Tables and order history are up to date.");
+ }
+ function renderTables(){
+  const counts=[["Available",tables.filter(x=>x.status==="available").length],["Occupied",tables.filter(x=>x.status==="occupied").length],["Reserved",tables.filter(x=>x.status==="reserved").length],["Total",tables.length]];
+  $("[data-table-stats]").innerHTML=counts.map(x=>'<div class="service-stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join("");
+  const section=$("[data-section]").value,rows=tables.filter(x=>!section||x.section===section);
+  $("[data-table-grid]").innerHTML=rows.map(t=>'<article class="service-table '+esc(t.status)+'"><span>'+esc(t.status)+'</span><h3>'+esc(t.name)+'</h3><p>'+t.capacity+' seats · '+esc(t.section||"Main")+'</p><button data-open-table="'+t.id+'">'+(t.status==="available"?"Take order":"Open table")+'</button></article>').join("")||'<p>No tables configured.</p>';
+  $("[data-table-grid]").querySelectorAll("[data-open-table]").forEach(b=>b.onclick=()=>location.href="waiter-pos.html?table_id="+encodeURIComponent(b.dataset.openTable));
+ }
+ function renderOrders(){
+  const active=["submitted","accepted","preparing","ready","served"],date=$("[data-date]").value,status=$("[data-status]").value;
+  const counts=[["All orders",orders.length],["Running",orders.filter(x=>active.includes(x.status)).length],["Pending",orders.filter(x=>["submitted","accepted","preparing"].includes(x.status)).length]];
+  $("[data-order-stats]").innerHTML=counts.map(x=>'<div class="service-stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join("");
+  const rows=orders.filter(x=>(filter!=="running"||active.includes(x.status))&&(filter!=="tables"||x.table_id)&&(status==="all"||x.status===status)&&(!date||x.created_at.slice(0,10)===date));
+  $("[data-order-list]").innerHTML=rows.map(x=>'<article class="service-order"><div><b>Order #'+x.order_number+'</b><p>'+esc(x.dining_tables?.name||"Takeaway")+' · '+new Date(x.created_at).toLocaleString("en-IN")+'</p></div><div><b>'+money(x.total_paise)+'</b><p>'+esc(x.status)+'</p></div></article>').join("")||'<p class="service-empty">No orders found for this filter.</p>';
+  panel.querySelectorAll("[data-filter]").forEach(b=>b.classList.toggle("active",b.dataset.filter===filter));
+ }
+ panel.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{const isOrders=b.dataset.tab==="orders";$("[data-tables]").hidden=isOrders;$("[data-orders]").hidden=!isOrders;panel.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));});
+ panel.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{filter=b.dataset.filter;renderOrders();});
+ $("[data-section]").onchange=renderTables;$("[data-status]").onchange=renderOrders;$("[data-date]").onchange=renderOrders;
+ $("[data-refresh]").onclick=()=>load().catch(e=>say(e.message,true));
+ window.addEventListener("funtastik:workspace-refresh",()=>load().catch(e=>say(e.message,true)));
+ load().catch(e=>say(e.message||"Could not load operational records.",true));
+}
+document.addEventListener("funtastik:workspace-ready",init);if(root.dataset.restaurantId)init();
+})();
