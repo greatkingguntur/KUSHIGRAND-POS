@@ -5,13 +5,13 @@ begin;
 -- while retaining the existing restaurant-scoped FK for order-related commands.
 alter table public.online_order_outbox alter column order_id drop not null;
 
-do $
+do $block$
 begin
   if not exists(select 1 from pg_constraint where conrelid='public.online_menu_mappings'::regclass and conname='online_menu_mappings_restaurant_id_id_key') then
     alter table public.online_menu_mappings add constraint online_menu_mappings_restaurant_id_id_key unique(restaurant_id,id);
   end if;
 end;
-$$;
+$block$;
 
 create table if not exists public.online_menu_availability (
   id uuid primary key default gen_random_uuid(),
