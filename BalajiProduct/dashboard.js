@@ -7,7 +7,7 @@ window.funtastikDashboardClient=client;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format((Number(n)||0)/100);
 let restaurant=null,monthCursor=new Date(new Date().getFullYear(),new Date().getMonth(),1),monthlyRows=[],busy=false;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function notice(message,kind="info"){const el=$("[data-dashboard-message]");el.textContent=message;el.dataset.kind=kind;el.hidden=!message;}
+function notice(message,kind="info"){const el=$("[data-dashboard-message]");if(!el)return;el.textContent=message;el.dataset.kind=kind;el.hidden=!message;}
 function dateKey(date){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");}
 function rangeForMonth(date){const start=new Date(date.getFullYear(),date.getMonth(),1),end=new Date(date.getFullYear(),date.getMonth()+1,1);return {start:start.toISOString(),end:end.toISOString(),days:new Date(date.getFullYear(),date.getMonth()+1,0).getDate()};}
 function renderMonth(){
