@@ -3,7 +3,7 @@
 const root=document.querySelector('[data-pos-workspace="billing"]');if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((n||0)/100);
-let rid="",orders=[],selected=null,paymentMethods=[],menuItems=[],menuCategories=[],tables=[],cart=[],activeCategory="all";
+let rid="",orders=[],selected=null,paymentMethods=[],menuItems=[],menuCategories=[],tables=[],cart=[],activeCategory="all",orderType="dine_in";
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function msg(s,bad=false){const el=$("[data-billing-message]");el.textContent=s;el.dataset.error=bad?"true":"false";el.hidden=!s;}
 function activeItems(o){return (o.restaurant_order_items||[]).filter(x=>x.status!=="cancelled");}
@@ -40,15 +40,19 @@ async function createBillingOrder(){
  if(!cart.length){msg("Add at least one menu item first.",true);return;}
  const button=$("[data-create-billing-order]");button.disabled=true;msg("Creating order…");
  try{
+  if(orderType==="dine_in"&&!$("[data-billing-table]").value)throw new Error("Select a table for dine-in orders.");
+  const {data:userResult,error:userError}=await client.auth.getUser();if(userError||!userResult?.user)throw userError||new Error("Please sign in again.");
   const total=cart.reduce((n,x)=>n+x.quantity*x.price_paise,0);
-  const {data:order,error}=await client.from("restaurant_orders").insert({restaurant_id:rid,table_id:$("[data-billing-table]").value||null,source:"billing",status:"submitted",guest_count:1,customer_name:$("[data-billing-customer]").value.trim()||null,notes:"",subtotal_paise:total,discount_paise:0,tax_paise:0,total_paise:total,tax_mode:"none",tax_rate:0}).select("id,order_number,status,table_id,subtotal_paise,total_paise,created_at").single();
+  const {data:order,error}=await client.from("restaurant_orders").insert({restaurant_id:rid,created_by:userResult.user.id,table_id:orderType==="dine_in"?$("[data-billing-table]").value:null,order_type:orderType,source:"billing",status:"submitted",guest_count:1,notes:"",subtotal_paise:total,discount_paise:0,tax_paise:0,total_paise:total,tax_mode:"none",tax_rate:0}).select("id,order_number,status,table_id,subtotal_paise,total_paise,created_at,order_type").single();
   if(error)throw error;
   const lines=cart.map(x=>({restaurant_id:rid,order_id:order.id,menu_item_id:x.id,item_name:x.name,quantity:x.quantity,unit_price_paise:x.price_paise,options:[],special_instructions:""}));
   const inserted=await client.from("restaurant_order_items").insert(lines);if(inserted.error)throw inserted.error;
   const ticket=await client.from("kitchen_tickets").insert({restaurant_id:rid,order_id:order.id,status:"new",station:"Main"});if(ticket.error)throw ticket.error;
-  selected={...order,dining_tables:tables.find(x=>x.id===$("[data-billing-table]").value)||null,restaurant_order_items:lines.map((x,i)=>({...x,id:"new-"+i,status:"pending"}))};
-  orders.unshift(selected);cart=[];renderCart();$("[data-billing-cart]").hidden=true;$("[data-existing-orders]").hidden=false;
-  selectOrder(order.id);msg("Order created. Review the bill and record payment received at the restaurant.");
+  selected=null;orders.unshift({...order,dining_tables:tables.find(x=>x.id===$("[data-billing-table]").value)||null,restaurant_order_items:lines.map((x,i)=>({...x,id:"new-"+i,status:"pending"}))});
+  cart=[];renderCart();renderOrders();$("[data-selected-order]").hidden=true;$("[data-existing-orders]").hidden=false;
+  $("[data-billing-cart]").hidden=true;$("[data-menu-browser]").hidden=false;
+  root.querySelectorAll("[data-billing-tab]").forEach(x=>x.classList.toggle("active",x.dataset.billingTab==="menu"));
+  msg("Order placed and sent to kitchen. Payment can be collected after the meal.");
  }catch(error){msg(error.message||"Could not create billing order.",true);}
  finally{button.disabled=false;}
 }
@@ -65,6 +69,8 @@ async function refresh(){
 function resetWorkspace(){selected=null;paymentMethods=[];$("[data-selected-order]").hidden=true;renderOrders();}
 async function init(){if(!client){msg("Account service unavailable.",true);return;}rid=root.dataset.restaurantId||"";if(!rid){msg(root.dataset.membershipSelectionRequired==="true"?"This account has multiple restaurant memberships. Select the restaurant in Master POS before opening Billing POS.":"No active restaurant is linked to this account yet. Billing menu data will appear after an existing restaurant membership is available.",true);return;}
  $("[data-menu-search]").addEventListener("input",renderMenu);$("[data-create-billing-order]").onclick=createBillingOrder;
+ root.querySelectorAll("[data-order-type]").forEach(b=>b.onclick=()=>{orderType=b.dataset.orderType;root.querySelectorAll("[data-order-type]").forEach(x=>x.classList.toggle("active",x===b));$("[data-table-picker]").hidden=orderType!=="dine_in";$("[data-payment-note]").textContent=orderType==="dine_in"?"Payment can be collected after the meal.":"Payment can be recorded at the restaurant.";renderCart();});
+ $("[data-billing-table]").addEventListener("change",renderCart);
  root.querySelectorAll("[data-billing-tab]").forEach(b=>b.onclick=()=>{const cartMode=b.dataset.billingTab==="cart";$("[data-menu-browser]").hidden=cartMode;$("[data-billing-cart]").hidden=!cartMode;$("[data-existing-orders]").hidden=true;root.querySelectorAll("[data-billing-tab]").forEach(x=>x.classList.toggle("active",x===b));});
  await loadMenu();
 window.addEventListener("funtastik:workspace-refresh",()=>refresh().catch(e=>msg(e.message||"Realtime refresh failed.",true)));
