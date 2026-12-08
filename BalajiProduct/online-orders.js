@@ -36,6 +36,41 @@ async function load(){
 }
 ["input","change"].forEach(event=>{$("[data-order-search]").addEventListener(event,render);$("[data-order-channel]").addEventListener(event,render);$("[data-order-status]").addEventListener(event,render);});
 $("[data-order-refresh]").addEventListener("click",()=>load());
-document.addEventListener("funtastik:workspace-ready",()=>load(),{once:true});
+
+async function loadSetup(){
+ if(!restaurantId)return;
+ const [cr,mr,items]=await Promise.all([
+  db.from("online_channel_connections").select("id,channel,external_outlet_id,display_name,connection_status").eq("restaurant_id",restaurantId).order("created_at",{ascending:false}),
+  db.from("online_menu_mappings").select("id,channel,external_item_id,external_variant_id,menu_item_id,mapping_status,menu_items(name)").eq("restaurant_id",restaurantId).order("created_at",{ascending:false}),
+  db.from("menu_items").select("id,name").eq("restaurant_id",restaurantId).order("name")
+ ]);
+ for(const r of [cr,mr,items])if(r.error)throw r.error;
+ const connections=cr.data||[],menu=items.data||[];
+ $("[data-channel-connections]").innerHTML=connections.map(c=>'<tr><td>'+esc(c.channel)+'</td><td>'+esc(c.display_name||c.external_outlet_id)+'</td><td>'+esc(c.connection_status)+'</td></tr>').join("")||'<tr><td colspan="3">No outlets registered.</td></tr>';
+ $("[data-menu-mappings]").innerHTML=(mr.data||[]).map(m=>'<tr><td>'+esc(m.channel)+'</td><td>'+esc(m.external_item_id)+'</td><td>'+esc(m.external_variant_id||"—")+'</td><td>'+esc(m.menu_items?.name||"Menu item")+'</td><td>'+esc(m.mapping_status)+'</td></tr>').join("")||'<tr><td colspan="5">No menu mappings created.</td></tr>';
+ $("[data-mapping-connection]").innerHTML='<option value="">Select outlet</option>'+connections.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.channel+" · "+(c.display_name||c.external_outlet_id))+'</option>').join("");
+ $("[data-local-menu-item]").innerHTML='<option value="">Select menu item</option>'+menu.map(i=>'<option value="'+esc(i.id)+'">'+esc(i.name)+'</option>').join("");
+}
+function setupMessage(s,bad=false){const e=$("[data-setup-message]");e.textContent=s;e.hidden=!s;e.dataset.error=bad?"true":"false";}
+$("[data-channel-connection-form]").addEventListener("submit",async e=>{
+ e.preventDefault();try{
+  if(!["owner","manager"].includes(root.dataset.membershipRole))throw Error("Only restaurant owners and managers can register channel outlets.");
+  const f=new FormData(e.currentTarget),channel=f.get("channel"),external=String(f.get("external_outlet_id")||"").trim();
+  if(!external)throw Error("Enter the exact external outlet ID supplied by the approved partner.");
+  const {error}=await db.from("online_channel_connections").insert({restaurant_id:restaurantId,provider:"urbanpiper",channel,external_outlet_id:external,display_name:String(f.get("display_name")||"").trim()||null,connection_status:"pending"});
+  if(error)throw error;e.currentTarget.reset();setupMessage("Outlet saved as pending. Live integration remains disabled until partner credentials and outlet verification are configured.");await loadSetup();
+ }catch(x){setupMessage(x.message,true);}
+});
+$("[data-menu-mapping-form]").addEventListener("submit",async e=>{
+ e.preventDefault();try{
+  if(!["owner","manager"].includes(root.dataset.membershipRole))throw Error("Only restaurant owners and managers can edit marketplace menu mappings.");
+  const f=new FormData(e.currentTarget),connection=String(f.get("connection_id")||""),local=String(f.get("menu_item_id")||""),external=String(f.get("external_item_id")||"").trim(),variant=String(f.get("external_variant_id")||"").trim();
+  if(!connection||!local||!external)throw Error("Select an outlet and Funtastik menu item, then enter the external item ID.");
+  const selected=($("[data-mapping-connection]").selectedOptions[0]?.textContent||"").split(" · ")[0];
+  const {error}=await db.from("online_menu_mappings").insert({restaurant_id:restaurantId,connection_id:connection,channel:selected,external_item_id:external,external_variant_id:variant,menu_item_id:local,mapping_status:"active"});
+  if(error)throw error;e.currentTarget.reset();setupMessage("Menu mapping saved.");await loadSetup();
+ }catch(x){setupMessage(x.message,true);}
+});
+document.addEventListener("funtastik:workspace-ready",()=>load().then(loadSetup),{once:true});
 window.addEventListener("beforeunload",()=>{if(channel&&db)db.removeChannel(channel);});
 })();
