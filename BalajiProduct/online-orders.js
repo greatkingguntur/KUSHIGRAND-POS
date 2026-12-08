@@ -13,7 +13,7 @@ function render(){
  for(const state of counts)$('[data-count="'+state+'"]').textContent=rows.filter(o=>o.order_status===state).length;
  const list=$("[data-online-order-list]");
  if(!filtered.length){list.innerHTML='<div class="empty">'+(rows.length?'No orders match these filters.':'No online orders have been received yet. Connect an approved partner to start receiving orders.')+'</div>';return;}
- list.innerHTML=filtered.map(o=>{const handoff=handoffs.find(h=>h.online_order_id===o.id);const canSend=["owner","manager","cashier"].includes(root.dataset.membershipRole)&&["received","accepted"].includes(o.order_status);return '<article class="order"><div><h3>'+esc(o.channel.toUpperCase())+' · '+esc(o.display_order_number||o.external_order_id)+'</h3><p>'+esc(o.customer_name||"Customer details not supplied")+' · '+esc(new Date(o.received_at).toLocaleString("en-IN"))+'</p><p><span class="pill">'+esc(o.order_status.replaceAll("_"," "))+'</span> <span class="pill">'+esc(o.payment_status.replaceAll("_"," "))+'</span>'+(handoff?' <span class="pill">Kitchen: '+esc(handoff.handoff_status)+'</span>':'')+'</p><button type="button" data-view-order="'+esc(o.id)+'">View order details</button>'+(handoff?'<p class="muted">Sent to Kitchen POS</p>':(canSend?'<button type="button" data-send-kitchen="'+esc(o.id)+'">Send to Kitchen</button>':'<p class="muted">Kitchen handoff unavailable for this status or role</p>'))+'</div><div class="order-total">'+money(o.total_paise)+'</div></article>';}).join("");
+ list.innerHTML=filtered.map(o=>{const handoff=handoffs.find(h=>h.online_order_id===o.id);const canSend=["owner","manager","cashier"].includes(root.dataset.membershipRole)&&["received","accepted"].includes(o.order_status);const actions={received:[["accepted","Accept"],["rejected","Reject"],["cancelled","Cancel"]],accepted:[["preparing","Start preparing"],["cancelled","Cancel"]],preparing:[["ready","Mark ready"],["cancelled","Cancel"]],ready:[["picked_up","Mark picked up"],["cancelled","Cancel"]],picked_up:[["completed","Mark completed"]]};const statusActions=canSend||["owner","manager","cashier"].includes(root.dataset.membershipRole)?(actions[o.order_status]||[]).map(([target,label])=>'<button type="button" data-change-status="'+esc(o.id)+'" data-target-status="'+esc(target)+'">'+esc(label)+'</button>').join(""):"";return '<article class="order"><div><h3>'+esc(o.channel.toUpperCase())+' · '+esc(o.display_order_number||o.external_order_id)+'</h3><p>'+esc(o.customer_name||"Customer details not supplied")+' · '+esc(new Date(o.received_at).toLocaleString("en-IN"))+'</p><p><span class="pill">'+esc(o.order_status.replaceAll("_"," "))+'</span> <span class="pill">'+esc(o.payment_status.replaceAll("_"," "))+'</span>'+(handoff?' <span class="pill">Kitchen: '+esc(handoff.handoff_status)+'</span>':'')+'</p><button type="button" data-view-order="'+esc(o.id)+'">View order details</button>'+(handoff?'<p class="muted">Sent to Kitchen POS</p>':(canSend?'<button type="button" data-send-kitchen="'+esc(o.id)+'">Send to Kitchen</button>':''))+statusActions+'</div><div class="order-total">'+money(o.total_paise)+'</div></article>';}).join("");
 }
 async function load(){
  if(refreshing)return;refreshing=true;
@@ -51,6 +51,18 @@ $("[data-online-order-list]").addEventListener("click",async event=>{
   await load();
   message("Order sent to the local Kitchen POS queue. Marketplace acceptance/status has not been changed.");
  }catch(error){message(error.message||"Unable to send this order to the kitchen.",true);button.disabled=false;button.textContent="Send to Kitchen";}
+});
+$("[data-online-order-list]").addEventListener("click",async event=>{
+ const button=event.target.closest("[data-change-status]");if(!button)return;
+ if(!["owner","manager","cashier"].includes(root.dataset.membershipRole)){message("Only authorized restaurant staff can change marketplace order status.",true);return;}
+ const orderId=button.dataset.changeStatus,target=button.dataset.targetStatus;
+ if(!restaurantId||!orderId||!target||button.disabled)return;
+ button.disabled=true;button.textContent="Queueing…";
+ try{
+  const {data,error}=await db.rpc("request_online_order_status",{p_restaurant_id:restaurantId,p_order_id:orderId,p_target_status:target});
+  if(error)throw error;
+  message("Status command queued. The displayed marketplace status will change only after the approved partner adapter confirms delivery.");
+ }catch(error){message(error.message||"Unable to queue this status command.",true);button.disabled=false;button.textContent="Retry";}
 });
 const detailsDialog=$("[data-order-details]");
 const detailsContent=$("[data-order-details-content]");
