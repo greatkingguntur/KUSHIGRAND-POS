@@ -23,7 +23,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | Scope | Atomic requirements | Implemented | In progress | Not implemented | Blocked |
 |---|---:|---:|---:|---:|---:|
 | 01 Rooms | 16 | 0 | 16 | 0 | 0 |
-| 02 Guests | 8 | 0 | 0 | 8 | 0 |
+| 02 Guests | 8 | 0 | 8 | 0 | 0 |
 | 03 Reservations | 9 | 0 | 0 | 9 | 0 |
 | 04 Check-in/out | 10 | 0 | 0 | 10 | 0 |
 | 05 Room service | 13 | 0 | 0 | 13 | 0 |
@@ -40,7 +40,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | 16 Permissions | 8 | 0 | 0 | 8 | 0 |
 | 17 UI/UX | 10 | 0 | 1 | 9 | 0 |
 | 18 Testing/delivery | 15 | 0 | 0 | 15 | 0 |
-| **Operational total** | **200** | **0** | **20** | **180** | **0** |\n\nCommercial entitlement requirements: 10 total — 0 implemented, 9 in progress, 1 not implemented. **Combined total: 210 requirements — 0 implemented, 29 in progress, 181 not implemented.**
+| **Operational total** | **200** | **0** | **28** | **172** | **0** |\n\nCommercial entitlement requirements: 10 total — 0 implemented, 9 in progress, 1 not implemented. **Combined total: 210 requirements — 0 implemented, 37 in progress, 173 not implemented.**
 
 ## 01 — Room Management
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
@@ -65,14 +65,14 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 ## 02 — Guest Management
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| GM-01 | Create guest profiles | NOT IMPLEMENTED | — |
-| GM-02 | Edit and deactivate guest profiles while retaining history | NOT IMPLEMENTED | — |
-| GM-03 | Store guest name and mobile number | NOT IMPLEMENTED | — |
-| GM-04 | Store guest email and address | NOT IMPLEMENTED | — |
-| GM-05 | Store identity-document references with restricted access | NOT IMPLEMENTED | — |
-| GM-06 | Maintain guest history and previous stays | NOT IMPLEMENTED | — |
-| GM-07 | Link guests to reservations and active stays | NOT IMPLEMENTED | — |
-| GM-08 | Support multiple guests per room/stay and identify primary guest | NOT IMPLEMENTED | — |
+| GM-01 | Create guest profiles | IN PROGRESS | — |
+| GM-02 | Edit and deactivate guest profiles while retaining history | IN PROGRESS | — |
+| GM-03 | Store guest name and mobile number | IN PROGRESS | — |
+| GM-04 | Store guest email and address | IN PROGRESS | — |
+| GM-05 | Store identity-document references with restricted access | IN PROGRESS | — |
+| GM-06 | Maintain guest history and previous stays | IN PROGRESS | — |
+| GM-07 | Link guests to reservations and active stays | IN PROGRESS | — |
+| GM-08 | Support multiple guests per room/stay and identify primary guest | IN PROGRESS | — |
 
 ## 03 — Room Reservations
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
@@ -336,6 +336,8 @@ These requirements are additional to the 190 operational acceptance items above.
 | #397 | Hospitality dashboard entry and Super Admin activation UI | Pending | Open (draft) | Pending | Pending |
 | #405 | Room types and tenant-scoped room inventory schema; RM-01–RM-16 in progress | Pending | Open (draft) | Pending | Pending |
 | #407 | Tenant-authorized room list/create/update/status/deactivate API; depends on #396 and #405 | Pending | Open (draft) | Pending | Pending |
+| #410 | Guest profile and restricted identity-document metadata schema; GM-01–GM-08 in progress | Pending | Open (draft) | Pending | Pending |
+| #411 | Tenant-authorized guest profile and document metadata API; depends on #410 | Pending | Open (draft) | Pending | Pending |
 
 ## Update protocol
 For every PR: list the exact requirement IDs completed/partially completed; link tests and changed files; record CI result; record migration application status; record live browser verification status. Keep incomplete IDs open. Recalculate the summary counts whenever statuses change.
