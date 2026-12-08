@@ -28,13 +28,14 @@ where p.paid_at>=now()-interval '30 days'
 group by p.restaurant_id,extract(hour from p.paid_at at time zone coalesce(s.timezone,'Asia/Kolkata'))::integer;
 
 create or replace view public.web_pos_item_performance_v with (security_invoker=true) as
-select o.restaurant_id,oi.menu_item_id,oi.item_name,sum(oi.quantity)::numeric(14,3) quantity_sold,
+select o.restaurant_id,(p.paid_at at time zone coalesce(s.timezone,'Asia/Kolkata'))::date sales_date,oi.menu_item_id,oi.item_name,sum(oi.quantity)::numeric(14,3) quantity_sold,
        sum(round(oi.quantity*oi.unit_price_paise))::bigint gross_sales_paise,count(distinct o.id)::bigint paid_order_count
 from public.web_pos_paid_orders_v p
 join public.restaurant_orders o on o.id=p.order_id and o.restaurant_id=p.restaurant_id
 join public.restaurant_order_items oi on oi.order_id=o.id and oi.restaurant_id=o.restaurant_id
+left join public.web_pos_settings s on s.restaurant_id=o.restaurant_id
 where oi.status<>'cancelled'
-group by o.restaurant_id,oi.menu_item_id,oi.item_name;
+group by o.restaurant_id,(p.paid_at at time zone coalesce(s.timezone,'Asia/Kolkata'))::date,oi.menu_item_id,oi.item_name;
 
 create or replace view public.web_pos_recipe_cost_v with (security_invoker=true) as
 select rc.restaurant_id,rc.menu_item_id,
