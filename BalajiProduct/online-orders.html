@@ -56,6 +56,19 @@ button{padding:9px 13px;border:0;border-radius:8px;background:var(--accent);colo
 <div class="metric"><strong>Partner</strong><span>Onboarding required</span></div>
 </div>
 <p class="muted">Partner sandbox access and restaurant outlet linking are required before live orders can be received.</p>
+<form class="panel" data-channel-connection-form>
+<h3>Register an approved partner outlet</h3>
+<p class="muted">This saves an outlet mapping in pending state only. It does not authenticate with Swiggy, Zomato or UrbanPiper, and does not activate order delivery.</p>
+<div class="toolbar"><select name="provider" required><option value="urbanpiper">UrbanPiper (candidate)</option><option value="other_approved_partner">Other approved partner</option></select><select name="channel" required><option value="swiggy">Swiggy</option><option value="zomato">Zomato</option></select><input name="external_outlet_id" maxlength="160" required placeholder="Partner outlet ID"><input name="display_name" maxlength="160" placeholder="Outlet display name"><button type="submit">Save pending outlet</button></div>
+</form>
+<form class="panel" data-menu-mapping-form>
+<h3>Map an external menu item</h3>
+<p class="muted">Use exact external item identifiers supplied by the approved partner. A mapping does not publish or change prices on the marketplace.</p>
+<div class="toolbar"><select name="connection_id" data-mapping-connection required><option value="">Select pending/active outlet</option></select><select name="menu_item_id" data-local-menu-item required><option value="">Select Funtastik menu item</option></select><input name="external_item_id" maxlength="160" required placeholder="External item ID"><input name="external_variant_id" maxlength="160" placeholder="External variant ID (optional)"><button type="submit">Save mapping</button></div>
+</form>
+<p class="notice" data-setup-message role="status" hidden></p>
+<div class="table-scroll"><table><thead><tr><th>Channel</th><th>External outlet</th><th>Connection state</th></tr></thead><tbody data-channel-connections><tr><td colspan="3">Loading…</td></tr></tbody></table></div>
+<div class="table-scroll"><table><thead><tr><th>Channel</th><th>External item</th><th>Variant</th><th>Funtastik menu item</th><th>Mapping state</th></tr></thead><tbody data-menu-mappings><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
 </section>
 </section>
 <a data-workspace-dashboard href="dashboard.html" hidden>Open dashboard</a>
