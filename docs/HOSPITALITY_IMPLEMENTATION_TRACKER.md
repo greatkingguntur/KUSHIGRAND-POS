@@ -22,9 +22,9 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 ## Master progress
 | Scope | Atomic requirements | Implemented | In progress | Not implemented | Blocked |
 |---|---:|---:|---:|---:|---:|
-| 01 Rooms | 16 | 0 | 0 | 16 | 0 |
-| 02 Guests | 8 | 0 | 0 | 8 | 0 |
-| 03 Reservations | 9 | 0 | 0 | 9 | 0 |
+| 01 Rooms | 16 | 0 | 16 | 0 | 0 |
+| 02 Guests | 8 | 0 | 8 | 0 | 0 |
+| 03 Reservations | 9 | 0 | 9 | 0 | 0 |
 | 04 Check-in/out | 10 | 0 | 0 | 10 | 0 |
 | 05 Room service | 13 | 0 | 0 | 13 | 0 |
 | 06 Room folio | 12 | 0 | 0 | 12 | 0 |
@@ -38,54 +38,54 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | 14 Reports | 13 | 0 | 0 | 13 | 0 |
 | 15 Backend | 17 | 0 | 3 | 14 | 0 |
 | 16 Permissions | 8 | 0 | 0 | 8 | 0 |
-| 17 UI/UX | 10 | 0 | 1 | 9 | 0 |
+| 17 UI/UX | 10 | 0 | 2 | 8 | 0 |
 | 18 Testing/delivery | 15 | 0 | 0 | 15 | 0 |
-| **Operational total** | **200** | **0** | **4** | **196** | **0** |\n\nCommercial entitlement requirements: 10 total — 0 implemented, 9 in progress, 1 not implemented. **Combined total: 210 requirements — 0 implemented, 13 in progress, 197 not implemented.**
+| **Operational total** | **200** | **0** | **38** | **162** | **0** |\n\nCommercial entitlement requirements: 10 total — 0 implemented, 9 in progress, 1 not implemented. **Combined total: 210 requirements — 0 implemented, 47 in progress, 163 not implemented.**
 
 ## 01 — Room Management
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| RM-01 | Create a room within the active restaurant tenant | NOT IMPLEMENTED | — |
-| RM-02 | Edit room details | NOT IMPLEMENTED | — |
-| RM-03 | Delete/deactivate a room safely without orphaning history | NOT IMPLEMENTED | — |
-| RM-04 | Configure unique room numbers (e.g. 101, 102) per tenant | NOT IMPLEMENTED | — |
-| RM-05 | Configure multiple floors | NOT IMPLEMENTED | — |
-| RM-06 | Create room types | NOT IMPLEMENTED | — |
-| RM-07 | Support Standard, Deluxe, Premium and Suite defaults/custom types | NOT IMPLEMENTED | — |
-| RM-08 | Configure room capacity | NOT IMPLEMENTED | — |
-| RM-09 | Configure room facilities/amenities | NOT IMPLEMENTED | — |
-| RM-10 | Configure room tariff and tariff basis | NOT IMPLEMENTED | — |
-| RM-11 | Render a visual room grid consistent with Table Management design | NOT IMPLEMENTED | — |
-| RM-12 | Support Available status | NOT IMPLEMENTED | — |
-| RM-13 | Support Reserved status | NOT IMPLEMENTED | — |
-| RM-14 | Support Occupied, Cleaning, Maintenance and Checkout Pending statuses | NOT IMPLEMENTED | — |
-| RM-15 | Search/filter by floor, type and status | NOT IMPLEMENTED | — |
-| RM-16 | Enforce valid room status transitions and prevent conflicting assignments | NOT IMPLEMENTED | — |
+| RM-01 | Create a room within the active restaurant tenant | IN PROGRESS | PR #405 schema + PR #407 trusted CRUD/status API; UI and E2E pending |
+| RM-02 | Edit room details | IN PROGRESS | — |
+| RM-03 | Delete/deactivate a room safely without orphaning history | IN PROGRESS | — |
+| RM-04 | Configure unique room numbers (e.g. 101, 102) per tenant | IN PROGRESS | — |
+| RM-05 | Configure multiple floors | IN PROGRESS | — |
+| RM-06 | Create room types | IN PROGRESS | — |
+| RM-07 | Support Standard, Deluxe, Premium and Suite defaults/custom types | IN PROGRESS | — |
+| RM-08 | Configure room capacity | IN PROGRESS | — |
+| RM-09 | Configure room facilities/amenities | IN PROGRESS | — |
+| RM-10 | Configure room tariff and tariff basis | IN PROGRESS | — |
+| RM-11 | Render a visual room grid consistent with Table Management design | IN PROGRESS | — |
+| RM-12 | Support Available status | IN PROGRESS | — |
+| RM-13 | Support Reserved status | IN PROGRESS | — |
+| RM-14 | Support Occupied, Cleaning, Maintenance and Checkout Pending statuses | IN PROGRESS | — |
+| RM-15 | Search/filter by floor, type and status | IN PROGRESS | — |
+| RM-16 | Enforce valid room status transitions and prevent conflicting assignments | IN PROGRESS | — |
 
 ## 02 — Guest Management
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| GM-01 | Create guest profiles | NOT IMPLEMENTED | — |
-| GM-02 | Edit and deactivate guest profiles while retaining history | NOT IMPLEMENTED | — |
-| GM-03 | Store guest name and mobile number | NOT IMPLEMENTED | — |
-| GM-04 | Store guest email and address | NOT IMPLEMENTED | — |
-| GM-05 | Store identity-document references with restricted access | NOT IMPLEMENTED | — |
-| GM-06 | Maintain guest history and previous stays | NOT IMPLEMENTED | — |
-| GM-07 | Link guests to reservations and active stays | NOT IMPLEMENTED | — |
-| GM-08 | Support multiple guests per room/stay and identify primary guest | NOT IMPLEMENTED | — |
+| GM-01 | Create guest profiles | IN PROGRESS | — |
+| GM-02 | Edit and deactivate guest profiles while retaining history | IN PROGRESS | — |
+| GM-03 | Store guest name and mobile number | IN PROGRESS | — |
+| GM-04 | Store guest email and address | IN PROGRESS | — |
+| GM-05 | Store identity-document references with restricted access | IN PROGRESS | — |
+| GM-06 | Maintain guest history and previous stays | IN PROGRESS | — |
+| GM-07 | Link guests to reservations and active stays | IN PROGRESS | — |
+| GM-08 | Support multiple guests per room/stay and identify primary guest | IN PROGRESS | — |
 
 ## 03 — Room Reservations
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| RR-01 | Create room reservations | NOT IMPLEMENTED | — |
-| RR-02 | Capture check-in date/time and checkout date/time | NOT IMPLEMENTED | — |
-| RR-03 | Check room availability for requested period | NOT IMPLEMENTED | — |
-| RR-04 | Prevent overlapping confirmed reservations transactionally | NOT IMPLEMENTED | — |
-| RR-05 | Support advance/future bookings | NOT IMPLEMENTED | — |
-| RR-06 | Modify reservations with availability revalidation | NOT IMPLEMENTED | — |
-| RR-07 | Cancel reservations and retain cancellation history | NOT IMPLEMENTED | — |
-| RR-08 | Generate unique human-readable booking reference and confirmation | NOT IMPLEMENTED | — |
-| RR-09 | Record advance received, outstanding amount and payment method | NOT IMPLEMENTED | — |
+| RR-01 | Create room reservations | IN PROGRESS | PR #412 transactional reservation schema/RPC; trusted API pending |
+| RR-02 | Capture check-in date/time and checkout date/time | IN PROGRESS | PR #412 timestamptz period constraints and validation |
+| RR-03 | Check room availability for requested period | IN PROGRESS | PR #412 room/period overlap query under room advisory lock |
+| RR-04 | Prevent overlapping confirmed reservations transactionally | IN PROGRESS | PR #412 room-keyed advisory lock and overlap guard; concurrency tests pending |
+| RR-05 | Support advance/future bookings | IN PROGRESS | PR #412 accepts future reservation timestamps |
+| RR-06 | Modify reservations with availability revalidation | IN PROGRESS | PR #412 update RPC revalidates room/date overlap |
+| RR-07 | Cancel reservations and retain cancellation history | IN PROGRESS | PR #412 cancellation status/reason/timestamp; API pending |
+| RR-08 | Generate unique human-readable booking reference and confirmation | IN PROGRESS | PR #412 tenant-unique RSV reference generation |
+| RR-09 | Record advance received, outstanding amount and payment method | IN PROGRESS | PR #412 stores venue-collected advance amount and cash/UPI/card method; folio balance pending |
 
 ## 04 — Guest Check-in & Check-out
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
@@ -291,7 +291,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | UX-05 | Responsive tablet and mobile layouts | NOT IMPLEMENTED | — |
 | UX-06 | Maintain compact layouts and full browser width | NOT IMPLEMENTED | — |
 | UX-07 | Provide visual room and hall grids | NOT IMPLEMENTED | — |
-| UX-08 | Provide reservation and event calendars | NOT IMPLEMENTED | — |
+| UX-08 | Provide reservation and event calendars | IN PROGRESS | PR #420 adds date-range and status-filtered reservation workspace; month-grid calendar and event calendar pending |
 | UX-09 | Provide search, filters and pagination | NOT IMPLEMENTED | — |
 | UX-10 | Provide loading, empty, success and error states; no dummy/placeholder functionality | NOT IMPLEMENTED | — |
 
@@ -332,7 +332,12 @@ These requirements are additional to the 190 operational acceptance items above.
 ## PR and deployment log
 | PR | Scope | CI | Merge | Live migration | Browser verification |
 |---|---|---|---|---|---|
-| #395 | Hospitality entitlement schema and protected API | Pending | Open | Pending | Pending |
+| #396 | Hospitality entitlement schema and protected API | Pending | Open | Pending | Pending |
+| #397 | Hospitality dashboard entry and Super Admin activation UI | Pending | Open (draft) | Pending | Pending |
+| #405 | Room types and tenant-scoped room inventory schema; RM-01–RM-16 in progress | Pending | Open (draft) | Pending | Pending |
+| #407 | Tenant-authorized room list/create/update/status/deactivate API; depends on #396 and #405 | Pending | Open (draft) | Pending | Pending |
+| #410 | Guest profile and restricted identity-document metadata schema; GM-01–GM-08 in progress | Pending | Open (draft) | Pending | Pending |
+| #411 | Tenant-authorized guest profile and document metadata API; depends on #410 | Pending | Open (draft) | Pending | Pending |
 
 ## Update protocol
 For every PR: list the exact requirement IDs completed/partially completed; link tests and changed files; record CI result; record migration application status; record live browser verification status. Keep incomplete IDs open. Recalculate the summary counts whenever statuses change.
