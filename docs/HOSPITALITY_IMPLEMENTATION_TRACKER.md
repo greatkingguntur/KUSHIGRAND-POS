@@ -320,19 +320,19 @@ These requirements are additional to the 190 operational acceptance items above.
 |---|---|---|---|
 | ENT-01 | Show Hospitality Management tile after login for eligible restaurant accounts | NOT IMPLEMENTED | — |
 | ENT-02 | Show locked state until Platform Admin activation | NOT IMPLEMENTED | — |
-| ENT-03 | Let restaurant owner submit an activation request | NOT IMPLEMENTED | — |
-| ENT-04 | Record external/offline payment reference and verification evidence | NOT IMPLEMENTED | — |
-| ENT-05 | Restrict grant/revoke/renew/suspend actions to the designated Platform Super Admin | NOT IMPLEMENTED | — |
-| ENT-06 | Store tenant-scoped entitlement status, start date and expiry date | NOT IMPLEMENTED | — |
-| ENT-07 | Enforce entitlement on backend for every Hospitality data operation | NOT IMPLEMENTED | — |
-| ENT-08 | Support approve, activate, renew, suspend, revoke and expire lifecycle | NOT IMPLEMENTED | — |
-| ENT-09 | Audit every entitlement and payment-verification action | NOT IMPLEMENTED | — |
+| ENT-03 | Let restaurant owner submit an activation request | IN PROGRESS | PR #395 backend request API; dashboard UI pending |
+| ENT-04 | Record external/offline payment reference and verification evidence | IN PROGRESS | PR #395 schema/API; admin UI and live verification pending |
+| ENT-05 | Restrict grant/revoke/renew/suspend actions to the designated Platform Super Admin | IN PROGRESS | PR #395 API checks active platform_admins; deployment/test pending |
+| ENT-06 | Store tenant-scoped entitlement status, start date and expiry date | IN PROGRESS | PR #395 migration; live migration pending |
+| ENT-07 | Enforce entitlement on backend for every Hospitality data operation | IN PROGRESS | PR #395 adds tenant membership + active-date check function; future Hospitality RPCs must call it |
+| ENT-08 | Support approve, activate, renew, suspend, revoke and expire lifecycle | IN PROGRESS | PR #395 API actions implemented; UI and tests pending |
+| ENT-09 | Audit every entitlement and payment-verification action | IN PROGRESS | PR #395 event ledger; live verification pending |
 | ENT-10 | Ensure no website checkout/payment gateway is added; record only venue-collected payment methods | NOT IMPLEMENTED | — |
 
 ## PR and deployment log
 | PR | Scope | CI | Merge | Live migration | Browser verification |
 |---|---|---|---|---|---|
-| — | Tracker baseline | Pending | Pending | N/A | N/A |
+| #395 | Hospitality entitlement schema and protected API | Pending | Open | Pending | Pending |
 
 ## Update protocol
 For every PR: list the exact requirement IDs completed/partially completed; link tests and changed files; record CI result; record migration application status; record live browser verification status. Keep incomplete IDs open. Recalculate the summary counts whenever statuses change.
