@@ -15,7 +15,21 @@
 .menu-product .product-bottom{display:flex;align-items:center;justify-content:space-between;color:#176b59;font-weight:800;font-size:1.05rem}
 .menu-product .food-mark{font-size:1.2rem;color:#26946f}.menu-product .food-mark.nonveg{color:#e66b3d}
 .add-product{width:42px;height:42px;border-radius:50%;padding:0;background:#187b64;color:white;font-size:1.7rem;line-height:1}
-.cart-list{display:grid;gap:8px}.cart-line{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;border-bottom:1px solid #cbd8d0;padding:10px 0;color:#172b25}
+.cart-list{display:grid;gap:8px}
+#billing-cart{background:#eef5f1;color:#17251f;border-color:#d0ddd6;border-radius:22px;padding:24px;min-height:620px;display:flex;flex-direction:column}
+#billing-cart h2{font-size:1.65rem;margin:0 0 12px}
+.order-types{display:grid;grid-template-columns:repeat(3,1fr);border:2px solid #84958c;border-radius:999px;overflow:hidden;margin:8px 0 16px}
+.order-types button{border:0;border-right:2px solid #84958c;border-radius:0;background:transparent;color:#17251f;padding:14px 6px;font-weight:600}
+.order-types button:last-child{border-right:0}.order-types button.active{background:#ccebdd}
+#billing-cart .cart-list{min-height:180px;flex:1;border-bottom:1px solid #c4d2ca;padding:8px 0}
+#billing-cart .cart-line{border:0;border-bottom:1px solid #d1ddd6;padding:12px 0}
+#billing-cart .qty-controls button{background:#f5bd52;color:#263329;border-radius:9px;font-weight:800}
+#billing-cart label{color:#42564c}
+#billing-cart .totals{border-top:1px solid #c4d2ca;padding-top:14px;margin-top:12px}
+#billing-cart .total{border-top:1px solid #c4d2ca;color:#17251f}
+#billing-cart [data-create-billing-order]{width:100%;border-radius:999px;padding:16px;background:#187b64;color:white;font-size:1rem}
+.billing-payment-note{text-align:center;color:#334b41;margin:10px 0 0}
+@media(max-width:760px){#billing-cart{min-height:calc(100dvh - 290px);padding:18px 14px}.order-types button{padding:12px 4px}}.cart-line{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;border-bottom:1px solid #cbd8d0;padding:10px 0;color:#172b25}
 .qty-controls{display:flex;align-items:center;gap:7px}.qty-controls button{padding:5px 10px}
 #billing-cart{background:#f4faf6;color:#172b25;border-color:#bfd0c7}#billing-cart label{color:#40534b}
 #billing-cart input,#billing-cart select{background:white;color:#172b25;border-color:#c2cec8}
@@ -30,7 +44,17 @@
 <h1>Billing POS</h1><p class="muted">Choose menu items, build the order and record payment received at your restaurant.</p>
 <div class="billing-steps"><button type="button" class="billing-step active" data-billing-tab="menu">🍽 <span><strong>Billing order</strong><small>Menu & add items</small></span></button><button type="button" class="billing-step" data-billing-tab="cart">▤ <span><strong>Current order</strong><small><span data-cart-count>0</span> items · Payment</small></span></button></div>
 <section data-menu-browser><input class="menu-search" type="search" placeholder="⌕  Search menu items" aria-label="Search menu items" data-menu-search><div class="category-strip" data-menu-categories></div><div class="menu-grid" data-menu-grid><p class="muted">Loading menu items…</p></div></section>
-<section class="panel" id="billing-cart" data-billing-cart hidden><h2>Current order</h2><div class="cart-list" data-cart-lines></div><label for="billing-customer">Customer name (optional)</label><input id="billing-customer" data-billing-customer placeholder="Customer name"><label for="billing-table">Table (optional)</label><select id="billing-table" data-billing-table><option value="">Takeaway / no table</option></select><p>Subtotal <strong data-cart-subtotal>₹0.00</strong></p><button type="button" data-create-billing-order>Create order & continue to payment</button></section>
+<section class="panel" id="billing-cart" data-billing-cart hidden>
+<h2>Current order <small data-cart-count-label>0 items</small></h2>
+<div class="order-types" role="group" aria-label="Order type">
+<button type="button" class="active" data-order-type="dine_in">Dine In</button><button type="button" data-order-type="delivery">Delivery</button><button type="button" data-order-type="takeaway">Pickup</button>
+</div>
+<div data-table-picker><label for="billing-table">Select table</label><select id="billing-table" data-billing-table><option value="">Select table</option></select><p class="muted" data-table-empty>No available tables</p></div>
+<div class="cart-list" data-cart-lines><p class="cart-empty">Add items to start a bill.</p></div>
+<div class="totals"><p><span>Subtotal</span><strong data-cart-subtotal>₹0.00</strong></p><p class="total"><span>Total</span><strong data-cart-total>₹0.00</strong></p></div>
+<button type="button" data-create-billing-order disabled>Place Order • Send KOT</button>
+<p class="billing-payment-note" data-payment-note>Payment can be collected after the meal.</p>
+</section>
 <p class="panel" data-billing-message role="status" aria-live="polite" hidden></p>
 <div class="layout" data-existing-orders hidden><section class="panel"><h2>Orders awaiting payment</h2><div data-billing-orders><p class="muted">Loading orders…</p></div><button type="button" class="secondary" data-refresh-billing>Refresh orders</button></section>
 <section class="panel" data-selected-order hidden><h2 data-selected-title>Selected order</h2><div data-billing-items></div>
