@@ -33,7 +33,7 @@ Deno.serve(async(req:Request)=>{
   if(action==="list"){
    const search=String(body.search||"").trim().slice(0,100);
    let query=admin.from("hospitality_guests").select("id,full_name,mobile_number,email,address,is_active,created_at,updated_at").eq("restaurant_id",restaurantId).eq("is_active",true).order("full_name").limit(200);
-   if(search)query=query.or("full_name.ilike.%"+search.replace(/[%_,]/g," ")+"%,mobile_number.ilike.%"+search.replace(/[%_,]/g," ")+"%,email.ilike.%"+search.replace(/[%_,]/g," ")+"%");
+   if(search)query=query.or("full_name.ilike.%"+search.replace(/[^a-zA-Z0-9@+ .-]/g," ")+"%,mobile_number.ilike.%"+search.replace(/[%_,]/g," ")+"%,email.ilike.%"+search.replace(/[%_,]/g," ")+"%");
    const {data,error}=await query;if(error)throw error;
    return json(200,{guests:data||[]});
   }
