@@ -52,6 +52,11 @@ select ip.restaurant_id,ip.menu_item_id,ip.item_name,ip.quantity_sold,ip.gross_s
 from public.web_pos_item_performance_v ip
 left join public.web_pos_recipe_cost_v rc on rc.restaurant_id=ip.restaurant_id and rc.menu_item_id=ip.menu_item_id;
 
+create or replace view public.web_pos_low_stock_v with (security_invoker=true) as
+select restaurant_id,id,name,unit_code,stock_quantity_milli,low_stock_threshold_milli
+from public.web_pos_ingredients where is_active and stock_quantity_milli<=low_stock_threshold_milli;
+grant select on public.web_pos_low_stock_v to authenticated;
+
 create table if not exists public.web_pos_ai_insights (
  id uuid primary key default gen_random_uuid(),restaurant_id uuid not null references public.restaurants(id) on delete cascade,
  period_start date not null,period_end date not null,insight_text text not null check(char_length(insight_text) between 1 and 12000),
