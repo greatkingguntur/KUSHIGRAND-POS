@@ -24,7 +24,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 |---|---:|---:|---:|---:|---:|
 | 01 Rooms | 16 | 0 | 16 | 0 | 0 |
 | 02 Guests | 8 | 0 | 8 | 0 | 0 |
-| 03 Reservations | 9 | 0 | 0 | 9 | 0 |
+| 03 Reservations | 9 | 0 | 9 | 0 | 0 |
 | 04 Check-in/out | 10 | 0 | 0 | 10 | 0 |
 | 05 Room service | 13 | 0 | 0 | 13 | 0 |
 | 06 Room folio | 12 | 0 | 0 | 12 | 0 |
@@ -40,7 +40,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | 16 Permissions | 8 | 0 | 0 | 8 | 0 |
 | 17 UI/UX | 10 | 0 | 1 | 9 | 0 |
 | 18 Testing/delivery | 15 | 0 | 0 | 15 | 0 |
-| **Operational total** | **200** | **0** | **28** | **172** | **0** |\n\nCommercial entitlement requirements: 10 total — 0 implemented, 9 in progress, 1 not implemented. **Combined total: 210 requirements — 0 implemented, 37 in progress, 173 not implemented.**
+| **Operational total** | **200** | **0** | **37** | **163** | **0** |\n\nCommercial entitlement requirements: 10 total — 0 implemented, 9 in progress, 1 not implemented. **Combined total: 210 requirements — 0 implemented, 46 in progress, 164 not implemented.**
 
 ## 01 — Room Management
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
@@ -77,15 +77,15 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 ## 03 — Room Reservations
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| RR-01 | Create room reservations | NOT IMPLEMENTED | — |
-| RR-02 | Capture check-in date/time and checkout date/time | NOT IMPLEMENTED | — |
-| RR-03 | Check room availability for requested period | NOT IMPLEMENTED | — |
-| RR-04 | Prevent overlapping confirmed reservations transactionally | NOT IMPLEMENTED | — |
-| RR-05 | Support advance/future bookings | NOT IMPLEMENTED | — |
-| RR-06 | Modify reservations with availability revalidation | NOT IMPLEMENTED | — |
-| RR-07 | Cancel reservations and retain cancellation history | NOT IMPLEMENTED | — |
-| RR-08 | Generate unique human-readable booking reference and confirmation | NOT IMPLEMENTED | — |
-| RR-09 | Record advance received, outstanding amount and payment method | NOT IMPLEMENTED | — |
+| RR-01 | Create room reservations | IN PROGRESS | PR #412 transactional reservation schema/RPC; trusted API pending |
+| RR-02 | Capture check-in date/time and checkout date/time | IN PROGRESS | PR #412 timestamptz period constraints and validation |
+| RR-03 | Check room availability for requested period | IN PROGRESS | PR #412 room/period overlap query under room advisory lock |
+| RR-04 | Prevent overlapping confirmed reservations transactionally | IN PROGRESS | PR #412 room-keyed advisory lock and overlap guard; concurrency tests pending |
+| RR-05 | Support advance/future bookings | IN PROGRESS | PR #412 accepts future reservation timestamps |
+| RR-06 | Modify reservations with availability revalidation | IN PROGRESS | PR #412 update RPC revalidates room/date overlap |
+| RR-07 | Cancel reservations and retain cancellation history | IN PROGRESS | PR #412 cancellation status/reason/timestamp; API pending |
+| RR-08 | Generate unique human-readable booking reference and confirmation | IN PROGRESS | PR #412 tenant-unique RSV reference generation |
+| RR-09 | Record advance received, outstanding amount and payment method | IN PROGRESS | PR #412 stores venue-collected advance amount and cash/UPI/card method; folio balance pending |
 
 ## 04 — Guest Check-in & Check-out
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
