@@ -104,7 +104,7 @@ function init(){
  $("[data-table-select]").onchange=()=>renderCart();
  $("[data-floor-filter]").onchange=()=>{renderTableGrid();renderTableGrid("[data-floor-grid]");};
  root.querySelectorAll("[data-table-view]").forEach(b=>b.onclick=()=>{activeView=b.dataset.tableView;root.querySelectorAll("[data-table-view]").forEach(x=>{x.classList.toggle("active",x===b);x.setAttribute("aria-selected",String(x===b));});$("[data-table-grid]").hidden=activeView!=="grid";$("[data-floor-plan]").hidden=activeView!=="floor";$("[data-reservations]").hidden=activeView!=="reservations";});
- $("[data-back-tables]").onclick=()=>{$("[data-order-workspace]").hidden=true;$("[data-table-management-title]").scrollIntoView?.({behavior:"smooth",block:"start"});};
+ $("[data-back-tables]").onclick=()=>{$("[data-order-workspace]").hidden=true;$("#table-management-title")?.scrollIntoView({behavior:"smooth",block:"start"});};
  root.querySelectorAll("[data-refresh]").forEach(b=>b.onclick=()=>refresh().then(()=>msg("Tables, menu and orders refreshed.")).catch(e=>msg(e.message,true)));
  $("[data-order-form]").onsubmit=async e=>{
   e.preventDefault();const tableId=selectedTable(),cart=currentCart();
