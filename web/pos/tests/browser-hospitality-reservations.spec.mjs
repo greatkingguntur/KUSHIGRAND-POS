@@ -30,19 +30,21 @@ test("Hospitality reservation workspace checks availability and creates a multi-
  const section=page.locator("#hospitalityReservationsWorkspace");
  await expect(section).toBeVisible();
  await expect(section).toContainText("Room Reservations");
- await section.locator("select").first().selectOption("22222222-2222-4222-8222-222222222222");
+ const roomSelect=section.locator("#hospitalityReservationForm select").nth(0);
+ await expect(roomSelect.locator("option[value='22222222-2222-4222-8222-222222222222']")).toHaveCount(1);
+ await roomSelect.selectOption("22222222-2222-4222-8222-222222222222");
  await section.locator('input[type="datetime-local"]').nth(0).fill("2027-02-10T12:00");
  await section.locator('input[type="datetime-local"]').nth(1).fill("2027-02-12T10:00");
- await section.locator('select[multiple]').selectOption([
+ await section.locator('#hospitalityReservationForm select[multiple]').selectOption([
   "33333333-3333-4333-8333-333333333333",
   "44444444-4444-4444-8444-444444444444"
  ]);
  await expect(section.locator("select").filter({has:page.locator("option[value='33333333-3333-4333-8333-333333333333']")})).toHaveCount(1);
- const primary=section.locator("select").nth(2);
+ const primary=section.locator("#hospitalityReservationForm select").nth(2);
  await primary.selectOption("33333333-3333-4333-8333-333333333333");
  await expect(section.locator(".success")).toContainText("Room is available");
  await section.locator('input[type="number"]').fill("25");
- await section.locator("select").nth(3).selectOption("upi");
+ await section.locator("#hospitalityReservationForm select").nth(3).selectOption("upi");
  await section.locator("form button[type=submit]").click();
  await expect(section).toContainText("Reservation RSV-TEST-1001 created.");
  const calls=await page.evaluate(()=>window.__hospitalityCalls);
