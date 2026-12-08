@@ -78,4 +78,23 @@ drop policy if exists web_pos_stock_read on public.web_pos_stock_movements;
 create policy web_pos_stock_read on public.web_pos_stock_movements for select to authenticated using(public.is_restaurant_member(restaurant_id));
 drop policy if exists web_pos_stock_write on public.web_pos_stock_movements;
 create policy web_pos_stock_write on public.web_pos_stock_movements for insert to authenticated with check(public.has_restaurant_role(restaurant_id,array['owner','manager']) and created_by=auth.uid());
+create or replace function public.web_pos_adjust_ingredient_stock(p_restaurant_id uuid,p_ingredient_id uuid,p_delta_milli bigint,p_reason text,p_idempotency_key text)
+returns bigint language plpgsql security definer set search_path=public,pg_temp as $
+declare v_stock bigint;
+begin
+ if auth.uid() is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Not authorized to adjust Web POS stock'; end if;
+ if p_delta_milli=0 or nullif(trim(p_reason),'') is null or nullif(trim(p_idempotency_key),'') is null then raise exception 'A non-zero quantity, reason and idempotency key are required'; end if;
+ if exists(select 1 from public.web_pos_stock_movements where restaurant_id=p_restaurant_id and idempotency_key=p_idempotency_key) then
+  select stock_quantity_milli into v_stock from public.web_pos_ingredients where id=p_ingredient_id and restaurant_id=p_restaurant_id; return v_stock;
+ end if;
+ update public.web_pos_ingredients set stock_quantity_milli=stock_quantity_milli+p_delta_milli,updated_at=now()
+ where id=p_ingredient_id and restaurant_id=p_restaurant_id and is_active and stock_quantity_milli+p_delta_milli>=0 returning stock_quantity_milli into v_stock;
+ if v_stock is null then raise exception 'Ingredient not found, inactive, or adjustment would make stock negative'; end if;
+ insert into public.web_pos_stock_movements(restaurant_id,ingredient_id,quantity_delta_milli,movement_type,reason,idempotency_key,created_by)
+ values(p_restaurant_id,p_ingredient_id,p_delta_milli,case when p_delta_milli<0 then 'waste' else 'adjustment' end,trim(p_reason),p_idempotency_key,auth.uid());
+ return v_stock;
+end; $;
+revoke all on function public.web_pos_adjust_ingredient_stock(uuid,uuid,bigint,text,text) from public,anon;
+grant execute on function public.web_pos_adjust_ingredient_stock(uuid,uuid,bigint,text,text) to authenticated;
+
 commit;
