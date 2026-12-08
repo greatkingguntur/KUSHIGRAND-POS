@@ -3,6 +3,21 @@
 -- normalized payloads from the trusted service role.
 begin;
 
+do $
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.online_order_items'::regclass
+       and conname = 'online_order_items_restaurant_menu_item_fkey'
+  ) then
+    alter table public.online_order_items
+      add constraint online_order_items_restaurant_menu_item_fkey
+      foreign key (restaurant_id, menu_item_id)
+      references public.menu_items(restaurant_id, id) on delete restrict;
+  end if;
+end;
+$;
+
 create or replace function public.ingest_online_order(
   p_restaurant_id uuid,
   p_connection_id uuid,
