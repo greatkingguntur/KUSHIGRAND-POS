@@ -24,7 +24,7 @@ async function loadInventory(){
  const [ir,mr,rr]=await Promise.all([
  client.from("web_pos_ingredients").select("id,name,unit_code,stock_quantity_milli,low_stock_threshold_milli,is_active").eq("restaurant_id",restaurantId).order("name"),
  client.from("menu_items").select("id,name").eq("restaurant_id",restaurantId).order("name"),
- client.from("web_pos_recipe_components").select("id,menu_item_id,ingredient_id,quantity_per_menu_unit_milli,menu_items(name),ingredients(name,unit_code)").eq("restaurant_id",restaurantId)
+ client.from("web_pos_recipe_components").select("id,menu_item_id,ingredient_id,quantity_per_menu_unit_milli,menu_items(name),web_pos_ingredients(name,unit_code)").eq("restaurant_id",restaurantId)
  ]);
  for(const r of [ir,mr,rr])if(r.error)throw r.error;
  const ings=ir.data||[],items=mr.data||[];
@@ -33,7 +33,7 @@ async function loadInventory(){
  $("[name=adjust_ingredient]").innerHTML=options(ings.filter(x=>x.is_active));
  $("[name=recipe_ingredient]").innerHTML=options(ings.filter(x=>x.is_active));
  $("[name=recipe_item]").innerHTML=options(items);
- $("[data-recipe-list]").innerHTML=(rr.data||[]).map(x=>'<tr><td>'+esc(x.menu_items?.name||"Menu item")+'</td><td>'+esc(x.ingredients?.name||"Ingredient")+'</td><td>'+quantity(x.quantity_per_menu_unit_milli)+' '+esc(x.ingredients?.unit_code||"")+'</td></tr>').join("")||'<tr><td colspan="3">No recipe components configured.</td></tr>';
+ $("[data-recipe-list]").innerHTML=(rr.data||[]).map(x=>'<tr><td>'+esc(x.menu_items?.name||"Menu item")+'</td><td>'+esc(x.web_pos_ingredients?.name||"Ingredient")+'</td><td>'+quantity(x.quantity_per_menu_unit_milli)+' '+esc(x.web_pos_ingredients?.unit_code||"")+'</td></tr>').join("")||'<tr><td colspan="3">No recipe components configured.</td></tr>';
 }
 async function saveProfile(e){
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can update the restaurant profile.");
