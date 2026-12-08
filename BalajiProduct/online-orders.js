@@ -76,6 +76,14 @@ $("[data-online-order-list]").addEventListener("click",async event=>{
   if(error)throw error;
   const items=data||[];
   detailsContent.innerHTML='<div class="detail-summary"><p><strong>'+esc(order.channel.toUpperCase())+' · '+esc(order.display_order_number||order.external_order_id)+'</strong></p><p>'+esc(order.customer_name||"Customer details not supplied")+' · '+esc(order.order_status.replaceAll("_"," "))+'</p><p>Total: <strong>'+money(order.total_paise)+'</strong></p></div><h3>Items ('+items.length+')</h3>'+(items.length?'<div class="detail-items">'+items.map(item=>'<article class="detail-item"><div><strong>'+esc(item.item_name)+'</strong><p>Qty '+esc(item.quantity)+' · '+money(item.unit_price_paise)+' each</p>'+(item.customizations&&item.customizations.length?'<p>'+esc(JSON.stringify(item.customizations))+'</p>':'')+(item.notes?'<p>Note: '+esc(item.notes)+'</p>':'')+'</div><strong>'+money(item.total_price_paise)+'</strong></article>').join("")+'</div>':'<p class="muted">No item details were supplied for this order.</p>');
+
+  const {data:events,error:eventError}=await db.from("online_order_events")
+   .select("event_type,direction,processing_status,error_code,error_message,occurred_at,created_at")
+   .eq("restaurant_id",restaurantId).eq("order_id",order.id)
+   .order("created_at",{ascending:false}).limit(50);
+  if(eventError)throw eventError;
+  const history=events||[];
+  detailsContent.insertAdjacentHTML("beforeend",'<section class="detail-history"><h3>Order activity</h3>'+(history.length?'<ol>'+history.map(item=>'<li><strong>'+esc(item.event_type.replaceAll("_"," "))+'</strong><span> · '+esc(item.direction)+' · '+esc(item.processing_status.replaceAll("_"," "))+'</span><small>'+esc(new Date(item.occurred_at||item.created_at).toLocaleString("en-IN"))+'</small>'+(item.error_code?'<p class="muted">'+esc(item.error_code)+(item.error_message?' · '+esc(item.error_message):'')+'</p>':'')+'</li>').join("")+'</ol>':'<p class="muted">No activity events recorded for this order yet.</p>')+'</section>');
  }catch(error){detailsContent.textContent=error.message||"Unable to load order details.";}
 });
 
