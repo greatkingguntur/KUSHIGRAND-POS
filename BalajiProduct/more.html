@@ -27,15 +27,15 @@ const title=document.querySelector("[data-active-module-title]");
 const labels=new Map([...home.querySelectorAll("a")].map(a=>[a.hash.slice(1),a.querySelector("span")?.textContent||a.textContent.trim()]));
 function showModule(id,{updateUrl=false}={}){
  const selected=modules.find(section=>section.id===id);
- if(!selected){modules.forEach(section=>{section.classList.remove("is-active");section.hidden=true});home.hidden=false;toolbar.hidden=true;if(updateUrl)history.replaceState(null,"",location.pathname+location.search);return}
+ if(!selected){modules.forEach(section=>{section.classList.remove("is-active");section.hidden=true});home.hidden=false;toolbar.hidden=true;if(updateUrl)history.pushState(null,"",location.pathname+location.search);return}
  modules.forEach(section=>{const active=section===selected;section.classList.toggle("is-active",active);section.hidden=!active});
  home.hidden=true;toolbar.hidden=false;title.textContent=labels.get(id)||selected.querySelector("h2")?.textContent||"More";
- if(updateUrl)history.replaceState(null,"","#"+id);
+ if(updateUrl)history.pushState(null,"","#"+id);
  window.scrollTo({top:0,behavior:"instant"});
 }
 home.addEventListener("click",event=>{const link=event.target.closest("a[href^='#']");if(!link)return;event.preventDefault();showModule(link.hash.slice(1),{updateUrl:true})});
 toolbar.querySelector(".back-to-more").addEventListener("click",event=>{event.preventDefault();showModule("",{updateUrl:true})});
-window.addEventListener("hashchange",()=>showModule(location.hash.slice(1)));
+window.addEventListener("hashchange",()=>showModule(location.hash.slice(1)));\nwindow.addEventListener("popstate",()=>showModule(location.hash.slice(1)));
 showModule(location.hash.slice(1));
 })();
 </script></body></html>
