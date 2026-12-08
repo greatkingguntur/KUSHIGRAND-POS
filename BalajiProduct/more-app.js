@@ -53,7 +53,7 @@ async function addIngredient(e){
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can manage ingredients.");
  const f=new FormData(e.currentTarget),opening=milli(f.get("opening_stock")),threshold=milli(f.get("low_stock"));
  const {data,error}=await client.from("web_pos_ingredients").insert({restaurant_id:restaurantId,name:String(f.get("ingredient_name")).trim(),unit_code:f.get("unit_code"),stock_quantity_milli:opening,low_stock_threshold_milli:threshold}).select("id").single();if(error)throw error;
- if(opening){const {error:me}=await client.from("web_pos_stock_movements").insert({restaurant_id:restaurantId,ingredient_id:data.id,movement_type:"opening",quantity_delta_milli:opening,stock_after_milli:opening,idempotency_key:"opening-"+data.id,reason:"Opening stock"});if(me)throw me;}
+ if(opening){const {error:me}=await client.from("web_pos_stock_movements").insert({restaurant_id:restaurantId,ingredient_id:data.id,movement_type:"opening",quantity_delta_milli:opening,idempotency_key:"opening-"+data.id,reason:"Opening stock"});if(me)throw me;}
  e.currentTarget.reset();say("Ingredient added.");await loadInventory();
 }
 async function adjustStock(e){
