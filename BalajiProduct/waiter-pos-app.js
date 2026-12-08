@@ -8,6 +8,17 @@ function msg(s,bad=false){const el=$("[data-waiter-message]");el.textContent=s;e
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function selectedTable(){return $("[data-table-select]").value||"";}
 function currentCart(){const id=selectedTable();if(!id)return [];if(!cartsByTable.has(id))cartsByTable.set(id,[]);return cartsByTable.get(id);}
+function renderTablePicker(){
+ const counts=["available","occupied","reserved","cleaning","blocked"];
+ const status=t=>t.status==="occupied"?"occupied":t.status==="reserved"?"reserved":(t.operational_status||"ready")==="cleaning"?"cleaning":(t.operational_status||"ready")==="blocked"?"blocked":"available";
+ const floorSelect=$("[data-waiter-floor]"),floors=[...new Set(tables.map(t=>t.section||"Main"))].sort();
+ const previous=floorSelect.value;floorSelect.innerHTML='<option value="">All floors</option>'+floors.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("");floorSelect.value=floors.includes(previous)?previous:"";
+ const filtered=tables.filter(t=>!floorSelect.value||(t.section||"Main")===floorSelect.value);
+ $("[data-waiter-table-counts]").innerHTML=[["Available","available"],["Occupied","occupied"],["Reserved","reserved"],["Total","total"]].map(([label,key])=>'<span>'+label+'<strong>'+ (key==="total"?tables.length:tables.filter(t=>status(t)===key).length)+'</strong></span>').join("");
+ const selected=selectedTable();
+ $("[data-waiter-table-grid]").innerHTML=filtered.map(t=>{const s=status(t),disabled=!["available","occupied"].includes(s);return '<button type="button" class="waiter-table-card" data-pick-table="'+t.id+'" aria-pressed="'+(selected===t.id)+'" '+(disabled?'disabled':'')+'><strong>'+esc(t.name)+'</strong><small>'+esc(t.section||"Main")+' · '+Number(t.capacity||0)+' seats</small><b class="'+s+'">'+s.charAt(0).toUpperCase()+s.slice(1)+'</b></button>';}).join("")||'<p class="muted">No tables configured for this floor.</p>';
+ $("[data-waiter-table-grid]").querySelectorAll("[data-pick-table]").forEach(button=>button.onclick=()=>{const select=$("[data-table-select]");select.value=button.dataset.pickTable;select.dispatchEvent(new Event("change",{bubbles:true}));renderTablePicker();});
+}
 function renderMenu(){
  const q=$("[data-menu-search]").value.trim().toLocaleLowerCase();
  const filtered=menu.filter(x=>!q||x.name.toLocaleLowerCase().includes(q));
@@ -46,7 +57,7 @@ async function refresh(){
  const ts=$("[data-table-select]"),previous=ts.value;
  ts.innerHTML='<option value="">Choose available / occupied table</option>'+tables.filter(x=>(x.status==="available"||x.status==="occupied")&&(x.operational_status||"ready")==="ready"||x.id===previous).map(x=>'<option value="'+x.id+'">'+esc(x.name)+' · '+esc(x.section)+' · '+x.capacity+' seats'+(x.status==="available"?"":" · occupied")+'</option>').join("");const requestedTable=new URLSearchParams(window.location.search).get("table_id");if(requestedTable&&tables.some(x=>x.id===requestedTable))ts.value=requestedTable;
  if(tables.some(x=>x.id===previous))ts.value=previous;
- renderMenu();renderOptionChoices();renderCart();
+ renderTablePicker();renderMenu();renderOptionChoices();renderCart();
  $("[data-active-orders]").innerHTML=(o.data||[]).map(x=>'<div class="waiter-order"><span><strong>Order #'+x.order_number+'</strong><small>'+esc(x.dining_tables?.name||"Takeaway")+' · '+esc(x.status)+'</small></span><b>'+money(x.total_paise)+'</b>'+(x.status==="ready"?'<button type="button" data-mark-served="'+x.id+'">Mark as Served</button>':"")+'</div>').join("")||'<p class="muted">No active orders.</p>';$("[data-active-orders]").querySelectorAll("[data-mark-served]").forEach(b=>b.onclick=async()=>{b.disabled=true;msg("Marking order as served…");const {error}=await client.rpc("mark_waiter_order_served",{p_restaurant_id:rid,p_order_id:b.dataset.markServed});if(error){msg(error.message||"Could not mark order as served.",true);b.disabled=false;return;}msg("Order marked as served and table released.");await refresh();});
 }
 function init(){
@@ -54,6 +65,7 @@ function init(){
  rid=root.dataset.restaurantId||"";if(!rid)return;
  window.addEventListener("funtastik:workspace-refresh",()=>refresh().catch(e=>msg(e.message||"Realtime refresh failed.",true)));
  $("[data-menu-search]").oninput=renderMenu;
+ $("[data-waiter-floor]").onchange=renderTablePicker;
  $("[data-table-select]").onchange=()=>{renderCart();msg("Showing a separate cart for "+(tables.find(t=>t.id===selectedTable())?.name||"the selected table")+".");};
  $("[data-menu-select]").onchange=()=>{selectedMenuId=$("[data-menu-select]").value;renderOptionChoices();};
  $("[data-add-item]").onclick=()=>addMenuItem($("[data-menu-select]").value);
