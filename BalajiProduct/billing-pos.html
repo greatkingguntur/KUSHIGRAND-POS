@@ -52,6 +52,25 @@ header nav a:hover,header nav a:focus-visible{background:#263b55;border-color:va
  header nav a{min-width:0;min-height:58px;padding:10px 4px;font-size:clamp(.78rem,3.2vw,.95rem);border-radius:11px}
 }
 @media(max-width:360px){header nav{gap:4px}header nav a{font-size:.74rem;padding:8px 2px}}
+
+/* Billing POS quick access: prominent table and history actions */
+.billing-quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0 20px}
+.billing-quick-actions button{min-height:76px;padding:16px 20px;border:2px solid var(--accent);border-radius:14px;background:linear-gradient(135deg,#f7b84b,#ffd982);color:#172235;font-size:1.08rem;font-weight:850;display:flex;align-items:center;justify-content:center;gap:12px;box-shadow:0 5px 18px #0003}
+.billing-quick-actions button:hover,.billing-quick-actions button:focus-visible{transform:translateY(-1px);box-shadow:0 8px 22px #0005;outline:3px solid #f7b84b66;outline-offset:2px}
+.billing-quick-actions button[aria-pressed=true]{background:#fff1c9;border-color:#fff;color:#172235}
+.billing-extra-panel{margin:12px 0 20px;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.billing-extra-panel h2{margin-top:0}
+.billing-table-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.billing-table-card{padding:13px;border:1px solid var(--line);border-radius:12px;background:#1b2b40}
+.billing-table-card strong,.billing-table-card small{display:block}
+.billing-table-card small{color:var(--muted);margin-top:4px}
+.billing-table-card[data-status=available]{border-color:#39785f}
+.billing-table-card[data-status=occupied]{border-color:#8b713b}
+.billing-table-card[data-status=reserved]{border-color:#39749a}
+.billing-history-list{display:grid;gap:9px}
+.billing-history-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:10px;background:#1b2b40}
+.billing-history-row small{display:block;color:var(--muted);margin-top:4px}
+@media(max-width:640px){.billing-quick-actions{grid-template-columns:1fr}.billing-quick-actions button{min-height:66px}.billing-history-row{grid-template-columns:1fr}}
 </style></head><body>
 <header class="wrap"><a class="brand" href="index.html">Funtastik POS</a><nav><a href="master-pos.html">Master</a><a href="waiter-pos.html">Waiter</a><a href="kitchen-pos.html">Kitchen</a><a href="dashboard.html">Dashboard</a></nav></header>
 <main class="wrap" data-pos-workspace="billing">
@@ -59,6 +78,9 @@ header nav a:hover,header nav a:focus-visible{background:#263b55;border-color:va
 <section data-workspace-content hidden>
 <div class="panel" style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div><strong data-workspace-restaurant>Restaurant</strong><p class="muted" style="margin:4px 0"><span data-workspace-role></span> · Free access</p></div><select data-workspace-switch hidden aria-label="Switch restaurant"></select></div>
 <h1>Billing POS</h1><p class="muted">Choose menu items, build the order and record payment received at your restaurant.</p>
+<div class="billing-quick-actions" aria-label="Billing management shortcuts"><button type="button" data-billing-view="tables" aria-pressed="false">▦ &nbsp; Table Management</button><button type="button" data-billing-view="history" aria-pressed="false">▤ &nbsp; Order History</button></div>
+<section class="billing-extra-panel" data-billing-tables-panel hidden><h2>Table Management</h2><p class="muted">View table availability and current occupancy from Billing POS.</p><div class="billing-table-grid" data-billing-table-grid><p class="muted">Loading tables…</p></div></section>
+<section class="billing-extra-panel" data-billing-history-panel hidden><h2>Order History</h2><p class="muted">Recent orders for this restaurant, including completed and cancelled orders.</p><div class="billing-history-list" data-billing-history-list><p class="muted">Loading order history…</p></div><button type="button" class="secondary" data-refresh-history>Refresh history</button></section>
 <div class="billing-steps"><button type="button" class="billing-step active" data-billing-tab="menu">🍽 <span><strong>Billing order</strong><small>Menu & add items</small></span></button><button type="button" class="billing-step" data-billing-tab="cart">▤ <span><strong>Current order</strong><small><span data-cart-count>0</span> items · Payment</small></span></button></div>
 <section data-menu-browser><input class="menu-search" type="search" placeholder="⌕  Search menu items" aria-label="Search menu items" data-menu-search><div class="category-strip" data-menu-categories></div><div class="menu-grid" data-menu-grid><p class="muted">Loading menu items…</p></div></section>
 <section class="panel" id="billing-cart" data-billing-cart hidden>
