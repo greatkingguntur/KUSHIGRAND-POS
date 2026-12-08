@@ -3,16 +3,17 @@
 const root=document.querySelector('[data-pos-workspace="waiter"]');if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format(n/100);
-let rid="",tables=[],menu=[],options=[],groups=[],cartsByTable=new Map(),selectedMenuId="";
+let rid="",tables=[],menu=[],options=[],groups=[],categories=[],cartsByTable=new Map(),selectedMenuId="";
 function msg(s,bad=false){const el=$("[data-waiter-message]");el.textContent=s;el.dataset.error=bad?"true":"false";el.hidden=!s;}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function selectedTable(){return $("[data-table-select]").value||"";}
 function currentCart(){const id=selectedTable();if(!id)return [];if(!cartsByTable.has(id))cartsByTable.set(id,[]);return cartsByTable.get(id);}
+function normalizeSearch(value){return String(value??"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase().trim().replace(/\\s+/g," ");}
 function renderMenu(){
- const q=$("[data-menu-search]").value.trim().toLocaleLowerCase();
- const filtered=menu.filter(x=>!q||x.name.toLocaleLowerCase().includes(q));
- $("[data-menu-results]").innerHTML=filtered.map(x=>'<button type="button" class="menu-result" data-menu-add="'+x.id+'"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+'</small></span><b aria-hidden="true">＋</b></button>').join("")||'<p class="muted">No menu items match your search.</p>';
- $("[data-menu-results]").querySelectorAll("[data-menu-add]").forEach(b=>b.onclick=()=>addMenuItem(b.dataset.menuAdd));
+ const q=normalizeSearch($("[data-menu-search]").value);
+ const filtered=menu.filter(x=>{const category=categories.find(c=>c.id===x.category_id)?.name||"";return !q||normalizeSearch([x.name,x.sku,x.description,category].join(" ")).includes(q);});
+ $("[data-menu-results]").innerHTML=filtered.map(x=>'<button type="button" role="option" aria-selected="'+(selectedMenuId===x.id?"true":"false")+'" class="menu-result'+(selectedMenuId===x.id?" is-selected":"")+'" data-menu-select-item="'+x.id+'"><span><strong>'+esc(x.name)+'</strong><small>'+esc(categories.find(c=>c.id===x.category_id)?.name||"Menu item")+' · '+money(x.price_paise)+'</small></span><b aria-hidden="true">'+(selectedMenuId===x.id?"✓":"＋")+'</b></button>').join("")||'<p class="muted">No matching menu items. Try a shorter dish name.</p>';
+ $("[data-menu-results]").querySelectorAll("[data-menu-select-item]").forEach(b=>b.onclick=()=>{selectedMenuId=b.dataset.menuSelectItem;renderMenu();renderOptionChoices();msg((menu.find(x=>x.id===selectedMenuId)?.name||"Item")+" selected. Choose options if needed, then tap Add selected item.");});
 }
 function renderOptionChoices(){const id=selectedMenuId,list=options.filter(x=>x.menu_item_id===id);$("[data-option-select]").innerHTML=groups.filter(g=>g.menu_item_id===id).map(g=>{const children=list.filter(o=>o.option_group_id===g.id);return children.length?'<optgroup label="'+esc(g.name)+(g.is_required?' · required':'')+'">'+children.map(x=>'<option value="'+x.id+'">'+esc(x.name)+' ('+(x.price_delta_paise>=0?'+':'')+money(x.price_delta_paise)+')</option>').join("")+'</optgroup>':'';}).join("");}
 function addMenuItem(id){
@@ -34,15 +35,16 @@ function renderCart(){
  $("[data-cart]").querySelectorAll("[data-remove]").forEach(b=>b.onclick=()=>{cart.splice(Number(b.dataset.remove),1);renderCart();});
 }
 async function refresh(){
- const [t,m,o,k,g]=await Promise.all([
+ const [t,m,o,k,g,c]=await Promise.all([
  client.from("dining_tables").select("id,name,section,capacity,status").eq("restaurant_id",rid).order("section").order("sort_order"),
  client.from("menu_items").select("id,name,price_paise,category_id").eq("restaurant_id",rid).eq("is_available",true).order("sort_order"),
  client.from("restaurant_orders").select("id,order_number,status,table_id,total_paise,created_at,dining_tables(name)").eq("restaurant_id",rid).in("status",["submitted","accepted","preparing","ready","served"]).order("created_at",{ascending:false}).limit(30),
  client.from("menu_item_options").select("id,menu_item_id,option_group_id,option_type,name,price_delta_paise").eq("restaurant_id",rid).eq("is_active",true).order("sort_order"),
- client.from("menu_option_groups").select("id,menu_item_id,name,selection_mode,is_required,min_selections,max_selections").eq("restaurant_id",rid).eq("is_active",true).order("sort_order")
+ client.from("menu_option_groups").select("id,menu_item_id,name,selection_mode,is_required,min_selections,max_selections").eq("restaurant_id",rid).eq("is_active",true).order("sort_order"),
+ client.from("menu_categories").select("id,name").eq("restaurant_id",rid).order("sort_order")
  ]);
- if(t.error||m.error||o.error||k.error||g.error)throw t.error||m.error||o.error||k.error||g.error;
- tables=t.data||[];menu=m.data||[];options=k.data||[];groups=g.data||[];
+ if(t.error||m.error||o.error||k.error||g.error||c.error)throw t.error||m.error||o.error||k.error||g.error||c.error;
+ tables=t.data||[];menu=m.data||[];options=k.data||[];groups=g.data||[];categories=c.data||[];
  const ts=$("[data-table-select]"),previous=ts.value;
  ts.innerHTML='<option value="">Choose available table</option>'+tables.filter(x=>x.status==="available"||x.id===previous).map(x=>'<option value="'+x.id+'">'+esc(x.name)+' · '+esc(x.section)+' · '+x.capacity+' seats'+(x.status==="available"?"":" · occupied")+'</option>').join("");
  if(tables.some(x=>x.id===previous))ts.value=previous;
@@ -55,8 +57,7 @@ function init(){
  window.addEventListener("funtastik:workspace-refresh",()=>refresh().catch(e=>msg(e.message||"Realtime refresh failed.",true)));
  $("[data-menu-search]").oninput=renderMenu;
  $("[data-table-select]").onchange=()=>{renderCart();msg("Showing a separate cart for "+(tables.find(t=>t.id===selectedTable())?.name||"the selected table")+".");};
- $("[data-menu-select]").onchange=()=>{selectedMenuId=$("[data-menu-select]").value;renderOptionChoices();};
- $("[data-add-item]").onclick=()=>addMenuItem($("[data-menu-select]").value);
+ $("[data-add-item]").onclick=()=>{if(!selectedMenuId){msg("Search and select a menu item first.",true);return;}addMenuItem(selectedMenuId);};
  $("[data-order-form]").onsubmit=async e=>{
   e.preventDefault();const tableId=selectedTable(),cart=currentCart();
   if(!tableId){msg("Choose a table before sending the order.",true);return;}
