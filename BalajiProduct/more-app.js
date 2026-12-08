@@ -11,20 +11,20 @@ function milli(v){const n=Math.round(Number(v)*1000);if(!Number.isSafeInteger(n)
 function quantity(v){return (Number(v||0)/1000).toFixed(3).replace(/\.000$/,"");}
 function canManage(){return ["owner","manager"].includes(role);}
 async function loadProfile(){
- const {data,error}=await client.from("restaurant_profiles").select("*").eq("restaurant_id",restaurantId).maybeSingle();
+ const {data,error}=await client.from("web_pos_restaurant_profiles").select("*").eq("restaurant_id",restaurantId).maybeSingle();
  if(error)throw error;
  const p=data||{};
  $("[name=display_name]").value=p.display_name||root.dataset.restaurantName||"";
  for(const k of ["phone","email","address","business_type","gstin","gst_treatment","tax_mode"])$("[name="+k+"]").value=p[k]||({business_type:"full_service",gst_treatment:"not_registered",tax_mode:"exclusive"}[k]||"");
- const {data:s,error:se}=await client.from("restaurant_pos_settings").select("*").eq("restaurant_id",restaurantId).maybeSingle();
+ const {data:s,error:se}=await client.from("web_pos_settings").select("*").eq("restaurant_id",restaurantId).maybeSingle();
  if(se)throw se;
  const v=s||{};$("[name=receipt_footer]").value=v.receipt_footer||"";$("[name=timezone]").value=v.timezone||"Asia/Kolkata";$("[name=default_order_type]").value=v.default_order_type||"dine_in";$("[name=require_table_for_dine_in]").checked=v.require_table_for_dine_in!==false;
 }
 async function loadInventory(){
  const [ir,mr,rr]=await Promise.all([
- client.from("ingredients").select("id,name,unit_code,stock_quantity_milli,low_stock_threshold_milli,is_active").eq("restaurant_id",restaurantId).order("name"),
+ client.from("web_pos_ingredients").select("id,name,unit_code,stock_quantity_milli,low_stock_threshold_milli,is_active").eq("restaurant_id",restaurantId).order("name"),
  client.from("menu_items").select("id,name").eq("restaurant_id",restaurantId).order("name"),
- client.from("recipe_components").select("id,menu_item_id,ingredient_id,quantity_per_menu_unit_milli,menu_items(name),ingredients(name,unit_code)").eq("restaurant_id",restaurantId)
+ client.from("web_pos_recipe_components").select("id,menu_item_id,ingredient_id,quantity_per_menu_unit_milli,menu_items(name),ingredients(name,unit_code)").eq("restaurant_id",restaurantId)
  ]);
  for(const r of [ir,mr,rr])if(r.error)throw r.error;
  const ings=ir.data||[],items=mr.data||[];
@@ -41,32 +41,32 @@ async function saveProfile(e){
  if(!name)throw Error("Restaurant name is required.");
  if(treatment!=="not_registered"&&treatment!=="exempt"&&!/^[0-9A-Z]{15}$/.test(gstin))throw Error("Enter a valid 15-character GSTIN for the selected GST treatment.");
  const row={restaurant_id:restaurantId,display_name:name,phone:String(f.get("phone")||"").trim()||null,email:String(f.get("email")||"").trim()||null,address:String(f.get("address")||"").trim()||null,business_type:f.get("business_type"),gstin:gstin||null,gst_treatment:treatment,tax_mode:f.get("tax_mode"),updated_by:(await client.auth.getUser()).data.user.id,updated_at:new Date().toISOString()};
- const {error}=await client.from("restaurant_profiles").upsert(row,{onConflict:"restaurant_id"});if(error)throw error;say("Restaurant profile saved.");
+ const {error}=await client.from("web_pos_restaurant_profiles").upsert(row,{onConflict:"restaurant_id"});if(error)throw error;say("Restaurant profile saved.");
 }
 async function saveSettings(e){
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can update POS settings.");
  const f=new FormData(e.currentTarget),user=(await client.auth.getUser()).data.user;
  const row={restaurant_id:restaurantId,receipt_footer:String(f.get("receipt_footer")||"").trim(),timezone:f.get("timezone"),default_order_type:f.get("default_order_type"),require_table_for_dine_in:f.get("require_table_for_dine_in")==="on",updated_by:user.id,updated_at:new Date().toISOString()};
- const {error}=await client.from("restaurant_pos_settings").upsert(row,{onConflict:"restaurant_id"});if(error)throw error;say("POS settings saved.");
+ const {error}=await client.from("web_pos_settings").upsert(row,{onConflict:"restaurant_id"});if(error)throw error;say("POS settings saved.");
 }
 async function addIngredient(e){
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can manage ingredients.");
  const f=new FormData(e.currentTarget),opening=milli(f.get("opening_stock")),threshold=milli(f.get("low_stock"));
- const {data,error}=await client.from("ingredients").insert({restaurant_id:restaurantId,name:String(f.get("ingredient_name")).trim(),unit_code:f.get("unit_code"),stock_quantity_milli:opening,low_stock_threshold_milli:threshold}).select("id").single();if(error)throw error;
- if(opening){const {error:me}=await client.from("ingredient_movements").insert({restaurant_id:restaurantId,ingredient_id:data.id,movement_type:"opening",quantity_delta_milli:opening,stock_after_milli:opening,idempotency_key:"opening-"+data.id,reason:"Opening stock"});if(me)throw me;}
+ const {data,error}=await client.from("web_pos_ingredients").insert({restaurant_id:restaurantId,name:String(f.get("ingredient_name")).trim(),unit_code:f.get("unit_code"),stock_quantity_milli:opening,low_stock_threshold_milli:threshold}).select("id").single();if(error)throw error;
+ if(opening){const {error:me}=await client.from("web_pos_stock_movements").insert({restaurant_id:restaurantId,ingredient_id:data.id,movement_type:"opening",quantity_delta_milli:opening,stock_after_milli:opening,idempotency_key:"opening-"+data.id,reason:"Opening stock"});if(me)throw me;}
  e.currentTarget.reset();say("Ingredient added.");await loadInventory();
 }
 async function adjustStock(e){
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can adjust stock.");
  const f=new FormData(e.currentTarget),delta=Math.round(Number(f.get("stock_delta"))*1000),reason=String(f.get("stock_reason")).trim();
  if(!Number.isSafeInteger(delta)||delta===0||!reason)throw Error("Enter a non-zero stock change and reason.");
- const {data,error}=await client.rpc("adjust_ingredient_stock",{p_restaurant_id:restaurantId,p_ingredient_id:f.get("adjust_ingredient"),p_delta_milli:delta,p_reason:reason,p_idempotency_key:crypto.randomUUID()});if(error)throw error;
+ const {data,error}=await client.rpc("web_pos_adjust_ingredient_stock",{p_restaurant_id:restaurantId,p_ingredient_id:f.get("adjust_ingredient"),p_delta_milli:delta,p_reason:reason,p_idempotency_key:crypto.randomUUID()});if(error)throw error;
  say("Stock updated. Balance: "+quantity(data));e.currentTarget.reset();await loadInventory();
 }
 async function saveRecipe(e){
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can manage recipes.");
  const f=new FormData(e.currentTarget),qty=milli(f.get("recipe_quantity"));if(!qty)throw Error("Recipe quantity must be greater than zero.");
- const {error}=await client.from("recipe_components").upsert({restaurant_id:restaurantId,menu_item_id:f.get("recipe_item"),ingredient_id:f.get("recipe_ingredient"),quantity_per_menu_unit_milli:qty},{onConflict:"restaurant_id,menu_item_id,ingredient_id"});if(error)throw error;
+ const {error}=await client.from("web_pos_recipe_components").upsert({restaurant_id:restaurantId,menu_item_id:f.get("recipe_item"),ingredient_id:f.get("recipe_ingredient"),quantity_per_menu_unit_milli:qty},{onConflict:"restaurant_id,menu_item_id,ingredient_id"});if(error)throw error;
  say("Recipe component saved.");await loadInventory();
 }
 function bind(form,fn){$(form).addEventListener("submit",async e=>{try{await fn(e);}catch(err){say(err.message||"Could not save changes.",true);}});}
