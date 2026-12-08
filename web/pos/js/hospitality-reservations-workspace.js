@@ -46,7 +46,6 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
   catch(error){availability.className="error";availability.textContent=error.message||"Unable to check room availability.";}
  };
  const render=()=>{
- const render=()=>{
   calendar.replaceChildren();
   monthLabel.textContent=state.month.toLocaleDateString(undefined,{month:"long",year:"numeric"});
   for(const weekday of ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"]){const cell=el("div",weekday,"muted");cell.style.textAlign="center";cell.style.fontWeight="700";calendar.append(cell);}
