@@ -20,7 +20,7 @@ function renderMenu(){
  grid.querySelectorAll("[data-add-item]").forEach(b=>b.onclick=()=>{const item=menuItems.find(x=>x.id===b.dataset.addItem);if(!item)return;const line=cart.find(x=>x.id===item.id);if(line)line.quantity++;else cart.push({id:item.id,name:item.name,price_paise:item.price_paise,quantity:1});renderCart();});
 }
 function renderCart(){
- const el=$("[data-cart-lines]");el.innerHTML=cart.map(x=>'<div class="cart-line"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+'</small></span><span class="qty-controls"><button type="button" data-minus="'+x.id+'">−</button><b>'+x.quantity+'</b><button type="button" data-plus="'+x.id+'">+</button></span><strong>'+money(x.quantity*x.price_paise)+'</strong></div>').join("")||'<p class="muted">No items added yet.</p>';
+ const el=$("[data-cart-lines]");el.innerHTML=cart.map(x=>'<div class="cart-line"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+'</small></span><span class="qty-controls"><button type="button" data-minus="'+x.id+'">−</button><b>'+x.quantity+'</b><button type="button" data-plus="'+x.id+'">+</button></span><strong>'+money(x.quantity*x.price_paise)+'</strong></div>').join("")||'<p class="cart-empty">Add items to start a bill.</p>';
  el.querySelectorAll("[data-minus]").forEach(b=>b.onclick=()=>{const x=cart.find(x=>x.id===b.dataset.minus);if(x){x.quantity--;if(x.quantity<=0)cart=cart.filter(y=>y.id!==x.id);renderCart();}});
  el.querySelectorAll("[data-plus]").forEach(b=>b.onclick=()=>{const x=cart.find(x=>x.id===b.dataset.plus);if(x)x.quantity++;renderCart();});
  const count=cart.reduce((n,x)=>n+x.quantity,0),total=cart.reduce((n,x)=>n+x.quantity*x.price_paise,0);
@@ -43,7 +43,7 @@ async function loadMenu(){
 }
 async function createBillingOrder(){
  if(!cart.length){msg("Add at least one menu item first.",true);return;}
- const button=$("[data-create-billing-order]");button.disabled=true;msg("Creating order…");
+ const button=$("[data-create-billing-order]");button.disabled=true;msg("Placing order and sending KOT…");
  try{
   if(orderType==="dine_in"&&!$("[data-billing-table]").value)throw new Error("Select a table for dine-in orders.");
   const {data:userResult,error:userError}=await client.auth.getUser();if(userError||!userResult?.user)throw userError||new Error("Please sign in again.");
