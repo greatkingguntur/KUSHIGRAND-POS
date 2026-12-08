@@ -1,7 +1,11 @@
 -- Restaurant-controlled marketplace availability intent with capability-neutral outbox.
 begin;
 
-do $$
+-- Availability commands are not tied to a customer order; allow a null order_id
+-- while retaining the existing restaurant-scoped FK for order-related commands.
+alter table public.online_order_outbox alter column order_id drop not null;
+
+do $
 begin
   if not exists(select 1 from pg_constraint where conrelid='public.online_menu_mappings'::regclass and conname='online_menu_mappings_restaurant_id_id_key') then
     alter table public.online_menu_mappings add constraint online_menu_mappings_restaurant_id_id_key unique(restaurant_id,id);
@@ -56,7 +60,7 @@ begin
  if not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then
   raise exception 'Only restaurant owners and managers can change marketplace availability' using errcode='42501';
  end if;
- if p_desired_available is null then raise exception 'Availability must be true or false' using errcode='22023'; end if;
+ if p_restaurant_id is null or p_mapping_id is null or p_desired_available is null then raise exception 'Restaurant, mapping and availability are required' using errcode='22023'; end if;
 
  perform pg_advisory_xact_lock(hashtextextended(p_restaurant_id::text||':'||p_mapping_id::text,0));
  select m.channel,m.mapping_status,m.external_item_id,m.external_variant_id,c.connection_status
@@ -74,6 +78,7 @@ begin
   from public.online_menu_availability a
   where a.restaurant_id=p_restaurant_id and a.mapping_id=p_mapping_id for update;
 
+ if found and v_desired=p_desired_available and v_sync_status='synced' then return null; end if;
  if found and v_desired=p_desired_available and v_sync_status='pending' then
   select q.id into v_outbox_id from public.online_order_outbox q
    where q.restaurant_id=p_restaurant_id and q.action='update_item_availability'
@@ -99,7 +104,7 @@ begin
   restaurant_id,order_id,channel,action,idempotency_key,payload
  ) values (
   p_restaurant_id,
-  (select o.id from public.online_orders o where o.restaurant_id=p_restaurant_id and false limit 1),
+  null,
   v_channel,'update_item_availability',
   'menu-availability:'||p_mapping_id::text||':'||v_revision::text,
   jsonb_build_object('mapping_id',p_mapping_id,'revision',v_revision,
