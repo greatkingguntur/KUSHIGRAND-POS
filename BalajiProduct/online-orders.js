@@ -126,6 +126,28 @@ async function loadSettlementReconciliation(){
   body.innerHTML='<tr><td colspan="8">Unable to load settlement reconciliation. '+esc(error.message||"Check database access and migrations.")+'</td></tr>';
  }
 }
+
+async function loadOutboxOperations(){
+ const panel=$("[data-outbox-panel]");
+ if(!panel)return;
+ if(!["owner","manager"].includes(root.dataset.membershipRole)){panel.hidden=true;return;}
+ panel.hidden=false;
+ const body=$("[data-outbox-rows]");
+ body.innerHTML='<tr><td colspan="6">Loading outbound commands…</td></tr>';
+ try{
+  const {data,error}=await db.from("online_order_outbox")
+   .select("id,order_id,channel,action,delivery_status,attempt_count,next_attempt_at,last_error_code,created_at,updated_at")
+   .eq("restaurant_id",restaurantId).order("created_at",{ascending:false}).limit(100);
+  if(error)throw error;
+  const items=data||[];
+  const counts={pending:0,processing:0,retrying:0,dead_letter:0,delivered:0};
+  items.forEach(x=>{if(Object.prototype.hasOwnProperty.call(counts,x.delivery_status))counts[x.delivery_status]++;});
+  for(const key of Object.keys(counts)){const node=$('[data-outbox-count="'+key+'"]');if(node)node.textContent=counts[key];}
+  if(!items.length){body.innerHTML='<tr><td colspan="6">No outbound commands have been queued.</td></tr>';return;}
+  body.innerHTML=items.map(x=>'<tr><td>'+esc(x.channel.toUpperCase())+'</td><td>'+esc(x.action.replaceAll("_"," "))+'</td><td>'+esc(x.order_id||"Store/menu command")+'</td><td>'+esc(x.delivery_status.replaceAll("_"," "))+'</td><td>'+esc(x.attempt_count)+'</td><td>'+esc(x.last_error_code||"—")+'</td></tr>').join("");
+ }catch(error){body.innerHTML='<tr><td colspan="6">Unable to load outbound command status. '+esc(error.message||"Check database access.")+'</td></tr>';}
+}
+
 function setupMessage(s,bad=false){const e=$("[data-setup-message]");e.textContent=s;e.hidden=!s;e.dataset.error=bad?"true":"false";}
 $("[data-menu-mappings]").addEventListener("click",async event=>{
  const button=event.target.closest("[data-set-availability]");if(!button)return;
@@ -160,6 +182,7 @@ $("[data-menu-mapping-form]").addEventListener("submit",async e=>{
  }catch(x){setupMessage(x.message,true);}
 });
 $("[data-settlement-refresh]").addEventListener("click",loadSettlementReconciliation);
-document.addEventListener("funtastik:workspace-ready",()=>load().then(loadSetup).then(loadSettlementReconciliation),{once:true});
+document.addEventListener("funtastik:workspace-ready",()=>load().then(loadSetup).then(loadSettlementReconciliation).then(loadOutboxOperations),{once:true});
+$("[data-outbox-refresh]").addEventListener("click",loadOutboxOperations);
 window.addEventListener("beforeunload",()=>{if(channel&&db)db.removeChannel(channel);});
 })();
