@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
@@ -10,7 +9,6 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
-import 'platform/web_auth_policy.dart';
 import 'data/app_database.dart';
 import 'data/auth_repository.dart';
 import 'data/dashboard_repository.dart';
@@ -133,18 +131,6 @@ class _AuthGateState extends State<AuthGate> {
         if (mounted) setState(() { session = cloudSession; adminLogin = true; setup = false; loading = false; });
         return;
       }
-      // Browser POS is owner-admin only. Staff PIN accounts and LAN pairing
-      // remain native terminal workflows; the browser authenticates via Google.
-      if (WebAuthPolicy.requiresGoogleOwnerSignIn(isWeb: kIsWeb)) {
-        if (mounted) {
-          setState(() {
-            adminLogin = true;
-            setup = false;
-            loading = false;
-          });
-        }
-        return;
-      }
       // Billing can be sold on its own: in that package it owns a local
       // staff directory. When paired, all staff authentication comes from Master.
       final connectionSettings = TerminalConnectionSettings();
@@ -229,11 +215,7 @@ class _AuthGateState extends State<AuthGate> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() {
-        error = e.toString();
-        loading = false;
-        if (WebAuthPolicy.requiresGoogleOwnerSignIn(isWeb: kIsWeb)) adminLogin = true;
-      });
+      if (mounted) setState(() { error = e.toString(); loading = false; });
     }
   }
 
@@ -432,62 +414,6 @@ class _AuthGateState extends State<AuthGate> {
       );
     }
     if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-
-    // Keep the browser sign-in surface intentionally simple: no local PIN
-    // creation, staff login, or native terminal pairing is exposed on Web.
-    if (kIsWeb) {
-      return Scaffold(
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Card(
-              margin: const EdgeInsets.all(24),
-              child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'FUNTASTIK POS™',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Sign in with your restaurant owner Google account to open your POS workspace.',
-                      textAlign: TextAlign.center,
-                    ),
-                    if (error != null) ...[
-                      const SizedBox(height: 16),
-                      Text(
-                        error!,
-                        style: TextStyle(color: Theme.of(context).colorScheme.error),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    OutlinedButton.icon(
-                      onPressed: submitting ? null : _signInWithGoogle,
-                      icon: const Icon(Icons.g_mobiledata, size: 30, color: Color(0xFF4285F4)),
-                      label: Text(submitting ? 'Connecting…' : 'Sign in with Google'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                      ),
-                    ),
-                    if (submitting) ...[
-                      const SizedBox(height: 16),
-                      const Center(child: CircularProgressIndicator()),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
 
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 420;
