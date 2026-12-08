@@ -70,6 +70,21 @@ button{padding:9px 13px;border:0;border-radius:8px;background:var(--accent);colo
 <p class="notice" data-setup-message role="status" hidden></p>
 <div class="table-scroll"><table><thead><tr><th>Channel</th><th>External outlet</th><th>Connection state</th></tr></thead><tbody data-channel-connections><tr><td colspan="3">Loading…</td></tr></tbody></table></div>
 <div class="table-scroll"><table><thead><tr><th>Channel</th><th>External item</th><th>Variant</th><th>Funtastik menu item</th><th>Mapping state</th><th>Marketplace availability</th><th>Actions</th></tr></thead><tbody data-menu-mappings><tr><td colspan="7">Loading…</td></tr></tbody></table></div>
+
+<section class="panel" data-outbox-panel hidden>
+<h2>Marketplace delivery operations</h2>
+<p class="muted">Owner/manager diagnostics for queued partner commands. This view is read-only; retry and delivery remain controlled by the trusted server worker.</p>
+<div class="metrics">
+<div class="metric"><strong data-outbox-count="pending">—</strong><span>Pending</span></div>
+<div class="metric"><strong data-outbox-count="processing">—</strong><span>Processing</span></div>
+<div class="metric"><strong data-outbox-count="retrying">—</strong><span>Retrying</span></div>
+<div class="metric"><strong data-outbox-count="dead_letter">—</strong><span>Needs attention</span></div>
+<div class="metric"><strong data-outbox-count="delivered">—</strong><span>Delivered</span></div>
+</div>
+<div class="toolbar"><button type="button" data-outbox-refresh>Refresh delivery status</button></div>
+<div class="table-scroll"><table><thead><tr><th>Channel</th><th>Command</th><th>Order / target</th><th>Delivery state</th><th>Attempts</th><th>Last error</th></tr></thead><tbody data-outbox-rows><tr><td colspan="6">No outbound commands.</td></tr></tbody></table></div>
+</section>
+
 <section class="panel" data-settlement-panel hidden>
 <h2>Marketplace settlement reconciliation</h2>
 <p class="muted">Owner/manager view of normalized marketplace settlement statements. Reported payout is not confirmation that funds reached your bank. Comparisons are shown only when the partner confirms matching amount semantics.</p>
