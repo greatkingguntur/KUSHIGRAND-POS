@@ -136,7 +136,7 @@ $("[data-menu-mappings]").addEventListener("click",async event=>{
  try{
   const {data,error}=await db.rpc("request_online_menu_availability",{p_restaurant_id:restaurantId,p_mapping_id:mappingId,p_desired_available:desired});
   if(error)throw error;
-  setupMessage("Availability command queued. Confirmed marketplace availability changes only after the approved partner adapter reports success.");
+  setupMessage(data?"Availability command queued. Confirmed marketplace availability changes only after the approved partner adapter reports success.":"This item already has the requested confirmed availability.");
   await loadSetup();
  }catch(error){setupMessage(error.message||"Unable to queue marketplace availability.",true);button.disabled=false;button.textContent=desired?"Set available":"Set unavailable";}
 });
