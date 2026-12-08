@@ -1,5 +1,5 @@
 begin;
-select plan(11);
+select plan(12);
 
 select ok(
   exists (select 1 from information_schema.columns where table_schema='public' and table_name='online_order_outbox' and column_name='locked_by'),
@@ -47,5 +47,7 @@ select ok(
   'outbox retains a unique idempotency constraint'
 );
 
+select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='online_order_outbox_one_pending_status_per_order_uidx'),
+  'an order cannot have multiple pending marketplace status commands');
 select * from finish();
 rollback;
