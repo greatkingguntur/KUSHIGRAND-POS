@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'platform/platform_startup_policy.dart';
 import 'data/app_database.dart';
 import 'data/auth_repository.dart';
 import 'data/dashboard_repository.dart';
@@ -47,7 +48,7 @@ Future<void> main() async {
   await AppDatabase.instance.database;
   // WorkManager is an Android background execution service. The Web app
   // keeps foreground cloud sync, but must not initialize the native worker.
-  if (!kIsWeb) {
+  if (PlatformStartupPolicy.shouldInitializeBackgroundSync(isWeb: kIsWeb)) {
     await TerminalBackgroundSyncScheduler.instance.initialize();
   }
   CloudSyncRuntime.instance.start();
