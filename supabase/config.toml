@@ -35,3 +35,6 @@ verify_jwt = false
 
 [functions.hospitality-room-management]
 verify_jwt = false
+
+[functions.hospitality-guest-management]
+verify_jwt = false
