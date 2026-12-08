@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import 'package:flutter/material.dart';
 
 import 'data/app_database.dart';
+import 'platform/database_factory_initializer.dart';
 import 'data/auth_repository.dart';
 import 'data/dashboard_repository.dart';
 import 'data/sync_queue_repository.dart';
@@ -38,6 +39,8 @@ const _secureStorage = FlutterSecureStorage();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Select the browser SQLite implementation before any repository opens DB.
+  await initializePlatformDatabaseFactory();
   await sb.Supabase.initialize(
     url: const String.fromEnvironment('SUPABASE_URL', defaultValue: 'https://fviuwzfjaajlcpmucoct.supabase.co'),
     publishableKey: const String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: 'sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB'),
