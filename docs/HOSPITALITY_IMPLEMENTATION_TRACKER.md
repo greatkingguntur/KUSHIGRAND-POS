@@ -45,7 +45,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 ## 01 — Room Management
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| RM-01 | Create a room within the active restaurant tenant | IN PROGRESS | PR #405 schema foundation; CRUD API pending |
+| RM-01 | Create a room within the active restaurant tenant | IN PROGRESS | PR #405 schema + PR #407 trusted CRUD/status API; UI and E2E pending |
 | RM-02 | Edit room details | IN PROGRESS | — |
 | RM-03 | Delete/deactivate a room safely without orphaning history | IN PROGRESS | — |
 | RM-04 | Configure unique room numbers (e.g. 101, 102) per tenant | IN PROGRESS | — |
@@ -335,6 +335,7 @@ These requirements are additional to the 190 operational acceptance items above.
 | #396 | Hospitality entitlement schema and protected API | Pending | Open | Pending | Pending |
 | #397 | Hospitality dashboard entry and Super Admin activation UI | Pending | Open (draft) | Pending | Pending |
 | #405 | Room types and tenant-scoped room inventory schema; RM-01–RM-16 in progress | Pending | Open (draft) | Pending | Pending |
+| #407 | Tenant-authorized room list/create/update/status/deactivate API; depends on #396 and #405 | Pending | Open (draft) | Pending | Pending |
 
 ## Update protocol
 For every PR: list the exact requirement IDs completed/partially completed; link tests and changed files; record CI result; record migration application status; record live browser verification status. Keep incomplete IDs open. Recalculate the summary counts whenever statuses change.
