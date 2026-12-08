@@ -118,7 +118,7 @@ begin
     and x.reported_order_amount_paise>=0 and coalesce(x.commission_paise,0)>=0
     and coalesce(x.tax_withheld_paise,0)>=0 and coalesce(x.restaurant_discount_paise,0)>=0
     and x.net_payout_paise>=0
-  on conflict(restaurant_id,channel,external_line_id) do nothing;
+  on conflict(restaurant_id,batch_id,external_line_id) do nothing;
   get diagnostics v_inserted_lines=row_count;
   if v_inserted_lines<>v_expected then raise exception 'Settlement contains invalid or duplicate line identifiers' using errcode='22023'; end if;
 
