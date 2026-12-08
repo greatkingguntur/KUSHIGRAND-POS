@@ -63,7 +63,7 @@ async function refresh(){
  if(error)throw error;orders=data||[];renderOrders();if(selected&&!orders.some(x=>x.id===selected.id))resetWorkspace();else if(selected){selected=orders.find(x=>x.id===selected.id);renderItems();}
 }
 function resetWorkspace(){selected=null;paymentMethods=[];$("[data-selected-order]").hidden=true;renderOrders();}
-async function init(){if(!client){msg("Account service unavailable.",true);return;}rid=root.dataset.restaurantId||"";if(!rid)return;
+async function init(){if(!client){msg("Account service unavailable.",true);return;}rid=root.dataset.restaurantId||"";if(!rid){msg(root.dataset.membershipSelectionRequired==="true"?"This account has multiple restaurant memberships. Select the restaurant in Master POS before opening Billing POS.":"No active restaurant is linked to this account yet. Billing menu data will appear after an existing restaurant membership is available.",true);return;}
  $("[data-menu-search]").addEventListener("input",renderMenu);$("[data-create-billing-order]").onclick=createBillingOrder;
  root.querySelectorAll("[data-billing-tab]").forEach(b=>b.onclick=()=>{const cartMode=b.dataset.billingTab==="cart";$("[data-menu-browser]").hidden=cartMode;$("[data-billing-cart]").hidden=!cartMode;$("[data-existing-orders]").hidden=true;root.querySelectorAll("[data-billing-tab]").forEach(x=>x.classList.toggle("active",x===b));});
  await loadMenu();

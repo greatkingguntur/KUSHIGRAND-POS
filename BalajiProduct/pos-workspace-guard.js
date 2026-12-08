@@ -24,13 +24,13 @@ async function start(){
     window.location.replace("login.html?next="+encodeURIComponent(workspace+"-pos.html"));
     return;
   }
-  // Authentication alone opens every workspace. For Master POS, resolve an
-  // existing active membership opportunistically so authorised operations can
-  // load without forcing restaurant creation or blocking workspace access.
+  // Authentication opens every workspace without requiring restaurant setup.
+  // Resolve an existing active membership opportunistically for data-backed
+  // workspaces; never redirect or block sign-in when no membership exists.
   root.dataset.restaurantId="";
   root.dataset.membershipRole="account";
   root.dataset.restaurantName="";
-  if(workspace==="master"){
+  {
     const {data:memberships,error:membershipError}=await client
       .from("restaurant_memberships")
       .select("restaurant_id,role,restaurants(name)")
@@ -43,10 +43,11 @@ async function start(){
       root.dataset.restaurantName=membership.restaurants?.name||"Restaurant workspace";
     }else if(!membershipError&&memberships?.length>1){
       root.dataset.masterMembershipCount=String(memberships.length);
+      root.dataset.membershipSelectionRequired="true";
     }
   }
   const name=root.querySelector("[data-workspace-restaurant]");
-  if(name)name.textContent=root.dataset.restaurantName||"Master POS";
+  if(name)name.textContent=root.dataset.restaurantName||"Signed-in account";
   const role=root.querySelector("[data-workspace-role]");
   if(role)role.textContent=root.dataset.restaurantId?(root.dataset.membershipRole||"Member"):"Signed-in account";
   const plan=root.querySelector("[data-workspace-plan]");
