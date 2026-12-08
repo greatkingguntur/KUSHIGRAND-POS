@@ -19,7 +19,7 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
  const section=el("section");section.id="hospitalityReservationsWorkspace";section.className="card hidden";
  const heading=el("div",undefined,"row between");const title=el("div");title.append(el("div","HOSPITALITY MANAGEMENT","eyebrow"),el("h1",restaurant.name+" · Room Reservations"),el("p","Manage room availability, guest bookings and venue-collected advances."));const close=el("button","Back to Master POS","secondary");close.type="button";heading.append(title,close);section.append(heading);
  const message=el("div",undefined,"notice");message.setAttribute("aria-live","polite");section.append(message);
- const toolbar=el("div",undefined,"row");const from=document.createElement("input");from.type="date";const to=document.createElement("input");to.type="date";const status=document.createElement("select");for(const [value,label] of [["","All statuses"],["pending","Pending"],["confirmed","Confirmed"],["cancelled","Cancelled"],["checked_in","Checked in"],["checked_out","Checked out"],["no_show","No show"]])status.append(new Option(label,value));toolbar.append(field("From",from),field("To",to),field("Status",status));const refresh=el("button","Refresh","secondary");refresh.type="button";toolbar.append(refresh);section.append(toolbar);
+ const toolbar=el("div",undefined,"row");const from=document.createElement("input");from.type="date";const to=document.createElement("input");to.type="date";const status=document.createElement("select");const roomFilter=document.createElement("select");roomFilter.append(new Option("All rooms",""));const search=document.createElement("input");search.type="search";search.placeholder="Booking reference";search.maxLength=60;for(const [value,label] of [["","All statuses"],["pending","Pending"],["confirmed","Confirmed"],["cancelled","Cancelled"],["checked_in","Checked in"],["checked_out","Checked out"],["no_show","No show"]])status.append(new Option(label,value));toolbar.append(field("From",from),field("To",to),field("Status",status),field("Room",roomFilter),field("Booking reference",search));const refresh=el("button","Refresh","secondary");refresh.type="button";toolbar.append(refresh);section.append(toolbar);
  const formCard=el("div",undefined,"workspace");formCard.append(el("h2","Create room reservation"));const form=document.createElement("form");form.id="hospitalityReservationForm";
  const room=document.createElement("select");room.required=true;
  const checkIn=document.createElement("input");checkIn.type="datetime-local";checkIn.required=true;
@@ -63,7 +63,7 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
   if(!state.reservations.length){list.append(el("p","No reservations found for this period.","muted"));return;}
   for(const reservation of state.reservations){
    const card=el("article",undefined,"restaurant"),details=el("div"),roomRow=state.rooms.find(x=>x.id===reservation.room_id),guest=state.guestRows.find(x=>x.id===reservation.primary_guest_id);
-   details.append(el("strong",reservation.booking_reference+" · Room "+(roomRow?.room_number||"—")),el("div",dateValue(reservation.check_in_at)+" → "+dateValue(reservation.check_out_at),"muted"),el("div",(guest?.full_name||"Guest")+" · "+reservation.guest_count+" guest(s) · "+reservation.status.replaceAll("_"," "),"muted"),el("div",money(reservation.advance_amount_paise)+" advance · "+(reservation.advance_payment_mode||"not recorded"),"muted"));
+   details.append(el("strong",reservation.booking_reference+" · Room "+(roomRow?.room_number||"—")),el("div",dateValue(reservation.check_in_at)+" → "+dateValue(reservation.check_out_at),"muted"),el("div",(guest?.full_name||"Guest")+" · "+reservation.guest_count+" guest(s) · "+reservation.status.replaceAll("_"," "),"muted"),el("div",(reservation.guests||[]).map(item=>(item.is_primary?"★ ":"")+item.full_name).join(", ")||"Guest list unavailable","muted"),el("div",money(reservation.advance_amount_paise)+" advance · "+(reservation.advance_payment_mode||"not recorded"),"muted"));
    const actions=el("div",undefined,"row");
    if(["pending","confirmed"].includes(reservation.status)){
     const edit=el("button","Reschedule","secondary");edit.type="button";
@@ -84,14 +84,14 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
  };
  const loadReservations=async()=>{
   if(state.loading||state.disposed)return;state.loading=true;setMessage("Loading reservations…");
-  try{const result=await callHospitalityReservations({client,restaurantId:restaurant.id,action:"list",from:from.value?new Date(from.value+"T00:00:00").toISOString():undefined,to:to.value?new Date(to.value+"T23:59:59").toISOString():undefined,status:status.value||undefined});state.reservations=result.reservations||[];render();setMessage("Reservations are up to date.","success");}
+  try{const result=await callHospitalityReservations({client,restaurantId:restaurant.id,action:"list",from:from.value?new Date(from.value+"T00:00:00").toISOString():undefined,to:to.value?new Date(to.value+"T23:59:59").toISOString():undefined,status:status.value||undefined,room_id:roomFilter.value||undefined,search:search.value.trim()||undefined});state.reservations=result.reservations||[];render();setMessage("Reservations are up to date.","success");}
   catch(error){setMessage(error.message||"Unable to load reservations.","error");}
   finally{state.loading=false;}
  };
  const loadReferenceData=async()=>{
   const [roomsResult,guestsResult]=await Promise.all([invoke("hospitality-room-management",{action:"list"}),invoke("hospitality-guest-management",{action:"list"})]);
   state.rooms=roomsResult.rooms||[];state.guestRows=guestsResult.guests||[];
-  room.replaceChildren();for(const r of state.rooms)room.append(new Option(r.room_number+" · Floor "+r.floor_number+" · "+r.status,r.id));
+  room.replaceChildren();roomFilter.replaceChildren(new Option("All rooms",""));for(const r of state.rooms){room.append(new Option(r.room_number+" · Floor "+r.floor_number+" · "+r.status,r.id));roomFilter.append(new Option("Room "+r.room_number,r.id));}
   guests.replaceChildren();for(const g of state.guestRows)guests.append(new Option(g.full_name+(g.mobile_number?" · "+g.mobile_number:""),g.id));
   updatePrimary();
  };
@@ -100,7 +100,7 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
  tile.addEventListener("click",async()=>{section.classList.remove("hidden");master.classList.add("hidden");if(!state.rooms.length&&!state.guestRows.length){try{setMessage("Loading rooms and guests…");await loadReferenceData();await loadReservations();}catch(error){setMessage(error.message||"Unable to load Hospitality data.","error");}}});
  close.addEventListener("click",()=>{section.classList.add("hidden");master.classList.remove("hidden");});
  refresh.addEventListener("click",async()=>{try{await loadReferenceData();await loadReservations();}catch(error){setMessage(error.message,"error");}});
- for(const control of [from,to,status])control.addEventListener("change",()=>void loadReservations());
+ for(const control of [from,to,status,roomFilter])control.addEventListener("change",()=>void loadReservations());\n search.addEventListener("input",()=>{clearTimeout(search._debounce);search._debounce=setTimeout(()=>void loadReservations(),250);});
  for(const control of [room,checkIn,checkOut])control.addEventListener("change",()=>void checkAvailability());
  guests.addEventListener("change",updatePrimary);
  advance.addEventListener("input",()=>{if(Number(advance.value)>0&&paymentMode.value==="")paymentMode.value="cash";});
