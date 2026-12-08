@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<meta name="description" content="Manage Swiggy and Zomato orders in Funtastik Web POS.">
+<title>Online Orders | Funtastik POS</title>
+<style>
+:root{color-scheme:dark;--bg:#101827;--panel:#182438;--text:#f4f7fb;--muted:#b7c4d6;--accent:#f7b84b;--line:#2a3a51}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,sans-serif}
+.wrap{width:calc(100% - 32px);max-width:none;margin:auto}header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid var(--line)}
+.brand{font-weight:850;color:var(--accent);font-size:1.2rem;text-decoration:none}nav{display:flex;gap:8px;flex-wrap:wrap}nav a{padding:9px 13px;border:1px solid var(--line);border-radius:9px;background:#1b2b40;color:var(--text);text-decoration:none;font-weight:700}
+h1{font-size:clamp(1.8rem,4vw,2.6rem);margin:20px 0 4px}.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:16px;margin:14px 0}
+.notice{padding:11px 13px;border:1px solid var(--line);border-radius:10px;margin:12px 0;color:var(--muted)}.notice[data-error=true]{border-color:#b85b5b;color:#ffb5b5}
+.metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.metric{background:#111d2e;border:1px solid var(--line);border-radius:11px;padding:12px;min-width:0}.metric strong{display:block;font-size:1.5rem}.metric span{font-size:.82rem;color:var(--muted)}
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.toolbar input,.toolbar select{padding:10px;border:1px solid var(--line);border-radius:8px;background:#101827;color:var(--text);font:inherit}
+.toolbar input{flex:1;min-width:190px}.toolbar select{min-width:150px}
+.order-list{display:grid;gap:10px}.order{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:14px;background:#111d2e;border:1px solid var(--line);border-radius:11px}.order h3{margin:0 0 4px}.order p{margin:4px 0;color:var(--muted)}.order-total{font-weight:800;white-space:nowrap}
+.pill{display:inline-flex;padding:3px 8px;border:1px solid var(--line);border-radius:99px;color:var(--muted);font-size:.78rem;text-transform:capitalize}.empty{text-align:center;padding:36px 14px;border:1px dashed var(--line);border-radius:11px;color:var(--muted)}
+button{padding:9px 13px;border:0;border-radius:8px;background:var(--accent);color:#172235;font-weight:750;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:820px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.wrap{width:calc(100% - 20px)}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.order{grid-template-columns:1fr}.order-total{white-space:normal}}
+</style>
+</head>
+<body>
+<header class="wrap"><a class="brand" href="dashboard.html">🍴 Funtastik POS™</a><nav aria-label="POS navigation"><a href="master-pos.html">Master</a><a href="billing-pos.html">Billing</a><a href="waiter-pos.html">Waiter</a><a href="kitchen-pos.html">Kitchen</a><a href="more.html">More</a></nav></header>
+<main class="wrap" data-pos-workspace="master">
+<section class="notice" data-workspace-access-message role="status">Checking your Funtastik account…</section>
+<section data-workspace-content hidden>
+<h1>Online Orders</h1>
+<p class="muted">One Web POS queue for marketplace orders from Swiggy and Zomato. Orders flow to your kitchen after the approved partner connection is enabled.</p>
+<div class="notice" data-online-orders-message role="status">Checking online-order setup…</div>
+<section class="metrics" aria-label="Online order counts">
+<div class="metric"><strong data-count="received">—</strong><span>New / received</span></div>
+<div class="metric"><strong data-count="accepted">—</strong><span>Accepted</span></div>
+<div class="metric"><strong data-count="preparing">—</strong><span>Preparing</span></div>
+<div class="metric"><strong data-count="ready">—</strong><span>Ready</span></div>
+<div class="metric"><strong data-count="completed">—</strong><span>Completed</span></div>
+</section>
+<section class="panel">
+<div class="toolbar">
+<input type="search" data-order-search placeholder="Search order number or customer" aria-label="Search online orders">
+<select data-order-channel aria-label="Filter by channel"><option value="">All channels</option><option value="swiggy">Swiggy</option><option value="zomato">Zomato</option></select>
+<select data-order-status aria-label="Filter by order status"><option value="">All statuses</option><option value="received">New / received</option><option value="accepted">Accepted</option><option value="preparing">Preparing</option><option value="ready">Ready</option><option value="picked_up">Picked up</option><option value="completed">Completed</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option><option value="failed">Failed</option></select>
+<button type="button" data-order-refresh>Refresh</button>
+</div>
+<div class="order-list" data-online-order-list aria-live="polite"><div class="empty">Online orders will appear here after the partner connection is configured.</div></div>
+</section>
+<section class="panel">
+<h2>Channel connections</h2>
+<p class="muted">Connect Swiggy and Zomato through an approved integration partner. Credentials and partner API calls are managed securely by Funtastik's backend, never in this browser page.</p>
+<div class="metrics">
+<div class="metric"><strong>Swiggy</strong><span data-channel-state="swiggy">Not connected</span></div>
+<div class="metric"><strong>Zomato</strong><span data-channel-state="zomato">Not connected</span></div>
+<div class="metric"><strong>Partner</strong><span>Onboarding required</span></div>
+</div>
+<p class="muted">Partner sandbox access and restaurant outlet linking are required before live orders can be received.</p>
+</section>
+</section>
+<a data-workspace-dashboard href="dashboard.html" hidden>Open dashboard</a>
+</main>
+<script src="supabase-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="pos-workspace-guard.js" defer></script>
+<script src="online-orders.js" defer></script>
+</body></html>
