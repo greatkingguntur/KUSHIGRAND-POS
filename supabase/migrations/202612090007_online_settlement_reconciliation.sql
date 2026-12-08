@@ -15,7 +15,7 @@ create table if not exists public.online_settlement_batches (
   batch_status text not null default 'received' check (batch_status in ('received','reconciled','needs_review','failed')),
   received_at timestamptz not null default now(),
   created_at timestamptz not null default now(),
-  unique (restaurant_id, channel, external_settlement_id),
+  constraint online_settlement_batches_external_id_key unique (restaurant_id, channel, external_settlement_id),
   unique (restaurant_id, id),
   foreign key (restaurant_id, connection_id) references public.online_channel_connections(restaurant_id,id) on delete restrict
 );
