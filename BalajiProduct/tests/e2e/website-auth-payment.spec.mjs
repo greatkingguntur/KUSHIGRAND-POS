@@ -81,12 +81,12 @@ test("Web POS shares website login recovery and keeps session after reload", asy
   await expect(page.locator("#restaurants")).toBeVisible(); await page.reload();
   await expect(page.locator("#login")).toBeHidden(); await expect(page.locator("#restaurants")).toBeVisible();
 });
-test("signed-in user remains signed in across dashboard and public home", async ({ page }) => {
+test("signed-in user remains in dashboard and is redirected away from public home", async ({ page }) => {
   await mockSupabaseCdn(page); await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
   await page.goto("/BalajiProduct/dashboard.html");
-  await expect(page.locator("[data-account-email]")).toBeVisible();
-  await expect(page.locator(".pos-card a[href=\"master-pos.html\"]")).toBeVisible();
-  await page.goto("/BalajiProduct/index.html"); await expect(page.locator("[data-account-nav]")).toBeVisible();
+  await expect(page.locator(".workspace-tile[href=\"master-pos.html\"]")).toBeVisible();
+  await expect(page.locator("[data-today-total]")).toBeVisible();
+  await page.goto("/BalajiProduct/index.html"); await expect(page).toHaveURL(/dashboard\.html$/);
 });
 test("restaurant profile creation is retired and setup routes to the dashboard", async ({ page }) => {
   await mockSupabaseCdn(page);
@@ -108,8 +108,8 @@ test("free product pages contain no pricing links or subscription checkout", asy
 });
 test("dashboard exposes all four POS workspaces without restaurant setup", async ({ page }) => {
   await mockSupabaseCdn(page); await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
-  await page.goto("/BalajiProduct/dashboard.html"); await expect(page.locator("[data-account-email]")).toBeVisible();
-  for (const href of ["master-pos.html","billing-pos.html","waiter-pos.html","kitchen-pos.html"]) await expect(page.locator('.pos-card a[href="'+href+'"]')).toBeVisible();
+  await page.goto("/BalajiProduct/dashboard.html");
+  for (const href of ["master-pos.html","billing-pos.html","waiter-pos.html","kitchen-pos.html"]) await expect(page.locator('.workspace-tile[href="'+href+'"]')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__mockState.dashboardCalls || 0)).toBe(0);
   await expect(page.locator("[data-checkout-form], [data-plan-grid], [data-sub-status]")).toHaveCount(0);
 });

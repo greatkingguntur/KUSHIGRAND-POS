@@ -7,6 +7,8 @@
   });
   const dashboardUrl=new URL("dashboard.html",document.currentScript.src).href;
   const nav=document.querySelector(".nav");
+  const isPublicHome=/\/(?:index\.html)?$/.test(window.location.pathname);
+  if(isPublicHome){client.auth.getSession().then(({data,error})=>{if(!error&&data.session)window.location.replace(dashboardUrl);});}
   if(!nav)return;
   const loginLinks=[...nav.querySelectorAll('a[href="login.html"],a[href="signup.html"]')];
   function render(session){
