@@ -56,11 +56,11 @@ begin
     raise exception 'Online channel connection is not active' using errcode = '55000';
   end if;
 
-  v_subtotal := greatest(coalesce((p_order->>'subtotal_paise')::bigint, 0), 0);
-  v_tax := greatest(coalesce((p_order->>'tax_paise')::bigint, 0), 0);
-  v_discount := greatest(coalesce((p_order->>'discount_paise')::bigint, 0), 0);
-  v_delivery_fee := greatest(coalesce((p_order->>'delivery_fee_paise')::bigint, 0), 0);
-  v_total := greatest(coalesce((p_order->>'total_paise')::bigint, 0), 0);
+  v_subtotal := coalesce((p_order->>'subtotal_paise')::bigint, 0);
+  v_tax := coalesce((p_order->>'tax_paise')::bigint, 0);
+  v_discount := coalesce((p_order->>'discount_paise')::bigint, 0);
+  v_delivery_fee := coalesce((p_order->>'delivery_fee_paise')::bigint, 0);
+  v_total := coalesce((p_order->>'total_paise')::bigint, 0);
 
   if v_subtotal < 0 or v_tax < 0 or v_discount < 0 or v_delivery_fee < 0 or v_total < 0 then
     raise exception 'Order amounts must be non-negative' using errcode = '22023';
@@ -108,8 +108,8 @@ begin
     )
     select p_restaurant_id, v_order_id, item.external_item_id, item.menu_item_id,
            trim(item.item_name), item.quantity,
-           greatest(coalesce(item.unit_price_paise, 0), 0),
-           greatest(coalesce(item.total_price_paise, 0), 0),
+           coalesce(item.unit_price_paise, 0),
+           coalesce(item.total_price_paise, 0),
            coalesce(item.customizations, '[]'::jsonb), nullif(trim(coalesce(item.notes, '')), '')
       from jsonb_to_recordset(p_items) as item(
         external_item_id text,
