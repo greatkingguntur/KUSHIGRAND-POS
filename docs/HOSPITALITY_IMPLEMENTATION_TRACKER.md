@@ -318,15 +318,15 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 These requirements are additional to the 190 operational acceptance items above.
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| ENT-01 | Show Hospitality Management tile after login for eligible restaurant accounts | NOT IMPLEMENTED | — |
-| ENT-02 | Show locked state until Platform Admin activation | NOT IMPLEMENTED | — |
-| ENT-03 | Let restaurant owner submit an activation request | IN PROGRESS | PR #395 backend request API; dashboard UI pending |
-| ENT-04 | Record external/offline payment reference and verification evidence | IN PROGRESS | PR #395 schema/API; admin UI and live verification pending |
-| ENT-05 | Restrict grant/revoke/renew/suspend actions to the designated Platform Super Admin | IN PROGRESS | PR #395 API checks active platform_admins; deployment/test pending |
-| ENT-06 | Store tenant-scoped entitlement status, start date and expiry date | IN PROGRESS | PR #395 migration; live migration pending |
-| ENT-07 | Enforce entitlement on backend for every Hospitality data operation | IN PROGRESS | PR #395 adds tenant membership + active-date check function; future Hospitality RPCs must call it |
-| ENT-08 | Support approve, activate, renew, suspend, revoke and expire lifecycle | IN PROGRESS | PR #395 API actions implemented; UI and tests pending |
-| ENT-09 | Audit every entitlement and payment-verification action | IN PROGRESS | PR #395 event ledger; live verification pending |
+| ENT-01 | Show Hospitality Management tile after login for eligible restaurant accounts | IN PROGRESS | PR #397 adds dashboard tile; CI/live verification pending |
+| ENT-02 | Show locked state until Platform Admin activation | IN PROGRESS | PR #397 adds locked landing page; backend deployment/live verification pending |
+| ENT-03 | Let restaurant owner submit an activation request | IN PROGRESS | PR #396 backend request API; PR #397 owner UI; deployment pending |
+| ENT-04 | Record external/offline payment reference and verification evidence | IN PROGRESS | PR #396 schema/API; PR #397 Super Admin form; live verification pending |
+| ENT-05 | Restrict grant/revoke/renew/suspend actions to the designated Platform Super Admin | IN PROGRESS | PR #396 API checks active platform_admins; PR #397 admin controls; deployment/test pending |
+| ENT-06 | Store tenant-scoped entitlement status, start date and expiry date | IN PROGRESS | PR #396 migration; live migration pending |
+| ENT-07 | Enforce entitlement on backend for every Hospitality data operation | IN PROGRESS | PR #396 adds tenant membership + active-date check function; all future Hospitality RPCs must enforce it |
+| ENT-08 | Support approve, activate, renew, suspend, revoke and expire lifecycle | IN PROGRESS | PR #396 API actions; PR #397 partial admin UI; rejection/revocation UI and tests pending |
+| ENT-09 | Audit every entitlement and payment-verification action | IN PROGRESS | PR #396 event ledger; audit completeness and live verification pending |
 | ENT-10 | Ensure no website checkout/payment gateway is added; record only venue-collected payment methods | NOT IMPLEMENTED | — |
 
 ## PR and deployment log
