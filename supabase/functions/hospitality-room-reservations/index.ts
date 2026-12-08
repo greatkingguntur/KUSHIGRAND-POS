@@ -43,7 +43,21 @@ Deno.serve(async(req:Request)=>{
    if(validDate(body.from))query=query.gte("check_out_at",String(body.from));
    if(validDate(body.to))query=query.lt("check_in_at",String(body.to));
    if(body.status&&["pending","confirmed","cancelled","checked_in","checked_out","no_show"].includes(String(body.status)))query=query.eq("status",String(body.status));
-   const {data,error}=await query;if(error)throw error;return json(200,{reservations:data||[]});
+   if(uuid.test(String(body.room_id||"")))query=query.eq("room_id",String(body.room_id));
+   if(typeof body.search==="string"&&body.search.trim()){const term=body.search.trim().replace(/[%,_]/g," ").slice(0,60);query=query.ilike("booking_reference","%"+term+"%");}
+   const {data,error}=await query;if(error)throw error;
+   const reservations=data||[];
+   if(!reservations.length)return json(200,{reservations:[]});
+   const reservationIds=reservations.map(item=>item.id);
+   const {data:links,error:linksError}=await admin.from("hospitality_reservation_guests").select("reservation_id,guest_id,is_primary").eq("restaurant_id",restaurantId).in("reservation_id",reservationIds);
+   if(linksError)throw linksError;
+   const guestIds=[...new Set((links||[]).map(item=>item.guest_id))];
+   const {data:profiles,error:profilesError}=guestIds.length?await admin.from("hospitality_guests").select("id,full_name,mobile_number,email").eq("restaurant_id",restaurantId).in("id",guestIds):{data:[],error:null};
+   if(profilesError)throw profilesError;
+   const profileMap=new Map((profiles||[]).map(item=>[item.id,item]));
+   const guestMap=new Map();
+   for(const link of links||[]){const profile=profileMap.get(link.guest_id);if(!profile)continue;const rows=guestMap.get(link.reservation_id)||[];rows.push({...profile,is_primary:link.is_primary});guestMap.set(link.reservation_id,rows);}
+   return json(200,{reservations:reservations.map(item=>({...item,guests:guestMap.get(item.id)||[]}))});
   }
   if(action==="create"){
    const roomId=String(body.room_id||""),checkIn=body.check_in_at,checkOut=body.check_out_at;
