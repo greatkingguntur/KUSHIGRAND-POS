@@ -10,9 +10,10 @@ create table if not exists public.hospitality_room_types (
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (restaurant_id,id),
-  unique (restaurant_id, lower(name))
+  unique (restaurant_id,id)
 );
+create unique index if not exists hospitality_room_types_tenant_name_idx
+  on public.hospitality_room_types(restaurant_id,lower(name));
 
 create table if not exists public.hospitality_rooms (
   id uuid primary key default gen_random_uuid(),
