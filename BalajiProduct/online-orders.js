@@ -89,14 +89,17 @@ $("[data-online-order-list]").addEventListener("click",async event=>{
 
 async function loadSetup(){
  if(!restaurantId)return;
- const [cr,mr,items,availability]=await Promise.all([
+ const [cr,mr,items,availability,storeAvailability]=await Promise.all([
   db.from("online_channel_connections").select("id,channel,external_outlet_id,display_name,connection_status").eq("restaurant_id",restaurantId).order("created_at",{ascending:false}),
   db.from("online_menu_mappings").select("id,channel,external_item_id,external_variant_id,menu_item_id,mapping_status,menu_items(name)").eq("restaurant_id",restaurantId).order("created_at",{ascending:false}),
   db.from("menu_items").select("id,name").eq("restaurant_id",restaurantId).order("name"),
-  db.from("online_menu_availability").select("mapping_id,desired_available,confirmed_available,sync_status,last_error_code").eq("restaurant_id",restaurantId)
+  db.from("online_menu_availability").select("mapping_id,desired_available,confirmed_available,sync_status,last_error_code").eq("restaurant_id",restaurantId),
+  db.from("online_store_availability").select("connection_id,desired_available,confirmed_available,sync_status,last_error_code").eq("restaurant_id",restaurantId)
  ]);
- for(const r of [cr,mr,items,availability])if(r.error)throw r.error;
+ for(const r of [cr,mr,items,availability,storeAvailability])if(r.error)throw r.error;
  const connections=cr.data||[],menu=items.data||[],availabilityRows=availability.data||[];
+ const storeStates=storeAvailability.data||[];
+ $("[data-store-availability]").innerHTML=connections.map(c=>{const s=storeStates.find(x=>x.connection_id===c.id);const state=s?(s.sync_status.replaceAll("_"," ")+" · confirmed "+(s.confirmed_available===null?"unknown":s.confirmed_available?"open":"closed")+" · desired "+(s.desired_available?"open":"closed")):"Not configured";const controls=["owner","manager"].includes(root.dataset.membershipRole)&&c.connection_status==="active"?'<button type="button" data-set-store-availability="'+esc(c.id)+'" data-availability="true">Open outlet</button><button type="button" data-set-store-availability="'+esc(c.id)+'" data-availability="false">Pause outlet</button>':"";return '<tr><td>'+esc(c.channel)+'</td><td>'+esc(c.display_name||c.external_outlet_id)+'</td><td>'+esc(c.connection_status)+'</td><td>'+esc(state)+(s&&s.last_error_code?' · '+esc(s.last_error_code):'')+'</td><td>'+controls+'</td></tr>';}).join("")||'<tr><td colspan="5">No outlets registered.</td></tr>';
  $("[data-channel-connections]").innerHTML=connections.map(c=>'<tr><td>'+esc(c.channel)+'</td><td>'+esc(c.display_name||c.external_outlet_id)+'</td><td>'+esc(c.connection_status)+'</td></tr>').join("")||'<tr><td colspan="3">No outlets registered.</td></tr>';
  $("[data-menu-mappings]").innerHTML=(mr.data||[]).map(m=>{const a=availabilityRows.find(x=>x.mapping_id===m.id);const state=a?(a.sync_status.replaceAll("_"," ")+' · confirmed '+(a.confirmed_available===null?'unknown':a.confirmed_available?'available':'unavailable')+' · desired '+(a.desired_available?'available':'unavailable')):'Not configured';const controls=["owner","manager"].includes(root.dataset.membershipRole)?'<button type="button" data-set-availability="'+esc(m.id)+'" data-availability="true">Set available</button><button type="button" data-set-availability="'+esc(m.id)+'" data-availability="false">Set unavailable</button>':'';return '<tr><td>'+esc(m.channel)+'</td><td>'+esc(m.external_item_id)+'</td><td>'+esc(m.external_variant_id||"—")+'</td><td>'+esc(m.menu_items?.name||"Menu item")+'</td><td>'+esc(m.mapping_status)+'</td><td>'+esc(state)+(a&&a.last_error_code?' · '+esc(a.last_error_code):'')+'</td><td>'+controls+'</td></tr>';}).join("")||'<tr><td colspan="7">No menu mappings created.</td></tr>';
  $("[data-mapping-connection]").innerHTML='<option value="">Select outlet</option>'+connections.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.channel+" · "+(c.display_name||c.external_outlet_id))+'</option>').join("");
@@ -157,6 +160,21 @@ async function loadOutboxOperations(){
 }
 
 function setupMessage(s,bad=false){const e=$("[data-setup-message]");e.textContent=s;e.hidden=!s;e.dataset.error=bad?"true":"false";}
+
+$("[data-store-availability]").addEventListener("click",async event=>{
+ const button=event.target.closest("[data-set-store-availability]");if(!button)return;
+ if(!["owner","manager"].includes(root.dataset.membershipRole)){setupMessage("Only restaurant owners and managers can change marketplace outlet availability.",true);return;}
+ const connectionId=button.dataset.setStoreAvailability,desired=button.dataset.availability==="true";
+ if(!connectionId||button.disabled)return;
+ button.disabled=true;button.textContent="Queueing…";
+ try{
+  const {data,error}=await db.rpc("request_online_store_availability",{p_restaurant_id:restaurantId,p_connection_id:connectionId,p_desired_available:desired});
+  if(error)throw error;
+  setupMessage(data?"Outlet availability command queued. Confirmed marketplace state changes only after partner delivery succeeds.":"This outlet already has the requested confirmed state.");
+  await loadSetup();
+ }catch(error){setupMessage(error.message||"Unable to queue outlet availability.",true);button.disabled=false;button.textContent=desired?"Open outlet":"Pause outlet";}
+});
+
 $("[data-menu-mappings]").addEventListener("click",async event=>{
  const button=event.target.closest("[data-set-availability]");if(!button)return;
  if(!["owner","manager"].includes(root.dataset.membershipRole)){setupMessage("Only restaurant owners and managers can change marketplace availability.",true);return;}
