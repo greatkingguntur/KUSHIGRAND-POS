@@ -11,8 +11,8 @@ select has_column('public','hospitality_reservations','advance_payment_mode','ve
 select has_column('public','hospitality_reservation_guests','is_primary','primary guest marker stored');
 select ok(exists(select 1 from pg_constraint where conrelid='public.hospitality_reservations'::regclass and conname='hospitality_reservations_valid_period' and contype='c'),'checkout must follow checkin');
 select ok(exists(select 1 from pg_constraint where conrelid='public.hospitality_reservations'::regclass and conname='hospitality_reservations_advance_mode_required' and contype='c'),'advance requires payment mode');
-select has_index('public','hospitality_reservation_guests','hospitality_reservation_one_primary_guest_idx');
-select has_index('public','hospitality_reservations','hospitality_reservations_room_period_idx');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and tablename='hospitality_reservation_guests' and indexname='hospitality_reservation_one_primary_guest_idx'),'one primary guest per reservation is indexed');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and tablename='hospitality_reservations' and indexname='hospitality_reservations_room_period_idx'),'room/date availability lookups are indexed');
 select has_function('public','hospitality_create_reservation',array['uuid','uuid','timestamp with time zone','timestamp with time zone','uuid[]','uuid','text','bigint','text','text','uuid']);
 select has_function('public','hospitality_update_reservation',array['uuid','uuid','timestamp with time zone','timestamp with time zone','uuid','uuid']);
 select has_function('public','hospitality_cancel_reservation',array['uuid','uuid','text','uuid']);
