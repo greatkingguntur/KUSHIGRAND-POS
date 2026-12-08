@@ -36,7 +36,7 @@ begin
   if not public.has_restaurant_role(p_restaurant_id, array['owner','manager','cashier']) then
     raise exception 'Online order status permission required' using errcode = '42501';
   end if;
-  if p_target_status not in ('accepted','rejected','preparing','ready','picked_up','completed','cancelled') then
+  if p_target_status is null or p_target_status not in ('accepted','rejected','preparing','ready','picked_up','completed','cancelled') then
     raise exception 'Unsupported target status' using errcode = '22023';
   end if;
 
@@ -79,15 +79,6 @@ begin
     end if;
     return v_outbox_id;
   end if;
-
-  update public.online_orders
-     set order_status = p_target_status,
-         accepted_at = case when p_target_status = 'accepted' then now() else accepted_at end,
-         ready_at = case when p_target_status = 'ready' then now() else ready_at end,
-         completed_at = case when p_target_status = 'completed' then now() else completed_at end,
-         cancelled_at = case when p_target_status = 'cancelled' then now() else cancelled_at end,
-         updated_at = now()
-   where restaurant_id = p_restaurant_id and id = p_order_id;
 
   insert into public.online_order_events(
     restaurant_id, order_id, channel, event_type, direction,
@@ -195,6 +186,19 @@ begin
            locked_at = null, locked_by = null,
            last_error_code = null, last_error_message = null, updated_at = now()
      where id = p_outbox_id;
+
+    -- Reflect the requested marketplace state only after the adapter confirms
+    -- delivery. Failed attempts leave the last confirmed order state unchanged.
+    if v_row.action = 'update_order_status' then
+      update public.online_orders
+         set order_status = v_row.payload->>'target_status',
+             accepted_at = case when v_row.payload->>'target_status' = 'accepted' then now() else accepted_at end,
+             ready_at = case when v_row.payload->>'target_status' = 'ready' then now() else ready_at end,
+             completed_at = case when v_row.payload->>'target_status' = 'completed' then now() else completed_at end,
+             cancelled_at = case when v_row.payload->>'target_status' = 'cancelled' then now() else cancelled_at end,
+             updated_at = now()
+       where restaurant_id = v_row.restaurant_id and id = v_row.order_id;
+    end if;
     v_next_status := 'delivered';
   elsif v_row.attempt_count >= 8 then
     update public.online_order_outbox
