@@ -38,6 +38,7 @@ declare
   v_inserted boolean := false;
   v_event_inserted boolean := false;
   v_connection_status text;
+  v_existing_event_order uuid;
   v_item_count integer;
   v_expected_item_count integer;
   v_subtotal bigint;
@@ -69,6 +70,31 @@ begin
    for share;
   if v_connection_status is distinct from 'active' then
     raise exception 'Online channel connection is not active' using errcode = '55000';
+  end if;
+
+  -- Serialize deliveries sharing an external event ID before checking the
+  -- event ledger. This prevents a replay from creating a second order.
+  if nullif(trim(coalesce(p_event_id, '')), '') is not null then
+    perform pg_advisory_xact_lock(hashtextextended(
+      p_restaurant_id::text || ':' || p_channel || ':' || trim(p_event_id), 0
+    ));
+    select e.order_id into v_existing_event_order
+      from public.online_order_events e
+     where e.restaurant_id = p_restaurant_id
+       and e.channel = p_channel
+       and e.external_event_id = trim(p_event_id);
+    if v_existing_event_order is not null then
+      if exists (
+        select 1 from public.online_orders o
+         where o.restaurant_id = p_restaurant_id
+           and o.id = v_existing_event_order
+           and o.external_order_id = trim(p_external_order_id)
+      ) then
+        return query select v_existing_event_order, false, false;
+        return;
+      end if;
+      raise exception 'External event ID was already used for a different order' using errcode = '23505';
+    end if;
   end if;
 
   v_subtotal := coalesce((p_order->>'subtotal_paise')::bigint, 0);
