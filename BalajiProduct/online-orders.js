@@ -13,7 +13,7 @@ function render(){
  for(const state of counts)$('[data-count="'+state+'"]').textContent=rows.filter(o=>o.order_status===state).length;
  const list=$("[data-online-order-list]");
  if(!filtered.length){list.innerHTML='<div class="empty">'+(rows.length?'No orders match these filters.':'No online orders have been received yet. Connect an approved partner to start receiving orders.')+'</div>';return;}
- list.innerHTML=filtered.map(o=>'<article class="order"><div><h3>'+esc(o.channel.toUpperCase())+' · '+esc(o.display_order_number||o.external_order_id)+'</h3><p>'+esc(o.customer_name||"Customer details not supplied")+' · '+esc(new Date(o.received_at).toLocaleString("en-IN"))+'</p><p><span class="pill">'+esc(o.order_status.replaceAll("_"," "))+'</span> <span class="pill">'+esc(o.payment_status.replaceAll("_"," "))+'</span></p></div><div class="order-total">'+money(o.total_paise)+'</div></article>').join("");
+ list.innerHTML=filtered.map(o=>'<article class="order"><div><h3>'+esc(o.channel.toUpperCase())+' · '+esc(o.display_order_number||o.external_order_id)+'</h3><p>'+esc(o.customer_name||"Customer details not supplied")+' · '+esc(new Date(o.received_at).toLocaleString("en-IN"))+'</p><p><span class="pill">'+esc(o.order_status.replaceAll("_"," "))+'</span> <span class="pill">'+esc(o.payment_status.replaceAll("_"," "))+'</span></p><button type="button" data-view-order="'+esc(o.id)+'">View order details</button></div><div class="order-total">'+money(o.total_paise)+'</div></article>').join("");
 }
 async function load(){
  if(refreshing)return;refreshing=true;
@@ -36,6 +36,20 @@ async function load(){
 }
 ["input","change"].forEach(event=>{$("[data-order-search]").addEventListener(event,render);$("[data-order-channel]").addEventListener(event,render);$("[data-order-status]").addEventListener(event,render);});
 $("[data-order-refresh]").addEventListener("click",()=>load());
+const detailsDialog=$("[data-order-details]");
+const detailsContent=$("[data-order-details-content]");
+$("[data-order-details-close]").addEventListener("click",()=>detailsDialog.close());
+$("[data-online-order-list]").addEventListener("click",async event=>{
+ const button=event.target.closest("[data-view-order]");if(!button)return;
+ const order=rows.find(row=>row.id===button.dataset.viewOrder);if(!order)return;
+ detailsContent.innerHTML='<p>Loading order items…</p>';detailsDialog.showModal();
+ try{
+  const {data,error}=await db.from("online_order_items").select("item_name,quantity,unit_price_paise,total_price_paise,customizations,notes").eq("restaurant_id",restaurantId).eq("order_id",order.id).order("created_at");
+  if(error)throw error;
+  const items=data||[];
+  detailsContent.innerHTML='<div class="detail-summary"><p><strong>'+esc(order.channel.toUpperCase())+' · '+esc(order.display_order_number||order.external_order_id)+'</strong></p><p>'+esc(order.customer_name||"Customer details not supplied")+' · '+esc(order.order_status.replaceAll("_"," "))+'</p><p>Total: <strong>'+money(order.total_paise)+'</strong></p></div><h3>Items ('+items.length+')</h3>'+(items.length?'<div class="detail-items">'+items.map(item=>'<article class="detail-item"><div><strong>'+esc(item.item_name)+'</strong><p>Qty '+esc(item.quantity)+' · '+money(item.unit_price_paise)+' each</p>'+(item.customizations&&item.customizations.length?'<p>'+esc(JSON.stringify(item.customizations))+'</p>':'')+(item.notes?'<p>Note: '+esc(item.notes)+'</p>':'')+'</div><strong>'+money(item.total_price_paise)+'</strong></article>').join("")+'</div>':'<p class="muted">No item details were supplied for this order.</p>');
+ }catch(error){detailsContent.textContent=error.message||"Unable to load order details.";}
+});
 
 async function loadSetup(){
  if(!restaurantId)return;
