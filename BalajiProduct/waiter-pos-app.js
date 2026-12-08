@@ -26,7 +26,7 @@ function renderTableManagement(){
 }
 function openTable(id){
  const table=tables.find(t=>t.id===id);if(!table)return;
- if(!["available","occupied"].includes(String(table.status||"available").toLowerCase())){msg("This table is "+statusLabel(table.status).toLowerCase()+" and cannot accept a new order.",true);return;}
+ if(String(table.status||"available").toLowerCase()!=="available"){msg("This table is "+statusLabel(table.status).toLowerCase()+" and cannot accept a new order.",true);return;}
  const select=$("[data-table-select]");select.value=id;
  $("[data-order-workspace]").hidden=false;$("[data-order-workspace]").scrollIntoView({behavior:"smooth",block:"start"});
  renderCart();msg("Taking order for "+table.name+". This cart is kept separate from every other table.");
@@ -90,7 +90,7 @@ async function refresh(){
  if(t.error||m.error||o.error||k.error||g.error)throw t.error||m.error||o.error||k.error||g.error;
  tables=t.data||[];menu=m.data||[];orders=o.data||[];options=k.data||[];groups=g.data||[];
  const ts=$("[data-table-select]"),previous=ts.value,requested=new URLSearchParams(window.location.search).get("table_id");
- ts.innerHTML='<option value="">Choose table</option>'+tables.filter(x=>["available","occupied"].includes(String(x.status||"available").toLowerCase())).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' · '+esc(x.section||"Main")+' · '+Number(x.capacity||0)+' seats'+(x.status==="occupied"?" · occupied":"")+'</option>').join("");
+ ts.innerHTML='<option value="">Choose table</option>'+tables.filter(x=>String(x.status||"available").toLowerCase()==="available").map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' · '+esc(x.section||"Main")+' · '+Number(x.capacity||0)+' seats'+(x.status==="occupied"?" · occupied":"")+'</option>').join("");
  if(requested&&tables.some(x=>x.id===requested))ts.value=requested;else if(tables.some(x=>x.id===previous))ts.value=previous;
  renderTableManagement();renderMenu();renderOptionChoices();renderCart();renderOrders();
 }
