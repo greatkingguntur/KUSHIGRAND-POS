@@ -1,5 +1,5 @@
 begin;
-select plan(7);
+select plan(8);
 
 select ok(
   has_function_privilege(
@@ -55,6 +55,16 @@ select ok(
        and indexdef ilike '%unique%'
   ),
   'external event IDs have an idempotency constraint'
+);
+
+select ok(
+  exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.online_order_items'::regclass
+       and conname = 'online_order_items_restaurant_menu_item_fkey'
+       and contype = 'f'
+  ),
+  'online order menu references are constrained to the same restaurant'
 );
 
 select * from finish();
