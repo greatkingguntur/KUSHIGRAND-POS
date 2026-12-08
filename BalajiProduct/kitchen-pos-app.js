@@ -3,7 +3,7 @@
 const root=document.querySelector('[data-pos-workspace="kitchen"]');if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((n||0)/100);
-let rid="",busy=false,initialized=false,stationRoutes=new Map(),stationNames=new Map();
+let rid="",busy=false,initialized=false,stationRoutes=new Map(),stationNames=new Map(),pollHandle=null;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function message(s,error=false){const e=$("[data-kitchen-message]");e.textContent=s;e.hidden=!s;e.dataset.error=error?"true":"false";}
 function label(s){return ({new:"New",accepted:"Accepted",preparing:"Preparing",ready:"Ready",served:"Served",cancelled:"Cancelled",pending:"Pending"})[s]||s;}
@@ -67,6 +67,14 @@ function init(){
  if(!client){message("Account service unavailable.",true);return;}
  rid=root.dataset.restaurantId||"";if(!rid)return;
  window.addEventListener("funtastik:workspace-refresh",()=>load().catch(e=>message(e.message||"Realtime refresh failed.",true)));
+ // Realtime is best-effort; poll as a fallback so new KOTs appear even
+ // when the Supabase Realtime publication/channel is not configured.
+ pollHandle=window.setInterval(()=>{
+  if(document.visibilityState==="visible")load().catch(e=>message(e.message||"Could not refresh kitchen queue.",true));
+ },10000);
+ document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="visible")load().catch(e=>message(e.message||"Could not refresh kitchen queue.",true));
+ });
  $("[data-kitchen-queue]").addEventListener("click",e=>{const b=e.target.closest("button[data-item]");if(b)update(b.dataset.item,b.dataset.status);});
  $("[data-kitchen-station-filter]").addEventListener("change",()=>load().catch(e=>message(e.message||"Could not filter kitchen queue.",true)));
  $("[data-kitchen-refresh]").onclick=()=>load().then(()=>message("Kitchen queue refreshed.")).catch(e=>message(e.message,true));
