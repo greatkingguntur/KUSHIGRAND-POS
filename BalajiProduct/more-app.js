@@ -22,7 +22,7 @@ async function loadProfile(){
 }
 async function loadInventory(){
  const [ir,mr,rr]=await Promise.all([
- client.from("web_pos_ingredients").select("id,name,unit_code,stock_quantity_milli,low_stock_threshold_milli,is_active").eq("restaurant_id",restaurantId).order("name"),
+ client.from("web_pos_ingredients").select("id,name,unit_code,stock_quantity_milli,low_stock_threshold_milli,unit_cost_paise_per_unit,is_active").eq("restaurant_id",restaurantId).order("name"),
  client.from("menu_items").select("id,name").eq("restaurant_id",restaurantId).order("name"),
  client.from("web_pos_recipe_components").select("id,menu_item_id,ingredient_id,quantity_per_menu_unit_milli,menu_items(name),ingredients(name,unit_code)").eq("restaurant_id",restaurantId)
  ]);
@@ -52,7 +52,7 @@ async function saveSettings(e){
 async function addIngredient(e){
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can manage ingredients.");
  const f=new FormData(e.currentTarget),opening=milli(f.get("opening_stock")),threshold=milli(f.get("low_stock"));
- const {data,error}=await client.from("web_pos_ingredients").insert({restaurant_id:restaurantId,name:String(f.get("ingredient_name")).trim(),unit_code:f.get("unit_code"),stock_quantity_milli:opening,low_stock_threshold_milli:threshold}).select("id").single();if(error)throw error;
+ const {data,error}=await client.from("web_pos_ingredients").insert({restaurant_id:restaurantId,name:String(f.get("ingredient_name")).trim(),unit_code:f.get("unit_code"),stock_quantity_milli:opening,low_stock_threshold_milli:threshold,unit_cost_paise_per_unit:Number(f.get("unit_cost_paise_per_unit"))}).select("id").single();if(error)throw error;
  if(opening){const {error:me}=await client.from("web_pos_stock_movements").insert({restaurant_id:restaurantId,ingredient_id:data.id,movement_type:"opening",quantity_delta_milli:opening,idempotency_key:"opening-"+data.id,reason:"Opening stock"});if(me)throw me;}
  e.currentTarget.reset();say("Ingredient added.");await loadInventory();
 }
