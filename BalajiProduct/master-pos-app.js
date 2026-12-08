@@ -4,7 +4,7 @@ const root=document.querySelector('[data-pos-workspace="master"]');if(!root)retu
 const config=window.FUNTASTIK_SUPABASE_CONFIG||{};
 const client=config.url&&config.anonKey&&window.supabase?.createClient?window.supabase.createClient(config.url,config.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((n||0)/100);
-let restaurantId="",categories=[],items=[],tables=[],options=[];
+let restaurantId="",categories=[],items=[],tables=[],options=[],menuQuery="";
 function message(s,error=false){const el=$("[data-master-message]");if(el){el.textContent=s;el.dataset.error=error?"true":"false";el.hidden=!s;}}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 async function load(){
@@ -20,7 +20,7 @@ async function load(){
 function render(){
  const cat=$("[data-category-list]"),item=$("[data-menu-list]"),table=$("[data-table-list]"),optionList=$("[data-option-list]");
  cat.innerHTML=categories.map(x=>'<div class="master-row"><span>'+esc(x.name)+'</span><button type="button" data-delete-category="'+x.id+'">Delete</button></div>').join("")||'<p class="muted">No categories yet.</p>';
- item.innerHTML=items.map(x=>'<div class="master-row"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+' · '+esc(categories.find(c=>c.id===x.category_id)?.name||"Uncategorised")+'</small></span><button type="button" data-toggle-item="'+x.id+'">'+(x.is_available?"Mark unavailable":"Make available")+'</button></div>').join("")||'<p class="muted">No menu items yet.</p>';
+ item.innerHTML=items.filter(x=>{const q=menuQuery.trim().toLocaleLowerCase();return !q||String(x.name||"").toLocaleLowerCase().includes(q)||String(categories.find(c=>c.id===x.category_id)?.name||"").toLocaleLowerCase().includes(q);}).map(x=>'<div class="master-row"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+' · '+esc(categories.find(c=>c.id===x.category_id)?.name||"Uncategorised")+'</small></span><button type="button" data-toggle-item="'+x.id+'">'+(x.is_available?"Mark unavailable":"Make available")+'</button></div>').join("")||'<p class="muted">No matching menu items.</p>';
  optionList.innerHTML=options.map(x=>{const item=items.find(i=>i.id===x.menu_item_id);return '<div class="master-row"><span>'+esc(item?.name||"Menu item")+" · "+esc(x.option_type)+" · "+esc(x.name)+" <small>+"+money(x.price_delta_paise)+"</small></span><button type=\"button\" data-delete-option=\""+x.id+"\">Delete</button></div>";}).join("")||'<p class="muted">No variants or add-ons yet.</p>';
  table.innerHTML=tables.map(x=>'<div class="master-row"><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.section)+' · '+x.capacity+' seats · '+esc(x.status)+'</small></span><button type="button" data-delete-table="'+x.id+'">Delete</button></div>').join("")||'<p class="muted">No tables configured yet.</p>';
  const optionItem=$("[data-option-item]");optionItem.innerHTML=items.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("");
@@ -45,55 +45,27 @@ async function loadAdminLists(){
 }
 async function importAndroidCatalog(){
  const button=$("[data-import-android-catalog]");
- if(!restaurantId){message("Menu import needs an existing active restaurant membership. Sign-in and workspace access remain available; restaurant creation is not part of this workflow.",true);return;}
- button.disabled=true;button.textContent="Loading catalogue…";
+ button.disabled=true;button.textContent="Preparing download…";
  try{
   const response=await fetch("data/kushi-grand-menu-catalog.json",{cache:"no-store"});
   if(!response.ok)throw new Error("The Android menu catalogue could not be loaded.");
   const catalog=await response.json(),entries=Array.isArray(catalog.entries)?catalog.entries:[];
   if(!entries.length)throw new Error("The Android menu catalogue is empty.");
-  const categoryNames=[...new Set(entries.map(x=>x.category))];
-  const categoryRows=categoryNames.map((name,index)=>({restaurant_id:restaurantId,name,sort_order:index,is_active:true}));
-  const categoryWrite=await client.from("menu_categories").upsert(categoryRows,{onConflict:"restaurant_id,name",ignoreDuplicates:true});
-  if(categoryWrite.error)throw categoryWrite.error;
-  const categoryRead=await client.from("menu_categories").select("id,name").eq("restaurant_id",restaurantId);
-  if(categoryRead.error)throw categoryRead.error;
-  const categoryIds=new Map((categoryRead.data||[]).map(x=>[x.name,x.id]));
-  const rows=entries.map(x=>{
-   const name=String(x.name||"").replace(/\\s+/g," ").trim();
-   if(!name||name.length>120)throw new Error("Menu item name must contain 1–120 characters: "+(x.sourceId||"unknown catalogue item"));
-   const price=Number(x.priceRupees);
-   if(!Number.isFinite(price)||price<0)throw new Error("Invalid menu price for "+name);
-   return {
-   restaurant_id:restaurantId,
-   catalog_source_id:x.sourceId,
-   category_id:categoryIds.get(x.category)||null,
-   name,
-   price_paise:Math.round(price*100),
-   is_available:true,
-   is_vegetarian:x.vegetarian!==false,
-   source_page:x.sourcePage,
-   needs_review:true
-  };});
-  let inserted=0;
-  for(let i=0;i<rows.length;i+=75){
-   const result=await client.from("menu_items")
-    .upsert(rows.slice(i,i+75),{onConflict:"restaurant_id,catalog_source_id",ignoreDuplicates:true})
-    .select("id");
-   if(result.error)throw result.error;
-   inserted+=(result.data||[]).length;
-   button.textContent="Importing "+Math.min(i+75,rows.length)+" / "+rows.length+"…";
-  }
-  message("Android catalogue checked: "+entries.length+" entries across "+categoryNames.length+" categories; "+inserted+" new items imported. Existing catalogue items were left unchanged. Review all prices and GST before billing.");
-  await load();
- }catch(error){message(error.message||"Menu catalogue import failed.",true);}
- finally{button.disabled=false;button.textContent="Import Android menu catalogue";}
+  const blob=new Blob([JSON.stringify(catalog,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob),link=document.createElement("a");
+  link.href=url;link.download="funtastik-android-menu-catalog.json";
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  message("Downloaded the Android menu catalogue ("+entries.length+" items). No restaurant membership is required.");
+ }catch(error){message(error.message||"Catalogue download failed.",true);}
+ finally{button.disabled=false;button.textContent="Download Android menu catalogue";}
 }
 function init(){
  if(!client){message("Account service unavailable.",true);return;}
  restaurantId=root.dataset.restaurantId||"";
  const importButton=$("[data-import-android-catalog]");
  if(importButton)importButton.addEventListener("click",importAndroidCatalog);
+ const menuSearch=$("[data-menu-admin-search]");if(menuSearch)menuSearch.addEventListener("input",()=>{menuQuery=menuSearch.value;render();});
  if(!restaurantId){
   const context=$("[data-master-context]");
   if(context)context.hidden=false;
