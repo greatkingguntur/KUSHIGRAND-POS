@@ -30,7 +30,6 @@ function mount(){
   return "Available";
  }
  function renderAndroidTableViews(ts,ss,rs){
-  const filtered=ts.filter(x=>!activeFloor||x.section===activeFloor);
   const states=ts.map(tableState);
   const counts=[["Available",states.filter(x=>x==="Available").length],["Occupied",states.filter(x=>x==="Occupied").length],["Reserved",states.filter(x=>x==="Reserved").length],["Total",ts.length]];
   $("[data-table-status-summary]").innerHTML=counts.map(([label,count])=>'<div class="table-status-pill"><span>'+label+'</span><strong>'+count+'</strong></div>').join("");
@@ -38,6 +37,7 @@ function mount(){
   const floorSelect=$("[data-table-floor-filter]"),previous=floorSelect.value;
   floorSelect.innerHTML='<option value="">All floors</option>'+floors.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("");
   floorSelect.value=floors.includes(activeFloor)?activeFloor:(floors.includes(previous)?previous:"");activeFloor=floorSelect.value;
+  const filtered=ts.filter(x=>!activeFloor||(x.section||"Main")===activeFloor);
   const cards=filtered.map(x=>{
    const state=tableState(x),stateClass=state.toLowerCase();
    return '<article class="android-table-card"><header><span aria-hidden="true">'+(x.shape==="round"?"◯":"▰")+'</span><button type="button" class="table-card-actions" data-open-table-actions="'+x.id+'" aria-label="Table actions for '+esc(x.name)+'">⋮</button></header><strong class="table-name">'+esc(x.name)+'</strong><span>'+Number(x.capacity||0)+' seats · '+esc(x.section||"Main")+'</span><span class="table-state '+stateClass+'">'+state+'</span><small>'+((x.assigned_server_id)?"Server assigned":"No server assigned")+(x.merge_group_id?" · Merged":"")+'</small></article>';
@@ -49,7 +49,7 @@ function mount(){
    return '<button type="button" class="android-floor-table" data-floor-table="'+x.id+'" style="left:'+left+'%;top:'+top+'%"><strong>'+esc(x.name)+'</strong><br><small>'+esc(tableState(x))+' · '+Number(x.capacity||0)+' seats</small></button>';
   }).join("")||'<p class="muted" style="padding:18px">Add tables to place them on the floor plan.</p>';
   $("[data-android-reservations]").innerHTML=(rs||[]).map(x=>'<div class="android-reservation-row"><span><strong>'+esc(x.guest_name)+'</strong><small>'+Number(x.party_size)+' guests · '+new Date(x.reservation_at).toLocaleString("en-IN")+'</small></span><b>'+esc(x.status)+'</b></div>').join("")||'<p class="muted">No upcoming reservations.</p>';
-  $("[data-android-table-grid]").querySelectorAll("[data-open-table-actions]").forEach(button=>button.onclick=()=>{const old=$("[data-tableops-list] [data-table-id='"+button.dataset.openTableActions+"'][data-table-action='edit']");if(old){old.closest("details")?.setAttribute("open","");old.scrollIntoView({behavior:"smooth",block:"center"});}});
+  $("[data-android-table-grid]").querySelectorAll("[data-open-table-actions]").forEach(button=>button.onclick=()=>{const old=$("[data-tableops-list] [data-table-id='"+button.dataset.openTableActions+"'][data-table-action='edit']");if(old){const advanced=old.closest(".table-admin-advanced");if(advanced)advanced.open=true;old.closest("details")?.setAttribute("open","");old.scrollIntoView({behavior:"smooth",block:"center"});}});
   floor.querySelectorAll("[data-floor-table]").forEach(button=>{
    let startX=0,startY=0,dragging=false;
    button.onpointerdown=e=>{dragging=true;startX=e.clientX;startY=e.clientY;button.setPointerCapture(e.pointerId);};
