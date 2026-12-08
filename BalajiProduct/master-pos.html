@@ -52,6 +52,13 @@ header nav a:hover,header nav a:focus-visible{background:#263b55;border-color:va
  header nav a{min-width:0;min-height:58px;padding:10px 4px;font-size:clamp(.78rem,3.2vw,.95rem);border-radius:11px}
 }
 @media(max-width:360px){header nav{gap:4px}header nav a{font-size:.74rem;padding:8px 2px}}
+/* Keep catalogue card content-sized; make long category lists independently scrollable. */
+.master-operations-grid>.android-catalog-card{align-self:start;height:fit-content;min-height:0;max-height:none}
+.master-operations-grid>[data-category-list]{min-width:0;max-height:min(68vh,620px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding-right:6px;scrollbar-gutter:stable}
+.master-operations-grid>[data-category-list]::-webkit-scrollbar{width:8px}
+.master-operations-grid>[data-category-list]::-webkit-scrollbar-thumb{background:#52647d;border-radius:8px}
+.master-operations-grid>[data-category-list]::-webkit-scrollbar-track{background:#101827;border-radius:8px}
+@media(max-width:640px){.master-operations-grid>[data-category-list]{max-height:58vh}}
 </style></head><body>
 <header class="master-appbar"><div class="wrap"><a class="brand" href="index.html"><span class="brand-text">🍴 Funtastik POS™</span></a><nav><a href="dashboard.html">Dashboard</a><a href="billing-pos.html">Billing</a><a href="waiter-pos.html">Waiter</a><a href="kitchen-pos.html">Kitchen</a></nav></div></header>
 <main class="wrap master-content" data-pos-workspace="master"><section class="card" data-workspace-access-message role="status" aria-live="polite" hidden>Checking your Funtastik POS access…</section><section data-workspace-content hidden>
