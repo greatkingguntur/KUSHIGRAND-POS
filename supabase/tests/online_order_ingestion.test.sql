@@ -31,8 +31,13 @@ select ok(
   'ingestion RPC executes with a controlled security-definer context'
 );
 select ok(
-  (select proconfig @> array['search_path='] from pg_proc where oid =
-    'public.ingest_online_order(uuid,uuid,text,text,text,text,jsonb,jsonb)'::regprocedure),
+  exists (
+    select 1 from pg_proc p,
+      lateral unnest(coalesce(p.proconfig, array[]::text[])) setting
+    where p.oid = 'public.ingest_online_order(uuid,uuid,text,text,text,text,jsonb,jsonb)'::regprocedure
+      and setting like 'search_path=%'
+      and trim(both '"' from substring(setting from position('=' in setting) + 1)) = ''
+  ),
   'ingestion RPC pins an empty search path'
 );
 select ok(
