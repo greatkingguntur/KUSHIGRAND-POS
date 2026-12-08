@@ -32,8 +32,10 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
  const availability=el("div","Choose a room and dates to check availability.","notice");
  const submit=el("button","Create reservation");submit.type="submit";
  form.append(field("Room",room),field("Check-in",checkIn),field("Check-out",checkOut),field("Guests (select multiple)",guests),field("Primary guest",primary),field("Advance amount (₹)",advance),field("Advance collected by",paymentMode),field("Special requests",requests),availability,submit);formCard.append(form);section.append(formCard);
- const listCard=el("div",undefined,"workspace");listCard.append(el("h2","Reservation calendar and bookings"));const list=el("div");listCard.append(list);section.append(listCard);master.after(section);
- const state={rooms:[],guestRows:[],reservations:[],disposed:false,loading:false};
+ const listCard=el("div",undefined,"workspace");
+ const calendarHeading=el("div",undefined,"row between");const monthLabel=el("h2","Reservation calendar");const monthActions=el("div",undefined,"row");const previousMonth=el("button","Previous","secondary");previousMonth.type="button";const nextMonth=el("button","Next","secondary");nextMonth.type="button";monthActions.append(previousMonth,monthLabel,nextMonth);calendarHeading.append(el("span",""),monthActions);listCard.append(calendarHeading);
+ const calendar=el("div");calendar.style.display="grid";calendar.style.gridTemplateColumns="repeat(7,minmax(0,1fr))";calendar.style.gap="6px";listCard.append(calendar,el("h2","Bookings"));const list=el("div");listCard.append(list);section.append(listCard);master.after(section);
+ const state={rooms:[],guestRows:[],reservations:[],disposed:false,loading:false,month:new Date(new Date().getFullYear(),new Date().getMonth(),1)};
  const setMessage=(text,type="notice")=>{message.className=type;message.textContent=text;};
  const invoke=async(name,body)=>{const {data,error}=await client.functions.invoke(name,{body:{restaurant_id:restaurant.id,...body}});if(error)throw error;if(!data)throw new Error("The Hospitality service returned no data.");if(data.error)throw new Error(data.error);return data;};
  const updatePrimary=()=>{const chosen=[...guests.selectedOptions].map(o=>o.value);const old=primary.value;primary.replaceChildren();for(const id of chosen){const g=state.guestRows.find(x=>x.id===id);if(g)primary.append(new Option(g.full_name,id));}if(chosen.includes(old))primary.value=old;};
@@ -44,6 +46,20 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
   catch(error){availability.className="error";availability.textContent=error.message||"Unable to check room availability.";}
  };
  const render=()=>{
+ const render=()=>{
+  calendar.replaceChildren();
+  monthLabel.textContent=state.month.toLocaleDateString(undefined,{month:"long",year:"numeric"});
+  for(const weekday of ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"]){const cell=el("div",weekday,"muted");cell.style.textAlign="center";cell.style.fontWeight="700";calendar.append(cell);}
+  const firstDay=new Date(state.month.getFullYear(),state.month.getMonth(),1).getDay();
+  const daysInMonth=new Date(state.month.getFullYear(),state.month.getMonth()+1,0).getDate();
+  for(let i=0;i<firstDay;i++){const blank=el("div");blank.style.minHeight="72px";calendar.append(blank);}
+  for(let day=1;day<=daysInMonth;day++){
+   const date=new Date(state.month.getFullYear(),state.month.getMonth(),day);
+   const dayReservations=state.reservations.filter(r=>{const start=new Date(r.check_in_at),end=new Date(r.check_out_at);return date>=new Date(start.getFullYear(),start.getMonth(),start.getDate())&&date<new Date(end.getFullYear(),end.getMonth(),end.getDate());});
+   const cell=el("button",undefined,"secondary");cell.type="button";cell.style.minHeight="72px";cell.style.padding="7px";cell.style.display="flex";cell.style.flexDirection="column";cell.style.alignItems="flex-start";cell.style.justifyContent="space-between";cell.append(el("strong",String(day)),el("span",dayReservations.length?dayReservations.length+" booking(s)":"—","muted"));
+   cell.addEventListener("click",()=>{from.value=new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,10);to.value=from.value;void loadReservations();});
+   calendar.append(cell);
+  }
   list.replaceChildren();
   if(!state.reservations.length){list.append(el("p","No reservations found for this period.","muted"));return;}
   for(const reservation of state.reservations){
@@ -80,6 +96,8 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
   guests.replaceChildren();for(const g of state.guestRows)guests.append(new Option(g.full_name+(g.mobile_number?" · "+g.mobile_number:""),g.id));
   updatePrimary();
  };
+ previousMonth.addEventListener("click",()=>{state.month=new Date(state.month.getFullYear(),state.month.getMonth()-1,1);from.value=new Date(state.month.getFullYear(),state.month.getMonth(),1).toISOString().slice(0,10);to.value=new Date(state.month.getFullYear(),state.month.getMonth()+1,0).toISOString().slice(0,10);void loadReservations();});
+ nextMonth.addEventListener("click",()=>{state.month=new Date(state.month.getFullYear(),state.month.getMonth()+1,1);from.value=new Date(state.month.getFullYear(),state.month.getMonth(),1).toISOString().slice(0,10);to.value=new Date(state.month.getFullYear(),state.month.getMonth()+1,0).toISOString().slice(0,10);void loadReservations();});
  tile.addEventListener("click",async()=>{section.classList.remove("hidden");master.classList.add("hidden");if(!state.rooms.length&&!state.guestRows.length){try{setMessage("Loading rooms and guests…");await loadReferenceData();await loadReservations();}catch(error){setMessage(error.message||"Unable to load Hospitality data.","error");}}});
  close.addEventListener("click",()=>{section.classList.add("hidden");master.classList.remove("hidden");});
  refresh.addEventListener("click",async()=>{try{await loadReferenceData();await loadReservations();}catch(error){setMessage(error.message,"error");}});
