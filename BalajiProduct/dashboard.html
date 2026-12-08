@@ -11,7 +11,7 @@
 .workspace-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 22px}
 .workspace-tile{display:flex;flex-direction:column;justify-content:space-between;gap:18px;min-height:138px;padding:20px;background:linear-gradient(145deg,var(--panel),#17263a);border:1px solid var(--line);border-radius:17px;color:var(--text);text-decoration:none;transition:transform .15s,border-color .15s}
 .workspace-tile:hover,.workspace-tile:focus-visible{transform:translateY(-2px);border-color:var(--accent);outline-offset:3px}
-.workspace-tile .tile-icon{font-size:1.7rem}.workspace-tile strong{font-size:1.18rem}.workspace-tile span:last-child{color:var(--accent);font-weight:800}
+.workspace-tile .tile-icon{font-size:1.7rem}.workspace-tile.hospitality-tile{border-color:#9b783d;background:linear-gradient(145deg,#282a31,#322b20)}.workspace-tile.hospitality-tile .tile-lock{color:#e7bd69;font-size:.82rem;font-weight:750}.workspace-tile strong{font-size:1.18rem}.workspace-tile span:last-child{color:var(--accent);font-weight:800}
 .overview{margin-top:24px}.section-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.section-heading h1{margin:0;font-size:1.55rem}.section-heading p{margin:5px 0 0;color:var(--muted)}
 .restaurant-name{color:var(--muted);font-size:.92rem}
 .metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
@@ -41,7 +41,7 @@ footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin
 <a class="workspace-tile" href="master-pos.html"><span class="tile-icon">⚙️</span><strong>Master POS</strong><span>Open workspace →</span></a>
 <a class="workspace-tile" href="billing-pos.html"><span class="tile-icon">🧾</span><strong>Billing POS</strong><span>Open workspace →</span></a>
 <a class="workspace-tile" href="waiter-pos.html"><span class="tile-icon">🍽️</span><strong>Waiter POS</strong><span>Open workspace →</span></a>
-<a class="workspace-tile" href="kitchen-pos.html"><span class="tile-icon">👨‍🍳</span><strong>Kitchen POS</strong><span>Open workspace →</span></a>
+<a class="workspace-tile" href="kitchen-pos.html"><span class="tile-icon">👨‍🍳</span><strong>Kitchen POS</strong><span>Open workspace →</span></a>\n<a class="workspace-tile hospitality-tile" href="hospitality.html" aria-label="Funtastik Hospitality Management, activation required"><span class="tile-icon">🏨</span><strong>Funtastik Hospitality Management</strong><span class="tile-lock" data-hospitality-tile-status>🔒 Activation required</span></a>
 </nav>
 <p class="dash-message" data-dashboard-message role="status" aria-live="polite" hidden></p>
 <section class="overview" aria-label="Restaurant overview">
