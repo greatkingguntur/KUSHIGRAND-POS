@@ -40,7 +40,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | 16 Permissions | 8 | 0 | 0 | 8 | 0 |
 | 17 UI/UX | 10 | 0 | 0 | 10 | 0 |
 | 18 Testing/delivery | 15 | 0 | 0 | 15 | 0 |
-| **Total** | **190** | **0** | **0** | **190** | **0** |
+| **Total** | **200** | **0** | **0** | **200** | **0** |
 
 ## 01 — Room Management
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
