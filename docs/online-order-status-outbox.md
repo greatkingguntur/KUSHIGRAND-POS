@@ -23,5 +23,6 @@ selected partner's approved sandbox documentation is available. A provider worke
 must not send an action the configured partner/outlet does not support.
 
 Worker RPCs are service-role-only. Never expose the service-role key in the
-browser. Use a stable worker identifier and only complete jobs leased to that
-worker.
+browser. Use a unique worker-instance identifier for each active worker lease and only
+complete jobs leased to that exact identifier. Do not reuse an identifier across
+concurrent worker instances.
