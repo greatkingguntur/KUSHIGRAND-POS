@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(16);
 select has_table('public','hospitality_access_requests','Hospitality access requests table exists');
 select has_table('public','hospitality_entitlements','Hospitality entitlement table exists');
 select has_table('public','hospitality_entitlement_events','Hospitality entitlement audit table exists');
@@ -12,5 +12,9 @@ select ok(not has_table_privilege('authenticated','public.hospitality_entitlemen
 select ok(has_function_privilege('authenticated','public.restaurant_has_hospitality_entitlement(uuid)','EXECUTE'),'authenticated clients can check own tenant entitlement');
 select ok(not has_function_privilege('anon','public.restaurant_has_hospitality_entitlement(uuid)','EXECUTE'),'anonymous clients cannot check Hospitality entitlement');
 select ok(has_function_privilege('service_role','public.restaurant_has_hospitality_entitlement(uuid)','EXECUTE'),'trusted backend can check Hospitality entitlement');
+select ok(not has_function_privilege('authenticated','public.request_hospitality_access(uuid,uuid,text)','EXECUTE'),'clients cannot call privileged request writer directly');
+select ok(has_function_privilege('service_role','public.request_hospitality_access(uuid,uuid,text)','EXECUTE'),'trusted backend can create audited requests');
+select ok(not has_function_privilege('authenticated','public.admin_set_hospitality_entitlement(uuid,uuid,text,uuid,text,text,bigint,integer,text)','EXECUTE'),'clients cannot activate or revoke Hospitality');
+select ok(has_function_privilege('service_role','public.admin_set_hospitality_entitlement(uuid,uuid,text,uuid,text,text,bigint,integer,text)','EXECUTE'),'trusted backend can perform audited admin transitions');
 select * from finish();
 rollback;
