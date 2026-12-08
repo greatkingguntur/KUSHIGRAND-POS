@@ -3,6 +3,7 @@ import { callHospitalityReservations } from "./hospitality-reservation-api.js";
 const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
 const field=(labelText,control)=>{const wrap=el("label",undefined,"field");wrap.append(el("span",labelText),control);return wrap;};
 const dateValue=(date)=>{const d=new Date(date);return Number.isNaN(d.valueOf())?"—":d.toLocaleString();};
+const toLocalInput=(value)=>{const d=new Date(value);if(Number.isNaN(d.valueOf()))return "";const local=new Date(d.getTime()-d.getTimezoneOffset()*60000);return local.toISOString().slice(0,16);};
 const money=(paise)=>"₹"+(Number(paise||0)/100).toFixed(2);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -49,8 +50,21 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
    const card=el("article",undefined,"restaurant"),details=el("div"),roomRow=state.rooms.find(x=>x.id===reservation.room_id),guest=state.guestRows.find(x=>x.id===reservation.primary_guest_id);
    details.append(el("strong",reservation.booking_reference+" · Room "+(roomRow?.room_number||"—")),el("div",dateValue(reservation.check_in_at)+" → "+dateValue(reservation.check_out_at),"muted"),el("div",(guest?.full_name||"Guest")+" · "+reservation.guest_count+" guest(s) · "+reservation.status.replaceAll("_"," "),"muted"),el("div",money(reservation.advance_amount_paise)+" advance · "+(reservation.advance_payment_mode||"not recorded"),"muted"));
    const actions=el("div",undefined,"row");
-   if(["pending","confirmed"].includes(reservation.status)){const cancel=el("button","Cancel","secondary");cancel.type="button";cancel.addEventListener("click",async()=>{if(!window.confirm("Cancel reservation "+reservation.booking_reference+"?"))return;cancel.disabled=true;try{await callHospitalityReservations({client,restaurantId:restaurant.id,action:"cancel",reservation_id:reservation.id,reason:"Cancelled from Web POS"});setMessage("Reservation cancelled.","success");await loadReservations();}catch(error){setMessage(error.message,"error");}finally{cancel.disabled=false;}});actions.append(cancel);}
-   card.append(details,actions);list.append(card);
+   if(["pending","confirmed"].includes(reservation.status)){
+    const edit=el("button","Reschedule","secondary");edit.type="button";
+    const editForm=el("form",undefined,"row");editForm.classList.add("hidden");
+    const roomSelect=document.createElement("select");for(const r of state.rooms)roomSelect.append(new Option("Room "+r.room_number,r.id));roomSelect.value=reservation.room_id;
+    const start=document.createElement("input");start.type="datetime-local";start.required=true;start.value=toLocalInput(reservation.check_in_at);
+    const end=document.createElement("input");end.type="datetime-local";end.required=true;end.value=toLocalInput(reservation.check_out_at);
+    const save=el("button","Save changes");save.type="submit";const discard=el("button","Discard","secondary");discard.type="button";
+    editForm.append(field("Room",roomSelect),field("Check-in",start),field("Check-out",end),save,discard);
+    edit.addEventListener("click",()=>editForm.classList.toggle("hidden"));
+    discard.addEventListener("click",()=>editForm.classList.add("hidden"));
+    editForm.addEventListener("submit",async event=>{event.preventDefault();save.disabled=true;try{await callHospitalityReservations({client,restaurantId:restaurant.id,action:"update",reservation_id:reservation.id,room_id:roomSelect.value,check_in_at:new Date(start.value).toISOString(),check_out_at:new Date(end.value).toISOString()});setMessage("Reservation updated after availability revalidation.","success");await loadReservations();}catch(error){setMessage(error.message||"Unable to update reservation.","error");}finally{save.disabled=false;}});
+    const cancel=el("button","Cancel","secondary");cancel.type="button";cancel.addEventListener("click",async()=>{if(!window.confirm("Cancel reservation "+reservation.booking_reference+"?"))return;cancel.disabled=true;try{await callHospitalityReservations({client,restaurantId:restaurant.id,action:"cancel",reservation_id:reservation.id,reason:"Cancelled from Web POS"});setMessage("Reservation cancelled.","success");await loadReservations();}catch(error){setMessage(error.message,"error");}finally{cancel.disabled=false;}});
+    actions.append(edit,cancel);card.append(details,actions,editForm);
+   } else card.append(details);
+   list.append(card);
   }
  };
  const loadReservations=async()=>{
