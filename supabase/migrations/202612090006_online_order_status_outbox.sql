@@ -9,6 +9,10 @@ alter table public.online_order_outbox
   add column if not exists last_attempt_at timestamptz,
   add column if not exists completed_at timestamptz;
 
+create unique index if not exists online_order_outbox_one_pending_status_per_order_uidx
+  on public.online_order_outbox(restaurant_id,order_id)
+  where action='update_order_status' and delivery_status in ('pending','processing','retrying');
+
 create index if not exists online_order_outbox_claim_idx
   on public.online_order_outbox(next_attempt_at, created_at)
   where delivery_status in ('pending','retrying');
@@ -48,6 +52,21 @@ begin
     raise exception 'Online order not found' using errcode = 'P0002';
   end if;
 
+  v_key := 'online-order:' || p_order_id::text || ':status:' || p_target_status;
+  select q.id into v_outbox_id from public.online_order_outbox q
+   where q.restaurant_id=p_restaurant_id and q.idempotency_key=v_key;
+  if v_outbox_id is not null then
+    return v_outbox_id;
+  end if;
+  if exists (
+    select 1 from public.online_order_outbox q
+     where q.restaurant_id=p_restaurant_id and q.order_id=p_order_id
+       and q.action='update_order_status'
+       and q.delivery_status in ('pending','processing','retrying')
+  ) then
+    raise exception 'Another marketplace status update is awaiting confirmation' using errcode='55000';
+  end if;
+
   v_allowed := case v_order.order_status
     when 'received' then p_target_status in ('accepted','rejected','cancelled')
     when 'accepted' then p_target_status in ('preparing','cancelled')
@@ -61,7 +80,6 @@ begin
       v_order.order_status, p_target_status using errcode = '55000';
   end if;
 
-  v_key := 'online-order:' || p_order_id::text || ':status:' || p_target_status;
   insert into public.online_order_outbox(
     restaurant_id, order_id, channel, action, idempotency_key, payload
   ) values (
