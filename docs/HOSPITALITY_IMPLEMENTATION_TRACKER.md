@@ -36,11 +36,11 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | 12 Waiter integration | 8 | 0 | 0 | 8 | 0 |
 | 13 Dashboard | 12 | 0 | 0 | 12 | 0 |
 | 14 Reports | 13 | 0 | 0 | 13 | 0 |
-| 15 Backend | 17 | 0 | 0 | 17 | 0 |
+| 15 Backend | 17 | 0 | 3 | 14 | 0 |
 | 16 Permissions | 8 | 0 | 0 | 8 | 0 |
-| 17 UI/UX | 10 | 0 | 0 | 10 | 0 |
+| 17 UI/UX | 10 | 0 | 1 | 9 | 0 |
 | 18 Testing/delivery | 15 | 0 | 0 | 15 | 0 |
-| **Total** | **200** | **0** | **0** | **200** | **0** |
+| **Operational total** | **200** | **0** | **4** | **196** | **0** |\n\nCommercial entitlement requirements: 10 total — 0 implemented, 9 in progress, 1 not implemented. **Combined total: 210 requirements — 0 implemented, 13 in progress, 197 not implemented.**
 
 ## 01 — Room Management
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
@@ -263,9 +263,9 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | DB-10 | Create web_pos_event_packages | NOT IMPLEMENTED | — |
 | DB-11 | Create web_pos_event_orders | NOT IMPLEMENTED | — |
 | DB-12 | Create web_pos_housekeeping | NOT IMPLEMENTED | — |
-| DB-13 | Enforce tenant isolation and RLS on all Hospitality tables/views/functions | NOT IMPLEMENTED | — |
-| DB-14 | Enforce server-side role/entitlement authorization and validation | NOT IMPLEMENTED | — |
-| DB-15 | Add secure transactional RPCs and audit history | NOT IMPLEMENTED | — |
+| DB-13 | Enforce tenant isolation and RLS on all Hospitality tables/views/functions | IN PROGRESS | PR #396 starts with request/entitlement tables; all operational tables remain future work |
+| DB-14 | Enforce server-side role/entitlement authorization and validation | IN PROGRESS | PR #396 adds owner/admin API authorization and tenant entitlement predicate; role matrix remains future work |
+| DB-15 | Add secure transactional RPCs and audit history | IN PROGRESS | PR #396 adds atomic request/admin transition RPCs and entitlement event ledger |
 | DB-16 | Add foreign keys, uniqueness constraints and query indexes | NOT IMPLEMENTED | — |
 | DB-17 | Prevent duplicate charges, booking overlaps and invalid timezone/date transitions; provide ordered reversible-safe migrations | NOT IMPLEMENTED | — |
 
@@ -285,7 +285,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
 | UX-01 | Follow existing Funtastik POS visual design | NOT IMPLEMENTED | — |
-| UX-02 | Give each Hospitality module its own dedicated page | NOT IMPLEMENTED | — |
+| UX-02 | Give each Hospitality module its own dedicated page | IN PROGRESS | PR #397 adds dedicated Hospitality access page; operational module pages remain future work |
 | UX-03 | Tile navigation opens only the selected module, not all modules together | NOT IMPLEMENTED | — |
 | UX-04 | Responsive laptop layout | NOT IMPLEMENTED | — |
 | UX-05 | Responsive tablet and mobile layouts | NOT IMPLEMENTED | — |
