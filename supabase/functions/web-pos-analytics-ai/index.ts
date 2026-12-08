@@ -26,7 +26,6 @@ Deno.serve(async(req:Request)=>{
   admin.from("web_pos_recipe_components").select("menu_item_id,quantity_per_menu_unit_milli,ingredient_id").eq("restaurant_id",rid)
  ]);
  for(const r of [payments,items,ingredients,recipes])if(r.error){console.error("Analytics query failed",r.error);return json(500,{error:"analytics_data_unavailable"});}
- const paidIds=new Set((payments.data||[]).map((p:any)=>p.order_id));
  const orderIds=[...new Set((payments.data||[]).map((p:any)=>p.order_id))];
  const {data:orders,error:orderError}=await admin.from("restaurant_orders").select("id,total_paise").eq("restaurant_id",rid).in("id",orderIds.length?orderIds:["00000000-0000-0000-0000-000000000000"]);
  if(orderError)return json(500,{error:"order_totals_unavailable"});
