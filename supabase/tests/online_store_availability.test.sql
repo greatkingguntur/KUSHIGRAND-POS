@@ -1,0 +1,13 @@
+begin;
+select plan(9);
+select has_table('public','online_store_availability','store availability state exists');
+select ok((select relrowsecurity from pg_class where oid='public.online_store_availability'::regclass),'store availability enforces RLS');
+select ok(has_function_privilege('authenticated','public.request_online_store_availability(uuid,uuid,boolean)','EXECUTE'),'authenticated callers can use guarded store availability RPC');
+select ok(not has_function_privilege('anon','public.request_online_store_availability(uuid,uuid,boolean)','EXECUTE'),'anonymous callers cannot change store availability');
+select ok((select prosecdef from pg_proc where oid='public.request_online_store_availability(uuid,uuid,boolean)'::regprocedure),'store availability RPC uses controlled security-definer execution');
+select ok(exists(select 1 from pg_trigger where tgname='online_store_availability_outbox_result' and not tgisinternal),'outbox result updates confirmed store availability');
+select ok(exists(select 1 from pg_constraint where conrelid='public.online_store_availability'::regclass and contype='u'),'one availability state exists per outlet and restaurant');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='online_store_availability_status_idx'),'store availability sync state is indexed');
+select ok((select is_nullable='YES' from information_schema.columns where table_schema='public' and table_name='online_order_outbox' and column_name='order_id'),'store availability outbox commands do not require an order');
+select * from finish();
+rollback;
