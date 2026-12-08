@@ -35,6 +35,12 @@
 #billing-cart input,#billing-cart select{background:white;color:#172b25;border-color:#c2cec8}
 @media(max-width:760px){.billing-step{padding:12px 9px;min-height:76px}.menu-product{min-height:175px;padding:13px;border-radius:18px}.menu-product h3{font-size:.98rem}}
 @media(min-width:761px){.menu-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Whole menu card is an add-to-cart target. */
+.menu-product{cursor:pointer;transition:transform .12s ease,box-shadow .12s ease;}
+.menu-product:active{transform:scale(.985);}
+.menu-product:focus-visible{outline:3px solid var(--accent,#16866d);outline-offset:3px;}
+.menu-product .add-product{pointer-events:auto;}
 </style></head><body>
 <header class="wrap"><a class="brand" href="index.html">Funtastik POS</a><nav><a href="master-pos.html">Master</a><a href="waiter-pos.html">Waiter</a><a href="kitchen-pos.html">Kitchen</a><a href="dashboard.html">Dashboard</a></nav></header>
 <main class="wrap" data-pos-workspace="billing">
