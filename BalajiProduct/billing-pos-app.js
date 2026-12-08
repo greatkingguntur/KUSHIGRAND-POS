@@ -23,8 +23,13 @@ function renderCart(){
  const el=$("[data-cart-lines]");el.innerHTML=cart.map(x=>'<div class="cart-line"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+'</small></span><span class="qty-controls"><button type="button" data-minus="'+x.id+'">−</button><b>'+x.quantity+'</b><button type="button" data-plus="'+x.id+'">+</button></span><strong>'+money(x.quantity*x.price_paise)+'</strong></div>').join("")||'<p class="muted">No items added yet.</p>';
  el.querySelectorAll("[data-minus]").forEach(b=>b.onclick=()=>{const x=cart.find(x=>x.id===b.dataset.minus);if(x){x.quantity--;if(x.quantity<=0)cart=cart.filter(y=>y.id!==x.id);renderCart();}});
  el.querySelectorAll("[data-plus]").forEach(b=>b.onclick=()=>{const x=cart.find(x=>x.id===b.dataset.plus);if(x)x.quantity++;renderCart();});
- $("[data-cart-count]").textContent=cart.reduce((n,x)=>n+x.quantity,0);
- $("[data-cart-subtotal]").textContent=money(cart.reduce((n,x)=>n+x.quantity*x.price_paise,0));
+ const count=cart.reduce((n,x)=>n+x.quantity,0),total=cart.reduce((n,x)=>n+x.quantity*x.price_paise,0);
+ $("[data-cart-count]").textContent=count;
+ if($("[data-cart-count-label]"))$("[data-cart-count-label]").textContent=count+" items";
+ $("[data-cart-subtotal]").textContent=money(total);
+ if($("[data-cart-total]"))$("[data-cart-total]").textContent=money(total);
+ const place=$("[data-create-billing-order]");if(place)place.disabled=count===0||(orderType==="dine_in"&&!$("[data-billing-table]").value);
+ const empty=$("[data-table-empty]");if(empty)empty.hidden=tables.length>0;
 }
 async function loadMenu(){
  const [m,c,t]=await Promise.all([
