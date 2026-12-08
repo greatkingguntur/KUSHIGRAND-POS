@@ -102,7 +102,7 @@ begin
      or p_primary_guest_id is null or not (p_primary_guest_id = any(p_guest_ids)) then
     raise exception 'invalid_reservation_guests' using errcode='22023';
   end if;
-  if (select count(distinct g) from unnest(p_guest_ids) g) <> array_length(p_guest_ids,1) then
+  if (select count(distinct guest_id) from unnest(p_guest_ids) as guest_id) <> array_length(p_guest_ids,1) then
     raise exception 'duplicate_reservation_guest' using errcode='22023';
   end if;
 
@@ -141,7 +141,7 @@ begin
   ) returning * into v_reservation;
 
   insert into public.hospitality_reservation_guests(restaurant_id,reservation_id,guest_id,is_primary)
-  select p_restaurant_id,v_reservation.id,g,g=p_primary_guest_id from unnest(p_guest_ids) g;
+  select p_restaurant_id,v_reservation.id,guest_id,guest_id=p_primary_guest_id from unnest(p_guest_ids) as guest_id;
 
   return v_reservation;
 end;
@@ -172,8 +172,14 @@ begin
   if not found or v_current.status not in ('pending','confirmed') then
     raise exception 'reservation_not_modifiable' using errcode='P0001';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended(v_current.room_id::text,0));
-  if p_room_id <> v_current.room_id then
+  -- Acquire both room locks in a stable order to avoid cross-room move deadlocks.
+  if p_room_id = v_current.room_id then
+    perform pg_advisory_xact_lock(hashtextextended(p_room_id::text,0));
+  elsif p_room_id::text < v_current.room_id::text then
+    perform pg_advisory_xact_lock(hashtextextended(p_room_id::text,0));
+    perform pg_advisory_xact_lock(hashtextextended(v_current.room_id::text,0));
+  else
+    perform pg_advisory_xact_lock(hashtextextended(v_current.room_id::text,0));
     perform pg_advisory_xact_lock(hashtextextended(p_room_id::text,0));
   end if;
   select * into v_room from public.hospitality_rooms
