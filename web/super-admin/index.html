@@ -104,17 +104,17 @@ async function loadHospitalityRequests(){
  hospitalityRequests=data.requests||[];
  $('hospitalityRequestsBody').innerHTML=hospitalityRequests.length?hospitalityRequests.map(r=>{
   const name=r.restaurants?.name||r.restaurant_id;
-  const ent=(r.hospitality_entitlements||[])[0];
-  return '<tr><td><strong>'+esc(name)+'</strong><span class="hint">'+esc(r.restaurant_id)+'</span></td><td>'+date(r.created_at)+'</td><td>'+esc(r.customer_note||'—')+'</td><td><span class="pill '+esc(r.status)+'">'+esc(r.status)+'</span><br><span class="hint">'+esc(ent?.status||'not activated')+'</span></td><td><div class="actions">'+(r.status==='pending'?'<button data-hosp-activate="'+esc(r.restaurant_id)+'" data-request-id="'+esc(r.id)+'">Verify & activate</button><button class="danger" data-hosp-reject="'+esc(r.restaurant_id)+'" data-request-id="'+esc(r.id)+'">Reject</button>':'')+(ent?.status==='active'?'<button class="danger" data-hosp-suspend="'+esc(r.restaurant_id)+'">Suspend</button>':'')+'</div></td></tr>';
+  const relation=r.hospitality_entitlements;const ent=Array.isArray(relation)?relation[0]:relation;
+  return '<tr><td><strong>'+esc(name)+'</strong><span class="hint">'+esc(r.restaurant_id)+'</span></td><td>'+date(r.created_at)+'</td><td>'+esc(r.customer_note||'—')+'</td><td><span class="pill '+esc(r.status)+'">'+esc(r.status)+'</span><br><span class="hint">'+esc(ent?.status||'not activated')+'</span></td><td><div class="actions">'+(r.status==='pending'?'<button data-hosp-activate="'+esc(r.restaurant_id)+'" data-request-id="'+esc(r.id)+'">Verify & activate</button><button class="danger" data-hosp-reject="'+esc(r.restaurant_id)+'" data-request-id="'+esc(r.id)+'">Reject</button>':'')+(ent?.status==='active'?'<button class="danger" data-hosp-suspend="'+esc(r.restaurant_id)+'">Suspend</button><button class="danger" data-hosp-revoke="'+esc(r.restaurant_id)+'">Revoke</button>':'')+'</div></td></tr>';
  }).join(''):'<tr><td colspan="5" class="empty">No Hospitality activation requests.</td></tr>';
 }
 $('refreshHospitality').onclick=()=>loadHospitalityRequests().catch(e=>message(e.message,'error'));
 $('hospitalityRequestsBody').onclick=e=>{
- const b=e.target.closest('button[data-hosp-activate],button[data-hosp-reject],button[data-hosp-suspend]');if(!b)return;
+ const b=e.target.closest('button[data-hosp-activate],button[data-hosp-reject],button[data-hosp-suspend],button[data-hosp-revoke]');if(!b)return;
  if(b.dataset.hospActivate){$('hospitalityRestaurantId').value=b.dataset.hospActivate;$('hospitalityRequestId').value=b.dataset.requestId;$('hospitalityPaymentReference').focus();return;}
- const action=b.dataset.hospReject?'admin_reject':'admin_suspend';
+ const action=b.dataset.hospReject?'admin_reject':b.dataset.hospRevoke?'admin_revoke':'admin_suspend';
  if(!confirm('Confirm '+(action==='admin_reject'?'rejection':'suspension')+' of Hospitality access?'))return;
- invoke('hospitality-access',{action,restaurant_id:b.dataset.hospReject||b.dataset.hospSuspend,request_id:b.dataset.requestId||null,admin_note:prompt('Reason (optional):')||''}).then(()=>{message('Hospitality access updated');return loadHospitalityRequests()}).catch(e=>message(e.message,'error'));
+ invoke('hospitality-access',{action,restaurant_id:b.dataset.hospReject||b.dataset.hospSuspend||b.dataset.hospRevoke,request_id:b.dataset.requestId||null,admin_note:prompt('Reason (optional):')||''}).then(()=>{message('Hospitality access updated');return loadHospitalityRequests()}).catch(e=>message(e.message,'error'));
 };
 $('hospitalityActivationForm').onsubmit=async e=>{
  e.preventDefault();
