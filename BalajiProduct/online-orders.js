@@ -93,6 +93,38 @@ async function loadSetup(){
  $("[data-mapping-connection]").innerHTML='<option value="">Select outlet</option>'+connections.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.channel+" · "+(c.display_name||c.external_outlet_id))+'</option>').join("");
  $("[data-local-menu-item]").innerHTML='<option value="">Select menu item</option>'+menu.map(i=>'<option value="'+esc(i.id)+'">'+esc(i.name)+'</option>').join("");
 }
+async function loadSettlementReconciliation(){
+ const panel=$("[data-settlement-panel]");
+ if(!panel)return;
+ if(!["owner","manager"].includes(root.dataset.membershipRole)){
+  panel.hidden=true;return;
+ }
+ panel.hidden=false;
+ const body=$("[data-settlement-lines]");
+ body.innerHTML='<tr><td colspan="8">Loading settlement records…</td></tr>';
+ try{
+  const {data:batches,error}=await db.from("online_settlement_batches")
+   .select("id,channel,external_settlement_id,period_start,period_end,batch_status,reported_line_count,received_at")
+   .eq("restaurant_id",restaurantId).order("received_at",{ascending:false}).limit(20);
+  if(error)throw error;
+  const list=batches||[];
+  if(!list.length){
+   $("[data-settlement-batches]").innerHTML='<p class="muted">No settlement statements have been imported yet. They appear after the approved partner provides settlement data.</p>';
+   body.innerHTML='<tr><td colspan="8">No settlement lines to review.</td></tr>';return;
+  }
+  $("[data-settlement-batches]").innerHTML=list.map(b=>'<article class="metric settlement-batch"><strong>'+esc(b.channel.toUpperCase())+' · '+esc(b.external_settlement_id)+'</strong><span>'+esc(b.batch_status.replaceAll("_"," "))+' · '+esc(b.reported_line_count)+' lines</span><small>'+esc(b.period_start?new Date(b.period_start).toLocaleDateString("en-IN"):"Period not supplied")+' – '+esc(b.period_end?new Date(b.period_end).toLocaleDateString("en-IN"):"")+'</small></article>').join("");
+  const ids=list.map(b=>b.id);
+  const {data:lines,error:lineError}=await db.from("online_settlement_lines")
+   .select("id,batch_id,channel,external_line_id,external_order_id,reported_order_amount_paise,commission_paise,tax_withheld_paise,restaurant_discount_paise,other_adjustment_paise,net_payout_paise,line_status,amount_variance_paise")
+   .eq("restaurant_id",restaurantId).in("batch_id",ids).order("created_at",{ascending:false}).limit(100);
+  if(lineError)throw lineError;
+  const values=lines||[];
+  if(!values.length){body.innerHTML='<tr><td colspan="8">No settlement lines in the latest batches.</td></tr>';return;}
+  body.innerHTML=values.map(line=>'<tr><td>'+esc(line.channel.toUpperCase())+'</td><td>'+esc(line.external_order_id||"Unmatched")+'</td><td>'+money(line.reported_order_amount_paise)+'</td><td>'+money(line.commission_paise)+'</td><td>'+money(line.tax_withheld_paise)+'</td><td>'+money(line.net_payout_paise)+'</td><td>'+esc(line.line_status.replaceAll("_"," "))+'</td><td>'+ (line.amount_variance_paise===null?"—":money(line.amount_variance_paise))+'</td></tr>').join("");
+ }catch(error){
+  body.innerHTML='<tr><td colspan="8">Unable to load settlement reconciliation. '+esc(error.message||"Check database access and migrations.")+'</td></tr>';
+ }
+}
 function setupMessage(s,bad=false){const e=$("[data-setup-message]");e.textContent=s;e.hidden=!s;e.dataset.error=bad?"true":"false";}
 $("[data-channel-connection-form]").addEventListener("submit",async e=>{
  e.preventDefault();try{
@@ -113,6 +145,7 @@ $("[data-menu-mapping-form]").addEventListener("submit",async e=>{
   if(error)throw error;e.currentTarget.reset();setupMessage("Menu mapping saved.");await loadSetup();
  }catch(x){setupMessage(x.message,true);}
 });
-document.addEventListener("funtastik:workspace-ready",()=>load().then(loadSetup),{once:true});
+$("[data-settlement-refresh]").addEventListener("click",loadSettlementReconciliation);
+document.addEventListener("funtastik:workspace-ready",()=>load().then(loadSetup).then(loadSettlementReconciliation),{once:true});
 window.addEventListener("beforeunload",()=>{if(channel&&db)db.removeChannel(channel);});
 })();
