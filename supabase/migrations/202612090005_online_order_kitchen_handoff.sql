@@ -128,8 +128,7 @@ begin
     v_online.discount_paise::integer,
     v_online.tax_paise::integer,
     v_local_total::integer,
-    case when v_online.tax_paise > 0 then 'cgst_sgst' else 'none' end,
-    0, v_user, now()
+    'none', 0, v_user, now()
   ) returning id into v_restaurant_order;
 
   insert into public.restaurant_order_items(
