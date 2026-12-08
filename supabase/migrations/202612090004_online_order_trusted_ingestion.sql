@@ -24,6 +24,7 @@ declare
   v_event_inserted boolean := false;
   v_connection_status text;
   v_item_count integer;
+  v_expected_item_count integer;
   v_subtotal bigint;
   v_tax bigint;
   v_discount bigint;
@@ -35,13 +36,13 @@ begin
   end if;
 
   if p_restaurant_id is null or p_connection_id is null
-     or p_channel not in ('swiggy', 'zomato')
+     or p_channel is null or p_channel not in ('swiggy', 'zomato')
      or nullif(trim(coalesce(p_external_order_id, '')), '') is null
      or char_length(p_external_order_id) > 200
      or nullif(trim(coalesce(p_event_type, '')), '') is null
      or char_length(p_event_type) > 100
-     or jsonb_typeof(p_order) <> 'object'
-     or jsonb_typeof(p_items) <> 'array' then
+     or p_order is null or jsonb_typeof(p_order) <> 'object'
+     or p_items is null or jsonb_typeof(p_items) <> 'array' then
     raise exception 'Invalid normalized online order' using errcode = '22023';
   end if;
 
@@ -66,6 +67,7 @@ begin
   end if;
 
   select count(*) into v_item_count from jsonb_array_elements(p_items);
+  v_expected_item_count := v_item_count;
   if v_item_count < 1 or v_item_count > 200 then
     raise exception 'Order must contain between 1 and 200 items' using errcode = '22023';
   end if;
@@ -75,7 +77,7 @@ begin
     display_order_number, order_status, payment_status, payment_mode,
     subtotal_paise, tax_paise, discount_paise, delivery_fee_paise, total_paise,
     customer_name, customer_phone_masked, delivery_address,
-    special_instructions, raw_payload, external_created_at
+    special_instructions, external_created_at
   ) values (
     p_restaurant_id, p_connection_id, p_channel, trim(p_external_order_id),
     nullif(trim(coalesce(p_order->>'display_order_number', '')), ''),
@@ -88,7 +90,6 @@ begin
     nullif(trim(coalesce(p_order->>'customer_phone_masked', '')), ''),
     case when jsonb_typeof(p_order->'delivery_address') = 'object' then p_order->'delivery_address' else '{}'::jsonb end,
     nullif(trim(coalesce(p_order->>'special_instructions', '')), ''),
-    case when jsonb_typeof(p_order->'raw_payload') = 'object' then p_order->'raw_payload' else '{}'::jsonb end,
     nullif(p_order->>'external_created_at', '')::timestamptz
   )
   on conflict (restaurant_id, channel, external_order_id) do nothing
@@ -124,8 +125,8 @@ begin
        and char_length(trim(item.item_name)) between 1 and 240
        and item.quantity > 0;
     get diagnostics v_item_count = row_count;
-    if v_item_count = 0 then
-      raise exception 'No valid order items were supplied' using errcode = '22023';
+    if v_item_count <> v_expected_item_count then
+      raise exception 'One or more order items are invalid' using errcode = '22023';
     end if;
   end if;
 
