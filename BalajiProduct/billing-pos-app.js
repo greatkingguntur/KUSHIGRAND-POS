@@ -11,13 +11,23 @@ function optionSummary(options){return (Array.isArray(options)?options:[]).map(x
 function subtotal(o){return Math.round(activeItems(o).reduce((n,x)=>n+Number(x.quantity)*x.unit_price_paise,0));}
 function taxAndTotal(){if(!selected)return {sub:0,discount:0,tax:0,total:0};const sub=subtotal(selected),discount=Math.min(sub,Math.max(0,Math.round(Number($("[name=discount]").value||0)*100))),mode=$("[name=tax_mode]").value,rate=mode==="none"?0:Number($("[name=tax_rate]").value||0),tax=Math.round((sub-discount)*rate/100);return {sub,discount,tax,total:sub-discount+tax};}
 
+function addMenuItemToCart(itemId){
+ const item=menuItems.find(x=>x.id===itemId);if(!item)return;
+ const line=cart.find(x=>x.id===item.id);
+ if(line)line.quantity++;else cart.push({id:item.id,name:item.name,price_paise:item.price_paise,quantity:1});
+ renderCart();
+}
 function renderMenu(){
  const cats=$("[data-menu-categories]"),grid=$("[data-menu-grid]"),query=($("[data-menu-search]").value||"").trim().toLowerCase();
  cats.innerHTML='<button type="button" class="category-chip '+(activeCategory==="all"?"active":"")+'" data-category="all">✓ All</button>'+menuCategories.map(c=>'<button type="button" class="category-chip '+(activeCategory===c.id?"active":"")+'" data-category="'+c.id+'">'+esc(c.name)+'</button>').join("");
  cats.querySelectorAll("[data-category]").forEach(b=>b.onclick=()=>{activeCategory=b.dataset.category;renderMenu();});
  const rows=menuItems.filter(x=>x.is_available!==false&&(activeCategory==="all"||x.category_id===activeCategory)&&(!query||x.name.toLowerCase().includes(query)));
- grid.innerHTML=rows.map(x=>'<article class="menu-product"><div class="food-mark">'+(x.is_vegetarian===false?'🍴':'♧')+'</div><div><h3>'+esc(x.name)+'</h3><div class="product-bottom"><span>'+money(x.price_paise)+'</span><button class="add-product" type="button" data-add-item="'+x.id+'">+</button></div></div></article>').join("")||'<p class="muted">No matching menu items. Add menu items in Master POS first.</p>';
- grid.querySelectorAll("[data-add-item]").forEach(b=>b.onclick=()=>{const item=menuItems.find(x=>x.id===b.dataset.addItem);if(!item)return;const line=cart.find(x=>x.id===item.id);if(line)line.quantity++;else cart.push({id:item.id,name:item.name,price_paise:item.price_paise,quantity:1});renderCart();});
+ grid.innerHTML=rows.map(x=>'<article class="menu-product" role="button" tabindex="0" aria-label="Add '+esc(x.name)+' to current order" data-menu-product="'+x.id+'"><div class="food-mark">'+(x.is_vegetarian===false?'🍴':'♧')+'</div><div><h3>'+esc(x.name)+'</h3><div class="product-bottom"><span>'+money(x.price_paise)+'</span><button class="add-product" type="button" data-add-item="'+x.id+'" aria-label="Add '+esc(x.name)+'">+</button></div></div></article>').join("")||'<p class="muted">No matching menu items. Add menu items in Master POS first.</p>';
+ grid.querySelectorAll("[data-menu-product]").forEach(card=>{
+  card.addEventListener("click",()=>addMenuItemToCart(card.dataset.menuProduct));
+  card.addEventListener("keydown",event=>{if(event.target!==card)return;if(event.key==="Enter"||event.key===" "){event.preventDefault();addMenuItemToCart(card.dataset.menuProduct);}});
+ });
+ grid.querySelectorAll("[data-add-item]").forEach(button=>button.addEventListener("click",event=>{event.stopPropagation();addMenuItemToCart(button.dataset.addItem);}));
 }
 function renderCart(){
  const el=$("[data-cart-lines]");el.innerHTML=cart.map(x=>'<div class="cart-line"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+'</small></span><span class="qty-controls"><button type="button" data-minus="'+x.id+'">−</button><b>'+x.quantity+'</b><button type="button" data-plus="'+x.id+'">+</button></span><strong>'+money(x.quantity*x.price_paise)+'</strong></div>').join("")||'<p class="cart-empty">Add items to start a bill.</p>';
