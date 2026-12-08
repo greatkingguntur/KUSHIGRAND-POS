@@ -8,6 +8,14 @@ function msg(s,bad=false){const el=$("[data-waiter-message]");el.textContent=s;e
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function selectedTable(){return $("[data-table-select]").value||"";}
 function currentCart(){const id=selectedTable();if(!id)return [];if(!cartsByTable.has(id))cartsByTable.set(id,[]);return cartsByTable.get(id);}
+function renderTableGrid(){
+ const floor=$("[data-floor-filter]")?.value||"";const visible=tables.filter(t=>!floor||String(t.section||"")===floor);
+ const counts={available:tables.filter(t=>t.status==="available").length,occupied:tables.filter(t=>t.status==="occupied").length,reserved:tables.filter(t=>t.status==="reserved").length};
+ $("[data-count-available]").textContent=counts.available;$("[data-count-occupied]").textContent=counts.occupied;$("[data-count-reserved]").textContent=counts.reserved;$("[data-count-total]").textContent=tables.length;
+ const grid=$("[data-waiter-table-grid]");if(!grid)return;
+ grid.innerHTML=visible.map(t=>`<button type="button" class="waiter-table-card" data-table-card="${esc(t.id)}" data-status="${esc(t.status)}" aria-pressed="${t.id===selectedTable()}"><strong>${esc(t.name)}</strong><small>${esc(t.section||"Main")} · ${Number(t.capacity)||0} seats</small><span class="table-state">${esc((t.status||"available").replace(/^./,c=>c.toUpperCase()))}</span></button>`).join("")||"<p class=\"waiter-empty\">No tables in this section yet. Create tables in Master POS.</p>";
+ grid.querySelectorAll("[data-table-card]").forEach(b=>b.onclick=()=>{const select=$("[data-table-select]");select.value=b.dataset.tableCard;renderCart();renderTableGrid();$("[data-order-table-title]").textContent=tables.find(t=>t.id===selectedTable())?.name||"Select a table";$("[data-selected-table-label]").textContent="Selected: "+(tables.find(t=>t.id===selectedTable())?.name||"");});
+}
 function renderMenu(){
  const q=$("[data-menu-search]").value.trim().toLocaleLowerCase();
  const filtered=menu.filter(x=>!q||x.name.toLocaleLowerCase().includes(q));
@@ -43,10 +51,12 @@ async function refresh(){
  ]);
  if(t.error||m.error||o.error||k.error||g.error)throw t.error||m.error||o.error||k.error||g.error;
  tables=t.data||[];menu=m.data||[];options=k.data||[];groups=g.data||[];
+ const floors=[...new Set(tables.map(x=>x.section||"Main"))].sort();const floorSelect=$("[data-floor-filter]");if(floorSelect){const old=floorSelect.value;floorSelect.innerHTML="<option value=\"\">All floors</option>"+floors.map(x=>"<option value=\""+esc(x)+"\">"+esc(x)+"</option>").join("");floorSelect.value=old;}
+ renderTableGrid();
  const ts=$("[data-table-select]"),previous=ts.value;
  ts.innerHTML='<option value="">Choose available table</option>'+tables.filter(x=>x.status==="available"||x.status==="occupied"||x.id===previous).map(x=>'<option value="'+x.id+'">'+esc(x.name)+' · '+esc(x.section)+' · '+x.capacity+' seats'+(x.status==="available"?"":" · occupied")+'</option>').join("");const requestedTable=new URLSearchParams(window.location.search).get("table_id");if(requestedTable&&tables.some(x=>x.id===requestedTable))ts.value=requestedTable;
  if(tables.some(x=>x.id===previous))ts.value=previous;
- renderMenu();renderOptionChoices();renderCart();
+ renderMenu();renderOptionChoices();renderCart();renderTableGrid();$("[data-order-table-title]").textContent=tables.find(t=>t.id===selectedTable())?.name||"Select a table";
  $("[data-active-orders]").innerHTML=(o.data||[]).map(x=>'<div class="waiter-order"><span><strong>Order #'+x.order_number+'</strong><small>'+esc(x.dining_tables?.name||"Takeaway")+' · '+esc(x.status)+'</small></span><b>'+money(x.total_paise)+'</b>'+(x.status==="ready"?'<button type="button" data-mark-served="'+x.id+'">Mark as Served</button>':"")+'</div>').join("")||'<p class="muted">No active orders.</p>';$("[data-active-orders]").querySelectorAll("[data-mark-served]").forEach(b=>b.onclick=async()=>{b.disabled=true;msg("Marking order as served…");const {error}=await client.rpc("mark_waiter_order_served",{p_restaurant_id:rid,p_order_id:b.dataset.markServed});if(error){msg(error.message||"Could not mark order as served.",true);b.disabled=false;return;}msg("Order marked as served and table released.");await refresh();});
 }
 function init(){
@@ -54,7 +64,9 @@ function init(){
  rid=root.dataset.restaurantId||"";if(!rid)return;
  window.addEventListener("funtastik:workspace-refresh",()=>refresh().catch(e=>msg(e.message||"Realtime refresh failed.",true)));
  $("[data-menu-search]").oninput=renderMenu;
- $("[data-table-select]").onchange=()=>{renderCart();msg("Showing a separate cart for "+(tables.find(t=>t.id===selectedTable())?.name||"the selected table")+".");};
+ const floorFilter=$("[data-floor-filter]");if(floorFilter)floorFilter.onchange=renderTableGrid;
+ root.querySelectorAll("[data-table-view]").forEach(b=>b.onclick=()=>{root.querySelectorAll("[data-table-view]").forEach(x=>x.setAttribute("aria-selected",String(x===b)));const view=b.dataset.tableView;const grid=$("[data-waiter-table-grid]");if(grid)grid.hidden=view==="reservations";if(view==="reservations")msg("Reservations are managed from Master POS. Table grid remains available under Grid.");else if(view==="floor")msg("Floor plan view is a grid-based overview until table position coordinates are configured.");else msg("");});
+ $("[data-table-select]").onchange=()=>{renderCart();renderTableGrid();$("[data-order-table-title]").textContent=tables.find(t=>t.id===selectedTable())?.name||"Select a table";$("[data-selected-table-label]").textContent="Selected: "+(tables.find(t=>t.id===selectedTable())?.name||"");msg("Showing a separate cart for "+(tables.find(t=>t.id===selectedTable())?.name||"the selected table")+".");};
  $("[data-menu-select]").onchange=()=>{selectedMenuId=$("[data-menu-select]").value;renderOptionChoices();};
  $("[data-add-item]").onclick=()=>addMenuItem($("[data-menu-select]").value);
  $("[data-order-form]").onsubmit=async e=>{
