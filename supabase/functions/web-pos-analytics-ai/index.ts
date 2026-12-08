@@ -22,7 +22,7 @@ Deno.serve(async(req:Request)=>{
  const [payments,items,ingredients,recipes]=await Promise.all([
   admin.from("payment_transactions").select("order_id,amount_paise,paid_at,method").eq("restaurant_id",rid).eq("status","paid").gte("paid_at",start+"T00:00:00Z").lte("paid_at",end+"T23:59:59Z"),
   admin.from("restaurant_order_items").select("order_id,item_name,quantity,unit_price_paise,status").eq("restaurant_id",rid).neq("status","cancelled"),
-  admin.from("web_pos_ingredients").select("name,unit_code,stock_quantity_milli,low_stock_threshold_milli,unit_cost_paise_per_unit").eq("restaurant_id",rid).eq("is_active",true),
+  admin.from("web_pos_ingredients").select("id,name,unit_code,stock_quantity_milli,low_stock_threshold_milli,unit_cost_paise_per_unit").eq("restaurant_id",rid).eq("is_active",true),
   admin.from("web_pos_recipe_components").select("menu_item_id,quantity_per_menu_unit_milli,ingredient_id").eq("restaurant_id",rid)
  ]);
  for(const r of [payments,items,ingredients,recipes])if(r.error){console.error("Analytics query failed",r.error);return json(500,{error:"analytics_data_unavailable"});}
