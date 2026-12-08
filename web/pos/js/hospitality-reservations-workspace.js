@@ -100,7 +100,8 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
  tile.addEventListener("click",async()=>{section.classList.remove("hidden");master.classList.add("hidden");if(!state.rooms.length&&!state.guestRows.length){try{setMessage("Loading rooms and guests…");await loadReferenceData();await loadReservations();}catch(error){setMessage(error.message||"Unable to load Hospitality data.","error");}}});
  close.addEventListener("click",()=>{section.classList.add("hidden");master.classList.remove("hidden");});
  refresh.addEventListener("click",async()=>{try{await loadReferenceData();await loadReservations();}catch(error){setMessage(error.message,"error");}});
- for(const control of [from,to,status,roomFilter])control.addEventListener("change",()=>void loadReservations());\n search.addEventListener("input",()=>{clearTimeout(search._debounce);search._debounce=setTimeout(()=>void loadReservations(),250);});
+ for(const control of [from,to,status,roomFilter])control.addEventListener("change",()=>void loadReservations());
+ search.addEventListener("input",()=>{clearTimeout(search._debounce);search._debounce=setTimeout(()=>void loadReservations(),250);});
  for(const control of [room,checkIn,checkOut])control.addEventListener("change",()=>void checkAvailability());
  guests.addEventListener("change",updatePrimary);
  advance.addEventListener("input",()=>{if(Number(advance.value)>0&&paymentMode.value==="")paymentMode.value="cash";});
