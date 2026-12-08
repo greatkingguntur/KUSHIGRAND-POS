@@ -9,8 +9,8 @@ select has_column('public','hospitality_reservations','check_out_at','check-out 
 select has_column('public','hospitality_reservations','advance_amount_paise','advance amount stored as integer paise');
 select has_column('public','hospitality_reservations','advance_payment_mode','venue payment method stored');
 select has_column('public','hospitality_reservation_guests','is_primary','primary guest marker stored');
-select has_check('public','hospitality_reservations','hospitality_reservations_valid_period','checkout must follow checkin');
-select has_check('public','hospitality_reservations','hospitality_reservations_advance_mode_required','advance requires payment mode');
+select ok(exists(select 1 from pg_constraint where conrelid='public.hospitality_reservations'::regclass and conname='hospitality_reservations_valid_period' and contype='c'),'checkout must follow checkin');
+select ok(exists(select 1 from pg_constraint where conrelid='public.hospitality_reservations'::regclass and conname='hospitality_reservations_advance_mode_required' and contype='c'),'advance requires payment mode');
 select has_index('public','hospitality_reservation_guests','hospitality_reservation_one_primary_guest_idx');
 select has_index('public','hospitality_reservations','hospitality_reservations_room_period_idx');
 select has_function('public','hospitality_create_reservation',array['uuid','uuid','timestamp with time zone','timestamp with time zone','uuid[]','uuid','text','bigint','text','text','uuid']);
