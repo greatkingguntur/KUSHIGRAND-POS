@@ -73,6 +73,16 @@ begin
   if not found then
     raise exception 'Online order not found in this restaurant' using errcode = 'P0002';
   end if;
+  -- Re-check after acquiring the order row lock. A concurrent handoff may
+  -- have committed while this transaction was waiting for the lock.
+  select h.restaurant_order_id into v_existing
+    from public.online_order_kitchen_handoffs h
+   where h.restaurant_id = p_restaurant_id
+     and h.online_order_id = p_online_order_id;
+  if v_existing is not null then
+    return v_existing;
+  end if;
+
   if v_online.order_status not in ('received','accepted') then
     raise exception 'Only received or accepted online orders can be sent to kitchen' using errcode = '55000';
   end if;
