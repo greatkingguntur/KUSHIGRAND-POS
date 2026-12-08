@@ -59,7 +59,7 @@ button{padding:9px 13px;border:0;border-radius:8px;background:var(--accent);colo
 <form class="panel" data-channel-connection-form>
 <h3>Register an approved partner outlet</h3>
 <p class="muted">This saves an outlet mapping in pending state only. It does not authenticate with Swiggy, Zomato or UrbanPiper, and does not activate order delivery.</p>
-<div class="toolbar"><select name="channel" required><option value="swiggy">Swiggy</option><option value="zomato">Zomato</option></select><input name="external_outlet_id" maxlength="160" required placeholder="Partner outlet ID"><input name="display_name" maxlength="160" placeholder="Outlet display name"><button type="submit">Save pending outlet</button></div>
+<div class="toolbar"><select name="provider" required><option value="urbanpiper">UrbanPiper (candidate)</option><option value="other_approved_partner">Other approved partner</option></select><select name="channel" required><option value="swiggy">Swiggy</option><option value="zomato">Zomato</option></select><input name="external_outlet_id" maxlength="160" required placeholder="Partner outlet ID"><input name="display_name" maxlength="160" placeholder="Outlet display name"><button type="submit">Save pending outlet</button></div>
 </form>
 <form class="panel" data-menu-mapping-form>
 <h3>Map an external menu item</h3>
