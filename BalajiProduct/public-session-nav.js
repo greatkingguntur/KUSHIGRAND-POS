@@ -43,6 +43,6 @@
       }
     }
   }
-  client.auth.getSession().then(({data,error})=>{if(!error)render(data.session);});
+  client.auth.getSession().then(({data,error})=>{if(!error){render(data.session);if(data.session&&/\\/index\\.html$/.test(window.location.pathname)){window.location.replace(dashboardUrl);}}});
   client.auth.onAuthStateChange((_event,session)=>render(session));
 })();
