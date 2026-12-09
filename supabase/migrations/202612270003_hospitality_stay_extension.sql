@@ -1,0 +1,2 @@
+-- Stay-extension function is installed after hospitality_guest_stays is created.
+-- See 202612310008_hospitality_stay_extension.sql.
