@@ -1,7 +1,5 @@
 begin;
-
-select plan(19);
-
+select plan(20);
 select has_table('public','hotel_properties','hotel properties table exists');
 select has_table('public','hotel_buildings','hotel buildings table exists');
 select has_table('public','hotel_floors','hotel floors table exists');
@@ -16,13 +14,11 @@ select has_table('public','hotel_permissions','hotel permissions catalogue exist
 select has_table('public','hotel_role_permissions','role permission mapping exists');
 select has_table('public','hotel_staff_role_assignments','staff role assignments exist');
 select has_table('public','hotel_audit_events','hotel audit ledger exists');
-
 select has_function('public','is_hotel_member',array['uuid'],'hotel membership helper exists');
 select has_function('public','has_hotel_admin_access',array['uuid'],'hotel admin helper exists');
 select has_function('public','can_manage_hotel_business',array['uuid'],'business admin helper exists');
-
 select has_column('public','restaurants','business_type','business type discriminator exists');
 select has_column('public','hotel_rooms','housekeeping_status','housekeeping status exists');
-
+select ok((select relrowsecurity from pg_class where oid='public.hotel_permissions'::regclass),'hotel permission catalogue has RLS enabled');
 select * from finish();
 rollback;
