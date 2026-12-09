@@ -7,7 +7,9 @@ let rid="",tables=[],menu=[],options=[],groups=[],cartsByTable=new Map(),selecte
 function msg(s,bad=false){const el=$("[data-waiter-message]");el.textContent=s;el.dataset.error=bad?"true":"false";el.hidden=!s;}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function selectedTable(){return $("[data-table-select]").value||"";}
-function currentCart(){const id=selectedTable();if(!id)return [];if(!cartsByTable.has(id))cartsByTable.set(id,[]);return cartsByTable.get(id);}
+function cartStorageKey(id){return "funtastik:waiter-cart:"+rid+":"+id;}
+function persistCart(id){if(!id)return;try{localStorage.setItem(cartStorageKey(id),JSON.stringify(cartsByTable.get(id)||[]));}catch(error){console.warn("Waiter cart could not be persisted",error);}}
+function currentCart(){const id=selectedTable();if(!id)return [];if(!cartsByTable.has(id)){let saved=[];try{const raw=localStorage.getItem(cartStorageKey(id));const parsed=raw?JSON.parse(raw):[];if(Array.isArray(parsed))saved=parsed.filter(x=>x&&typeof x.id==="string"&&Number.isInteger(x.quantity)&&x.quantity>0);}catch(error){console.warn("Saved waiter cart could not be restored",error);}cartsByTable.set(id,saved);}return cartsByTable.get(id);}
 function positionTableMenu(details){const summary=details.querySelector("summary"),menu=details.querySelector(".waiter-table-menu");if(!summary||!menu)return;menu.style.position="fixed";menu.style.visibility="hidden";menu.style.display="grid";menu.style.width=Math.min(260,window.innerWidth-24)+"px";menu.style.maxHeight=Math.max(140,window.innerHeight-32)+"px";menu.style.overflowY="auto";const r=summary.getBoundingClientRect(),w=menu.getBoundingClientRect().width,h=menu.getBoundingClientRect().height;const left=Math.max(12,Math.min(window.innerWidth-w-12,r.right-w));const below=window.innerHeight-r.bottom;const top=below>=Math.min(h,260)?r.bottom+6:Math.max(12,r.top-Math.min(h,window.innerHeight-24)-6);menu.style.left=left+"px";menu.style.top=top+"px";menu.style.right="auto";menu.style.visibility="visible";}
 function renderTablePicker(){
  const counts=["available","occupied","reserved","cleaning","blocked"];
@@ -37,7 +39,7 @@ function addMenuItem(id){
  selectedMenuId=id;renderOptionChoices();
  const chosen=[...$("[data-option-select]").selectedOptions].map(o=>options.find(v=>v.id===o.value)).filter(Boolean),ids=chosen.map(o=>o.id).sort(),instructions=$("[data-item-instructions]").value.trim(),key=id+"|"+ids.join(",")+"|"+instructions,cart=currentCart();
  const existing=cart.find(v=>v.key===key);if(existing)existing.quantity++;else cart.push({...x,key,price_paise:x.price_paise+chosen.reduce((n,o)=>n+o.price_delta_paise,0),options:chosen,option_ids:ids,special_instructions:instructions,quantity:1});
- $("[data-option-select]").selectedIndex=-1;$("[data-item-instructions]").value="";renderCart();msg(x.name+" added to "+tables.find(t=>t.id===selectedTable())?.name+".");
+ $("[data-option-select]").selectedIndex=-1;$("[data-item-instructions]").value="";persistCart(selectedTable());renderCart();msg(x.name+" added to "+tables.find(t=>t.id===selectedTable())?.name+".");
 }
 function renderCart(){
  const cart=currentCart(),table=tables.find(t=>t.id===selectedTable());
@@ -45,9 +47,9 @@ function renderCart(){
  $("[data-cart]").innerHTML=cart.map((x,i)=>'<div class="waiter-order"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+' each · '+esc(x.options.map(o=>o.name).join(", "))+(x.special_instructions?" · "+esc(x.special_instructions):"")+'</small></span><div class="qty"><button type="button" data-dec="'+i+'" aria-label="Decrease quantity">−</button><b>'+x.quantity+'</b><button type="button" data-inc="'+i+'" aria-label="Increase quantity">+</button><button type="button" data-remove="'+i+'">Remove</button></div></div>').join("")||'<p class="muted">Add items to start an order for this table.</p>';
  const total=cart.reduce((n,x)=>n+x.price_paise*x.quantity,0);$("[data-cart-total]").textContent=money(total);$("[data-cart-count]").textContent=cart.reduce((n,x)=>n+x.quantity,0)+" items";
  $("[data-submit-order]").disabled=!selectedTable()||!cart.length;
- $("[data-cart]").querySelectorAll("[data-inc]").forEach(b=>b.onclick=()=>{cart[Number(b.dataset.inc)].quantity++;renderCart();});
- $("[data-cart]").querySelectorAll("[data-dec]").forEach(b=>b.onclick=()=>{const x=cart[Number(b.dataset.dec)];x.quantity--;if(x.quantity<=0)cart.splice(Number(b.dataset.dec),1);renderCart();});
- $("[data-cart]").querySelectorAll("[data-remove]").forEach(b=>b.onclick=()=>{cart.splice(Number(b.dataset.remove),1);renderCart();});
+ $("[data-cart]").querySelectorAll("[data-inc]").forEach(b=>b.onclick=()=>{cart[Number(b.dataset.inc)].quantity++;persistCart(selectedTable());renderCart();});
+ $("[data-cart]").querySelectorAll("[data-dec]").forEach(b=>b.onclick=()=>{const x=cart[Number(b.dataset.dec)];x.quantity--;if(x.quantity<=0)cart.splice(Number(b.dataset.dec),1);persistCart(selectedTable());renderCart();});
+ $("[data-cart]").querySelectorAll("[data-remove]").forEach(b=>b.onclick=()=>{cart.splice(Number(b.dataset.remove),1);persistCart(selectedTable());renderCart();});
 }
 async function refresh(){
  const [t,m,o,k,g]=await Promise.all([
@@ -67,8 +69,17 @@ async function refresh(){
 }
 function init(){
  if(!client){msg("Account service unavailable.",true);return;}
- rid=root.dataset.restaurantId||"";if(!rid)return;
+ rid=root.dataset.restaurantId||"";if(!rid){msg(root.dataset.membershipSelectionRequired==="true"?"Your account has multiple active restaurants. Select the restaurant context before using Waiter POS.":"No active restaurant is selected for this account. Ask the restaurant owner to activate your membership.",true);return;}
  window.addEventListener("funtastik:workspace-refresh",()=>refresh().catch(e=>msg(e.message||"Realtime refresh failed.",true)));
+ const tableForm=$("[data-waiter-table-form]");
+ if(tableForm)tableForm.addEventListener("submit",async event=>{
+  event.preventDefault();const fd=new FormData(tableForm),name=String(fd.get("name")||"").trim(),section=String(fd.get("section")||"Main").trim(),capacity=Number(fd.get("capacity"));
+  if(!name||!section||!Number.isInteger(capacity)||capacity<1||capacity>100){msg("Enter a table name, floor / section and a capacity from 1 to 100.",true);return;}
+  const submit=tableForm.querySelector('button[type="submit"]');submit.disabled=true;msg("Creating table…");
+  try{const {data,error}=await client.from("dining_tables").insert({restaurant_id:rid,name,section,capacity}).select("id").single();if(error)throw error;await refresh();if(data?.id){$("[data-table-select]").value=data.id;$("[data-table-select]").dispatchEvent(new Event("change",{bubbles:true}));renderTablePicker();}tableForm.reset();tableForm.elements.section.value=section;tableForm.elements.capacity.value="4";msg(name+" created and selected.");}
+  catch(error){msg(error.message||"Table could not be created.",true);}
+  finally{submit.disabled=false;}
+ });
  $("[data-menu-search]").oninput=renderMenu;
  $("[data-waiter-floor]").onchange=renderTablePicker;
  $("[data-table-select]").onchange=()=>{renderCart();msg("Showing a separate cart for "+(tables.find(t=>t.id===selectedTable())?.name||"the selected table")+".");};
@@ -81,7 +92,7 @@ function init(){
   const fd=new FormData(e.currentTarget);msg("Sending "+cart.length+" line items for "+(tables.find(t=>t.id===tableId)?.name||"selected table")+" to kitchen…");
   const {data,error}=await client.rpc("place_waiter_order",{p_restaurant_id:rid,p_table_id:tableId,p_guest_count:Number(fd.get("guest_count")),p_customer_name:String(fd.get("customer_name")||""),p_notes:String(fd.get("notes")||""),p_items:cart.map(x=>({menu_item_id:x.id,quantity:x.quantity,option_ids:x.option_ids,special_instructions:x.special_instructions}))});
   if(error){msg(error.message||"Order could not be submitted.",true);return;}
-  cartsByTable.delete(tableId);e.currentTarget.elements.customer_name.value="";e.currentTarget.elements.notes.value="";
+  cartsByTable.delete(tableId);try{localStorage.removeItem(cartStorageKey(tableId));}catch(error){console.warn("Submitted waiter cart cleanup failed",error);}e.currentTarget.elements.customer_name.value="";e.currentTarget.elements.notes.value="";
   renderCart();msg("Order for "+(tables.find(t=>t.id===tableId)?.name||"selected table")+" submitted separately and sent to Kitchen POS. Order reference: "+data);
   await refresh();
  };
