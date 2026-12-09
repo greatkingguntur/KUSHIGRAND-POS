@@ -1,0 +1,14 @@
+begin;
+select plan(10);
+select has_table('public','hotel_guest_documents','private guest document metadata table exists');
+select has_column('public','hotel_guest_documents','verification_status','document verification lifecycle is tracked');
+select has_column('public','hotel_guest_documents','expiry_date','document expiry is tracked');
+select has_function('public','hotel_set_guest_document_status',array['uuid','text','text'],'document verification RPC exists');
+select has_function('public','can_access_hotel_guest_document_path',array['text'],'private storage path authorization exists');
+select ok(exists(select 1 from storage.buckets where id='hotel-guest-identity' and public=false),'identity document bucket is private');
+select ok((select relrowsecurity from pg_class where oid='public.hotel_guest_documents'::regclass),'document metadata RLS is enabled');
+select ok(exists(select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='hotel_guest_identity_admin_read'),'private object read policy exists');
+select ok(exists(select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='hotel_guest_identity_admin_insert'),'private object upload policy exists');
+select ok(exists(select 1 from pg_constraint where conrelid='public.hotel_guest_documents'::regclass and conname='hotel_guest_documents_file_size_bytes_check'),'file size is constrained');
+select * from finish();
+rollback;
