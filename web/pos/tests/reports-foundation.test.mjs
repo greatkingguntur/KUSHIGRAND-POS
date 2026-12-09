@@ -8,7 +8,7 @@ test("default report range is local-date inclusive",()=>{
 test("report range rejects reversed, invalid and overlong dates",()=>{
   assert.throws(()=>core.validateRange("2026-12-10","2026-12-01"),/on or after/);
   assert.throws(()=>core.validateRange("2026-02-30","2026-03-01"),/valid report/);
-  assert.throws(()=>core.validateRange("2025-01-01","2026-01-01"),/366 days/);
+  assert.throws(()=>core.validateRange("2024-12-31","2026-01-01"),/366 days/);
 });
 test("daily summary totals paid orders and collected paise",()=>{
   assert.deepEqual(core.summarizeDaily([{paid_orders:2,collected_paise:12500},{paid_orders:3,collected_paise:7500}]),{days:2,orders:5,collectedPaise:20000});
