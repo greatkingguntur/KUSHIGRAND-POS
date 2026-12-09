@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Restaurant operations overview and Funtastik POS workspaces.">
-<meta name="theme-color" content="#101827"><title>Restaurant Dashboard | Funtastik POS</title>
+<meta name="theme-color" content="#101827"><title>Hotel Management System | Funtastik POS</title>
 <link rel="stylesheet" href="auth.css">
 <style>
 .dashboard-shell{width:calc(100% - 48px);max-width:none;margin:0 auto;padding:18px 0 40px}
@@ -35,10 +35,63 @@ footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin
 @media(max-width:900px){.workspace-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.dashboard-shell{width:calc(100% - 22px);padding-top:12px}.workspace-grid{gap:9px}.workspace-tile{min-height:112px;padding:14px;gap:12px}.workspace-tile strong{font-size:1.02rem}.metric{padding:14px}.panel{padding:13px}.calendar-day{min-height:54px;padding:5px 2px}.calendar-day .day-sales{font-size:.55rem}.sales-split{gap:9px}}
 </style><link rel="stylesheet" href="responsive-13-inch.css">
-<style>.workspace-grid,.overview{display:none!important}#hospitalityManagement{display:block!important;margin-top:24px}.hospitality-shell{max-width:1200px;margin:24px auto;padding:24px}.hospitality-shell .hospitality-grid{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:800px){.hospitality-shell .hospitality-grid{grid-template-columns:1fr}}</style></head>
+<style>
+/* HMS desktop shell inspired by the supplied reference */
+html,body{background:#090909!important;color:#f3f3f3}
+.dashboard-shell{width:100%;max-width:none;margin:0;padding:0 0 36px}
+.dash-header{height:64px;position:sticky;top:0;z-index:50;box-sizing:border-box;padding:0 22px;margin:0;background:#171717;border-bottom:1px solid #303030}
+.brand-text{font-size:1.1rem;color:#f5f5f5;letter-spacing:.02em}
+.dash-actions{gap:12px}.dash-actions [data-refresh]{display:none}
+.hms-top-search{width:min(260px,38vw);height:38px;padding:0 13px;border:1px solid #454545;border-radius:10px;background:#202020;color:#f5f5f5}
+.hms-avatar{width:34px;height:34px;border:0;border-radius:50%;background:#080808;color:#fff;font-weight:700}
+.hms-sidebar{position:fixed;z-index:40;left:0;top:64px;bottom:0;width:310px;box-sizing:border-box;overflow-y:auto;padding:22px 14px;background:#101010;border-right:1px solid #414141}
+.hms-nav-group{margin:18px 0 26px}.hms-nav-label{display:flex;justify-content:space-between;padding:0 9px 10px;color:#aaa;font-size:.8rem;text-transform:none}
+.hms-nav-item{display:flex;width:100%;align-items:center;gap:13px;margin:3px 0;padding:11px 10px;border:0;border-radius:8px;background:transparent;color:#ddd;text-align:left;font-size:.94rem;cursor:pointer}
+.hms-nav-item:hover{background:#202020}.hms-nav-item[aria-current=page]{background:#252525;color:#f2b332}
+.hms-nav-icon{width:22px;text-align:center;font-size:1.05rem;color:#aaa}
+#hospitalityManagement{display:block!important;box-sizing:border-box;margin:0 0 0 310px;padding:30px clamp(22px,6vw,116px);max-width:none;min-height:calc(100vh - 64px);border:0;border-radius:0;background:#090909}
+.hospitality-shell{background:transparent}
+.hospitality-shell .section-heading{align-items:flex-end;margin:0 0 28px}
+.hospitality-shell .section-heading h1{font-size:1.9rem;color:#fff}
+.hospitality-shell .section-heading p{color:#aaa}
+.hospitality-action,.hospitality-tabs button{background:#252525;border-color:#444;color:#eee}
+.hospitality-action:hover,.hospitality-tabs button:hover{background:#333}
+.hospitality-tabs{display:none!important}
+.hospitality-card,.hospitality-row,.metric,.panel{background:#171717;border-color:#333}
+.hospitality-card h2{color:#f2f2f2}
+.hospitality-form input,.hospitality-form select,.hospitality-form textarea,.hospitality-top-search{background:#111;border-color:#444;color:#eee}
+.hospitality-panel[hidden]{display:none!important}
+.hms-page-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
+.hms-page-heading h2{margin:0;font-size:1.35rem}
+.hms-table-wrap{width:100%;overflow-x:auto;border:1px solid #303030;border-radius:13px;background:#171717}
+.hms-booking-table{width:100%;min-width:1080px;border-collapse:collapse;text-align:left}
+.hms-booking-table th{padding:16px 12px;background:#222;color:#eee;font-size:.83rem;white-space:nowrap;border-bottom:1px solid #383838}
+.hms-booking-table td{padding:16px 12px;border-bottom:1px solid #303030;color:#ddd;font-size:.85rem;white-space:nowrap}
+.hms-booking-table tr:last-child td{border-bottom:0}
+.hms-booking-table .muted{color:#999}
+.hms-status-pill{display:inline-block;padding:4px 8px;border:1px solid #66552a;border-radius:6px;background:#292315;color:#f2c15b;font-size:.75rem}
+.hms-status-pill[data-status=checked_in]{border-color:#315e48;background:#14281d;color:#9edbb1}
+.hms-status-pill[data-status=checked_out],.hms-status-pill[data-status=cancelled]{border-color:#555;background:#222;color:#bbb}
+.hms-table-actions{display:flex;gap:6px;align-items:center}
+.hms-table-actions button{padding:7px 10px;border-radius:7px;border:1px solid #444;background:#292929;color:#eee;cursor:pointer}
+.hms-table-actions button.primary{background:#f0a51c;border-color:#f0a51c;color:#171717}
+.hms-booking-search{width:min(260px,45vw);padding:10px 12px;border:1px solid #444;border-radius:9px;background:#202020;color:#fff}
+.hms-booking-form[hidden]{display:none!important}
+.hms-empty{padding:28px;color:#aaa;text-align:center}
+@media(max-width:850px){.hms-sidebar{width:220px}#hospitalityManagement{margin-left:220px;padding:24px 18px}}
+@media(max-width:620px){.dash-header{padding:0 12px}.hms-sidebar{position:static;width:auto;display:flex;gap:6px;overflow-x:auto;padding:8px;background:#101010;border-right:0;border-bottom:1px solid #333}.hms-nav-group{display:flex;gap:5px;align-items:center;margin:0}.hms-nav-label{display:none}.hms-nav-item{width:auto;white-space:nowrap;padding:9px 11px}.hms-nav-icon{display:none}#hospitalityManagement{margin:0;padding:20px 12px}.hms-top-search{display:none}.hms-page-heading{align-items:flex-start;flex-direction:column}.hospitality-shell .section-heading{align-items:flex-start}}
+</style></head>
 <body>
 <main class="dashboard-shell" data-dashboard>
-<header class="dash-header"><span class="brand-text" aria-label="Funtastik POS">🍴 Funtastik POS™</span><div class="dash-actions"><button class="quiet" type="button" data-refresh>Refresh</button><button class="quiet" type="button" data-signout>Log out</button></div></header>
+<header class="dash-header"><span class="brand-text" aria-label="Hospitality Management System">HMS</span><div class="dash-actions"><input class="hms-top-search" type="search" placeholder="⌕  Search" aria-label="Search HMS"><button class="hms-avatar" type="button" aria-label="Account">A</button><button class="quiet" type="button" data-signout>Log out</button></div></header>
+<aside class="hms-sidebar" aria-label="Hotel management navigation">
+<nav>
+<div class="hms-nav-group"><button class="hms-nav-item" type="button" data-hms-dashboard><span class="hms-nav-icon">⌂</span>Dashboard</button></div>
+<div class="hms-nav-group"><div class="hms-nav-label">Customer <span>⌃</span></div><button class="hms-nav-item" type="button" data-hospitality-tab="guests"><span class="hms-nav-icon">♧</span>Customer List</button></div>
+<div class="hms-nav-group"><div class="hms-nav-label">HMS <span>⌃</span></div><button class="hms-nav-item" type="button" data-hospitality-tab="reservations" aria-current="page"><span class="hms-nav-icon">▦</span>Bookings</button><button class="hms-nav-item" type="button" data-hospitality-tab="rooms"><span class="hms-nav-icon">♙</span>Rooms</button></div>
+<div class="hms-nav-group"><div class="hms-nav-label">Settings</div><button class="hms-nav-item" type="button" data-hms-coming-soon="Company Settings"><span class="hms-nav-icon">⚙</span>Company Settings</button></div>
+</nav>
+</aside>
 <nav class="workspace-grid" aria-label="POS workspaces">
 <a class="workspace-tile" href="master-pos.html"><span class="tile-icon">⚙️</span><strong>Master POS</strong><span>Open workspace →</span></a>
 <a class="workspace-tile" href="billing-pos.html"><span class="tile-icon">🧾</span><strong>Billing POS</strong><span>Open workspace →</span></a>
@@ -51,24 +104,26 @@ footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin
 <div class="section-heading"><div><a class="hospitality-action" href="dashboard.html" style="display:inline-block;text-decoration:none;margin-bottom:12px">← Back to Dashboard</a><h1 id="hospitalityTitle">Hotel Management</h1><p class="restaurant-name">Manage rooms, guests, reservations and housekeeping</p></div><button class="hospitality-action" type="button" data-hospitality-refresh>Refresh</button></div>
 <p class="dash-message" data-hospitality-message role="status" aria-live="polite" hidden></p>
 <div class="hospitality-tabs" role="tablist" aria-label="Hospitality sections">
-<button type="button" role="tab" data-hospitality-tab="rooms" aria-selected="true">Rooms</button>
+<button type="button" role="tab" data-hospitality-tab="rooms" aria-selected="false">Rooms</button>
 <button type="button" role="tab" data-hospitality-tab="guests" aria-selected="false">Guests</button>
-<button type="button" role="tab" data-hospitality-tab="reservations" aria-selected="false">Reservations</button>
+<button type="button" role="tab" data-hospitality-tab="reservations" aria-selected="true">Reservations</button>
 </div>
-<section class="hospitality-panel" data-hospitality-panel="rooms">
+<section class="hospitality-panel" data-hospitality-panel="rooms" hidden>
 <div class="hospitality-grid"><div class="hospitality-card"><h2 data-room-form-title>Add room</h2><form class="hospitality-form" data-room-form>
 <label>Room number<input name="room_number" required maxlength="20"></label><label>Room name<input name="room_name" maxlength="80"></label><label>Floor<input name="floor_number" type="number" min="-5" max="250" step="1" value="0" required></label><label>Capacity<input name="capacity" type="number" min="1" max="50" step="1" value="2" required></label><label>Tariff (₹)<input name="tariff_rupees" type="number" min="0" step="0.01" value="0" required></label><label>Tariff basis<select name="tariff_basis"><option value="per_night">Per night</option><option value="per_day">Per day</option><option value="per_hour">Per hour</option></select></label><label>Amenities (comma separated)<input name="amenities" maxlength="500"></label><div class="hospitality-actions"><button class="hospitality-action" type="submit">Save room</button><button class="hospitality-action" type="button" data-room-cancel hidden>Cancel edit</button></div></form></div>
-<div class="hospitality-card"><h2>Room inventory</h2><p class="restaurant-name">Filter and update room status. Rooms with active assignments cannot be deactivated.</p><div class="hospitality-list" data-room-list></div></div></div>
+<div class="hospitality-card"><h2>Room inventory</h2><p class="restaurant-name">Manage room details, availability and room status. Occupied rooms cannot be deleted.</p><div class="hospitality-list" data-room-list></div></div></div>
 </section>
 <section class="hospitality-panel" data-hospitality-panel="guests" hidden>
 <div class="hospitality-grid"><div class="hospitality-card"><h2 data-guest-form-title>Add guest</h2><form class="hospitality-form" data-guest-form>
 <label>Full name<input name="full_name" required maxlength="160"></label><label>Mobile number<input name="mobile_number" inputmode="tel" maxlength="25"></label><label>Email<input name="email" type="email" maxlength="254"></label><label>Address<textarea name="address" maxlength="1000" rows="2"></textarea></label><label>Notes<textarea name="notes" maxlength="1000" rows="2"></textarea></label><div class="hospitality-actions"><button class="hospitality-action" type="submit">Save guest</button><button class="hospitality-action" type="button" data-guest-cancel hidden>Cancel edit</button></div></form></div>
 <div class="hospitality-card"><h2>Guest directory</h2><label>Search guests <input data-guest-search type="search" placeholder="Name, mobile or email"></label><div class="hospitality-list" data-guest-list></div></div></div>
 </section>
-<section class="hospitality-panel" data-hospitality-panel="reservations" hidden>
-<div class="hospitality-grid"><div class="hospitality-card"><h2>Create reservation</h2><form class="hospitality-form" data-reservation-form>
-<label>Room<select name="room_id" required></select></label><label>Guest<select name="guest_id" required></select></label><label>Check-in<input name="check_in_at" type="datetime-local" required></label><label>Check-out<input name="check_out_at" type="datetime-local" required></label><label>Advance (₹)<input name="advance_rupees" type="number" min="0" step="0.01" value="0"></label><label>Advance collected by<select name="advance_payment_mode"><option value="">No advance</option><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card machine</option></select></label><label>Special requests<textarea name="special_requests" maxlength="2000" rows="2"></textarea></label><button class="hospitality-action" type="submit">Create reservation</button></form></div>
-<div class="hospitality-card"><h2>Reservations</h2><div class="hospitality-list" data-reservation-list></div></div></div>
+<section class="hospitality-panel" data-hospitality-panel="reservations">
+<div class="hms-page-heading"><div><div class="restaurant-name">Bookings　›　List</div><h2>Bookings</h2></div><button class="hospitality-action" type="button" data-new-booking>New booking</button></div>
+<div class="hms-booking-toolbar"><input class="hms-booking-search" type="search" data-booking-search placeholder="Search customer, room or booking"></div>
+<div class="hms-table-wrap"><div class="hospitality-list" data-reservation-list></div></div>
+<div class="hospitality-grid hms-booking-form" data-reservation-form-card hidden><div class="hospitality-card"><h2>Create reservation</h2><form class="hospitality-form" data-reservation-form>
+<label>Room<select name="room_id" required></select></label><label>Guest<select name="guest_id" required></select></label><label>Check-in<input name="check_in_at" type="datetime-local" required></label><label>Check-out<input name="check_out_at" type="datetime-local" required></label><label>Advance (₹)<input name="advance_rupees" type="number" min="0" step="0.01" value="0"></label><label>Advance collected by<select name="advance_payment_mode"><option value="">No advance</option><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card machine</option></select></label><label>Special requests<textarea name="special_requests" maxlength="2000" rows="2"></textarea></label><button class="hospitality-action" type="submit">Create reservation</button></form></div></div>
 </section>
 </section>
 <section class="overview" aria-label="Restaurant overview">
