@@ -28,7 +28,33 @@ Deno.serve(async(req:Request)=>{
  if(!membership||!["owner","manager"].includes(membership.role))return json(403,{error:"owner_or_manager_required"});
  const roomId=String(body.room_id||"");
  if(["update","deactivate","set_status"].includes(action)&&!uuid.test(roomId))return json(400,{error:"invalid_room_id"});
+ const roomTypeId=String(body.room_type_id||"");
+ if(["update_type","deactivate_type"].includes(action)&&!uuid.test(roomTypeId))return json(400,{error:"invalid_room_type_id"});
  try{
+  if(action==="list_types"){
+   const {data,error}=await admin.from("hospitality_room_types").select("id,name,description,default_capacity,amenities,is_active,updated_at").eq("restaurant_id",restaurantId).eq("is_active",true).order("name").limit(200);
+   if(error)throw error;return json(200,{room_types:data||[]});
+  }
+  if(action==="create_type"||action==="update_type"){
+   const name=String(body.name||"").trim(),capacity=body.default_capacity??2;
+   if(name.length<1||name.length>80||!Number.isInteger(capacity as number)||(capacity as number)<1||(capacity as number)>50)return json(400,{error:"invalid_room_type_fields"});
+   const amenities=Array.isArray(body.amenities)?body.amenities.filter((x)=>typeof x==="string").map((x)=>x.trim()).filter(Boolean).slice(0,40):[];
+   const values={name,description:typeof body.description==="string"?body.description.trim().slice(0,500)||null:null,default_capacity:capacity,amenities};
+   if(action==="create_type"){
+    const {data,error}=await admin.from("hospitality_room_types").insert({...values,restaurant_id:restaurantId}).select("*").single();
+    if(error){if(error.code==="23505")return json(409,{error:"room_type_name_already_exists"});throw error;}
+    return json(201,{room_type:data});
+   }
+   const {data,error}=await admin.from("hospitality_room_types").update({...values,updated_at:new Date().toISOString()}).eq("restaurant_id",restaurantId).eq("id",roomTypeId).eq("is_active",true).select("*").maybeSingle();
+   if(error){if(error.code==="23505")return json(409,{error:"room_type_name_already_exists"});throw error;}
+   if(!data)return json(404,{error:"room_type_not_found"});
+   return json(200,{room_type:data});
+  }
+  if(action==="deactivate_type"){
+   const {data,error}=await admin.from("hospitality_room_types").update({is_active:false,updated_at:new Date().toISOString()}).eq("restaurant_id",restaurantId).eq("id",roomTypeId).eq("is_active",true).select("id,is_active").maybeSingle();
+   if(error)throw error;if(!data)return json(404,{error:"room_type_not_found"});
+   return json(200,{room_type:data});
+  }
   if(action==="list"){
    let query=admin.from("hospitality_rooms").select("id,room_number,room_name,floor_number,room_type_id,capacity,amenities,tariff_paise,tariff_basis,status,is_active,updated_at").eq("restaurant_id",restaurantId).eq("is_active",true).order("floor_number").order("room_number");
    if(typeof body.floor_number==="number"&&Number.isInteger(body.floor_number))query=query.eq("floor_number",body.floor_number);
