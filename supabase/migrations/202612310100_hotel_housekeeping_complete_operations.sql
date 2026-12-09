@@ -22,7 +22,7 @@ alter table public.hotel_housekeeping_tasks
   add constraint hotel_housekeeping_task_template_fk
   foreign key (hotel_id,checklist_template_id)
   references public.hotel_housekeeping_checklist_templates(hotel_id,id)
-  on delete set null;
+  on delete set null (checklist_template_id);
 
 create table if not exists public.hotel_housekeeping_task_checklists (
   id uuid primary key default gen_random_uuid(),
