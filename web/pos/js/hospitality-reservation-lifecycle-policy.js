@@ -1,0 +1,1 @@
+const transitions={pending:["confirmed","cancelled","no_show"],confirmed:["cancelled","checked_in","no_show"],checked_in:["checked_out"],cancelled:[],checked_out:[],no_show:[]};export const canTransitionReservation=(from,to)=>Boolean(transitions[from]?.includes(to));export const isReservationActive=status=>["pending","confirmed","checked_in"].includes(status);
