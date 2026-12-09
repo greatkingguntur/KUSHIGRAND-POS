@@ -7,3 +7,8 @@ export function summarizeDaily(rows){const data=Array.isArray(rows)?rows:[];retu
 export function csvCell(value){let text=String(value??"");if(/^[\s\u0000-\u001f]*[=+@-]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';}
 export function toCsv(rows,columns){const header=columns.map(c=>csvCell(c.label)).join(",");return [header,...(rows||[]).map(row=>columns.map(c=>csvCell(typeof c.value==="function"?c.value(row):row[c.key])).join(","))].join("\r\n");}
 export function sortItems(rows){return [...(Array.isArray(rows)?rows:[])].sort((a,b)=>(Number(b.gross_sales_paise)||0)-(Number(a.gross_sales_paise)||0));}
+
+export function previousRange(from,to){const range=validateRange(from,to,366),end=Date.parse(range.from+"T00:00:00Z")-86400000,start=end-(range.days-1)*86400000;return {from:new Date(start).toISOString().slice(0,10),to:new Date(end).toISOString().slice(0,10),days:range.days};}
+export function aggregateHourly(rows){const hours=Array.from({length:24},(_,sales_hour)=>({sales_hour,paid_orders:0,collected_paise:0}));for(const row of Array.isArray(rows)?rows:[]){const hour=Number(row.sales_hour);if(!Number.isInteger(hour)||hour<0||hour>23)continue;hours[hour].paid_orders+=Number(row.paid_orders)||0;hours[hour].collected_paise+=Number(row.collected_paise)||0;}return hours;}
+export function sortRows(rows,key){return [...(Array.isArray(rows)?rows:[])].sort((a,b)=>(Number(b?.[key])||0)-(Number(a?.[key])||0));}
+export function percentageChange(current,previous){const now=Number(current)||0,then=Number(previous)||0;if(then===0)return now===0?"0.0%":"New";const pct=(now-then)/Math.abs(then)*100;return (pct>0?"+":"")+pct.toFixed(1)+"%";}
