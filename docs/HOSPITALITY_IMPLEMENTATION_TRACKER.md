@@ -40,7 +40,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | 16 Permissions | 8 | 0 | 0 | 8 | 0 |
 | 17 UI/UX | 10 | 0 | 2 | 8 | 0 |
 | 18 Testing/delivery | 15 | 0 | 0 | 15 | 0 |
-| **Operational total** | **200** | **0** | **43** | **157** | **0** |\n\nCommercial entitlement requirements: 10 total — 0 implemented, 9 in progress, 1 not implemented. **Combined total: 210 requirements — 0 implemented, 52 in progress, 158 not implemented.**
+| **Operational total** | **200** | **0** | **63** | **137** | **0** |\n\nCommercial entitlement requirements: 10 total — 0 implemented, 9 in progress, 1 not implemented. **Combined total: 210 requirements — 0 implemented, 72 in progress, 138 not implemented.**
 
 ## 01 — Room Management
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
@@ -104,30 +104,30 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 ## 05 — Room Service — Food Ordering
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| RS-01 | Add a distinct Room Service order entry point | NOT IMPLEMENTED | — |
-| RS-02 | Show room inventory with available/occupied state | NOT IMPLEMENTED | — |
-| RS-03 | Select a specific room for a room-service order | NOT IMPLEMENTED | — |
-| RS-04 | Show active stay and guest details for an occupied room | NOT IMPLEMENTED | — |
-| RS-05 | Load the existing restaurant menu without duplicating catalogue data | NOT IMPLEMENTED | — |
-| RS-06 | Support existing item variants | NOT IMPLEMENTED | — |
-| RS-07 | Support existing customizations and add-ons | NOT IMPLEMENTED | — |
-| RS-08 | Allow multiple separate order rounds during one stay | NOT IMPLEMENTED | — |
-| RS-09 | Capture special instructions | NOT IMPLEMENTED | — |
-| RS-10 | Generate a distinct KOT for each room-service round | NOT IMPLEMENTED | — |
-| RS-11 | Route room-service orders to Kitchen POS | NOT IMPLEMENTED | — |
-| RS-12 | Persist and display Room Service as the order source | NOT IMPLEMENTED | — |
-| RS-13 | Track preparing, ready and delivered status and stay-linked order history | NOT IMPLEMENTED | — |
+| RS-01 | Add a distinct Room Service order entry point | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RS-02 | Show room inventory with available/occupied state | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RS-03 | Select a specific room for a room-service order | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RS-04 | Show active stay and guest details for an occupied room | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RS-05 | Load the existing restaurant menu without duplicating catalogue data | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RS-06 | Support existing item variants | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RS-07 | Support existing customizations and add-ons | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RS-08 | Allow multiple separate order rounds during one stay | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RS-09 | Capture special instructions | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RS-10 | Generate a distinct KOT for each room-service round | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RS-11 | Route room-service orders to Kitchen POS | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RS-12 | Persist and display Room Service as the order source | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RS-13 | Track preparing, ready and delivered status and stay-linked order history | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
 
 ## 06 — Room Folio & Guest Billing
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| RF-01 | Create one running folio per active guest stay | NOT IMPLEMENTED | — |
-| RF-02 | Post room-service orders to the correct active folio | NOT IMPLEMENTED | — |
-| RF-03 | Post room tariff charges by configured billing period | NOT IMPLEMENTED | — |
-| RF-04 | Post food and beverage charges | NOT IMPLEMENTED | — |
-| RF-05 | Post laundry charges | NOT IMPLEMENTED | — |
-| RF-06 | Post configurable additional service charges | NOT IMPLEMENTED | — |
-| RF-07 | Apply authorized discounts | NOT IMPLEMENTED | — |
+| RF-01 | Create one running folio per active guest stay | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RF-02 | Post room-service orders to the correct active folio | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RF-03 | Post room tariff charges by configured billing period | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RF-04 | Post food and beverage charges | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RF-05 | Post laundry charges | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RF-06 | Post configurable additional service charges | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RF-07 | Apply authorized discounts | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
 | RF-08 | Calculate applicable taxes transparently | NOT IMPLEMENTED | — |
 | RF-09 | Show charges, payments and outstanding balance | NOT IMPLEMENTED | — |
 | RF-10 | Support immediate settlement or post-to-folio choice | NOT IMPLEMENTED | — |
