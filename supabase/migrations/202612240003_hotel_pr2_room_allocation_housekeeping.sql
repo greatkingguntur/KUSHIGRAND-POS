@@ -1,3 +1,4 @@
+-- PR2C migration: multi-room assignments, housekeeping tasks and maintenance work orders.
 -- PR2C: multi-room allocation, housekeeping tasks and maintenance work orders.
 begin;
 
