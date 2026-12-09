@@ -21,8 +21,8 @@ create table if not exists public.hospitality_cash_drawer_sessions (
  check((status='open' and closed_at is null and closed_by is null and actual_cash_paise is null and variance_paise is null)
     or (status='closed' and closed_at is not null and actual_cash_paise is not null and expected_cash_paise is not null and variance_paise=actual_cash_paise-expected_cash_paise))
 );
-create unique index if not exists hospitality_cash_drawer_one_open_per_name
- on public.hospitality_cash_drawer_sessions(restaurant_id,lower(drawer_name)) where status='open';
+create unique index if not exists hospitality_cash_drawer_one_open_per_restaurant
+ on public.hospitality_cash_drawer_sessions(restaurant_id) where status='open';
 create index if not exists hospitality_cash_drawer_history_idx
  on public.hospitality_cash_drawer_sessions(restaurant_id,opened_at desc);
 
@@ -175,7 +175,7 @@ begin
   'net_collections_paise',
     coalesce((select sum(amount_paise) from public.hospitality_folio_payments where restaurant_id=p_restaurant_id and received_at>=p_from and received_at<p_to),0)
     -coalesce((select sum(amount_paise) from public.hospitality_folio_refunds where restaurant_id=p_restaurant_id and status='processed' and processed_at>=p_from and processed_at<p_to),0),
-  'invoices_issued',coalesce((select count(*) from public.hospitality_invoices where restaurant_id=p_restaurant_id and issued_at>=p_from and issued_at<p_to),0),
+  'invoices_issued',coalesce((select count(*) from public.hospitality_invoices where restaurant_id=p_restaurant_id and invoice_issued_at>=p_from and invoice_issued_at<p_to),0),
   'tax_invoiced_paise',coalesce((select sum(total_tax_paise) from public.hospitality_invoices where restaurant_id=p_restaurant_id and issued_at>=p_from and issued_at<p_to),0),
   'credit_notes_paise',coalesce((select sum(total_paise) from public.hospitality_credit_notes where restaurant_id=p_restaurant_id and issued_at>=p_from and issued_at<p_to),0),
   'drawer_sessions_closed',coalesce((select count(*) from public.hospitality_cash_drawer_sessions where restaurant_id=p_restaurant_id and status='closed' and closed_at>=p_from and closed_at<p_to),0),
