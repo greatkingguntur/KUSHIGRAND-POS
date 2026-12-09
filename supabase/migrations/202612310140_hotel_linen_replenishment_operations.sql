@@ -283,6 +283,7 @@ begin
   end if;
   select * into v_vendor from public.hotel_laundry_vendors where id=p_vendor_id for update;
   if not found then raise exception 'Laundry vendor not found' using errcode='P0002'; end if;
+  if not v_vendor.is_active then raise exception 'This laundry vendor is inactive' using errcode='55000'; end if;
   if not public.has_hotel_admin_access(v_vendor.hotel_id) then
     raise exception 'Hotel administrator access required' using errcode='42501';
   end if;
