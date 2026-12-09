@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
@@ -9,7 +10,9 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'platform/platform_startup_policy.dart';
 import 'data/app_database.dart';
+import 'platform/database_factory_initializer.dart';
 import 'data/auth_repository.dart';
 import 'data/dashboard_repository.dart';
 import 'data/sync_queue_repository.dart';
@@ -38,13 +41,19 @@ const _secureStorage = FlutterSecureStorage();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Select the browser SQLite implementation before any repository opens DB.
+  await initializePlatformDatabaseFactory();
   await sb.Supabase.initialize(
     url: const String.fromEnvironment('SUPABASE_URL', defaultValue: 'https://fviuwzfjaajlcpmucoct.supabase.co'),
     publishableKey: const String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: 'sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB'),
     authOptions: const sb.FlutterAuthClientOptions(authFlowType: sb.AuthFlowType.pkce),
   );
   await AppDatabase.instance.database;
-  await TerminalBackgroundSyncScheduler.instance.initialize();
+  // WorkManager is an Android background execution service. The Web app
+  // keeps foreground cloud sync, but must not initialize the native worker.
+  if (PlatformStartupPolicy.shouldInitializeBackgroundSync(isWeb: kIsWeb)) {
+    await TerminalBackgroundSyncScheduler.instance.initialize();
+  }
   CloudSyncRuntime.instance.start();
   runApp(const KushiGrandPosApp());
 }

@@ -1,0 +1,40 @@
+const make=(tag,text,className)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;};
+const field=(label,control)=>{const wrapper=make("label",undefined,"field");wrapper.append(make("span",label),control);return wrapper;};
+const input=(type,value="")=>{const node=document.createElement("input");node.type=type;node.value=value;return node;};
+const TYPES=[["cleaning","Cleaning"],["inspection","Inspection"],["maintenance","Maintenance"],["linen","Linen"],["minibar","Minibar"],["turndown","Turndown"]];
+const STATUSES=[["pending","Pending"],["in_progress","In progress"],["completed","Completed"],["cancelled","Cancelled"]];
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function mountHospitalityHousekeepingEntry({client,restaurant}){
+ if(!client||!UUID.test(String(restaurant?.id||"")))throw new Error("Housekeeping requires an authenticated restaurant.");
+ if(!["owner","manager"].includes(restaurant.role))return()=>{};
+ const master=document.querySelector("#masterWorkspace"),grid=master?.querySelector(".workspace-grid");
+ if(!grid)throw new Error("Master POS workspace is unavailable.");
+ const card=make("div",undefined,"workspace"),open=make("button","Open Housekeeping","secondary");open.type="button";open.style.width="100%";open.style.textAlign="left";
+ card.append(make("strong","Hospitality · Housekeeping"),make("span","Cleaning schedules, room inspections and task tracking"),open);grid.append(card);
+ const section=make("section");section.id="hospitalityHousekeepingWorkspace";section.className="card hidden";
+ const header=make("div",undefined,"row between"),heading=make("div");heading.append(make("div","HOSPITALITY MANAGEMENT","eyebrow"),make("h1",restaurant.name+" · Housekeeping"),make("p","Assign and track room cleaning, inspections and maintenance."));
+ const back=make("button","Back to Master POS","secondary");back.type="button";header.append(heading,back);section.append(header);
+ const notice=make("div","Loading housekeeping tasks…","notice");notice.setAttribute("aria-live","polite");section.append(notice);
+ const formCard=make("div",undefined,"workspace");formCard.append(make("h2","Create housekeeping task"));const form=document.createElement("form");
+ const room=document.createElement("select");room.required=true;room.append(new Option("Select room",""));
+ const type=document.createElement("select");for(const [v,l] of TYPES)type.append(new Option(l,v));
+ const assignee=input("text");assignee.maxLength=120;assignee.placeholder="Staff name (optional)";
+ const due=input("datetime-local");
+ const notes=document.createElement("textarea");notes.maxLength=2000;notes.rows=3;notes.placeholder="Task instructions";
+ const submit=make("button","Create task");submit.type="submit";
+ form.append(field("Room",room),field("Task type",type),field("Assigned to",assignee),field("Due date",due),field("Notes",notes),submit);formCard.append(form);section.append(formCard);
+ const filters=make("div",undefined,"row");const statusFilter=document.createElement("select");statusFilter.append(new Option("All task statuses",""));for(const [v,l] of STATUSES)statusFilter.append(new Option(l,v));const refresh=make("button","Refresh","secondary");refresh.type="button";filters.append(field("Status",statusFilter),refresh);section.append(filters);
+ const list=make("div");list.style.display="grid";list.style.gridTemplateColumns="repeat(auto-fill,minmax(260px,1fr))";list.style.gap="12px";section.append(make("h2","Task board"),list);master.after(section);
+ const state={rooms:[],tasks:[],disposed:false,loading:false};
+ const setNotice=(message,kind="notice")=>{notice.className=kind;notice.textContent=message;};
+ const invoke=async(action,values={})=>{const {data,error}=await client.functions.invoke("hospitality-housekeeping",{body:{restaurant_id:restaurant.id,action,...values}});if(error){let code="";try{code=(await error.context?.json?.())?.error||"";}catch{}const messages={owner_or_manager_required:"Only an owner or manager can manage housekeeping.",active_room_not_found:"The selected room is no longer active.",invalid_task_status_transition:"That task status change is not allowed."};throw new Error(messages[code]||error.message||"Housekeeping request failed.");}if(!data||data.error)throw new Error(data?.error||"No housekeeping response received.");return data;};
+ const loadRooms=async()=>{const {data,error}=await client.functions.invoke("hospitality-room-management",{body:{restaurant_id:restaurant.id,action:"list"}});if(error)throw error;state.rooms=Array.isArray(data?.rooms)?data.rooms:[];room.replaceChildren(new Option("Select room",""));for(const r of state.rooms)room.append(new Option("Room "+r.room_number+(r.room_name?" · "+r.room_name:""),r.id));};
+ const render=()=>{list.replaceChildren();const tasks=state.tasks.filter(t=>!statusFilter.value||t.status===statusFilter.value);if(!tasks.length){list.append(make("div","No tasks match this filter.","notice"));return;}for(const task of tasks){const tile=make("article",undefined,"workspace");const roomLabel=task.room?.room_number||state.rooms.find(r=>r.id===task.room_id)?.room_number||"Room";tile.append(make("div","ROOM "+roomLabel,"eyebrow"),make("h3",TYPES.find(x=>x[0]===task.task_type)?.[1]||task.task_type),make("div",STATUSES.find(x=>x[0]===task.status)?.[1]||task.status,"tag"));if(task.assigned_to)tile.append(make("p","Assigned to: "+task.assigned_to));if(task.due_at)tile.append(make("p","Due: "+new Date(task.due_at).toLocaleString()));if(task.notes)tile.append(make("p",task.notes));const actions=make("div",undefined,"row");if(task.status==="pending"){const start=make("button","Start","secondary");start.type="button";start.addEventListener("click",()=>setStatus(task,"in_progress"));actions.append(start);}if(["pending","in_progress"].includes(task.status)){const done=make("button","Complete");done.type="button";done.addEventListener("click",()=>setStatus(task,"completed"));const cancel=make("button","Cancel","secondary");cancel.type="button";cancel.addEventListener("click",()=>setStatus(task,"cancelled"));actions.append(done,cancel);}tile.append(actions);list.append(tile);}};
+ const setStatus=async(task,status)=>{try{await invoke("set_status",{task_id:task.id,status});await load();setNotice("Task status updated.","success");}catch(e){setNotice(e.message,"error");}};
+ const load=async()=>{if(state.loading||state.disposed)return;state.loading=true;try{const data=await invoke("list");state.tasks=Array.isArray(data.tasks)?data.tasks:[];render();setNotice("Housekeeping tasks are up to date.","success");}catch(e){setNotice(e.message||"Unable to load housekeeping tasks.","error");}finally{state.loading=false;}};
+ form.addEventListener("submit",async e=>{e.preventDefault();if(!form.reportValidity())return;submit.disabled=true;try{await invoke("create",{room_id:room.value,task_type:type.value,assigned_to:assignee.value,due_at:due.value?new Date(due.value).toISOString():null,notes:notes.value});form.reset();await load();setNotice("Housekeeping task created.","success");}catch(err){setNotice(err.message,"error");}finally{submit.disabled=false;}});
+ statusFilter.addEventListener("change",render);refresh.addEventListener("click",load);open.addEventListener("click",async()=>{master.classList.add("hidden");section.classList.remove("hidden");try{await loadRooms();await load();}catch(e){setNotice(e.message,"error");}});back.addEventListener("click",()=>{section.classList.add("hidden");master.classList.remove("hidden");});
+ await loadRooms().catch(e=>setNotice(e.message||"Unable to load rooms.","error"));
+ return()=>{state.disposed=true;card.remove();section.remove();};
+}

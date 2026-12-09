@@ -1,0 +1,12 @@
+begin;
+select plan(8);
+select has_table('public','web_pos_halls','Web POS function halls table exists');
+select ok((select relrowsecurity from pg_class where oid='public.web_pos_halls'::regclass),'Function halls enable row level security');
+select ok(not has_table_privilege('authenticated','public.web_pos_halls','SELECT'),'Authenticated clients cannot bypass trusted hall API');
+select ok(has_table_privilege('service_role','public.web_pos_halls','INSERT'),'Service role can create halls');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='web_pos_halls_tenant_name_active_idx'),'Active hall names are unique per restaurant');
+select ok(exists(select 1 from pg_constraint where conrelid='public.web_pos_halls'::regclass and conname='web_pos_halls_capacity_check'),'Hall capacity is constrained');
+select ok(exists(select 1 from pg_constraint where conrelid='public.web_pos_halls'::regclass and conname='web_pos_halls_seating_arrangements_check'),'Seating arrangements are constrained');
+select ok(exists(select 1 from pg_constraint where conrelid='public.web_pos_halls'::regclass and conname='web_pos_halls_hourly_rent_paise_check'),'Rental amounts cannot be negative');
+select * from finish();
+rollback;
