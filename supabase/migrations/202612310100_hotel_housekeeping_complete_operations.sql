@@ -346,7 +346,8 @@ select hotel_id,'low_supply'::text,id,
 from public.hotel_housekeeping_supplies
 where is_active and on_hand<=reorder_level;
 
-revoke all on function public.hotel_validate_housekeeping_checklist_template() from public,anon;\nrevoke all on function public.hotel_snapshot_housekeeping_checklist() from public,anon;
+revoke all on function public.hotel_validate_housekeeping_checklist_template() from public,anon;
+revoke all on function public.hotel_snapshot_housekeeping_checklist() from public,anon;
 revoke all on function public.hotel_apply_housekeeping_supply_movement() from public,anon;
 revoke all on function public.hotel_submit_housekeeping_checklist(uuid,jsonb) from public,anon;
 grant execute on function public.hotel_submit_housekeeping_checklist(uuid,jsonb) to authenticated;
