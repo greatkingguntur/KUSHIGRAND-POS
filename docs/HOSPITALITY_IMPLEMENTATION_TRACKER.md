@@ -150,16 +150,16 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 ## 08 — Function Hall Event Bookings
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| EB-01 | Create event bookings | NOT IMPLEMENTED | — |
-| EB-02 | Support BNI, doctor meetings and birthday parties | NOT IMPLEMENTED | — |
-| EB-03 | Support business meetings, conferences and custom event types | NOT IMPLEMENTED | — |
-| EB-04 | Capture customer and organiser contact details | NOT IMPLEMENTED | — |
-| EB-05 | Capture event date, start time and end time | NOT IMPLEMENTED | — |
-| EB-06 | Capture expected guest count and validate hall capacity | NOT IMPLEMENTED | — |
-| EB-07 | Assign a hall after availability validation | NOT IMPLEMENTED | — |
-| EB-08 | Capture event requirements and special instructions | NOT IMPLEMENTED | — |
-| EB-09 | Confirm, cancel and reschedule with audit history | NOT IMPLEMENTED | — |
-| EB-10 | Record advance, outstanding amount and booking history | NOT IMPLEMENTED | — |
+| EB-01 | Create event bookings | IN PROGRESS | PR #497 adds tenant-scoped booking API and dedicated Web POS booking calendar; deployment pending |
+| EB-02 | Support BNI, doctor meetings and birthday parties | IN PROGRESS | PR #497 supports BNI, doctor meeting and birthday event types |
+| EB-03 | Support business meetings, conferences and custom event types | IN PROGRESS | PR #497 supports business meeting, conference and other event types |
+| EB-04 | Capture customer and organiser contact details | IN PROGRESS | PR #497 captures organiser name, mobile and email |
+| EB-05 | Capture event date, start time and end time | IN PROGRESS | PR #497 persists timezone-aware event intervals |
+| EB-06 | Capture expected guest count and validate hall capacity | IN PROGRESS | PR #497 validates expected guests against hall capacity |
+| EB-07 | Assign a hall after availability validation | IN PROGRESS | PR #497 assigns a configured hall; database prevents active overlap |
+| EB-08 | Capture event requirements and special instructions | IN PROGRESS | PR #497 captures event requirements |
+| EB-09 | Confirm, cancel and reschedule with audit history | IN PROGRESS | PR #497 adds confirmation/cancellation; reschedule and audit history remain follow-up |
+| EB-10 | Record advance, outstanding amount and booking history | IN PROGRESS | PR #497 stores advances and generated outstanding balance |
 
 ## 09 — Catering & Event Packages
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
