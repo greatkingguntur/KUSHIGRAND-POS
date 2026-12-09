@@ -34,7 +34,7 @@ Deno.serve(async(req:Request)=>{
    if(action==="update"&&!uuid.test(hallId))return json(400,{error:"invalid_hall_id"});
    if(!name||name.length>120||!Number.isInteger(capacity)||Number(capacity)<1||Number(capacity)>10000||money.some(v=>!Number.isSafeInteger(v)||Number(v)<0))return json(400,{error:"invalid_hall_fields"});
    const facilities=Array.isArray(body.facilities)?body.facilities.filter(x=>typeof x==="string").map(x=>x.trim()).filter(Boolean).slice(0,80):[];
-   const seating=Array.isArray(body.seating_arrangements)?[...new Set(body.seating_arrangements.filter(x=>arrangements.includes(String(x)))]:[];
+   const seating=Array.isArray(body.seating_arrangements)?[...new Set(body.seating_arrangements.filter(x=>arrangements.includes(String(x))))]:[];
    const values={name,description:typeof body.description==="string"?body.description.trim().slice(0,1000)||null:null,capacity,facilities,seating_arrangements:seating,hourly_rent_paise:money[0],half_day_rent_paise:money[1],full_day_rent_paise:money[2],updated_at:new Date().toISOString()};
    const query=action==="create"
     ?admin.from("web_pos_halls").insert({...values,restaurant_id:restaurantId,created_by:identity.user.id})
