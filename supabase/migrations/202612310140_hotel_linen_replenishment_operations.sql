@@ -203,4 +203,165 @@ grant execute on function public.hotel_record_housekeeping_supply_movement(uuid,
 grant select on public.hotel_linen_room_balances,public.hotel_housekeeping_room_supply_balances,
   public.hotel_linen_replenishment_alerts to authenticated;
 
+-- Outsourced laundry batches carry linen quantities out of the hotel store and
+-- reconcile returned/damaged quantities without losing the movement history.
+create table if not exists public.hotel_laundry_vendor_batch_items (
+  id uuid primary key default gen_random_uuid(),
+  hotel_id uuid not null references public.hotel_properties(id) on delete cascade,
+  batch_id uuid not null,
+  linen_item_id uuid not null,
+  quantity_sent numeric(12,2) not null check(quantity_sent>0),
+  quantity_returned numeric(12,2) not null default 0 check(quantity_returned>=0),
+  quantity_damaged numeric(12,2) not null default 0 check(quantity_damaged>=0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(hotel_id,id),
+  unique(hotel_id,batch_id,linen_item_id),
+  foreign key(hotel_id,batch_id) references public.hotel_laundry_vendor_batches(hotel_id,id) on delete restrict,
+  foreign key(hotel_id,linen_item_id) references public.hotel_linen_items(hotel_id,id) on delete restrict,
+  check(quantity_returned+quantity_damaged<=quantity_sent)
+);
+create table if not exists public.hotel_laundry_vendor_batch_events (
+  id uuid primary key default gen_random_uuid(),
+  hotel_id uuid not null references public.hotel_properties(id) on delete cascade,
+  batch_id uuid not null,
+  event_type text not null check(event_type in ('sent','reconciled','partial_return')),
+  notes text,
+  actor_user_id uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  foreign key(hotel_id,batch_id) references public.hotel_laundry_vendor_batches(hotel_id,id) on delete restrict
+);
+create index if not exists hotel_laundry_vendor_batch_items_batch_idx
+  on public.hotel_laundry_vendor_batch_items(hotel_id,batch_id);
+create index if not exists hotel_laundry_vendor_batch_events_history_idx
+  on public.hotel_laundry_vendor_batch_events(hotel_id,batch_id,created_at desc);
+
+create or replace function public.hotel_create_linen_vendor_batch(
+  p_vendor_id uuid,p_batch_number text,p_expected_return_at timestamptz,
+  p_notes text,p_items jsonb
+) returns public.hotel_laundry_vendor_batches
+language plpgsql security definer set search_path=''
+as $create_batch$
+declare v_vendor public.hotel_laundry_vendors; v_batch public.hotel_laundry_vendor_batches;
+        v_line jsonb; v_item_id uuid; v_qty numeric(12,2); v_item public.hotel_linen_items;
+begin
+  if auth.uid() is null then raise exception 'Authentication required' using errcode='28000'; end if;
+  if nullif(trim(p_batch_number),'') is null or char_length(p_batch_number)>80 then
+    raise exception 'Enter a batch number up to 80 characters' using errcode='22023';
+  end if;
+  if p_items is null or jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items) not between 1 and 50 then
+    raise exception 'A vendor batch requires 1 to 50 linen items' using errcode='22023';
+  end if;
+  select * into v_vendor from public.hotel_laundry_vendors where id=p_vendor_id for update;
+  if not found then raise exception 'Laundry vendor not found' using errcode='P0002'; end if;
+  if not public.has_hotel_admin_access(v_vendor.hotel_id) then
+    raise exception 'Hotel administrator access required' using errcode='42501';
+  end if;
+  if exists(select 1 from jsonb_array_elements(p_items) x group by x->>'linen_item_id' having count(*)>1) then
+    raise exception 'Each linen item can appear only once per batch' using errcode='23505';
+  end if;
+  insert into public.hotel_laundry_vendor_batches
+    (hotel_id,vendor_id,batch_number,status,expected_return_at,notes,created_by)
+  values(v_vendor.hotel_id,v_vendor.id,trim(p_batch_number),'sent',p_expected_return_at,nullif(trim(p_notes),''),auth.uid())
+  returning * into v_batch;
+  for v_line in select value from jsonb_array_elements(p_items) loop
+    v_item_id:=(v_line->>'linen_item_id')::uuid;
+    v_qty:=(v_line->>'quantity_sent')::numeric;
+    if v_qty is null or v_qty<=0 or v_qty>1000000 then
+      raise exception 'Every vendor batch quantity must be greater than zero' using errcode='22023';
+    end if;
+    select * into v_item from public.hotel_linen_items
+      where hotel_id=v_vendor.hotel_id and id=v_item_id for update;
+    if not found then raise exception 'Linen item does not belong to this hotel' using errcode='23503'; end if;
+    insert into public.hotel_laundry_vendor_batch_items
+      (hotel_id,batch_id,linen_item_id,quantity_sent)
+    values(v_vendor.hotel_id,v_batch.id,v_item.id,v_qty);
+    insert into public.hotel_linen_stock_movements
+      (hotel_id,linen_item_id,movement_type,quantity,reference_note,reference_type,actor_user_id)
+    values(v_vendor.hotel_id,v_item.id,'issue',v_qty,'Vendor batch '||trim(p_batch_number),'vendor_batch',auth.uid());
+  end loop;
+  insert into public.hotel_laundry_vendor_batch_events(hotel_id,batch_id,event_type,notes,actor_user_id)
+  values(v_vendor.hotel_id,v_batch.id,'sent',nullif(trim(p_notes),''),auth.uid());
+  return v_batch;
+end;
+$create_batch$;
+
+create or replace function public.hotel_reconcile_linen_vendor_batch(
+  p_batch_id uuid,p_items jsonb,p_notes text default null
+) returns public.hotel_laundry_vendor_batches
+language plpgsql security definer set search_path=''
+as $reconcile_batch$
+declare v_batch public.hotel_laundry_vendor_batches; v_line jsonb; v_item public.hotel_laundry_vendor_batch_items;
+        v_returned numeric(12,2); v_damaged numeric(12,2); v_complete boolean;
+begin
+  if auth.uid() is null then raise exception 'Authentication required' using errcode='28000'; end if;
+  select * into v_batch from public.hotel_laundry_vendor_batches where id=p_batch_id for update;
+  if not found then raise exception 'Vendor batch not found' using errcode='P0002'; end if;
+  if not public.has_hotel_admin_access(v_batch.hotel_id) then
+    raise exception 'Hotel administrator access required' using errcode='42501';
+  end if;
+  if v_batch.status not in ('sent','in_progress') then
+    raise exception 'Only open vendor batches can be reconciled' using errcode='55000';
+  end if;
+  if p_items is null or jsonb_typeof(p_items)<>'array' then
+    raise exception 'Provide reconciliation quantities for every batch item' using errcode='22023';
+  end if;
+  if jsonb_array_length(p_items)<>(select count(*) from public.hotel_laundry_vendor_batch_items where hotel_id=v_batch.hotel_id and batch_id=v_batch.id) then
+    raise exception 'Reconciliation must include every batch item exactly once' using errcode='22023';
+  end if;
+  if exists(select 1 from jsonb_array_elements(p_items) x group by x->>'linen_item_id' having count(*)>1) then
+    raise exception 'Each batch item must appear once in reconciliation' using errcode='23505';
+  end if;
+  for v_line in select value from jsonb_array_elements(p_items) loop
+    select * into v_item from public.hotel_laundry_vendor_batch_items
+      where hotel_id=v_batch.hotel_id and batch_id=v_batch.id
+        and linen_item_id=(v_line->>'linen_item_id')::uuid for update;
+    if not found then raise exception 'Reconciliation contains an item outside this batch' using errcode='23503'; end if;
+    v_returned:=coalesce((v_line->>'quantity_returned')::numeric,0);
+    v_damaged:=coalesce((v_line->>'quantity_damaged')::numeric,0);
+    if v_returned<v_item.quantity_returned or v_damaged<v_item.quantity_damaged
+       or v_returned<0 or v_damaged<0 or v_returned+v_damaged>v_item.quantity_sent then
+      raise exception 'Returned/damaged totals must be monotonic and cannot exceed quantity sent' using errcode='23514';
+    end if;
+    if v_returned>v_item.quantity_returned then
+      insert into public.hotel_linen_stock_movements
+        (hotel_id,linen_item_id,movement_type,quantity,reference_note,reference_type,actor_user_id)
+      values(v_batch.hotel_id,v_item.linen_item_id,'return',v_returned-v_item.quantity_returned,
+        'Vendor batch '||v_batch.batch_number,'vendor_batch_return',auth.uid());
+    end if;
+    update public.hotel_laundry_vendor_batch_items
+       set quantity_returned=v_returned,quantity_damaged=v_damaged,updated_at=now()
+     where id=v_item.id;
+  end loop;
+  select bool_and(quantity_returned+quantity_damaged=quantity_sent) into v_complete
+    from public.hotel_laundry_vendor_batch_items where hotel_id=v_batch.hotel_id and batch_id=v_batch.id;
+  update public.hotel_laundry_vendor_batches
+     set status=case when v_complete then 'reconciled' else 'in_progress' end,
+         returned_at=case when v_complete then now() else null end,updated_at=now()
+   where id=v_batch.id returning * into v_batch;
+  insert into public.hotel_laundry_vendor_batch_events(hotel_id,batch_id,event_type,notes,actor_user_id)
+  values(v_batch.hotel_id,v_batch.id,case when v_complete then 'reconciled' else 'partial_return' end,
+    nullif(trim(p_notes),''),auth.uid());
+  return v_batch;
+end;
+$reconcile_batch$;
+
+alter table public.hotel_laundry_vendor_batch_items enable row level security;
+alter table public.hotel_laundry_vendor_batch_events enable row level security;
+drop policy if exists hotel_laundry_vendor_batches_admin_manage on public.hotel_laundry_vendor_batches;
+revoke insert,update,delete on public.hotel_laundry_vendor_batches from authenticated;
+grant select on public.hotel_laundry_vendor_batches to authenticated;
+revoke all on public.hotel_laundry_vendor_batch_items from anon,public;
+grant select on public.hotel_laundry_vendor_batch_items to authenticated;
+create policy hotel_laundry_vendor_batch_items_member_read on public.hotel_laundry_vendor_batch_items
+  for select to authenticated using(public.is_hotel_member(hotel_id));
+revoke all on public.hotel_laundry_vendor_batch_events from anon,public;
+grant select on public.hotel_laundry_vendor_batch_events to authenticated;
+create policy hotel_laundry_vendor_batch_events_member_read on public.hotel_laundry_vendor_batch_events
+  for select to authenticated using(public.is_hotel_member(hotel_id));
+revoke all on function public.hotel_create_linen_vendor_batch(uuid,text,timestamptz,text,jsonb) from public,anon;
+revoke all on function public.hotel_reconcile_linen_vendor_batch(uuid,jsonb,text) from public,anon;
+grant execute on function public.hotel_create_linen_vendor_batch(uuid,text,timestamptz,text,jsonb) to authenticated;
+grant execute on function public.hotel_reconcile_linen_vendor_batch(uuid,jsonb,text) to authenticated;
+
 commit;
