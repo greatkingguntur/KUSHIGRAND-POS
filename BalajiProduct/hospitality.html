@@ -34,6 +34,17 @@
 footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:28px;color:var(--muted);font-size:.85rem}footer a{color:var(--accent);text-decoration:none}
 @media(max-width:900px){.workspace-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.dashboard-shell{width:calc(100% - 22px);padding-top:12px}.workspace-grid{gap:9px}.workspace-tile{min-height:112px;padding:14px;gap:12px}.workspace-tile strong{font-size:1.02rem}.metric{padding:14px}.panel{padding:13px}.calendar-day{min-height:54px;padding:5px 2px}.calendar-day .day-sales{font-size:.55rem}.sales-split{gap:9px}}
+
+/* Replace the fixed HMS sidebar with a horizontal page navigation row. */
+.hms-sidebar{display:none!important}
+.hms-top-nav{position:relative;z-index:2;display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;box-sizing:border-box;padding:12px clamp(14px,3vw,42px);background:#101010;border-bottom:1px solid #343434}
+.hms-top-nav-button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:40px;padding:9px 15px;border:1px solid #383838;border-radius:8px;background:#1b1b1b;color:#e8e8e8;font:600 .9rem inherit;cursor:pointer;white-space:nowrap}
+.hms-top-nav-button:hover{background:#292929;border-color:#666}
+.hms-top-nav-button[aria-current=page]{background:#292929;border-color:#b88b35;color:#f2b332}
+.hms-top-nav-button span{font-size:1rem;color:#aaa}
+#hospitalityManagement{display:block!important;box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin:0;padding:28px clamp(14px,4vw,64px);min-height:auto;border:0;border-radius:0;background:#090909}
+.hotel-overview{box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin:8px 0 0;padding:0 clamp(14px,4vw,64px)}
+@media(max-width:620px){.hms-top-nav{gap:6px;padding:9px 10px}.hms-top-nav-button{min-height:38px;padding:8px 10px;font-size:.82rem}#hospitalityManagement{padding:18px 12px}.hotel-overview{padding:0 12px}}
 </style><link rel="stylesheet" href="responsive-13-inch.css">
 <style>
 /* HMS desktop shell inspired by the supplied reference */
@@ -96,14 +107,13 @@ html,body{background:#090909!important;color:#f3f3f3}
 <body>
 <main class="dashboard-shell" data-dashboard data-hospitality-page>
 <header class="dash-header"><span class="brand-text" aria-label="Funtastik Hotel Management POS">Funtastik Hotel Management POS</span><div class="dash-actions"><input class="hms-top-search" type="search" placeholder="⌕  Search" aria-label="Search HMS"><button class="hms-avatar" type="button" aria-label="Account">A</button><button class="quiet" type="button" data-signout>Log out</button></div></header>
-<aside class="hms-sidebar" aria-label="Hotel management navigation">
-<nav>
-<div class="hms-nav-group"><button class="hms-nav-item" type="button" data-hms-dashboard><span class="hms-nav-icon">⌂</span>Dashboard</button></div>
-<div class="hms-nav-group"><div class="hms-nav-label">Customer <span>⌃</span></div><button class="hms-nav-item" type="button" data-hospitality-tab="guests"><span class="hms-nav-icon">♧</span>Customer List</button></div>
-<div class="hms-nav-group"><div class="hms-nav-label">HMS <span>⌃</span></div><button class="hms-nav-item" type="button" data-hospitality-tab="reservations" aria-current="page"><span class="hms-nav-icon">▦</span>Bookings</button><button class="hms-nav-item" type="button" data-hospitality-tab="rooms"><span class="hms-nav-icon">♙</span>Rooms</button></div>
-<div class="hms-nav-group"><div class="hms-nav-label">Settings</div><button class="hms-nav-item" type="button" data-hms-coming-soon="Company Settings"><span class="hms-nav-icon">⚙</span>Company Settings</button></div>
+<nav class="hms-top-nav" aria-label="Hotel management sections">
+<button class="hms-top-nav-button" type="button" data-hms-dashboard><span>⌂</span>Dashboard</button>
+<button class="hms-top-nav-button" type="button" data-hospitality-tab="guests"><span>♧</span>Customer List</button>
+<button class="hms-top-nav-button" type="button" data-hospitality-tab="reservations" aria-current="page"><span>▦</span>Bookings</button>
+<button class="hms-top-nav-button" type="button" data-hospitality-tab="rooms"><span>♙</span>Rooms</button>
+<button class="hms-top-nav-button" type="button" data-hms-coming-soon="Company Settings"><span>⚙</span>Company Settings</button>
 </nav>
-</aside>
 
 <p class="dash-message" data-dashboard-message role="status" aria-live="polite" hidden></p>
 <section class="hospitality-shell" id="hospitalityManagement" aria-labelledby="hospitalityTitle">
