@@ -12,7 +12,7 @@ select ok((select relrowsecurity from pg_class where oid='public.hotel_guest_ser
 select ok((select relrowsecurity from pg_class where oid='public.hotel_guest_consents'::regclass),'consents enforce RLS');
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='hotel_guest_service_cases_queue_idx'),'service recovery queue index exists');
 select ok(exists(select 1 from pg_constraint where conrelid='public.hotel_guest_service_cases'::regclass and conname='hotel_guest_service_cases_status_check'),'case status values are constrained');
-select ok(has_function('public','hotel_merge_guest_profiles',array['uuid','uuid','text']),'merge function remains available after CRM extension');
+select has_function('public','hotel_merge_guest_profiles',array['uuid','uuid','text'],'merge function remains available after CRM extension');
 select ok(has_function_privilege('authenticated','public.hotel_merge_guest_profiles(uuid,uuid,text)','EXECUTE'),'authenticated users can invoke secured merge function');
 select ok(not has_table_privilege('authenticated','public.hotel_guest_consents','UPDATE'),'consent history cannot be overwritten');
 select ok(not has_table_privilege('authenticated','public.hotel_guest_consents','DELETE'),'consent history cannot be deleted');
