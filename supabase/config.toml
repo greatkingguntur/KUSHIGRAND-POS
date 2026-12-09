@@ -1,0 +1,55 @@
+project_id = "funtastik-pos"
+
+# Native Google OAuth must return to the installed POS app, not the website.
+[auth]
+additional_redirect_urls = ["io.supabase.funtastik://login-callback/"]
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+
+[functions.sync-batch]
+verify_jwt = false
+[functions.sync-changes]
+verify_jwt = false
+[functions.pair-pos-device]
+verify_jwt = false
+[functions.manage-device-credential]
+verify_jwt = false
+[functions.invite-staff]
+verify_jwt = false
+[functions.restaurant-dashboard]
+verify_jwt = false
+
+[functions.hospitality-room-management]
+verify_jwt = false
+
+[functions.hospitality-guest-management]
+verify_jwt = false
+
+[functions.hospitality-room-reservations]
+verify_jwt = false
+
+[functions.hospitality-hall-management]
+verify_jwt = false
+
+[functions.hospitality-event-bookings]
+verify_jwt = false
+
+[functions.hospitality-event-packages]
+verify_jwt = false
+
+[functions.hospitality-kitchen-context]
+verify_jwt = false

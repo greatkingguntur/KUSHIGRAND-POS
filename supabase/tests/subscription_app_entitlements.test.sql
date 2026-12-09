@@ -1,0 +1,12 @@
+begin;
+select plan(8);
+select has_function('public','restaurant_has_app_entitlement',array['uuid','text'],'free app access helper exists');
+select ok(position('subscription' in lower(pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure)))=0,'app access has no subscription dependency');
+select ok(position('master' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure))>0 and position('billing' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure))>0 and position('waiter' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure))>0 and position('kitchen' in pg_get_functiondef('public.restaurant_has_app_entitlement(uuid,text)'::regprocedure))>0,'all four POS applications are available');
+select ok(position('restaurant_has_app_entitlement(p_restaurant_id,v_role)' in pg_get_functiondef('public.register_pos_device(uuid,text,text,text,text)'::regprocedure))>0,'device registration still validates supported app roles');
+select ok(position('restaurant_has_app_entitlement(p_restaurant_id,v_device_role)' in pg_get_functiondef('public.activate_pos_device(uuid,uuid)'::regprocedure))>0,'device activation still validates supported app roles');
+select ok(not has_function_privilege('anon','public.restaurant_has_app_entitlement(uuid,text)','EXECUTE'),'anonymous users cannot inspect app access');
+select ok(has_function_privilege('authenticated','public.register_pos_device(uuid,text,text,text,text)','EXECUTE'),'authenticated owners can register devices');
+select ok(not has_function_privilege('authenticated','public.ingest_sync_operation(uuid,uuid,uuid,text,text,text,text,integer,jsonb)','EXECUTE'),'authenticated clients cannot bypass trusted sync ingestion');
+select * from finish();
+rollback;

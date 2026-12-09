@@ -26,11 +26,8 @@ create or replace function public.record_hospitality_folio_payment(p_restaurant_
 returns uuid language plpgsql security definer set search_path=''
 as $$
 declare
- v_user uuid:=auth.uid();
- v_folio public.hospitality_guest_folios%rowtype;
- v_existing public.hospitality_folio_payments%rowtype;
- v_payment_id uuid;
- v_balance bigint;
+ v_user uuid:=auth.uid(); v_folio public.hospitality_guest_folios%rowtype;
+ v_existing public.hospitality_folio_payments%rowtype; v_payment_id uuid; v_balance bigint;
 begin
  if v_user is null then raise exception 'Authentication required' using errcode='28000'; end if;
  if not public.has_restaurant_role(p_restaurant_id,array['owner','manager','server']) then raise exception 'Folio payment access required' using errcode='42501'; end if;

@@ -1,0 +1,4 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {allocateFolioPayment,validateVenuePaymentMode} from "../js/hospitality-folio-settlement-policy.js";
+test("settlement allocates partial and full venue payments",()=>{assert.deepEqual(allocateFolioPayment(10000,2500),{paidPaise:2500,balancePaise:7500,settled:false});assert.deepEqual(allocateFolioPayment(10000,10000),{paidPaise:10000,balancePaise:0,settled:true});for(const [b,p] of [[-1,1],[100,0],[100,101],[1.5,1],[100,1.5]])assert.throws(()=>allocateFolioPayment(b,p));});
+test("only venue-collected cash, UPI and card modes are accepted",()=>{for(const mode of ["cash","upi","card"])assert.equal(validateVenuePaymentMode(mode),mode);for(const mode of ["online","razorpay","website",""])assert.throws(()=>validateVenuePaymentMode(mode));});

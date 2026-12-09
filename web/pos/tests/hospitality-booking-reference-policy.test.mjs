@@ -1,0 +1,3 @@
+import test from "node:test";import assert from "node:assert/strict";import {normalizeBookingReference,isUniqueBookingReference} from "../js/hospitality-booking-reference-policy.js";
+test("booking references normalize and enforce allowed length and characters",()=>{assert.equal(normalizeBookingReference(" abcd-1234 "),"ABCD-1234");for(const v of ["","abc","A".repeat(21),"AB CDE","@BCD-123"])assert.throws(()=>normalizeBookingReference(v));});
+test("booking reference uniqueness is case-insensitive",()=>{assert.equal(isUniqueBookingReference("ABCD-1234",["other"]),true);assert.equal(isUniqueBookingReference("abcd-1234",["ABCD-1234"]),false);assert.throws(()=>isUniqueBookingReference("bad",[]));});
