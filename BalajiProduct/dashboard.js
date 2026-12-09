@@ -26,26 +26,44 @@ function renderMonth(){
 async function loadHotelOverview(restaurantId){
  const name=$("[data-hotel-name]");
  const fields=["[data-hotel-rooms]","[data-hotel-occupied]","[data-hotel-reserved]","[data-hotel-available]","[data-hotel-cleaning]","[data-hotel-maintenance]","[data-hotel-revenue-today]","[data-hotel-revenue-month]"];
- fields.forEach(selector=>$(selector).textContent="—");
+ fields.forEach(selector=>{const el=$(selector);if(el)el.textContent="—";});
+ if(name)name.textContent="Loading hotel overview…";
  try{
   const propertyResult=await client.from("hotel_properties").select("id,display_name").eq("restaurant_id",restaurantId).maybeSingle();
   if(propertyResult.error)throw propertyResult.error;
   const hotel=propertyResult.data;
-  if(!hotel){name.textContent="No hotel property configured";fields.forEach(selector=>$(selector).textContent="0");return;}
-  name.textContent=hotel.display_name||"Hotel property";
-  const roomsResult=await client.from("hotel_rooms").select("operational_status").eq("hotel_id",hotel.id);
-  if(roomsResult.error)throw roomsResult.error;
-  const rooms=roomsResult.data||[],count=status=>rooms.filter(room=>String(room.operational_status||"").toLowerCase()===status).length,sum=rows=>rows.reduce((total,row)=>total+Number(row.total_amount||0),0);
-  $("[data-hotel-rooms]").textContent=String(rooms.length);
-  $("[data-hotel-occupied]").textContent=String(count("occupied"));
-  $("[data-hotel-reserved]").textContent=String(count("reserved"));
-  $("[data-hotel-available]").textContent=String(count("available"));
-  $("[data-hotel-cleaning]").textContent=String(count("cleaning"));
-  $("[data-hotel-maintenance]").textContent=String(count("maintenance"));\n  $("[data-hotel-revenue-today]").textContent=moneyRupees(sum(todayBookings.data||[]));\n  $("[data-hotel-revenue-month]").textContent=moneyRupees(sum(monthBookings.data||[]));
+  if(!hotel){
+   if(name)name.textContent="No hotel property configured";
+   fields.forEach(selector=>{const el=$(selector);if(el)el.textContent="—";});
+   return;
+  }
+  if(name)name.textContent=hotel.display_name||"Hotel property";
+  const now=new Date(),todayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate()),tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+  const monthStart=new Date(now.getFullYear(),now.getMonth(),1),monthEnd=new Date(now.getFullYear(),now.getMonth()+1,1);
+  const [roomsResult,todayBookings,monthBookings]=await Promise.all([
+   client.from("hotel_rooms").select("operational_status").eq("hotel_id",hotel.id),
+   client.from("hotel_reservations").select("total_amount").eq("hotel_id",hotel.id).in("status",["confirmed","checked_in","checked_out"]).gte("created_at",todayStart.toISOString()).lt("created_at",tomorrow.toISOString()),
+   client.from("hotel_reservations").select("total_amount").eq("hotel_id",hotel.id).in("status",["confirmed","checked_in","checked_out"]).gte("created_at",monthStart.toISOString()).lt("created_at",monthEnd.toISOString())
+  ]);
+  for(const result of [roomsResult,todayBookings,monthBookings])if(result.error)throw result.error;
+  const rooms=roomsResult.data||[];
+  const count=status=>rooms.filter(room=>String(room.operational_status||"").toLowerCase()===status).length;
+  const sum=rows=>(rows||[]).reduce((total,row)=>total+Number(row.total_amount||0),0);
+  const values={
+   "[data-hotel-rooms]":rooms.length,
+   "[data-hotel-occupied]":count("occupied"),
+   "[data-hotel-reserved]":count("reserved"),
+   "[data-hotel-available]":count("available"),
+   "[data-hotel-cleaning]":count("cleaning"),
+   "[data-hotel-maintenance]":count("maintenance"),
+   "[data-hotel-revenue-today]":moneyRupees(sum(todayBookings.data)),
+   "[data-hotel-revenue-month]":moneyRupees(sum(monthBookings.data))
+  };
+  Object.entries(values).forEach(([selector,value])=>{const el=$(selector);if(el)el.textContent=String(value);});
  }catch(error){
   console.error("Hotel dashboard load failed",error);
-  name.textContent="Hotel overview unavailable";
-  fields.forEach(selector=>$(selector).textContent="—");
+  if(name)name.textContent="Hotel overview unavailable";
+  fields.forEach(selector=>{const el=$(selector);if(el)el.textContent="—";});
  }
 }
 async function loadOverview(){
