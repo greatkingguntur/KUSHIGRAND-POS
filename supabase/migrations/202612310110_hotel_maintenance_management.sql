@@ -26,6 +26,8 @@ create table if not exists public.hotel_maintenance_assets (
   check (warranty_expires_on is null or purchased_on is null or warranty_expires_on>=purchased_on)
 );
 
+alter table public.hotel_maintenance_work_orders alter column room_id drop not null;
+
 alter table public.hotel_maintenance_work_orders
   add column if not exists category text not null default 'other'
     check (category in ('hvac','electrical','plumbing','lift','fire_safety','appliance','it','furniture','other')),
@@ -323,10 +325,13 @@ begin
       hotel_id,room_id,work_order_number,title,issue_description,status,priority,
       assigned_staff_id,estimated_cost,created_by,category,asset_id,due_at,scheduled_for,source
     ) values (
-      s.hotel_id,coalesce(v_room,(select id from public.hotel_rooms where hotel_id=s.hotel_id order by room_number limit 1)),
+      s.hotel_id,v_room,
       v_number,s.title,coalesce(s.instructions,'Preventive maintenance due for registered asset.'),'open',
       s.priority,s.assigned_staff_id,s.estimated_cost,auth.uid(),s.category,s.asset_id,s.next_due_at,s.next_due_at,'preventive'
     );
+    insert into public.hotel_maintenance_work_order_events(hotel_id,work_order_id,event_type,to_status,event_note,actor_user_id)
+    select s.hotel_id,id,'created','open','Generated from preventive maintenance schedule '||s.title,auth.uid()
+      from public.hotel_maintenance_work_orders where hotel_id=s.hotel_id and work_order_number=v_number;
     v_count:=v_count+1;
     update public.hotel_preventive_maintenance_schedules set
       last_generated_at=s.next_due_at,
@@ -343,8 +348,7 @@ begin
 end;
 $generate$;
 
--- Room work orders require a room because the legacy room-state trigger references room_id.
--- Asset-only preventive tasks use an asset's room or are assigned to the first room as a property-level anchor.
+-- Work orders may be property-wide (room_id NULL); the legacy room-state trigger safely ignores a NULL room.
 revoke all on function public.hotel_report_maintenance_issue(uuid,uuid,uuid,text,text,text,text) from public,anon;
 revoke all on function public.hotel_convert_maintenance_request(uuid,uuid,timestamptz,numeric) from public,anon;
 revoke all on function public.hotel_update_maintenance_work_order(uuid,text,numeric,text,text) from public,anon;
