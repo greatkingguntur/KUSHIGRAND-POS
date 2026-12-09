@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Restaurant operations overview and Funtastik POS workspaces.">
-<meta name="theme-color" content="#101827"><title>Restaurant Dashboard | Funtastik POS</title>
+<meta name="description" content="Unified Funtastik POS overview for restaurant and hotel operations.">
+<meta name="theme-color" content="#101827"><title>Funtastik POS | Business Overview</title>
 <link rel="stylesheet" href="auth.css">
 <style>
 .dashboard-shell{width:calc(100% - 48px);max-width:none;margin:0 auto;padding:18px 0 40px}
@@ -46,6 +46,10 @@ footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin
 <a class="workspace-tile" href="kitchen-pos.html"><span class="tile-icon">👨‍🍳</span><strong>Kitchen POS</strong><span>Open workspace →</span></a>
 <a class="workspace-tile" href="hospitality.html"><span class="tile-icon">🏨</span><strong>Hospitality Management</strong><span>Rooms · Guests · Reservations →</span></a>
 </nav>
+<section class="overview" aria-label="Combined business overview" data-business-portfolio>
+<div class="section-heading"><div><h1>Business Overview</h1><p class="restaurant-name">Combined status of all active Restaurant and Hotel profiles linked to this Google account.</p></div><span class="muted" data-portfolio-count>Loading profiles…</span></div>
+<div class="metric-grid"><div class="metric"><small>Business profiles</small><strong data-portfolio-business-count>—</strong></div><div class="metric"><small>Combined collections today</small><strong data-portfolio-revenue>—</strong></div><div class="metric"><small>Restaurant orders today</small><strong data-portfolio-orders>—</strong></div><div class="metric"><small>Hotel rooms occupied</small><strong data-portfolio-occupied>—</strong></div></div>
+<div class="workspace-grid" data-business-profile-list aria-live="polite"></div><p class="restaurant-name" data-portfolio-note>Restaurant and hotel operations remain separate; only the account-level overview is combined.</p></section>
 <p class="dash-message" data-dashboard-message role="status" aria-live="polite" hidden></p>
 <section class="hospitality-shell" id="hospitalityManagement" aria-labelledby="hospitalityTitle" hidden>
 <div class="section-heading"><div><h1 id="hospitalityTitle">Hospitality Management</h1><p class="restaurant-name">Manage hotel rooms, guest profiles and room reservations</p></div><button class="hospitality-action" type="button" data-hospitality-refresh>Refresh</button></div>
