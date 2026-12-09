@@ -220,7 +220,7 @@ create or replace function public.hotel_assign_reservation_rooms(
  p_room_ids uuid[]
 ) returns public.hotel_reservations
 language plpgsql security invoker set search_path=''
-as $
+as $hotel_assign$
 declare
  v_res public.hotel_reservations;
  v_room_id uuid;
@@ -273,7 +273,7 @@ begin
   end if;
  end loop;
  return v_result;
-end $;
+end $hotel_assign$;
 revoke all on function public.hotel_assign_reservation_rooms(uuid,uuid[]) from public,anon;
 grant execute on function public.hotel_assign_reservation_rooms(uuid,uuid[]) to authenticated;
 
