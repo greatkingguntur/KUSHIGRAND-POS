@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(17);
 select has_table('public','hotel_guest_preferences','guest preferences table exists');
 select has_table('public','hotel_guest_service_cases','complaint and service recovery cases exist');
 select has_table('public','hotel_guest_tags','guest tags exist');
@@ -14,5 +14,8 @@ select ok(exists(select 1 from pg_indexes where schemaname='public' and indexnam
 select ok(exists(select 1 from pg_constraint where conrelid='public.hotel_guest_service_cases'::regclass and conname='hotel_guest_service_cases_status_check'),'case status values are constrained');
 select ok(has_function('public','hotel_merge_guest_profiles',array['uuid','uuid','text']),'merge function remains available after CRM extension');
 select ok(has_function_privilege('authenticated','public.hotel_merge_guest_profiles(uuid,uuid,text)','EXECUTE'),'authenticated users can invoke secured merge function');
+select ok(not has_table_privilege('authenticated','public.hotel_guest_consents','UPDATE'),'consent history cannot be overwritten');
+select ok(not has_table_privilege('authenticated','public.hotel_guest_consents','DELETE'),'consent history cannot be deleted');
+select ok(exists(select 1 from pg_trigger where tgrelid='public.hotel_guest_service_cases'::regclass and tgname='hotel_guest_service_case_audit' and not tgisinternal),'service case changes are audited');
 select * from finish();
 rollback;
