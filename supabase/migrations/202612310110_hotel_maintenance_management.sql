@@ -178,6 +178,25 @@ grant select,insert,update,delete on public.hotel_maintenance_assets,public.hote
 revoke insert,update,delete on public.hotel_maintenance_work_order_events from authenticated;
 grant select on public.hotel_maintenance_work_order_events to authenticated;
 
+create or replace function public.hotel_record_maintenance_work_order_creation()
+returns trigger language plpgsql security definer set search_path=''
+as $record$
+begin
+  insert into public.hotel_maintenance_work_order_events(hotel_id,work_order_id,event_type,to_status,event_note,actor_user_id)
+  values(new.hotel_id,new.id,'created',new.status,'Work order created ('||new.source||')',new.created_by);
+  if new.asset_id is not null then
+    update public.hotel_maintenance_assets set asset_status='under_maintenance',updated_at=now()
+     where hotel_id=new.hotel_id and id=new.asset_id and asset_status<>'retired';
+  end if;
+  return new;
+end;
+$record$;
+drop trigger if exists hotel_maintenance_work_order_created on public.hotel_maintenance_work_orders;
+create trigger hotel_maintenance_work_order_created
+after insert on public.hotel_maintenance_work_orders
+for each row execute function public.hotel_record_maintenance_work_order_creation();
+revoke all on function public.hotel_record_maintenance_work_order_creation() from public,anon;
+
 create or replace function public.hotel_report_maintenance_issue(
   p_hotel_id uuid,p_room_id uuid,p_asset_id uuid,p_title text,p_description text,
   p_category text default 'other',p_priority text default 'normal'
@@ -245,8 +264,6 @@ begin
   ) returning * into v_order;
   update public.hotel_maintenance_requests set status='converted',acknowledged_by=auth.uid(),
     acknowledged_at=now(),work_order_id=v_order.id,updated_at=now() where id=v_request.id;
-  insert into public.hotel_maintenance_work_order_events(hotel_id,work_order_id,event_type,to_status,event_note,actor_user_id)
-  values(v_order.hotel_id,v_order.id,'created','open','Created from request '||v_request.request_number,auth.uid());
   if p_assigned_staff_id is not null then
     insert into public.hotel_maintenance_technician_assignments(hotel_id,work_order_id,staff_id,assignment_role,assigned_by)
     values(v_order.hotel_id,v_order.id,p_assigned_staff_id,'lead',auth.uid());
@@ -366,9 +383,6 @@ begin
       v_number,s.title,coalesce(s.instructions,'Preventive maintenance due for registered asset.'),'open',
       s.priority,s.assigned_staff_id,s.estimated_cost,auth.uid(),s.category,s.asset_id,s.next_due_at,s.next_due_at,'preventive'
     );
-    insert into public.hotel_maintenance_work_order_events(hotel_id,work_order_id,event_type,to_status,event_note,actor_user_id)
-    select s.hotel_id,id,'created','open','Generated from preventive maintenance schedule '||s.title,auth.uid()
-      from public.hotel_maintenance_work_orders where hotel_id=s.hotel_id and work_order_number=v_number;
     v_count:=v_count+1;
     update public.hotel_preventive_maintenance_schedules set
       last_generated_at=s.next_due_at,
