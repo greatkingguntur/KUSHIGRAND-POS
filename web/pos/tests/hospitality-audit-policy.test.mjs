@@ -1,4 +1,3 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import * as policy from "../js/hospitality-audit-policy.js";
-test("hospitality audit policy exports executable rules",()=>{assert.ok(Object.keys(policy).length>0);for(const value of Object.values(policy))assert.ok(typeof value==="function"||typeof value==="object");});
+import test from "node:test";import assert from "node:assert/strict";import {normalizeHospitalityAuditEvent} from "../js/hospitality-audit-policy.js";
+test("audit event validates required tenant, actor, entity and action fields",()=>{const event={restaurantId:"r1",actorId:"u1",entityType:"reservation",entityId:"b1",action:"check_in",metadata:{source:"front_desk"}};assert.deepEqual(normalizeHospitalityAuditEvent(event),event);for(const patch of [{restaurantId:""},{actorId:null},{entityType:""},{entityId:""},{action:"delete"},{metadata:null},{metadata:[]}])assert.throws(()=>normalizeHospitalityAuditEvent({...event,...patch}));});
+test("audit metadata is copied to prevent caller mutation",()=>{const meta={reason:"guest request"};const result=normalizeHospitalityAuditEvent({restaurantId:"r",actorId:"u",entityType:"room",entityId:"101",action:"update",metadata:meta});meta.reason="changed";assert.equal(result.metadata.reason,"guest request");});
