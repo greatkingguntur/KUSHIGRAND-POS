@@ -218,7 +218,7 @@ create or replace function public.hotel_merge_guest_profiles(
   p_target_guest_id uuid,
   p_reason text
 ) returns jsonb
-language plpgsql security invoker set search_path=''
+language plpgsql security definer set search_path=''
 as $merge$
 declare
  v_source public.hotel_guests;
