@@ -28,3 +28,17 @@ test("items sort by gross sales descending without mutating source",()=>{
   assert.deepEqual(core.sortItems(rows).map(x=>x.item_name),["Meal","Tea"]);
   assert.equal(rows[0].item_name,"Tea");
 });
+
+test("previous range is the immediately preceding equal-length period",()=>{
+  assert.deepEqual(core.previousRange("2026-12-01","2026-12-10"),{from:"2026-11-21",to:"2026-11-30",days:10});
+});
+test("hourly aggregation returns 24 buckets and sums duplicate hours",()=>{
+  const rows=core.aggregateHourly([{sales_hour:9,paid_orders:2,collected_paise:1000},{sales_hour:9,paid_orders:1,collected_paise:500},{sales_hour:23,paid_orders:1,collected_paise:700}]);
+  assert.equal(rows.length,24);assert.deepEqual(rows[9],{sales_hour:9,paid_orders:3,collected_paise:1500});assert.equal(rows[23].collected_paise,700);assert.equal(rows[0].paid_orders,0);
+});
+test("report dimensions sort by selected numeric metric",()=>{
+  assert.deepEqual(core.sortRows([{amount:20},{amount:90},{amount:10}],"amount").map(x=>x.amount),[90,20,10]);
+});
+test("percentage changes handle zero baselines",()=>{
+  assert.equal(core.percentageChange(150,100),"+50.0%");assert.equal(core.percentageChange(50,100),"-50.0%");assert.equal(core.percentageChange(10,0),"New");assert.equal(core.percentageChange(0,0),"0.0%");
+});
