@@ -1,9 +1,9 @@
--- Structural contract checks for the Room Service / folio migration.
-do $$
-begin
- if to_regclass('public.hospitality_guest_folios') is null then raise exception 'hospitality_guest_folios missing'; end if;
- if to_regclass('public.hospitality_folio_charges') is null then raise exception 'hospitality_folio_charges missing'; end if;
- if not exists(select 1 from information_schema.columns where table_schema='public' and table_name='restaurant_orders' and column_name='hospitality_stay_id') then raise exception 'room service stay link missing'; end if;
- if to_regprocedure('public.place_hospitality_room_service_order(uuid,uuid,jsonb,text)') is null then raise exception 'room service order RPC missing'; end if;
- if not exists(select 1 from pg_constraint where conname='restaurant_orders_source_check') then raise exception 'order source constraint missing'; end if;
-end $$;
+begin;
+select plan(5);
+select has_table('public','hospitality_guest_folios','Guest folios table exists');
+select has_table('public','hospitality_folio_charges','Folio charges table exists');
+select has_column('public','restaurant_orders','hospitality_stay_id','Room service orders link to guest stays');
+select has_function('public','place_hospitality_room_service_order',array['uuid','uuid','jsonb','text'],'Trusted room service ordering RPC exists');
+select ok(exists(select 1 from pg_constraint where conrelid='public.restaurant_orders'::regclass and conname='restaurant_orders_source_check'),'Restaurant orders source constraint exists');
+select * from finish();
+rollback;
