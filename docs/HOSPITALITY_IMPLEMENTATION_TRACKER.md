@@ -55,7 +55,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | RM-08 | Configure room capacity | IN PROGRESS | — |
 | RM-09 | Configure room facilities/amenities | IN PROGRESS | — |
 | RM-10 | Configure room tariff and tariff basis | IN PROGRESS | — |
-| RM-11 | Render a visual room grid consistent with Table Management design | IN PROGRESS | — |
+| RM-11 | Render a visual room grid consistent with Table Management design | IN PROGRESS | PR #449 adds responsive room inventory cards, floor/status/search filters; CI/browser verification pending |
 | RM-12 | Support Available status | IN PROGRESS | — |
 | RM-13 | Support Reserved status | IN PROGRESS | — |
 | RM-14 | Support Occupied, Cleaning, Maintenance and Checkout Pending statuses | IN PROGRESS | — |
@@ -331,6 +331,7 @@ These requirements are additional to the 190 operational acceptance items above.
 
 ## PR and deployment log
 | PR | Scope | CI | Merge | Live migration | Browser verification |
+| #449 | Room Management UI: create/edit, room inventory grid, filters, status and deactivation controls | Running | Open | Existing schema/API only; live deployment not verified | Pending |
 |---|---|---|---|---|---|
 | #396 | Hospitality entitlement schema and protected API | Pending | Open | Pending | Pending |
 | #397 | Hospitality dashboard entry and Super Admin activation UI | Pending | Open (draft) | Pending | Pending |
