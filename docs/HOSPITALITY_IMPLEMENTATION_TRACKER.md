@@ -65,10 +65,10 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 ## 02 — Guest Management
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| GM-01 | Create guest profiles | IN PROGRESS | — |
-| GM-02 | Edit and deactivate guest profiles while retaining history | IN PROGRESS | — |
-| GM-03 | Store guest name and mobile number | IN PROGRESS | — |
-| GM-04 | Store guest email and address | IN PROGRESS | — |
+| GM-01 | Create guest profiles | IN PROGRESS | PR #450 adds guest profile create/edit UI using the tenant-scoped guest API; CI/browser verification pending |
+| GM-02 | Edit and deactivate guest profiles while retaining history | IN PROGRESS | PR #450 adds edit/deactivate controls; history preservation requires live DB/E2E verification |
+| GM-03 | Store guest name and mobile number | IN PROGRESS | PR #450 adds name/mobile form fields and directory display |
+| GM-04 | Store guest email and address | IN PROGRESS | PR #450 adds email/address form fields and directory display |
 | GM-05 | Store identity-document references with restricted access | IN PROGRESS | — |
 | GM-06 | Maintain guest history and previous stays | IN PROGRESS | — |
 | GM-07 | Link guests to reservations and active stays | IN PROGRESS | — |
@@ -331,6 +331,7 @@ These requirements are additional to the 190 operational acceptance items above.
 
 ## PR and deployment log
 | PR | Scope | CI | Merge | Live migration | Browser verification |
+| #450 | Guest Management UI: create/edit/deactivate and searchable guest directory | Running | Open | Existing schema/API only; live deployment not verified | Pending |
 |---|---|---|---|---|---|
 | #396 | Hospitality entitlement schema and protected API | Pending | Open | Pending | Pending |
 | #397 | Hospitality dashboard entry and Super Admin activation UI | Pending | Open (draft) | Pending | Pending |
