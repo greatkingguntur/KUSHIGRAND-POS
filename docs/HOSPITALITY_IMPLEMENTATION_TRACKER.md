@@ -25,7 +25,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | 01 Rooms | 16 | 0 | 16 | 0 | 0 |
 | 02 Guests | 8 | 0 | 8 | 0 | 0 |
 | 03 Reservations | 9 | 0 | 9 | 0 | 0 |
-| 04 Check-in/out | 10 | 0 | 0 | 10 | 0 |
+| 04 Check-in/out | 10 | 0 | 5 | 5 | 0 |
 | 05 Room service | 13 | 0 | 0 | 13 | 0 |
 | 06 Room folio | 12 | 0 | 0 | 12 | 0 |
 | 07 Halls | 9 | 0 | 0 | 9 | 0 |
@@ -40,7 +40,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | 16 Permissions | 8 | 0 | 0 | 8 | 0 |
 | 17 UI/UX | 10 | 0 | 2 | 8 | 0 |
 | 18 Testing/delivery | 15 | 0 | 0 | 15 | 0 |
-| **Operational total** | **200** | **0** | **38** | **162** | **0** |\n\nCommercial entitlement requirements: 10 total — 0 implemented, 9 in progress, 1 not implemented. **Combined total: 210 requirements — 0 implemented, 47 in progress, 163 not implemented.**
+| **Operational total** | **200** | **0** | **43** | **157** | **0** |\n\nCommercial entitlement requirements: 10 total — 0 implemented, 9 in progress, 1 not implemented. **Combined total: 210 requirements — 0 implemented, 52 in progress, 158 not implemented.**
 
 ## 01 — Room Management
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
@@ -90,16 +90,16 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 ## 04 — Guest Check-in & Check-out
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| CI-01 | Check in a reservation/guest into an assigned room | NOT IMPLEMENTED | — |
-| CI-02 | Record actual check-in and expected checkout | NOT IMPLEMENTED | — |
-| CI-03 | Validate room is eligible for check-in | NOT IMPLEMENTED | — |
+| CI-01 | Check in a reservation/guest into an assigned room | IN PROGRESS | PR #TBD — transactional stay API, audit events and Web POS controls; CI/live verification pending |
+| CI-02 | Record actual check-in and expected checkout | IN PROGRESS | PR #TBD — transactional stay API, audit events and Web POS controls; CI/live verification pending |
+| CI-03 | Validate room is eligible for check-in | IN PROGRESS | PR #TBD — transactional stay API, audit events and Web POS controls; CI/live verification pending |
 | CI-04 | Change room allocation with audit history | NOT IMPLEMENTED | — |
 | CI-05 | Extend stay after availability validation | NOT IMPLEMENTED | — |
 | CI-06 | Handle early checkout | NOT IMPLEMENTED | — |
 | CI-07 | Handle late checkout and any configured charges | NOT IMPLEMENTED | — |
 | CI-08 | Generate final guest bill from folio | NOT IMPLEMENTED | — |
-| CI-09 | Complete checkout and close the stay exactly once | NOT IMPLEMENTED | — |
-| CI-10 | Move room to Cleaning after checkout and retain full stay history | NOT IMPLEMENTED | — |
+| CI-09 | Complete checkout and close the stay exactly once | IN PROGRESS | PR #TBD — transactional stay API, audit events and Web POS controls; CI/live verification pending |
+| CI-10 | Move room to Cleaning after checkout and retain full stay history | IN PROGRESS | PR #TBD — transactional stay API, audit events and Web POS controls; CI/live verification pending |
 
 ## 05 — Room Service — Food Ordering
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
