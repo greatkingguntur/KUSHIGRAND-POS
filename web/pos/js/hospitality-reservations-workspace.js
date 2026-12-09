@@ -77,7 +77,18 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
     discard.addEventListener("click",()=>editForm.classList.add("hidden"));
     editForm.addEventListener("submit",async event=>{event.preventDefault();save.disabled=true;try{await callHospitalityReservations({client,restaurantId:restaurant.id,action:"update",reservation_id:reservation.id,room_id:roomSelect.value,check_in_at:new Date(start.value).toISOString(),check_out_at:new Date(end.value).toISOString()});setMessage("Reservation updated after availability revalidation.","success");await loadReservations();}catch(error){setMessage(error.message||"Unable to update reservation.","error");}finally{save.disabled=false;}});
     const cancel=el("button","Cancel","secondary");cancel.type="button";cancel.addEventListener("click",async()=>{if(!window.confirm("Cancel reservation "+reservation.booking_reference+"?"))return;cancel.disabled=true;try{await callHospitalityReservations({client,restaurantId:restaurant.id,action:"cancel",reservation_id:reservation.id,reason:"Cancelled from Web POS"});setMessage("Reservation cancelled.","success");await loadReservations();}catch(error){setMessage(error.message,"error");}finally{cancel.disabled=false;}});
-    actions.append(edit,cancel);card.append(details,actions,editForm);
+    actions.append(edit,cancel);
+    if(reservation.status==="confirmed"){
+     const checkInAction=el("button","Check in");checkInAction.type="button";
+     checkInAction.addEventListener("click",async()=>{if(!window.confirm("Check in "+reservation.booking_reference+" to Room "+(roomRow?.room_number||"")+"?"))return;checkInAction.disabled=true;try{await callHospitalityReservations({client,restaurantId:restaurant.id,action:"check_in",reservation_id:reservation.id});setMessage("Guest checked in. Room status is now Occupied.","success");await loadReservations();}catch(error){setMessage(error.message||"Unable to check in guest.","error");}finally{checkInAction.disabled=false;}});
+     actions.append(checkInAction);
+    }
+    card.append(details,actions,editForm);
+   } else if(reservation.status==="checked_in"&&reservation.stay?.id){
+    const stayInfo=el("div","Checked in: "+dateValue(reservation.stay.actual_check_in_at)+" · Expected checkout: "+dateValue(reservation.stay.expected_check_out_at),"muted");
+    const checkOutAction=el("button","Check out");checkOutAction.type="button";
+    checkOutAction.addEventListener("click",async()=>{if(!window.confirm("Check out "+reservation.booking_reference+"? This will move the room to Cleaning and create a housekeeping task."))return;checkOutAction.disabled=true;try{await callHospitalityReservations({client,restaurantId:restaurant.id,action:"check_out",stay_id:reservation.stay.id});setMessage("Guest checked out. Room moved to Cleaning and a housekeeping task was created.","success");await loadReservations();}catch(error){setMessage(error.message||"Unable to check out guest.","error");}finally{checkOutAction.disabled=false;}});
+    actions.append(checkOutAction);card.append(details,stayInfo,actions);
    } else card.append(details);
    list.append(card);
   }
