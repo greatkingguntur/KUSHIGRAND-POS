@@ -1,4 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import * as policy from "../js/hospitality-integration-contract-policy.js";
-test("hospitality integration-contract policy exports executable rules",()=>{assert.ok(Object.keys(policy).length>0);for(const value of Object.values(policy))assert.ok(typeof value==="function"||typeof value==="object");});
+import test from "node:test";import assert from "node:assert/strict";import {assertTenantContext,assertVenuePaymentMode,assertNoCrossTenantRecord} from "../js/hospitality-integration-contract-policy.js";
+test("integration context requires both tenant and authenticated user",()=>{assert.deepEqual(assertTenantContext({restaurantId:"r1",userId:"u1"}),{restaurantId:"r1",userId:"u1"});for(const x of [null,{}, {restaurantId:"r1"}, {userId:"u1"}, {restaurantId:" ",userId:"u1"}])assert.throws(()=>assertTenantContext(x));});
+test("payment contract permits only venue-collected modes",()=>{for(const m of ["cash","upi","card"])assert.equal(assertVenuePaymentMode(m),m);for(const m of ["razorpay","website","online",""])assert.throws(()=>assertVenuePaymentMode(m));});
+test("cross-tenant records are rejected",()=>{assert.equal(assertNoCrossTenantRecord({restaurantId:"r1"},{restaurant_id:"r1"}),true);assert.throws(()=>assertNoCrossTenantRecord({restaurantId:"r1"},{restaurant_id:"r2"}));assert.throws(()=>assertNoCrossTenantRecord({restaurantId:"r1"},null));});
