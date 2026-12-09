@@ -104,19 +104,19 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 ## 05 — Room Service — Food Ordering
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| RS-01 | Add a distinct Room Service order entry point | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RS-02 | Show room inventory with available/occupied state | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RS-03 | Select a specific room for a room-service order | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RS-04 | Show active stay and guest details for an occupied room | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RS-05 | Load the existing restaurant menu without duplicating catalogue data | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RS-06 | Support existing item variants | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RS-07 | Support existing customizations and add-ons | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RS-08 | Allow multiple separate order rounds during one stay | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RS-09 | Capture special instructions | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RS-10 | Generate a distinct KOT for each room-service round | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RS-11 | Route room-service orders to Kitchen POS | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RS-12 | Persist and display Room Service as the order source | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RS-13 | Track preparing, ready and delivered status and stay-linked order history | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
+| RS-01 | Add a distinct Room Service order entry point | IN PROGRESS | PR #481 ordering foundation; PR6F adds per-item instructions, tenant-scoped order history and lifecycle visibility; CI/browser/live verification pending |
+| RS-02 | Show room inventory with available/occupied state | IN PROGRESS | PR #481 ordering foundation; PR6F adds per-item instructions, tenant-scoped order history and lifecycle visibility; CI/browser/live verification pending |
+| RS-03 | Select a specific room for a room-service order | IN PROGRESS | PR #481 ordering foundation; PR6F adds per-item instructions, tenant-scoped order history and lifecycle visibility; CI/browser/live verification pending |
+| RS-04 | Show active stay and guest details for an occupied room | IN PROGRESS | PR #481 ordering foundation; PR6F adds per-item instructions, tenant-scoped order history and lifecycle visibility; CI/browser/live verification pending |
+| RS-05 | Load the existing restaurant menu without duplicating catalogue data | IN PROGRESS | PR #481 ordering foundation; PR6F adds per-item instructions, tenant-scoped order history and lifecycle visibility; CI/browser/live verification pending |
+| RS-06 | Support existing item variants | IN PROGRESS | PR #481 ordering foundation; PR6F adds per-item instructions, tenant-scoped order history and lifecycle visibility; CI/browser/live verification pending |
+| RS-07 | Support existing customizations and add-ons | IN PROGRESS | PR #481 ordering foundation; PR6F adds per-item instructions, tenant-scoped order history and lifecycle visibility; CI/browser/live verification pending |
+| RS-08 | Allow multiple separate order rounds during one stay | IN PROGRESS | PR #481 ordering foundation; PR6F adds per-item instructions, tenant-scoped order history and lifecycle visibility; CI/browser/live verification pending |
+| RS-09 | Capture special instructions | IN PROGRESS | PR #481 ordering foundation; PR6F adds per-item instructions, tenant-scoped order history and lifecycle visibility; CI/browser/live verification pending |
+| RS-10 | Generate a distinct KOT for each room-service round | IN PROGRESS | PR #481 ordering foundation; PR6F adds per-item instructions, tenant-scoped order history and lifecycle visibility; CI/browser/live verification pending |
+| RS-11 | Route room-service orders to Kitchen POS | IN PROGRESS | PR #481 ordering foundation; PR6F adds per-item instructions, tenant-scoped order history and lifecycle visibility; CI/browser/live verification pending |
+| RS-12 | Persist and display Room Service as the order source | IN PROGRESS | PR #481 ordering foundation; PR6F adds per-item instructions, tenant-scoped order history and lifecycle visibility; CI/browser/live verification pending |
+| RS-13 | Track preparing, ready and delivered status and stay-linked order history | IN PROGRESS | PR #481 ordering foundation; PR6F adds per-item instructions, tenant-scoped order history and lifecycle visibility; CI/browser/live verification pending |
 
 ## 06 — Room Folio & Guest Billing
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
