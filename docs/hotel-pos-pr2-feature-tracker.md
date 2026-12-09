@@ -76,3 +76,10 @@ The PR2A evidence items above are foundational implementation checks, not substi
 - Checkout moves the room to Cleaning and housekeeping Dirty; it does not mark the room Available prematurely.
 - Cancel/no-show releases a reserved room only when it is still in Reserved status.
 - Every mutation is tenant-scoped; cross-hotel references are rejected by composite foreign keys and RLS.
+
+## PR2B delivery status
+- Guest & Reservations browser workspace added and linked from Hotel Master POS.
+- Guest create/edit, protected delete, contact duplicate checks, search, identity-reference capture, reservation history and guest reuse are implemented in the page.
+- Reservation create/edit, source, dates, occupancy, tariff rate quote, room selection, discounts/tax, filtering, lifecycle RPC actions and a room-night availability grid are implemented.
+- Front-desk arrivals/departures summary is implemented; printable folio and detailed check-in/departure history are still pending.
+- These workflow items remain unverified until the updated-base Cloud Database CI, Flutter CI and browser E2E checks pass. Do not count them complete before then.

@@ -1,0 +1,16 @@
+begin;
+select plan(12);
+select has_table('public','hotel_guests','guest profile table exists');
+select has_table('public','hotel_reservations','reservation table exists');
+select has_column('public','hotel_guests','full_name','guest name is stored');
+select has_column('public','hotel_guests','phone','guest phone is stored');
+select has_column('public','hotel_guests','email','guest email is stored');
+select has_column('public','hotel_guests','id_document_reference','guest identity reference is stored');
+select has_column('public','hotel_reservations','source','booking source is stored');
+select has_column('public','hotel_reservations','rooms_count','requested room count is stored');
+select has_column('public','hotel_reservations','nightly_rate','nightly rate snapshot is stored');
+select has_column('public','hotel_reservations','total_amount','reservation quote total is stored');
+select ok((select relrowsecurity from pg_class where oid='public.hotel_guests'::regclass),'guest records enforce row level security');
+select ok((select relrowsecurity from pg_class where oid='public.hotel_reservations'::regclass),'reservation records enforce row level security');
+select * from finish();
+rollback;
