@@ -103,3 +103,12 @@ The PR2A evidence items above are foundational implementation checks, not substi
 - Guest, reservation, room, housekeeping and maintenance changes write hotel-scoped audit/room-operation events.
 - The availability calendar offers day, week and month ranges.
 - Guest archive and room-state audit schema assertions are included in pgTAP.
+
+## PR2E delivery status
+- Guest contact validation now validates phone format and prevents duplicate active phone/email profiles; only the last four identity-reference characters are retained.
+- Guest history view lists reservations, stay dates, room, status, actual occupancy and totals.
+- Cancellation uses a policy-aware RPC: default 24-hour cutoff; late cancellations require a detailed reason.
+- Availability calendar filters by room type and adult/child capacity.
+- Check-in captures actual adult/child occupancy and validates room-type capacity.
+- Reservation and guest audit history is searchable by record reference, action and details.
+- These final acceptance items are pending PR2E database and browser CI before being counted complete.
