@@ -48,3 +48,11 @@ test("validates reservation and active stay identifiers for check-in and checkou
  assert.throws(()=>normalizeReservationPayload({restaurant_id:restaurant,action:"check_out",stay_id:"bad"}),/valid active stay/);
  assert.throws(()=>normalizeReservationPayload({restaurant_id:restaurant,action:"check_out",stay_id:stay,actual_check_out_at:"not-a-date"}),/valid check-out time/);
 });
+ 
+test("validates active stay extension action and checkout timestamp",()=>{
+ const stay="55555555-5555-4555-8555-555555555555";
+ const payload={restaurant_id:restaurant,action:"extend_stay",stay_id:stay,expected_check_out_at:"2027-01-03T10:00:00Z"};
+ assert.equal(normalizeReservationPayload(payload).expected_check_out_at,payload.expected_check_out_at);
+ assert.throws(()=>normalizeReservationPayload({...payload,stay_id:"bad"}),/valid active stay/);
+ assert.throws(()=>normalizeReservationPayload({...payload,expected_check_out_at:"not-a-date"}),/valid expected checkout/);
+});

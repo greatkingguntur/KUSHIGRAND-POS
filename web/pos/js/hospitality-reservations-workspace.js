@@ -110,7 +110,24 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
      }catch(error){setMessage(error.message||"Unable to check out guest.","error");}
      finally{confirmCheckout.disabled=false;}
     });
-    actions.append(checkOutAction);card.append(details,stayInfo,actions,checkOutForm);
+    const extendToggle=el("button","Extend stay","secondary");extendToggle.type="button";
+    const extendForm=el("form",undefined,"row");extendForm.classList.add("hidden");
+    const newCheckout=document.createElement("input");newCheckout.type="datetime-local";newCheckout.required=true;newCheckout.value=toLocalInput(reservation.stay.expected_check_out_at);
+    const extendSave=el("button","Save extension");extendSave.type="submit";
+    extendToggle.addEventListener("click",()=>extendForm.classList.toggle("hidden"));
+    extendForm.append(field("New expected checkout",newCheckout),extendSave);
+    extendForm.addEventListener("submit",async event=>{
+     event.preventDefault();
+     if(!newCheckout.value||Date.parse(newCheckout.value)<=Date.parse(reservation.stay.expected_check_out_at)){setMessage("Choose a checkout time later than the current expected checkout.","error");return;}
+     extendSave.disabled=true;
+     try{
+      await callHospitalityReservations({client,restaurantId:restaurant.id,action:"extend_stay",stay_id:reservation.stay.id,expected_check_out_at:new Date(newCheckout.value).toISOString()});
+      setMessage("Guest stay extended. Room availability was revalidated.","success");
+      await loadReservations();
+     }catch(error){setMessage(error.message||"Unable to extend guest stay.","error");}
+     finally{extendSave.disabled=false;}
+    });
+    actions.append(checkOutAction,extendToggle);card.append(details,stayInfo,actions,checkOutForm,extendForm);
    } else card.append(details);
    list.append(card);
   }
