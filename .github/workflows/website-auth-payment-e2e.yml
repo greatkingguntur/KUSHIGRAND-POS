@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   auth-free-access-e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: BalajiProduct
