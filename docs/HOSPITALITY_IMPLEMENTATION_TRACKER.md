@@ -94,7 +94,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | CI-02 | Record actual check-in and expected checkout | IN PROGRESS | PR #TBD — transactional stay API, audit events and Web POS controls; CI/live verification pending |
 | CI-03 | Validate room is eligible for check-in | IN PROGRESS | PR #TBD — transactional stay API, audit events and Web POS controls; CI/live verification pending |
 | CI-04 | Change room allocation with audit history | NOT IMPLEMENTED | — |
-| CI-05 | Extend stay after availability validation | NOT IMPLEMENTED | — |
+| CI-05 | Extend stay after availability validation | IN PROGRESS | PR #485 adds transactional checkout extension with reservation-overlap validation and stay_extended audit event; CI pending |
 | CI-06 | Handle early checkout | NOT IMPLEMENTED | — |
 | CI-07 | Handle late checkout and any configured charges | NOT IMPLEMENTED | — |
 | CI-08 | Generate final guest bill from folio | NOT IMPLEMENTED | — |
