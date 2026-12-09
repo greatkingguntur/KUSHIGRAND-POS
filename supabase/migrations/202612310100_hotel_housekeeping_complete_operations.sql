@@ -93,7 +93,7 @@ for each row execute function public.hotel_snapshot_housekeeping_checklist();
 create or replace function public.hotel_submit_housekeeping_checklist(
   p_task_id uuid, p_results jsonb
 ) returns public.hotel_housekeeping_task_checklists
-language plpgsql security invoker set search_path=''
+language plpgsql security definer set search_path=''
 as $checklist$
 declare v_task public.hotel_housekeeping_tasks; v_checklist public.hotel_housekeeping_task_checklists;
         v_expected jsonb; v_item jsonb; v_count integer;
@@ -109,6 +109,9 @@ begin
   if not found then raise exception 'No checklist is attached to this task' using errcode='P0002'; end if;
   if v_task.status <> 'completed' then
     raise exception 'Complete the housekeeping task before submitting its checklist' using errcode='55000';
+  end if;
+  if v_checklist.completed_at is not null then
+    raise exception 'Checklist results have already been submitted' using errcode='55000';
   end if;
   if p_results is null or jsonb_typeof(p_results)<>'array' then
     raise exception 'Checklist results must be an array' using errcode='22023';
@@ -303,6 +306,23 @@ begin
   end loop;
 end;
 $policies$;
+
+-- Checklist snapshots are readable but can only be completed once through the guarded RPC.
+drop policy if exists hotel_housekeeping_task_checklists_admin_manage
+  on public.hotel_housekeeping_task_checklists;
+revoke insert,update,delete on public.hotel_housekeeping_task_checklists from authenticated;
+grant select on public.hotel_housekeeping_task_checklists to authenticated;
+
+-- Supply movements are append-only; stock changes occur through the movement trigger.
+drop policy if exists hotel_housekeeping_supply_movements_admin_manage
+  on public.hotel_housekeeping_supply_movements;
+revoke update,delete on public.hotel_housekeeping_supply_movements from authenticated;
+drop policy if exists hotel_housekeeping_supply_movements_admin_insert
+  on public.hotel_housekeeping_supply_movements;
+create policy hotel_housekeeping_supply_movements_admin_insert
+  on public.hotel_housekeeping_supply_movements for insert to authenticated
+  with check (public.has_hotel_admin_access(hotel_id));
+
 
 create or replace view public.hotel_housekeeping_staff_workload
 with (security_invoker=true) as
