@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(13);
 select has_table('public','hotel_housekeeping_inspections',
   'housekeeping inspections are persisted');
 select has_function('public','hotel_submit_housekeeping_inspection',
@@ -17,6 +17,9 @@ select has_index('public','hotel_housekeeping_inspections',
 select ok((select relrowsecurity from pg_class
   where oid='public.hotel_housekeeping_inspections'::regclass),
   'inspection records enforce row level security');
+select ok(has_table_privilege('authenticated',
+  'public.hotel_housekeeping_inspections','insert'),
+  'authenticated insert is available to the admin-guarded RPC');
 select ok(not has_table_privilege('anon',
   'public.hotel_housekeeping_inspections','select'),
   'anonymous users cannot read inspection records');
