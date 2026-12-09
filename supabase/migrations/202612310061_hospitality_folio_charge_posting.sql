@@ -66,6 +66,9 @@ begin
   end if;
   return jsonb_build_object('charge_id',v_existing.id,'amount_paise',v_existing.amount_paise,'idempotent',true);
  end if;
+ if exists(select 1 from public.hospitality_invoices where restaurant_id=p_restaurant_id and folio_id=v_folio.id) then
+  raise exception 'An invoice has already been issued; new charges cannot change the invoice snapshot' using errcode='55000';
+ end if;
 
  if p_charge_type='room_tariff' then
   select * into v_room from public.hospitality_rooms
