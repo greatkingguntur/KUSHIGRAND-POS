@@ -36,7 +36,7 @@ begin
  if not public.has_restaurant_role(p_restaurant_id,array['owner','manager','server']) then
   raise exception 'Guest folio charge access required' using errcode='42501';
  end if;
- if p_stay_id is null or p_idempotency_key is null
+ if p_stay_id is null or p_idempotency_key is null or p_charge_type is null
   or p_charge_type not in ('room_tariff','laundry','other')
   or coalesce(char_length(trim(p_description)),0)>240
   or p_quantity is null or p_quantity<=0 or p_quantity>10000
