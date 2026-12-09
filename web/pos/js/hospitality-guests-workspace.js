@@ -1,3 +1,5 @@
+import { normalizeGuestStayHistory } from "./hospitality-guest-history-policy.js";
+
 const make = (tag, text, className) => {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -152,7 +154,7 @@ export async function mountHospitalityGuestsEntry({ client, restaurant }) {
         try {
           const result = await invoke("stay_history", { guest_id: guest.id });
           historyPanel.replaceChildren();
-          const stays = Array.isArray(result.stays) ? result.stays : [];
+          const stays = normalizeGuestStayHistory(result.stays);
           if (!stays.length) historyPanel.append(make("div", "No completed or active stays found for this guest.", "muted"));
           for (const stay of stays) {
             const reservation = stay.reservation || {};
