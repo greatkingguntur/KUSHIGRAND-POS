@@ -1,0 +1,14 @@
+begin;
+select plan(10);
+select has_column('public','hotel_guests','date_of_birth','guest date of birth is stored');
+select has_column('public','hotel_guests','gender','optional guest gender is stored');
+select has_column('public','hotel_guests','nationality','guest nationality is stored');
+select has_column('public','hotel_guests','company_name','company or organisation is stored');
+select has_column('public','hotel_guests','preferred_language','preferred language is stored');
+select has_column('public','hotel_guests','emergency_contact_name','emergency contact name is stored');
+select has_column('public','hotel_guests','emergency_contact_phone','emergency contact phone is stored');
+select has_column('public','hotel_guests','accessibility_notes','accessibility requests are stored');
+select ok((select relrowsecurity from pg_class where oid='public.hotel_guests'::regclass),'guest records retain row level security');
+select ok(exists(select 1 from pg_constraint where conrelid='public.hotel_guests'::regclass and conname='hotel_guests_gender_check'),'guest gender values are constrained');
+select * from finish();
+rollback;
