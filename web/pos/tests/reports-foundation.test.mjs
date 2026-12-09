@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import core from "../../BalajiProduct/reports-core.js";
+import core from "../../../BalajiProduct/reports-core.js";
 
 test("default report range is local-date inclusive",()=>{
   assert.deepEqual(core.defaultRange(new Date(2026,11,10,12),30),{from:"2026-11-11",to:"2026-12-10"});
