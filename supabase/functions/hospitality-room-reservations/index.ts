@@ -73,7 +73,21 @@ Deno.serve(async(req:Request)=>{
    return json(201,{reservation:data});
   }
   if(action==="check_in"){
-   const reservationId=String(body.reservation_id||"");
+   if(action==="change_room"){
+   const stayId=String(body.stay_id||""),newRoomId=String(body.new_room_id||"");
+   if(!uuid.test(stayId)||!uuid.test(newRoomId))return json(400,{error:"invalid_room_transfer_fields"});
+   const {data,error}=await admin.rpc("hospitality_change_stay_room",{p_restaurant_id:restaurantId,p_stay_id:stayId,p_new_room_id:newRoomId,p_actor_user_id:identity.user.id});
+   if(error){
+    const m=error.message||"";
+    if(m.includes("stay_not_found"))return json(404,{error:"stay_not_found"});
+    if(m.includes("room_not_transfer_eligible")||m.includes("room_already_reserved")||m.includes("room_capacity_exceeded"))return json(409,{error:m.includes("capacity")?"room_capacity_exceeded":"room_not_transfer_eligible"});
+    if(m.includes("same_room"))return json(400,{error:"same_room_selected"});
+    if(m.includes("stay_not_active"))return json(409,{error:"stay_not_active"});
+    throw error;
+   }
+   return json(200,{stay:data});
+  }
+  const reservationId=String(body.reservation_id||"");
    if(!uuid.test(reservationId))return json(400,{error:"invalid_reservation_id"});
    const actual=body.actual_check_in_at==null?new Date().toISOString():body.actual_check_in_at;
    if(!validDate(actual))return json(400,{error:"invalid_check_in_time"});
