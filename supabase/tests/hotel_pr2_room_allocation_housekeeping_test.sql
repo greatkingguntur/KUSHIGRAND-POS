@@ -1,0 +1,17 @@
+begin;
+select plan(13);
+select has_table('public','hotel_reservation_room_allocations','multi-room allocation records exist');
+select has_function('public','hotel_assign_reservation_rooms',array['uuid','uuid[]'],'atomic room assignment RPC exists');
+select has_table('public','hotel_housekeeping_tasks','housekeeping task queue exists');
+select has_table('public','hotel_maintenance_work_orders','maintenance work orders exist');
+select has_column('public','hotel_housekeeping_tasks','assigned_staff_id','housekeeping tasks support staff assignment');
+select has_column('public','hotel_housekeeping_tasks','priority','housekeeping tasks support priority');
+select has_column('public','hotel_housekeeping_tasks','completed_at','housekeeping completion is timestamped');
+select has_column('public','hotel_maintenance_work_orders','resolution_notes','maintenance resolution is recorded');
+select has_index('public','hotel_housekeeping_tasks','hotel_housekeeping_queue_idx','housekeeping queue index exists');
+select has_index('public','hotel_maintenance_work_orders','hotel_maintenance_queue_idx','maintenance queue index exists');
+select ok((select relrowsecurity from pg_class where oid='public.hotel_reservation_room_allocations'::regclass),'room allocations enforce row level security');
+select ok((select relrowsecurity from pg_class where oid='public.hotel_housekeeping_tasks'::regclass),'housekeeping tasks enforce row level security');
+select ok((select relrowsecurity from pg_class where oid='public.hotel_maintenance_work_orders'::regclass),'maintenance work orders enforce row level security');
+select * from finish();
+rollback;
