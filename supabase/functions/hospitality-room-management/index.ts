@@ -81,7 +81,15 @@ Deno.serve(async(req:Request)=>{
   }
   return json(400,{error:"unsupported_action"});
  }catch(error){
-  console.error("hospitality-room-management failed",error);
-  return json(500,{error:"room_operation_failed"});
+  const dbError=error as {code?:string;message?:string;details?:string;hint?:string};
+  const code=String(dbError?.code||"");
+  // A missing Hospitality relation/column means the database migration has not
+  // reached this project (or the deployed schema is behind the function).
+  if(code==="42P01"||code==="PGRST205"||code==="42703"||code==="PGRST204"){
+   console.error("hospitality-room-management schema is not ready",{code,message:dbError?.message,details:dbError?.details,hint:dbError?.hint});
+   return json(503,{error:"hospitality_schema_not_ready",message:"Hospitality database schema is not installed or is out of date. Apply the pending Supabase migrations, including 202612260001_hospitality_room_management.sql, then retry."});
+  }
+  console.error("hospitality-room-management failed",{code:code||"unknown",message:dbError?.message,details:dbError?.details,hint:dbError?.hint});
+  return json(500,{error:"room_operation_failed",message:"The room operation failed on the server. Check the hospitality-room-management Edge Function logs for the database error code."});
  }
 });
