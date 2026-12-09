@@ -88,7 +88,26 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
     const stayInfo=el("div","Checked in: "+dateValue(reservation.stay.actual_check_in_at)+" · Expected checkout: "+dateValue(reservation.stay.expected_check_out_at),"muted");
     const checkOutAction=el("button","Check out");checkOutAction.type="button";
     checkOutAction.addEventListener("click",async()=>{if(!window.confirm("Check out "+reservation.booking_reference+"? This will move the room to Cleaning and create a housekeeping task."))return;checkOutAction.disabled=true;try{await callHospitalityReservations({client,restaurantId:restaurant.id,action:"check_out",stay_id:reservation.stay.id});setMessage("Guest checked out. Room moved to Cleaning and a housekeeping task was created.","success");await loadReservations();}catch(error){setMessage(error.message||"Unable to check out guest.","error");}finally{checkOutAction.disabled=false;}});
-    actions.append(checkOutAction);card.append(details,stayInfo,actions);
+    const transferRoom = document.createElement("select");
+    transferRoom.setAttribute("aria-label", "Transfer guest to another room");
+    transferRoom.append(new Option("Transfer to room…", ""));
+    for (const candidate of state.rooms.filter((item) => item.id !== reservation.room_id && item.is_active !== false && ["available", "reserved"].includes(item.status))) {
+     transferRoom.append(new Option("Room " + candidate.room_number + " · Floor " + candidate.floor_number, candidate.id));
+    }
+    const transfer = el("button", "Change room", "secondary"); transfer.type = "button"; transfer.disabled = transferRoom.options.length < 2;
+    transfer.addEventListener("click", async () => {
+     if (!transferRoom.value) { setMessage("Select an available room before transferring the guest.", "error"); return; }
+     const target = state.rooms.find((item) => item.id === transferRoom.value);
+     if (!window.confirm("Move this active stay to Room " + (target?.room_number || "") + "? The current room will move to Cleaning.")) return;
+     transfer.disabled = true;
+     try {
+      await callHospitalityReservations({client,restaurantId:restaurant.id,action:"change_room",stay_id:reservation.stay.id,new_room_id:transferRoom.value});
+      await loadReferenceData(); await loadReservations();
+      setMessage("Guest transferred to Room " + (target?.room_number || "") + ". The previous room is now in Cleaning.", "success");
+     } catch (error) { setMessage(error.message || "Unable to transfer guest.", "error"); }
+     finally { transfer.disabled = false; }
+    });
+    actions.append(checkOutAction, transferRoom, transfer);card.append(details,stayInfo,actions);
    } else card.append(details);
    list.append(card);
   }
