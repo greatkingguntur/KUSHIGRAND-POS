@@ -1,4 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import * as policy from "../js/hospitality-event-policy.js";
-test("hospitality event policy exports executable rules",()=>{assert.ok(Object.keys(policy).length>0);for(const value of Object.values(policy))assert.ok(typeof value==="function"||typeof value==="object");});
+import test from "node:test";import assert from "node:assert/strict";
+import {validateEventPeriod,canTransitionEvent} from "../js/hospitality-event-policy.js";
+test("event periods normalize timestamps and reject invalid or reversed windows",()=>{assert.deepEqual(validateEventPeriod("2026-12-10T10:00:00Z","2026-12-10T18:00:00Z"),{startAt:"2026-12-10T10:00:00.000Z",endAt:"2026-12-10T18:00:00.000Z"});for(const [a,b] of [["bad","2026-12-10T18:00:00Z"],["2026-12-10T18:00:00Z","2026-12-10T10:00:00Z"],["2026-12-10T10:00:00Z","2026-12-10T10:00:00Z"]])assert.throws(()=>validateEventPeriod(a,b));});
+test("event lifecycle allows only forward transitions",()=>{assert.equal(canTransitionEvent("inquiry","tentative"),true);assert.equal(canTransitionEvent("tentative","confirmed"),true);assert.equal(canTransitionEvent("confirmed","completed"),true);assert.equal(canTransitionEvent("completed","confirmed"),false);assert.equal(canTransitionEvent("cancelled","confirmed"),false);});
