@@ -172,6 +172,8 @@ create policy hotel_maintenance_requests_member_report
   on public.hotel_maintenance_requests for insert to authenticated
   with check (public.is_hotel_member(hotel_id) and reported_by=(select auth.uid()));
 
+grant select,insert,update,delete on public.hotel_maintenance_assets,public.hotel_maintenance_technician_assignments,public.hotel_preventive_maintenance_schedules to authenticated;
+
 -- Event history is immutable to client roles.
 revoke insert,update,delete on public.hotel_maintenance_work_order_events from authenticated;
 grant select on public.hotel_maintenance_work_order_events to authenticated;
@@ -252,6 +254,41 @@ begin
   return v_order;
 end;
 $convert$;
+
+create or replace function public.hotel_assign_maintenance_technician(
+  p_work_order_id uuid,p_staff_id uuid,p_assignment_role text default 'technician'
+) returns public.hotel_maintenance_technician_assignments
+language plpgsql security definer set search_path=''
+as $assign$
+declare v_order public.hotel_maintenance_work_orders; v_assignment public.hotel_maintenance_technician_assignments;
+begin
+  if auth.uid() is null then raise exception 'Authentication required' using errcode='28000'; end if;
+  select * into v_order from public.hotel_maintenance_work_orders where id=p_work_order_id for update;
+  if not found then raise exception 'Work order not found' using errcode='P0002'; end if;
+  if not public.has_hotel_admin_access(v_order.hotel_id) then
+    raise exception 'Hotel administrator access required' using errcode='42501';
+  end if;
+  if v_order.status not in ('open','in_progress') then
+    raise exception 'Only active work orders can be assigned' using errcode='55000';
+  end if;
+  if p_assignment_role not in ('lead','technician','helper','supervisor') then
+    raise exception 'Invalid assignment role' using errcode='22023';
+  end if;
+  if not exists(select 1 from public.hotel_staff_profiles where hotel_id=v_order.hotel_id and id=p_staff_id and employment_status='active') then
+    raise exception 'Technician must be active staff at this hotel' using errcode='23503';
+  end if;
+  insert into public.hotel_maintenance_technician_assignments(hotel_id,work_order_id,staff_id,assignment_role,assigned_by)
+  values(v_order.hotel_id,v_order.id,p_staff_id,p_assignment_role,auth.uid())
+  on conflict (hotel_id,work_order_id,staff_id) where unassigned_at is null
+  do update set assignment_role=excluded.assignment_role,assigned_by=excluded.assigned_by,assigned_at=now()
+  returning * into v_assignment;
+  update public.hotel_maintenance_work_orders set assigned_staff_id=p_staff_id,updated_at=now()
+   where hotel_id=v_order.hotel_id and id=v_order.id;
+  insert into public.hotel_maintenance_work_order_events(hotel_id,work_order_id,event_type,event_note,actor_user_id)
+  values(v_order.hotel_id,v_order.id,'assigned','Assigned '||p_assignment_role||' staff member '||p_staff_id::text,auth.uid());
+  return v_assignment;
+end;
+$assign$;
 
 create or replace function public.hotel_update_maintenance_work_order(
   p_work_order_id uuid,p_status text default null,p_actual_cost numeric default null,
@@ -351,11 +388,11 @@ $generate$;
 -- Work orders may be property-wide (room_id NULL); the legacy room-state trigger safely ignores a NULL room.
 revoke all on function public.hotel_report_maintenance_issue(uuid,uuid,uuid,text,text,text,text) from public,anon;
 revoke all on function public.hotel_convert_maintenance_request(uuid,uuid,timestamptz,numeric) from public,anon;
-revoke all on function public.hotel_update_maintenance_work_order(uuid,text,numeric,text,text) from public,anon;
+revoke all on function public.hotel_assign_maintenance_technician(uuid,uuid,text) from public,anon;\nrevoke all on function public.hotel_update_maintenance_work_order(uuid,text,numeric,text,text) from public,anon;
 revoke all on function public.hotel_generate_preventive_maintenance_orders(uuid,timestamptz) from public,anon;
 grant execute on function public.hotel_report_maintenance_issue(uuid,uuid,uuid,text,text,text,text) to authenticated;
 grant execute on function public.hotel_convert_maintenance_request(uuid,uuid,timestamptz,numeric) to authenticated;
-grant execute on function public.hotel_update_maintenance_work_order(uuid,text,numeric,text,text) to authenticated;
+grant execute on function public.hotel_assign_maintenance_technician(uuid,uuid,text) to authenticated;\ngrant execute on function public.hotel_update_maintenance_work_order(uuid,text,numeric,text,text) to authenticated;
 grant execute on function public.hotel_generate_preventive_maintenance_orders(uuid,timestamptz) to authenticated;
 
 commit;
