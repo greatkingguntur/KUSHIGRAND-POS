@@ -6,5 +6,5 @@ test("report range rejects reversed, invalid and overlong dates",()=>{assert.thr
 test("daily summary totals paid orders and collected paise",()=>{assert.deepEqual(core.summarizeDaily([{paid_orders:2,collected_paise:12500},{paid_orders:3,collected_paise:7500}]),{days:2,orders:5,collectedPaise:20000});});
 test("paise formatting uses INR currency",()=>assert.equal(core.formatPaise(123456),"₹1,234.56"));
 test("CSV escapes quotes and protects formula injection",()=>{assert.equal(core.csvCell('=HYPERLINK("x")'),"\"'=HYPERLINK(\"\"x\"")\"");assert.equal(core.csvCell("  +SUM(A1:A2)"),"\"'  +SUM(A1:A2)\"");assert.equal(core.csvCell('Guest "A"'),"\"Guest \"\"A\"\"\"");});
-test("CSV export maps declared columns",()=>{assert.equal(core.toCsv([{name:"Coffee",amount:500}],[{label:"Item",key:"name"},{label:"Paise",key:"amount"}]),"\"Item\",\"Paise\"\\r\\n\"Coffee\",\"500\"");});
+test("CSV export maps declared columns",()=>{assert.equal(core.toCsv([{name:"Coffee",amount:500}],[{label:"Item",key:"name"},{label:"Paise",key:"amount"}]),"\"Item\",\"Paise\"\r\n\"Coffee\",\"500\"");});
 test("items sort by gross sales descending without mutating source",()=>{const rows=[{item_name:"Tea",gross_sales_paise:100},{item_name:"Meal",gross_sales_paise:900}];assert.deepEqual(core.sortItems(rows).map(x=>x.item_name),["Meal","Tea"]);assert.equal(rows[0].item_name,"Tea");});
