@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "web/pos/**"
+      - "BalajiProduct/hotel-housekeeping-operations.html"
+      - "supabase/migrations/202612310120_hotel_lost_found_management.sql"
+      - "supabase/tests/hotel_pr6d_lost_found_management_test.sql"
       - ".github/workflows/web-pos-ci.yml"
   push:
     branches: [main]
