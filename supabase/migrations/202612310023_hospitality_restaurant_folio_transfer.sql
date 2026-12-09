@@ -38,6 +38,16 @@ begin
   if v_order.source not in ('waiter','billing','online','function_hall') then
     raise exception 'Only restaurant POS orders can be transferred; room service is already on the folio' using errcode='22023';
   end if;
+  if v_order.status in ('draft','cancelled','voided') then
+    raise exception 'Draft or cancelled restaurant orders cannot be transferred' using errcode='55000';
+  end if;
+  if exists (
+    select 1 from public.payment_transactions pt
+    where pt.restaurant_id=p_restaurant_id and pt.order_id=p_order_id
+      and pt.status in ('paid','partially_refunded','refunded')
+  ) then
+    raise exception 'Restaurant order already has a collected payment; do not charge it again on a guest folio' using errcode='55000';
+  end if;
   v_amount:=coalesce(v_order.total_paise,0)::bigint;
   if v_amount<=0 or v_amount>100000000 then
     raise exception 'Restaurant order total is invalid for folio posting' using errcode='22023';
