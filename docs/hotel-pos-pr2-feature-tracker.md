@@ -83,3 +83,11 @@ The PR2A evidence items above are foundational implementation checks, not substi
 - Reservation create/edit, source, dates, occupancy, tariff rate quote, room selection, discounts/tax, filtering, lifecycle RPC actions and a room-night availability grid are implemented.
 - Front-desk arrivals/departures summary is implemented; printable folio and detailed check-in/departure history are still pending.
 - These workflow items remain unverified until the updated-base Cloud Database CI, Flutter CI and browser E2E checks pass. Do not count them complete before then.
+
+## PR2C delivery status
+- Multi-room reservation allocation table and atomic room-assignment RPC are implemented with hotel scoping, room-type validation, and date-overlap checks.
+- Reservation UI supports multiple room allocations and restores assignments while editing.
+- Housekeeping queue supports task type, priority, due date, staff assignment and task lifecycle.
+- Maintenance work orders support issue, priority, staff assignment, estimated/actual cost and resolution lifecycle.
+- Room readiness board displays operational and housekeeping states; task completion and maintenance work-order changes synchronize room states.
+- PR2C feature completion remains pending Cloud Database CI and browser workflow verification.
