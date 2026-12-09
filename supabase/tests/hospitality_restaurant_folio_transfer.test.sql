@@ -1,0 +1,15 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(10);
+select has_index('public','hospitality_folio_charges','hospitality_folio_charges_order_uq','A POS order can only post once');
+select has_function('public','post_restaurant_order_to_hospitality_folio',array['uuid','uuid','uuid','uuid'],'Restaurant order transfer RPC exists');
+select ok(has_function_privilege('authenticated','public.post_restaurant_order_to_hospitality_folio(uuid,uuid,uuid,uuid)','EXECUTE'),'Authenticated users invoke role-checked transfer RPC');
+select ok(not has_function_privilege('anon','public.post_restaurant_order_to_hospitality_folio(uuid,uuid,uuid,uuid)','EXECUTE'),'Anonymous users cannot transfer charges');
+select has_column('public','restaurant_orders','hospitality_stay_id','Restaurant orders retain their guest stay link');
+select has_column('public','restaurant_orders','hospitality_room_id','Restaurant orders retain their room link');
+select has_column('public','hospitality_folio_charges','order_id','Folio charges reference the source POS order');
+select has_column('public','hospitality_folio_charges','idempotency_key','Transfer supports idempotency');
+select ok((select relrowsecurity from pg_class where oid='public.hospitality_guest_folios'::regclass),'Guest folios retain RLS');
+select ok((select relrowsecurity from pg_class where oid='public.hospitality_folio_charges'::regclass),'Folio charges retain RLS');
+select * from finish();
+rollback;
