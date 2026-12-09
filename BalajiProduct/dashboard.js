@@ -23,6 +23,41 @@ function renderMonth(){
  chart.innerHTML=values.map((v,i)=>'<div class="chart-day" title="'+(i+1)+': '+money(v)+'"><div class="chart-bar" style="height:'+Math.max(v?3:1,Math.round(v/max*100))+'%"></div><span>'+((i===0||i===days-1||(i+1)%5===0)?i+1:"")+'</span></div>').join("");
  const total=values.reduce((a,b)=>a+b,0);$("[data-month-total]").textContent="Collected this month: "+money(total);$("[data-calendar-total]").textContent="Daily totals show recorded collections; blank days had no recorded collection.";
 }
+
+async function loadBusinessPortfolio(){
+ const list=$("[data-business-profile-list]");if(!list||!client)return;
+ try{
+  const {data:sessionData,error:sessionError}=await client.auth.getSession();if(sessionError)throw sessionError;if(!sessionData.session)return;
+  const memberships=await client.from("restaurant_memberships").select("restaurant_id,role").eq("user_id",sessionData.session.user.id).eq("status","active");
+  if(memberships.error)throw memberships.error;const rows=memberships.data||[];
+  if(!rows.length){$("[data-portfolio-count]").textContent="No active profiles";$("[data-portfolio-business-count]").textContent="0";list.innerHTML='<p class="chart-empty">No active Restaurant or Hotel profiles are linked to this account.</p>';return;}
+  const result=await client.from("restaurants").select("id,name,business_type,status").in("id",rows.map(x=>x.restaurant_id)).eq("status","active");if(result.error)throw result.error;
+  const profiles=result.data||[],today=new Date(),start=new Date(today.getFullYear(),today.getMonth(),today.getDate()),end=new Date(today.getFullYear(),today.getMonth(),today.getDate()+1);
+  let revenueTotal=0,ordersTotal=0,roomsOccupied=0;
+  const cards=await Promise.all(profiles.map(async p=>{
+   const hotel=p.business_type==="hotel";
+   const [payments,orders,tables]=await Promise.all([
+    client.from("payment_transactions").select("amount_paise").eq("restaurant_id",p.id).eq("status","paid").gte("paid_at",start.toISOString()).lt("paid_at",end.toISOString()),
+    hotel?Promise.resolve({count:0,error:null}):client.from("restaurant_orders").select("id",{count:"exact",head:true}).eq("restaurant_id",p.id).gte("created_at",start.toISOString()).lt("created_at",end.toISOString()).neq("status","cancelled"),
+    hotel?Promise.resolve({count:0,error:null}):client.from("dining_tables").select("id",{count:"exact",head:true}).eq("restaurant_id",p.id).eq("status","occupied")
+   ]);
+   for(const q of [payments,orders,tables])if(q.error)throw q.error;
+   const revenue=(payments.data||[]).reduce((n,x)=>n+Number(x.amount_paise||0),0);let occupied=Number(tables.count||0),rooms=0,arrivals=0;
+   if(hotel){try{
+    const rr=await client.functions.invoke("hospitality-room-management",{body:{restaurant_id:p.id,action:"list"}});if(rr.error)throw rr.error;
+    const roomRows=rr.data?.rooms||[];rooms=roomRows.filter(x=>x.is_active!==false).length;occupied=roomRows.filter(x=>x.status==="occupied").length;
+    const br=await client.functions.invoke("hospitality-room-reservations",{body:{restaurant_id:p.id,action:"list"}});if(br.error)throw br.error;
+    arrivals=(br.data?.reservations||[]).filter(x=>x.status==="confirmed"&&new Date(x.check_in_at)>=start&&new Date(x.check_in_at)<end).length;
+   }catch(e){console.warn("Hotel overview data unavailable",p.id,e);}}
+   revenueTotal+=revenue;ordersTotal+=Number(orders.count||0);if(hotel)roomsOccupied+=occupied;
+   return {p,hotel,revenue,orders:Number(orders.count||0),occupied,rooms,arrivals};
+  }));
+  $("[data-portfolio-count]").textContent=profiles.length+" active profile"+(profiles.length===1?"":"s");$("[data-portfolio-business-count]").textContent=String(profiles.length);$("[data-portfolio-revenue]").textContent=money(revenueTotal);$("[data-portfolio-orders]").textContent=String(ordersTotal);$("[data-portfolio-occupied]").textContent=String(roomsOccupied);
+  list.innerHTML=cards.map(x=>'<article class="workspace-tile"><span class="tile-icon">'+(x.hotel?"🏨":"🍽️")+'</span><strong>'+esc(x.p.name)+'</strong><span>'+(x.hotel?"Hotel":"Restaurant")+' · '+esc(money(x.revenue))+' collected today</span><small>'+(x.hotel?x.occupied+" / "+x.rooms+" rooms occupied · "+x.arrivals+" arrivals today":x.orders+" orders today · "+x.occupied+" tables occupied")+'</small></article>').join("");
+  $("[data-portfolio-note]").textContent="Combined collections use recorded paid transactions. Restaurant orders/tables and hotel room occupancy are shown separately. Operational data remains isolated by business profile.";
+ }catch(e){console.error("Business portfolio overview failed",e);$("[data-portfolio-count]").textContent="Unable to load";list.innerHTML='<p class="chart-empty">'+esc(e.message||"Could not load business profiles.")+'</p>';}
+}
+
 async function loadOverview(){
  if(busy)return;busy=true;notice("Loading live restaurant data…");
  try{
@@ -31,10 +66,14 @@ async function loadOverview(){
   const user=sessionData.session.user;
   const memberships=await client.from("restaurant_memberships").select("restaurant_id,role").eq("user_id",user.id).eq("status","active");
   if(memberships.error)throw memberships.error;
-  const member=memberships.data?.[0];
-  if(!member){$("[data-restaurant-name]").textContent="No active restaurant linked";notice("Your account is connected, but no active restaurant membership was found. Open Master POS to complete restaurant setup.");return;}
-  const restaurantResult=await client.from("restaurants").select("id,name,timezone,currency_code").eq("id",member.restaurant_id).single();
-  if(restaurantResult.error)throw restaurantResult.error;
+  const memberRows=memberships.data||[];
+  if(!memberRows.length){$("[data-restaurant-name]").textContent="No active business profile linked";notice("Your account is connected, but no active business profile membership was found. Create or link a Restaurant or Hotel profile in Master POS.");return;}
+  const profileResult=await client.from("restaurants").select("id,name,timezone,currency_code,business_type").in("id",memberRows.map(x=>x.restaurant_id));
+  if(profileResult.error)throw profileResult.error;
+  const profiles=profileResult.data||[];
+  const restaurantMember=memberRows.find(m=>profiles.some(p=>p.id===m.restaurant_id&&p.business_type!=="hotel"))||memberRows[0];
+  const member=restaurantMember,restaurantResult={data:profiles.find(p=>p.id===member.restaurant_id),error:null};
+  if(!restaurantResult.data)throw new Error("The active business profile could not be loaded.");
   restaurant=restaurantResult.data;restaurantRole=member.role;$("[data-restaurant-name]").textContent=restaurant.name;const hospitalityLink=$("[data-open-hospitality]");if(hospitalityLink)hospitalityLink.hidden=!["owner","manager"].includes(restaurantRole);
   const now=new Date(),todayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate()),tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
   const monthStart=new Date(monthCursor.getFullYear(),monthCursor.getMonth(),1),monthEnd=new Date(monthCursor.getFullYear(),monthCursor.getMonth()+1,1);
@@ -116,6 +155,7 @@ async function init(){
    return;
   }
   await loadOverview();
+  await loadBusinessPortfolio();
  }catch(error){console.error("Dashboard initialization failed",error);if(root.hasAttribute("data-hospitality-page"))hmsg(error.message||"Unable to load hotel account.",true);else notice(error.message||"Unable to open dashboard.","error");}
 }
 $("[data-refresh]")?.addEventListener("click",()=>loadOverview());
