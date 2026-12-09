@@ -1,5 +1,6 @@
+import {defaultRange,validateRange,formatPaise,summarizeDaily,toCsv,sortItems} from "./reports-core.mjs";
 (function(){"use strict";
-const root=document.querySelector("[data-reports]");if(!root)return;import {defaultRange,validateRange,formatPaise,summarizeDaily,toCsv,sortItems} from "./reports-core.mjs";
+const root=document.querySelector("[data-reports]");if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},db=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;window.funtastikReportsClient=db;
 const $=s=>root.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));let restaurants=[],dailyRows=[],itemRows=[],profitRows=[];
 function notice(message,kind="info"){const el=$("[data-notice]");el.textContent=message;el.dataset.kind=kind;}
