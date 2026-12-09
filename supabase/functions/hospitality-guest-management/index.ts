@@ -23,10 +23,6 @@ Deno.serve(async(req:Request)=>{
  const {data:membership,error:membershipError}=await admin.from("restaurant_memberships").select("role").eq("restaurant_id",restaurantId).eq("user_id",identity.user.id).eq("status","active").maybeSingle();
  if(membershipError)return json(500,{error:"membership_lookup_failed"});
  if(!membership||!["owner","manager"].includes(membership.role))return json(403,{error:"owner_or_manager_required"});
- const {data:entitlement,error:entitlementError}=await admin.from("hospitality_entitlements").select("status,starts_at,expires_at").eq("restaurant_id",restaurantId).maybeSingle();
- if(entitlementError)return json(500,{error:"entitlement_lookup_failed"});
- const now=Date.now();
- if(!entitlement||entitlement.status!=="active"||!entitlement.starts_at||Date.parse(entitlement.starts_at)>now||(entitlement.expires_at&&Date.parse(entitlement.expires_at)<=now))return json(403,{error:"hospitality_entitlement_inactive"});
  const guestId=String(body.guest_id||"");
  if(["update","deactivate","add_document","list_documents"].includes(action)&&!uuid.test(guestId))return json(400,{error:"invalid_guest_id"});
  try{
