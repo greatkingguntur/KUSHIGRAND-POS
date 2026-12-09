@@ -1,4 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import * as policy from "../js/hospitality-hall-policy.js";
-test("hospitality hall policy exports executable rules",()=>{assert.ok(Object.keys(policy).length>0);for(const value of Object.values(policy))assert.ok(typeof value==="function"||typeof value==="object");});
+import test from "node:test";import assert from "node:assert/strict";
+import {validateHall,hallCapacityAvailable} from "../js/hospitality-hall-policy.js";
+test("hall configuration trims names and facilities and validates capacity and tariff",()=>{assert.deepEqual(validateHall({name:" Grand Hall ",capacity:"250",baseTariffPaise:"150000",facilities:[" Projector ","", "Stage"]}),{name:"Grand Hall",capacity:250,baseTariffPaise:150000,facilities:["Projector","Stage"]});for(const h of [{name:"",capacity:10,baseTariffPaise:1},{name:"Hall",capacity:0,baseTariffPaise:1},{name:"Hall",capacity:10.5,baseTariffPaise:1},{name:"Hall",capacity:10,baseTariffPaise:-1},{name:"Hall",capacity:10,baseTariffPaise:1,facilities:"chairs"}])assert.throws(()=>validateHall(h));});
+test("hall capacity check rejects overbooking and invalid inputs",()=>{assert.equal(hallCapacityAvailable(200,180),true);assert.equal(hallCapacityAvailable(200,201),false);assert.equal(hallCapacityAvailable(200,0),false);assert.equal(hallCapacityAvailable("200",100),false);});
