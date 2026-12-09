@@ -1,0 +1,1 @@
+export function allocateFolioPayment(b,p){if(!Number.isSafeInteger(b)||b<0||!Number.isSafeInteger(p)||p<=0||p>b)throw new Error("Invalid folio payment.");return {paidPaise:p,balancePaise:b-p,settled:p===b};}export function validateVenuePaymentMode(m){if(!["cash","upi","card"].includes(m))throw new Error("Use venue-collected cash, UPI or card.");return m;}
