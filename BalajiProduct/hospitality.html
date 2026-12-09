@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Restaurant operations overview and Funtastik POS workspaces.">
-<meta name="theme-color" content="#101827"><title>Hotel Management System | Funtastik POS</title>
+<meta name="description" content="Funtastik Hotel Management POS for hotel rooms, guests, bookings and housekeeping.">
+<meta name="theme-color" content="#101827"><title>Funtastik Hotel Management POS</title>
 <link rel="stylesheet" href="auth.css">
 <style>
 .dashboard-shell{width:calc(100% - 48px);max-width:none;margin:0 auto;padding:18px 0 40px}
@@ -83,7 +83,7 @@ html,body{background:#090909!important;color:#f3f3f3}
 </style></head>
 <body>
 <main class="dashboard-shell" data-dashboard>
-<header class="dash-header"><span class="brand-text" aria-label="Hospitality Management System">HMS</span><div class="dash-actions"><input class="hms-top-search" type="search" placeholder="⌕  Search" aria-label="Search HMS"><button class="hms-avatar" type="button" aria-label="Account">A</button><button class="quiet" type="button" data-signout>Log out</button></div></header>
+<header class="dash-header"><span class="brand-text" aria-label="Funtastik Hotel Management POS">Funtastik Hotel Management POS</span><div class="dash-actions"><input class="hms-top-search" type="search" placeholder="⌕  Search" aria-label="Search HMS"><button class="hms-avatar" type="button" aria-label="Account">A</button><button class="quiet" type="button" data-signout>Log out</button></div></header>
 <aside class="hms-sidebar" aria-label="Hotel management navigation">
 <nav>
 <div class="hms-nav-group"><button class="hms-nav-item" type="button" data-hms-dashboard><span class="hms-nav-icon">⌂</span>Dashboard</button></div>
@@ -92,16 +92,10 @@ html,body{background:#090909!important;color:#f3f3f3}
 <div class="hms-nav-group"><div class="hms-nav-label">Settings</div><button class="hms-nav-item" type="button" data-hms-coming-soon="Company Settings"><span class="hms-nav-icon">⚙</span>Company Settings</button></div>
 </nav>
 </aside>
-<nav class="workspace-grid" aria-label="POS workspaces">
-<a class="workspace-tile" href="master-pos.html"><span class="tile-icon">⚙️</span><strong>Master POS</strong><span>Open workspace →</span></a>
-<a class="workspace-tile" href="billing-pos.html"><span class="tile-icon">🧾</span><strong>Billing POS</strong><span>Open workspace →</span></a>
-<a class="workspace-tile" href="waiter-pos.html"><span class="tile-icon">🍽️</span><strong>Waiter POS</strong><span>Open workspace →</span></a>
-<a class="workspace-tile" href="kitchen-pos.html"><span class="tile-icon">👨‍🍳</span><strong>Kitchen POS</strong><span>Open workspace →</span></a>
 
-</nav>
 <p class="dash-message" data-dashboard-message role="status" aria-live="polite" hidden></p>
 <section class="hospitality-shell" id="hospitalityManagement" aria-labelledby="hospitalityTitle">
-<div class="section-heading"><div><a class="hospitality-action" href="dashboard.html" style="display:inline-block;text-decoration:none;margin-bottom:12px">← Back to Dashboard</a><h1 id="hospitalityTitle">Hotel Management</h1><p class="restaurant-name">Manage rooms, guests, reservations and housekeeping</p></div><button class="hospitality-action" type="button" data-hospitality-refresh>Refresh</button></div>
+<div class="section-heading"><div><a class="hospitality-action" href="dashboard.html" style="display:inline-block;text-decoration:none;margin-bottom:12px">← Back to Dashboard</a><h1 id="hospitalityTitle">Funtastik Hotel Management POS</h1><p class="restaurant-name">Manage rooms, guests, reservations and housekeeping</p></div><button class="hospitality-action" type="button" data-hospitality-refresh>Refresh</button></div>
 <p class="dash-message" data-hospitality-message role="status" aria-live="polite" hidden></p>
 <div class="hospitality-tabs" role="tablist" aria-label="Hospitality sections">
 <button type="button" role="tab" data-hospitality-tab="rooms" aria-selected="false">Rooms</button>
@@ -126,20 +120,7 @@ html,body{background:#090909!important;color:#f3f3f3}
 <label>Room<select name="room_id" required></select></label><label>Guest<select name="guest_id" required></select></label><label>Check-in<input name="check_in_at" type="datetime-local" required></label><label>Check-out<input name="check_out_at" type="datetime-local" required></label><label>Advance (₹)<input name="advance_rupees" type="number" min="0" step="0.01" value="0"></label><label>Advance collected by<select name="advance_payment_mode"><option value="">No advance</option><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card machine</option></select></label><label>Special requests<textarea name="special_requests" maxlength="2000" rows="2"></textarea></label><button class="hospitality-action" type="submit">Create reservation</button></form></div></div>
 </section>
 </section>
-<section class="overview" aria-label="Restaurant overview">
-<div class="section-heading"><div><h1>Restaurant Overview</h1><p class="restaurant-name" data-restaurant-name>Loading restaurant…</p></div><span class="muted" data-overview-date></span></div>
-<div class="metric-grid">
-<div class="metric"><small>Today's collected sales</small><strong data-today-total>—</strong></div>
-<div class="metric"><small>Today's orders</small><strong data-today-orders>—</strong></div>
-<div class="metric"><small>Occupied tables</small><strong data-occupied-tables>—</strong></div>
-<div class="metric"><small>Pending kitchen tickets</small><strong data-pending-kots>—</strong></div>
-</div>
-<div class="sales-split">
-<div class="metric"><small>Cash sales today</small><strong data-cash-sales>—</strong></div>
-<div class="metric"><small>UPI sales today</small><strong data-upi-sales>—</strong></div>
-</div>
-<div class="analytics-grid">
-<section class="panel"><h2>Monthly sales</h2><div class="chart" data-month-chart aria-label="Daily sales bar chart"></div><p class="muted" data-month-total></p></section>
+
 <section class="panel"><div class="calendar-head"><button type="button" data-month-prev aria-label="Previous month">‹</button><h2 data-calendar-title style="margin:0"></h2><button type="button" data-month-next aria-label="Next month">›</button></div><div class="calendar-grid" data-calendar></div><p class="muted" data-calendar-total></p></section>
 </div>
 </section>
