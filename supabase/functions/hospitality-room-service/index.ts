@@ -53,6 +53,19 @@ Deno.serve(async(req:Request)=>{
    }
    return json(201,{order_id:data});
   }
+  if(action==="history"){
+   const {data:orders,error}=await admin.from("restaurant_orders")
+    .select("id,order_number,status,created_at,total_paise,notes,hospitality_stay_id,restaurant_order_items(id,item_name,quantity,status,special_instructions),kitchen_tickets(id,ticket_number,status,received_at,ready_at)")
+    .eq("restaurant_id",restaurantId).eq("source","room_service")
+    .order("created_at",{ascending:false}).limit(100);
+   if(error)throw error;
+   const stays=[...new Set((orders||[]).map((o:any)=>o.hospitality_stay_id).filter(Boolean))];
+   const {data:stayRows,error:stayError}=stays.length?await admin.from("hospitality_guest_stays")
+    .select("id,room_id,hospitality_rooms!inner(room_number)").eq("restaurant_id",restaurantId).in("id",stays):{data:[],error:null};
+   if(stayError)throw stayError;
+   const roomMap=new Map((stayRows||[]).map((s:any)=>[s.id,Array.isArray(s.hospitality_rooms)?s.hospitality_rooms[0]?.room_number:s.hospitality_rooms?.room_number]));
+   return json(200,{orders:(orders||[]).map((o:any)=>({...o,room_number:roomMap.get(o.hospitality_stay_id)||null}))});
+  }
   if(action==="folio"){
    const stayId=String(body.stay_id||"");if(!uuid.test(stayId))return json(400,{error:"invalid_stay_id"});
    const {data:folio,error}=await admin.from("hospitality_guest_folios").select("id,status,subtotal_paise,discount_paise,tax_paise,total_paise,paid_paise,updated_at").eq("restaurant_id",restaurantId).eq("stay_id",stayId).maybeSingle();

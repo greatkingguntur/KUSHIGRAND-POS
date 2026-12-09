@@ -21,3 +21,8 @@ test("room service destination falls back to general kitchen", () => {
   assert.equal(roomServiceDestination("grill"), "grill");
   assert.equal(roomServiceDestination(null), "general_kitchen");
 });
+
+test("room service order instructions are trimmed and bounded", () => {
+  assert.deepEqual(validateRoomServiceOrder({roomId:"r1",items:[{itemId:"tea",quantity:1}],notes:" hi "}),{roomId:"r1",items:[{itemId:"tea",quantity:1}],notes:"hi"});
+  assert.equal(validateRoomServiceOrder({roomId:"r1",items:[{itemId:"tea",quantity:1}],notes:"x".repeat(1001)}).notes.length,1000);
+});

@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "BalajiProduct/**"
+      - "web/pos/**"
       - ".github/workflows/publish-public-pages.yml"
   workflow_dispatch:
 
