@@ -1,0 +1,12 @@
+begin;
+select plan(9);
+select has_table('public','hospitality_folio_payments','Folio payment ledger exists');
+select has_column('public','hospitality_guest_folios','invoice_number','Folio supports a tenant-scoped invoice number');
+select has_column('public','hospitality_guest_folios','invoice_issued_at','Folio stores invoice issue timestamp');
+select has_column('public','hospitality_guest_folios','settled_at','Folio stores settlement timestamp');
+select has_function('public','record_hospitality_folio_payment',array['uuid','uuid','bigint','text','uuid','text','text'],'Trusted folio payment RPC exists');
+select ok(exists(select 1 from pg_constraint where conrelid='public.hospitality_folio_payments'::regclass and conname='hospitality_folio_payments_payment_method_check'),'Venue payment methods are constrained');
+select ok(exists(select 1 from pg_constraint where conrelid='public.hospitality_folio_payments'::regclass and conname='hospitality_folio_payments_restaurant_id_idempotency_key_key'),'Payment retries are idempotent per tenant');
+select ok((select relrowsecurity from pg_class where oid='public.hospitality_folio_payments'::regclass),'Payment ledger has RLS enabled');
+select * from finish();
+rollback;

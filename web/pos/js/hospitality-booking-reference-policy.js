@@ -1,1 +1,0 @@
-export function normalizeBookingReference(v){const s=String(v??"").trim().toUpperCase();if(!/^[A-Z0-9][A-Z0-9-]{3,19}$/.test(s))throw new Error("Invalid booking reference.");return s;}export function isUniqueBookingReference(v,existing=[]){const n=normalizeBookingReference(v);return !new Set(existing.map(x=>String(x).toUpperCase())).has(n);}

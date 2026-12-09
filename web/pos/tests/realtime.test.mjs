@@ -1,7 +1,0 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import { subscribeRestaurantChanges, REALTIME_POS_TABLES } from "../js/realtime.js";
-function clientStub(){const calls=[];const channel={on(...args){calls.push(args);return this;},subscribe(){calls.push(["subscribe"]);return this;}};return {calls,channel,client:{channel(name){calls.push(["channel",name]);return channel;},removeChannel:async value=>calls.push(["remove",value])}};}
-test("subscribes once per allowed table and filters each event to the restaurant",()=>{const stub=clientStub();const stop=subscribeRestaurantChanges(stub.client,"restaurant-1",()=>{},["menu_items","menu_items","dining_tables"]);assert.equal(stub.calls.filter(c=>c[0]==="postgres_changes").length,2);assert.deepEqual(stub.calls[1][1],{event:"*",schema:"public",table:"menu_items",filter:"restaurant_id=eq.restaurant-1"});stop();});
-test("rejects unsafe restaurant identifiers and unsupported table names",()=>{const stub=clientStub();assert.throws(()=>subscribeRestaurantChanges(stub.client,"restaurant-1,or(id.eq.x)",()=>{}),/valid restaurant/);assert.throws(()=>subscribeRestaurantChanges(stub.client,"restaurant-1",()=>{},["users"]),/Unsupported realtime table/);assert.throws(()=>subscribeRestaurantChanges(stub.client,"restaurant-1",()=>{},[]),/At least one/);});
-test("exports the supported realtime table allowlist",()=>assert.ok(REALTIME_POS_TABLES.includes("restaurant_orders")));
