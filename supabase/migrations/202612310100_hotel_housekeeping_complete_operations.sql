@@ -129,7 +129,7 @@ create table if not exists public.hotel_lost_found_items (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (hotel_id,id),
-  foreign key (hotel_id,found_room_id) references public.hotel_rooms(hotel_id,id) on delete set null,
+  foreign key (hotel_id,found_room_id) references public.hotel_rooms(hotel_id,id) on delete set null (found_room_id),
   check ((status in ('claimed','returned','disposed')) = (resolved_at is not null))
 );
 
@@ -204,7 +204,7 @@ create table if not exists public.hotel_housekeeping_schedules (
   updated_at timestamptz not null default now(),
   unique (hotel_id,id),
   foreign key (hotel_id,room_id) references public.hotel_rooms(hotel_id,id) on delete cascade,
-  foreign key (hotel_id,assigned_staff_id) references public.hotel_staff_profiles(hotel_id,id) on delete set null,
+  foreign key (hotel_id,assigned_staff_id) references public.hotel_staff_profiles(hotel_id,id) on delete set null (assigned_staff_id),
   check (array_position(weekdays,0) is null and array_position(weekdays,8) is null)
 );
 
@@ -237,7 +237,7 @@ begin
       end if;
       v_schedule.next_run_at:=case v_schedule.recurrence
         when 'daily' then v_schedule.next_run_at+interval '1 day'
-        when 'weekly' then v_schedule.next_run_at+interval '1 day'
+        when 'weekly' then v_schedule.next_run_at+case when cardinality(v_schedule.weekdays)=0 then interval '7 days' else interval '1 day' end
         else (v_schedule.next_run_at+interval '1 month') end;
       v_iterations:=v_iterations+1;
       exit when v_schedule.recurrence='monthly';
