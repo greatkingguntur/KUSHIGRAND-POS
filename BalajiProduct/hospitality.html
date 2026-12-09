@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Restaurant operations overview and Funtastik POS workspaces.">
-<meta name="theme-color" content="#101827"><title>Restaurant Dashboard | Funtastik POS</title>
+<meta name="theme-color" content="#101827"><title>Hotel Management System | Funtastik POS</title>
 <link rel="stylesheet" href="auth.css">
 <style>
 .dashboard-shell{width:calc(100% - 48px);max-width:none;margin:0 auto;padding:18px 0 40px}
@@ -108,10 +108,10 @@ html,body{background:#090909!important;color:#f3f3f3}
 <button type="button" role="tab" data-hospitality-tab="guests" aria-selected="false">Guests</button>
 <button type="button" role="tab" data-hospitality-tab="reservations" aria-selected="true">Reservations</button>
 </div>
-<section class="hospitality-panel" data-hospitality-panel="rooms">
+<section class="hospitality-panel" data-hospitality-panel="rooms" hidden>
 <div class="hospitality-grid"><div class="hospitality-card"><h2 data-room-form-title>Add room</h2><form class="hospitality-form" data-room-form>
 <label>Room number<input name="room_number" required maxlength="20"></label><label>Room name<input name="room_name" maxlength="80"></label><label>Floor<input name="floor_number" type="number" min="-5" max="250" step="1" value="0" required></label><label>Capacity<input name="capacity" type="number" min="1" max="50" step="1" value="2" required></label><label>Tariff (₹)<input name="tariff_rupees" type="number" min="0" step="0.01" value="0" required></label><label>Tariff basis<select name="tariff_basis"><option value="per_night">Per night</option><option value="per_day">Per day</option><option value="per_hour">Per hour</option></select></label><label>Amenities (comma separated)<input name="amenities" maxlength="500"></label><div class="hospitality-actions"><button class="hospitality-action" type="submit">Save room</button><button class="hospitality-action" type="button" data-room-cancel hidden>Cancel edit</button></div></form></div>
-<div class="hospitality-card"><h2>Room inventory</h2><p class="restaurant-name">Filter and update room status. Rooms with active assignments cannot be deactivated.</p><div class="hospitality-list" data-room-list></div></div></div>
+<div class="hospitality-card"><h2>Room inventory</h2><p class="restaurant-name">Manage room details, availability and room status. Occupied rooms cannot be deleted.</p><div class="hospitality-list" data-room-list></div></div></div>
 </section>
 <section class="hospitality-panel" data-hospitality-panel="guests" hidden>
 <div class="hospitality-grid"><div class="hospitality-card"><h2 data-guest-form-title>Add guest</h2><form class="hospitality-form" data-guest-form>
