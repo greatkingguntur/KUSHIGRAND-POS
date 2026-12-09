@@ -50,18 +50,20 @@ async function saveSettings(e){
  const {error}=await client.from("web_pos_settings").upsert(row,{onConflict:"restaurant_id"});if(error)throw error;say("POS settings saved.");
 }
 async function addIngredient(e){
+ const form=e.currentTarget;
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can manage ingredients.");
  const f=new FormData(e.currentTarget),opening=milli(f.get("opening_stock")),threshold=milli(f.get("low_stock"));
  const {data,error}=await client.from("web_pos_ingredients").insert({restaurant_id:restaurantId,name:String(f.get("ingredient_name")).trim(),unit_code:f.get("unit_code"),stock_quantity_milli:opening,low_stock_threshold_milli:threshold,unit_cost_paise_per_unit:Math.round(Number(f.get("unit_cost_paise_per_unit"))*100)}).select("id").single();if(error)throw error;
  if(opening){const {error:me}=await client.from("web_pos_stock_movements").insert({restaurant_id:restaurantId,ingredient_id:data.id,movement_type:"opening",quantity_delta_milli:opening,idempotency_key:"opening-"+data.id,reason:"Opening stock"});if(me)throw me;}
- e.currentTarget.reset();say("Ingredient added.");await loadInventory();
+ form.reset();say("Ingredient added.");await loadInventory();
 }
 async function adjustStock(e){
+ const form=e.currentTarget;
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can adjust stock.");
  const f=new FormData(e.currentTarget),delta=Math.round(Number(f.get("stock_delta"))*1000),reason=String(f.get("stock_reason")).trim();
  if(!Number.isSafeInteger(delta)||delta===0||!reason)throw Error("Enter a non-zero stock change and reason.");
  const {data,error}=await client.rpc("web_pos_adjust_ingredient_stock",{p_restaurant_id:restaurantId,p_ingredient_id:f.get("adjust_ingredient"),p_delta_milli:delta,p_reason:reason,p_idempotency_key:crypto.randomUUID()});if(error)throw error;
- say("Stock updated. Balance: "+quantity(data));e.currentTarget.reset();await loadInventory();
+ say("Stock updated. Balance: "+quantity(data));form.reset();await loadInventory();
 }
 async function saveRecipe(e){
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can manage recipes.");
