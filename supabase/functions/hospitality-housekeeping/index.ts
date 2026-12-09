@@ -28,7 +28,7 @@ Deno.serve(async(req:Request)=>{
  try{
   if(action==="list"){
    const allowed=["pending","in_progress","completed","cancelled"];
-   let query=admin.from("hospitality_housekeeping_tasks").select("id,room_id,task_type,status,assigned_to,due_at,notes,completed_at,created_at,updated_at,room:hospitality_rooms(room_number,room_name,floor_number)").eq("restaurant_id",restaurantId).order("due_at",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false});
+   let query=admin.from("hospitality_housekeeping_tasks").select("id,room_id,task_type,status,assigned_to,due_at,notes,completed_at,created_at,updated_at").eq("restaurant_id",restaurantId).order("due_at",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false});
    if(typeof body.status==="string"&&allowed.includes(body.status))query=query.eq("status",body.status);
    const {data,error}=await query.limit(500);if(error)throw error;
    return json(200,{tasks:data||[]});
