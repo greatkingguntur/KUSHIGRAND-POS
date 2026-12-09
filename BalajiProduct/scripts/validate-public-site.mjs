@@ -46,6 +46,33 @@ for (const file of htmlFiles) {
   }
 }
 
+// PR7D release gate: verify the principal restaurant and hospitality workspaces
+// are present in the same public-site artifact, not merely linked from navigation.
+const requiredWorkspaces = [
+  ["billing-pos.html", "Billing POS"],
+  ["waiter-pos.html", "Waiter POS"],
+  ["kitchen-pos.html", "Kitchen POS"],
+  ["master-pos.html", "Master POS"],
+  ["online-orders.html", "Online Orders"],
+  ["hotel-dashboard.html", "Hotel Room Dashboard"],
+  ["hotel-master-pos.html", "Hotel administration overview"],
+  ["reports.html", "Reports & Analytics"],
+];
+for (const [name, heading] of requiredWorkspaces) {
+  const file = path.join(root, name);
+  try {
+    const source = await readFile(file, "utf8");
+    if (!/<title>\\s*[^<]+<\\/title>/i.test(source)) errors.push(`${name}: release workspace is missing its page title`);
+    if (!source.includes(heading)) errors.push(`${name}: expected workspace heading/content is missing`);
+    if (name === "reports.html") {
+      if (!source.includes('data-reports')) errors.push("reports.html: Reports & Analytics mount point is missing");
+      if (!/type=["']module["']\\s+src=["']reports\\.js["']/i.test(source)) errors.push("reports.html: reports.js module entry point is missing");
+    }
+  } catch {
+    errors.push(`${name}: required release workspace is missing from the public-site artifact`);
+  }
+}
+
 try {
   const cname = (await readFile(path.join(root, "CNAME"), "utf8")).trim();
   if (cname !== "funtastikpos.co.in") errors.push("CNAME does not match funtastikpos.co.in");
