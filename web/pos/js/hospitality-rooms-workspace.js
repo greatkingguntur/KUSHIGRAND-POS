@@ -79,6 +79,7 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
   const roomName = input("text"); roomName.maxLength = 80; roomName.placeholder = "Optional room label";
   const floor = input("number", "0"); floor.min = "-5"; floor.max = "250"; floor.step = "1"; floor.required = true;
   const capacity = input("number", "2"); capacity.min = "1"; capacity.max = "50"; capacity.step = "1"; capacity.required = true;
+  const roomType = document.createElement("select"); roomType.append(new Option("No room type", ""));
   const tariff = input("number", "0"); tariff.min = "0"; tariff.step = "0.01"; tariff.required = true;
   const tariffBasis = document.createElement("select");
   for (const [value, label] of [["per_night", "Per night"], ["per_day", "Per day"], ["per_hour", "Per hour"]]) tariffBasis.append(new Option(label, value));
@@ -90,11 +91,24 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
   cancelEdit.classList.add("hidden");
   form.append(
     field("Room number", roomNumber), field("Room name", roomName), field("Floor number", floor),
-    field("Guest capacity", capacity), field("Tariff (₹)", tariff), field("Tariff basis", tariffBasis),
+    field("Guest capacity", capacity), field("Room type", roomType), field("Tariff (₹)", tariff), field("Tariff basis", tariffBasis),
     field("Facilities / amenities", amenities), submit, cancelEdit
   );
   formCard.append(form);
   section.append(formCard);
+
+  const typeCard = make("div", undefined, "workspace");
+  typeCard.append(make("h2", "Room types"));
+  const typeForm = document.createElement("form");
+  const typeName = input("text"); typeName.required = true; typeName.maxLength = 80; typeName.placeholder = "Standard, Deluxe, Suite…";
+  const typeDescription = input("text"); typeDescription.maxLength = 500; typeDescription.placeholder = "Description (optional)";
+  const typeCapacity = input("number", "2"); typeCapacity.min = "1"; typeCapacity.max = "50"; typeCapacity.step = "1"; typeCapacity.required = true;
+  const typeAmenities = input("text"); typeAmenities.maxLength = 500; typeAmenities.placeholder = "AC, Wi-Fi, breakfast (comma separated)";
+  const typeSubmit = make("button", "Add room type"); typeSubmit.type = "submit";
+  const typeCancel = make("button", "Cancel edit", "secondary"); typeCancel.type = "button"; typeCancel.classList.add("hidden");
+  typeForm.append(field("Type name", typeName), field("Description", typeDescription), field("Default capacity", typeCapacity), field("Default facilities", typeAmenities), typeSubmit, typeCancel);
+  const typeList = make("div"); typeList.style.display = "grid"; typeList.style.gridTemplateColumns = "repeat(auto-fill,minmax(190px,1fr))"; typeList.style.gap = "8px";
+  typeCard.append(typeForm, typeList); section.append(typeCard);
 
   const gridTitle = make("div", undefined, "row between");
   gridTitle.append(make("h2", "Room inventory"), make("span", "", "muted"));
@@ -105,7 +119,7 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
   section.append(gridTitle, roomGrid);
   master.after(section);
 
-  const state = { rooms: [], editingId: null, disposed: false, loading: false };
+  const state = { rooms: [], roomTypes: [], editingId: null, editingTypeId: null, disposed: false, loading: false };
   const setNotice = (text, kind = "notice") => { notice.className = kind; notice.textContent = text; };
   const invoke = async (action, values = {}) => {
     const { data, error } = await client.functions.invoke("hospitality-room-management", {
@@ -116,6 +130,7 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
       try { code = (await error.context?.json?.())?.error || ""; } catch { /* generic response */ }
       const messages = {
         room_number_already_exists: "That room number is already used in this restaurant.",
+        room_type_name_already_exists: "That room type name is already used in this restaurant.",
         room_has_active_assignment: "A reserved or occupied room cannot be deactivated.",
         invalid_room_status_transition: "That room status change is not allowed.",
         owner_or_manager_required: "Only an owner or manager can manage rooms.",
@@ -129,7 +144,7 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
   const resetForm = () => {
     state.editingId = null;
     form.reset();
-    floor.value = "0"; capacity.value = "2"; tariff.value = "0"; tariffBasis.value = "per_night";
+    floor.value = "0"; capacity.value = "2"; roomType.value = ""; tariff.value = "0"; tariffBasis.value = "per_night";
     submit.textContent = "Create room";
     cancelEdit.classList.add("hidden");
     formCard.querySelector("h2").textContent = "Add a room";
@@ -142,6 +157,7 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
     capacity.value = String(room.capacity ?? 2);
     tariff.value = (Number(room.tariff_paise || 0) / 100).toFixed(2);
     tariffBasis.value = room.tariff_basis || "per_night";
+    roomType.value = room.room_type_id || "";
     amenities.value = Array.isArray(room.amenities) ? room.amenities.join(", ") : "";
     submit.textContent = "Save room changes";
     cancelEdit.classList.remove("hidden");
@@ -169,7 +185,8 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
       card.append(make("div", "Room " + room.room_number, "eyebrow"));
       card.append(make("h2", room.room_name || "Floor " + room.floor_number));
       card.append(make("div", STATUS_LABELS[room.status] || room.status, "tag"));
-      card.append(make("p", room.capacity + " guests · " + money(room.tariff_paise) + " " + String(room.tariff_basis || "per_night").replaceAll("_", " ")));
+      const roomTypeName = state.roomTypes.find((item) => item.id === room.room_type_id)?.name;
+      card.append(make("p", (roomTypeName ? roomTypeName + " · " : "") + room.capacity + " guests · " + money(room.tariff_paise) + " " + String(room.tariff_basis || "per_night").replaceAll("_", " ")));
       if (room.amenities?.length) card.append(make("div", room.amenities.join(" · "), "muted"));
       const actions = make("div", undefined, "row");
       const edit = make("button", "Edit", "secondary"); edit.type = "button"; edit.addEventListener("click", () => startEdit(room));
@@ -201,8 +218,14 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
     state.loading = true;
     setNotice("Loading room inventory…");
     try {
-      const result = await invoke("list");
+      const [result, typeResult] = await Promise.all([invoke("list"), invoke("list_types")]);
       state.rooms = Array.isArray(result.rooms) ? result.rooms : [];
+      state.roomTypes = Array.isArray(typeResult.room_types) ? typeResult.room_types : [];
+      const selectedType = roomType.value;
+      roomType.replaceChildren(new Option("No room type", ""));
+      for (const item of state.roomTypes) roomType.append(new Option(item.name + " · " + item.default_capacity + " guests", item.id));
+      roomType.value = state.roomTypes.some((item) => item.id === selectedType) ? selectedType : "";
+      renderTypes();
       const floors = [...new Set(state.rooms.map((room) => Number(room.floor_number)))].sort((a, b) => a - b);
       const previous = floorFilter.value;
       floorFilter.replaceChildren(new Option("All floors", ""));
@@ -213,13 +236,52 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
     } catch (error) { setNotice(error.message || "Unable to load rooms.", "error"); }
     finally { state.loading = false; }
   };
+  const resetTypeForm = () => {
+    state.editingTypeId = null; typeForm.reset(); typeCapacity.value = "2";
+    typeSubmit.textContent = "Add room type"; typeCancel.classList.add("hidden");
+  };
+  const renderTypes = () => {
+    typeList.replaceChildren();
+    if (!state.roomTypes.length) { typeList.append(make("p", "No room types configured yet.", "muted")); return; }
+    for (const item of state.roomTypes) {
+      const card = make("article", undefined, "restaurant");
+      card.append(make("strong", item.name), make("div", item.description || "No description", "muted"),
+        make("div", item.default_capacity + " default guests · " + (item.amenities || []).join(" · "), "muted"));
+      const editType = make("button", "Edit", "secondary"); editType.type = "button";
+      editType.addEventListener("click", () => {
+        state.editingTypeId = item.id; typeName.value = item.name; typeDescription.value = item.description || "";
+        typeCapacity.value = String(item.default_capacity || 2); typeAmenities.value = (item.amenities || []).join(", ");
+        typeSubmit.textContent = "Save room type"; typeCancel.classList.remove("hidden");
+      });
+      const deactivateType = make("button", "Deactivate", "secondary"); deactivateType.type = "button";
+      deactivateType.addEventListener("click", async () => {
+        if (!window.confirm("Deactivate room type " + item.name + "? Existing room history will be retained.")) return;
+        deactivateType.disabled = true;
+        try { await invoke("deactivate_type", { room_type_id: item.id }); setNotice("Room type deactivated.", "success"); await load(); }
+        catch (error) { setNotice(error.message || "Unable to deactivate room type.", "error"); }
+        finally { deactivateType.disabled = false; }
+      });
+      const actions = make("div", undefined, "row"); actions.append(editType, deactivateType); card.append(actions); typeList.append(card);
+    }
+  };
+  typeForm.addEventListener("submit", async (event) => {
+    event.preventDefault(); if (!typeForm.reportValidity()) return; typeSubmit.disabled = true;
+    try {
+      const values = { name: typeName.value.trim(), description: typeDescription.value.trim(),
+        default_capacity: Number(typeCapacity.value), amenities: typeAmenities.value.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 40) };
+      await invoke(state.editingTypeId ? "update_type" : "create_type", { ...(state.editingTypeId ? { room_type_id: state.editingTypeId } : {}), ...values });
+      setNotice(state.editingTypeId ? "Room type updated." : "Room type created.", "success"); resetTypeForm(); await load();
+    } catch (error) { setNotice(error.message || "Unable to save room type.", "error"); }
+    finally { typeSubmit.disabled = false; }
+  });
+  typeCancel.addEventListener("click", resetTypeForm);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!form.reportValidity()) return;
     submit.disabled = true;
     try {
       const values = {
-        room_number: roomNumber.value.trim(), room_name: roomName.value.trim(),
+        room_number: roomNumber.value.trim(), room_name: roomName.value.trim(), room_type_id: roomType.value || null,
         floor_number: Number(floor.value), capacity: Number(capacity.value),
         tariff_paise: Math.round(Number(tariff.value) * 100), tariff_basis: tariffBasis.value,
         amenities: amenities.value.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 40),
