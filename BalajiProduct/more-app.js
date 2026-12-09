@@ -22,18 +22,18 @@ async function loadProfile(){
 }
 async function loadInventory(){
  const [ir,mr,rr]=await Promise.all([
- client.from("web_pos_ingredients").select("id,name,unit_code,stock_quantity_milli,low_stock_threshold_milli,unit_cost_paise_per_unit,is_active").eq("restaurant_id",restaurantId).order("name"),
+ client.from("web_pos_ingredients").select("id,name,unit_code,stock_quantity_milli,low_stock_threshold_milli,unit_cost_paise_per_unit,is_active").eq("restaurant_id",restaurantId).eq("is_active",true).order("name"),
  client.from("menu_items").select("id,name").eq("restaurant_id",restaurantId).order("name"),
  client.from("web_pos_recipe_components").select("id,menu_item_id,ingredient_id,quantity_per_menu_unit_milli,menu_items(name),web_pos_ingredients(name,unit_code)").eq("restaurant_id",restaurantId)
  ]);
  for(const r of [ir,mr,rr])if(r.error)throw r.error;
  const ings=ir.data||[],items=mr.data||[];
- $("[data-ingredient-list]").innerHTML=ings.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.unit_code)+'</td><td>'+quantity(x.stock_quantity_milli)+'</td><td>'+quantity(x.low_stock_threshold_milli)+'</td><td>'+(x.stock_quantity_milli<=x.low_stock_threshold_milli?'<strong>Low</strong>':'OK')+'</td><td>'+(x.is_active?'Active':'Inactive')+'</td></tr>').join("")||'<tr><td colspan="6">No ingredients yet.</td></tr>';
+ $("[data-ingredient-list]").innerHTML=ings.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.unit_code)+'</td><td>'+quantity(x.stock_quantity_milli)+'</td><td>'+quantity(x.low_stock_threshold_milli)+'</td><td>'+(x.stock_quantity_milli<=x.low_stock_threshold_milli?'<strong>Low</strong>':'OK')+'</td><td>'+(x.is_active?'Active':'Inactive')+'</td><td>'+(canManage()?'<button type="button" data-ingredient-edit="'+x.id+'">Edit</button> <button type="button" data-ingredient-delete="'+x.id+'">Delete permanently</button>':'—')+'</td></tr>').join("")||'<tr><td colspan="7">No ingredients yet.</td></tr>';
  const options=rows=>rows.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("");
  $("[name=adjust_ingredient]").innerHTML=options(ings.filter(x=>x.is_active));
  $("[name=recipe_ingredient]").innerHTML=options(ings.filter(x=>x.is_active));
  $("[name=recipe_item]").innerHTML=options(items);
- $("[data-recipe-list]").innerHTML=(rr.data||[]).map(x=>'<tr><td>'+esc(x.menu_items?.name||"Menu item")+'</td><td>'+esc(x.web_pos_ingredients?.name||"Ingredient")+'</td><td>'+quantity(x.quantity_per_menu_unit_milli)+' '+esc(x.web_pos_ingredients?.unit_code||"")+'</td></tr>').join("")||'<tr><td colspan="3">No recipe components configured.</td></tr>';
+ $("[data-recipe-list]").innerHTML=(rr.data||[]).map(x=>'<tr><td>'+esc(x.menu_items?.name||"Menu item")+'</td><td>'+esc(x.web_pos_ingredients?.name||"Ingredient")+'</td><td>'+quantity(x.quantity_per_menu_unit_milli)+' '+esc(x.web_pos_ingredients?.unit_code||"")+'</td><td>'+(canManage()?'<button type="button" data-recipe-edit="'+x.id+'" data-recipe-qty="'+x.quantity_per_menu_unit_milli+'">Edit</button> <button type="button" data-recipe-delete="'+x.id+'">Delete</button>':'—')+'</td></tr>').join("")||'<tr><td colspan="4">No recipe components configured.</td></tr>';
 }
 async function saveProfile(e){
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can update the restaurant profile.");
@@ -51,17 +51,17 @@ async function saveSettings(e){
 }
 async function addIngredient(e){
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can manage ingredients.");
- const f=new FormData(e.currentTarget),opening=milli(f.get("opening_stock")),threshold=milli(f.get("low_stock"));
- const {data,error}=await client.from("web_pos_ingredients").insert({restaurant_id:restaurantId,name:String(f.get("ingredient_name")).trim(),unit_code:f.get("unit_code"),stock_quantity_milli:opening,low_stock_threshold_milli:threshold,unit_cost_paise_per_unit:Number(f.get("unit_cost_paise_per_unit"))}).select("id").single();if(error)throw error;
+ const form=e.currentTarget;const f=new FormData(form),opening=milli(f.get("opening_stock")),threshold=milli(f.get("low_stock"));
+ const {data,error}=await client.from("web_pos_ingredients").insert({restaurant_id:restaurantId,name:String(f.get("ingredient_name")).trim(),unit_code:f.get("unit_code"),stock_quantity_milli:opening,low_stock_threshold_milli:threshold,unit_cost_paise_per_unit:Math.round(Number(f.get("unit_cost_paise_per_unit"))*100)}).select("id").single();if(error)throw error;
  if(opening){const {error:me}=await client.from("web_pos_stock_movements").insert({restaurant_id:restaurantId,ingredient_id:data.id,movement_type:"opening",quantity_delta_milli:opening,idempotency_key:"opening-"+data.id,reason:"Opening stock"});if(me)throw me;}
- e.currentTarget.reset();say("Ingredient added.");await loadInventory();
+ form.reset();say("Ingredient added.");await loadInventory();
 }
 async function adjustStock(e){
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can adjust stock.");
- const f=new FormData(e.currentTarget),delta=Math.round(Number(f.get("stock_delta"))*1000),reason=String(f.get("stock_reason")).trim();
+ const form=e.currentTarget;const f=new FormData(form),delta=Math.round(Number(f.get("stock_delta"))*1000),reason=String(f.get("stock_reason")).trim();
  if(!Number.isSafeInteger(delta)||delta===0||!reason)throw Error("Enter a non-zero stock change and reason.");
  const {data,error}=await client.rpc("web_pos_adjust_ingredient_stock",{p_restaurant_id:restaurantId,p_ingredient_id:f.get("adjust_ingredient"),p_delta_milli:delta,p_reason:reason,p_idempotency_key:crypto.randomUUID()});if(error)throw error;
- say("Stock updated. Balance: "+quantity(data));e.currentTarget.reset();await loadInventory();
+ say("Stock updated. Balance: "+quantity(data));form.reset();await loadInventory();
 }
 async function saveRecipe(e){
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can manage recipes.");
@@ -69,6 +69,55 @@ async function saveRecipe(e){
  const {error}=await client.from("web_pos_recipe_components").upsert({restaurant_id:restaurantId,menu_item_id:f.get("recipe_item"),ingredient_id:f.get("recipe_ingredient"),quantity_per_menu_unit_milli:qty},{onConflict:"restaurant_id,menu_item_id,ingredient_id"});if(error)throw error;
  say("Recipe component saved.");await loadInventory();
 }
+
+root.addEventListener("click",async e=>{
+ try{
+  const ie=e.target.closest("[data-ingredient-edit]");
+  if(ie){
+   if(!canManage())return;
+   const {data,error}=await client.from("web_pos_ingredients").select("name,unit_code,low_stock_threshold_milli,unit_cost_paise_per_unit").eq("restaurant_id",restaurantId).eq("id",ie.dataset.ingredientEdit).single();
+   if(error)throw error;
+   const name=prompt("Ingredient name",data.name);if(name===null)return;
+   const unit=prompt("Unit code: g, ml or each",data.unit_code);if(unit===null)return;
+   const normalizedUnit=unit.trim().toLowerCase();if(!["g","ml","each"].includes(normalizedUnit))throw Error("Unit must be g, ml or each.");
+   const low=prompt("Low-stock threshold ("+normalizedUnit+")",quantity(data.low_stock_threshold_milli));if(low===null)return;
+   const cost=prompt("Cost per unit (Rupees)",(Number(data.unit_cost_paise_per_unit||0)/100).toFixed(2));if(cost===null)return;
+   const rupees=Number(cost);if(!name.trim())throw Error("Ingredient name is required.");
+   if(!Number.isFinite(rupees)||rupees<0||rupees>1000000000)throw Error("Enter a valid non-negative cost in rupees.");
+   const {data:updated,error:up}=await client.from("web_pos_ingredients").update({name:name.trim(),unit_code:normalizedUnit,low_stock_threshold_milli:milli(low),unit_cost_paise_per_unit:Math.round(rupees*100)}).eq("restaurant_id",restaurantId).eq("id",ie.dataset.ingredientEdit).select("id").maybeSingle();
+   if(up)throw up;if(!updated)throw Error("Ingredient was not updated. Refresh the page and try again.");
+   say("Ingredient updated.");await loadInventory();return;
+  }
+  const idel=e.target.closest("[data-ingredient-delete]");
+  if(idel){
+   if(!canManage())return;
+   const id=idel.dataset.ingredientDelete;
+   if(!confirm("Permanently delete this ingredient, its stock movement history, and all recipe links? This cannot be undone."))return;
+   const {error}=await client.rpc("web_pos_delete_ingredient",{p_restaurant_id:restaurantId,p_ingredient_id:id});if(error)throw error;
+   const {data:remaining,error:checkError}=await client.from("web_pos_ingredients").select("id").eq("restaurant_id",restaurantId).eq("id",id).maybeSingle();
+   if(checkError)throw checkError;if(remaining)throw Error("The delete request completed, but this ingredient is still present. Check the deployed database migration and delete function.");
+   say("Ingredient permanently deleted. Related stock movements and recipe links were removed.");await loadInventory();return;
+  }
+  const re=e.target.closest("[data-recipe-edit]");
+  if(re){
+   if(!canManage())return;
+   const qty=prompt("Quantity per menu item",quantity(re.dataset.recipeQty));if(qty===null)return;
+   const value=milli(qty);if(!value)throw Error("Recipe quantity must be greater than zero.");
+   const {data:updated,error}=await client.from("web_pos_recipe_components").update({quantity_per_menu_unit_milli:value}).eq("restaurant_id",restaurantId).eq("id",re.dataset.recipeEdit).select("id").maybeSingle();
+   if(error)throw error;if(!updated)throw Error("Recipe component was not updated. Refresh the page and try again.");
+   say("Recipe component updated.");await loadInventory();return;
+  }
+  const rd=e.target.closest("[data-recipe-delete]");
+  if(rd){
+   if(!canManage())return;
+   const id=rd.dataset.recipeDelete;if(!confirm("Permanently delete this recipe component?"))return;
+   const {error}=await client.from("web_pos_recipe_components").delete().eq("restaurant_id",restaurantId).eq("id",id);if(error)throw error;
+   const {data:remaining,error:checkError}=await client.from("web_pos_recipe_components").select("id").eq("restaurant_id",restaurantId).eq("id",id).maybeSingle();
+   if(checkError)throw checkError;if(remaining)throw Error("The recipe component is still present after deletion. Refresh and try again.");
+   say("Recipe component permanently deleted.");await loadInventory();
+  }
+ }catch(err){say(err.message||"Could not update or delete this record.",true);}
+});
 function bind(form,fn){$(form).addEventListener("submit",async e=>{try{await fn(e);}catch(err){say(err.message||"Could not save changes.",true);}});}
 async function ready(){
  if(!client)return say("Account service unavailable.",true);

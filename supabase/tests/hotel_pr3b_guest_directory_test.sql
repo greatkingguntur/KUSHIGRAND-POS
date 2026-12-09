@@ -1,0 +1,13 @@
+begin;
+select plan(9);
+select has_column('public','hotel_guests','merged_into_guest_id','guest duplicate merge target is recorded');
+select has_column('public','hotel_guests','profile_source','guest source is recorded');
+select has_table('public','hotel_guest_merge_events','guest merge audit events exist');
+select has_function('public','hotel_merge_guest_profiles',array['uuid','uuid','text'],'safe merge RPC exists');
+select ok((select relrowsecurity from pg_class where oid='public.hotel_guest_merge_events'::regclass),'merge audit table has RLS enabled');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='hotel_guests_directory_idx'),'active guest directory index exists');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='hotel_guests_email_search_idx'),'email lookup index exists');
+select ok(exists(select 1 from pg_constraint where conrelid='public.hotel_guests'::regclass and conname='hotel_guests_not_merged_into_self'),'self-merge is prohibited');
+select ok(has_function_privilege('authenticated','public.hotel_merge_guest_profiles(uuid,uuid,text)','EXECUTE'),'authenticated users can call merge RPC; authorization is checked in function');
+select * from finish();
+rollback;
