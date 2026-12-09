@@ -1,5 +1,5 @@
 begin;
-select plan(33);
+select plan(34);
 select has_column('public','hotel_linen_stock_movements','room_id','linen movements can be assigned to a room');
 select has_column('public','hotel_linen_stock_movements','reference_type','linen movements can be tied to an operational reference');
 select has_column('public','hotel_housekeeping_supply_movements','room_id','amenity and minibar movements can be assigned to a room');
@@ -8,6 +8,7 @@ select has_function('public','hotel_record_linen_stock_movement',array['uuid','t
 select has_function('public','hotel_record_housekeeping_supply_movement',array['uuid','text','numeric','uuid','text','text'],'amenity/minibar stock is changed through a guarded RPC');
 select has_function('public','hotel_apply_linen_stock_movement',array[],'linen movement trigger updates stock atomically');
 select has_function('public','hotel_guard_linen_item_stock',array[],'direct linen stock edits are rejected');
+select has_function('public','hotel_guard_housekeeping_supply_stock',array[],'direct amenity/minibar stock edits are rejected');
 select has_view('public','hotel_linen_room_balances','linen issue and return balances are available by room');
 select has_view('public','hotel_housekeeping_room_supply_balances','amenity/minibar issue and return balances are available by room');
 select has_view('public','hotel_linen_replenishment_alerts','low linen stock candidates are available');
