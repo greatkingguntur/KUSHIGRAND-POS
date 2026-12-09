@@ -79,6 +79,9 @@ jobs:
         run: |
           set -euo pipefail
           functions=(
+            hospitality-room-management
+            hospitality-guest-management
+            hospitality-room-reservations
             invite-staff
             manage-device-credential
             manage-restaurant
@@ -92,9 +95,9 @@ jobs:
           )
           for function in "${functions[@]}"; do
             echo "Deploying $function"
-            if [[ "$function" == "public-subscription-plans" ]]; then
-              # Public pricing is intentionally readable without a user session.
-              # The function exposes only active plan fields and uses its server-side service-role client.
+            if [[ "$function" == "public-subscription-plans" || "$function" == "hospitality-room-management" || "$function" == "hospitality-guest-management" || "$function" == "hospitality-room-reservations" ]]; then
+              # These functions handle CORS preflight before validating the caller JWT themselves.
+              # The Hospitality handlers verify the bearer token and active owner/manager membership server-side.
               supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
             else
               supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF" --yes
