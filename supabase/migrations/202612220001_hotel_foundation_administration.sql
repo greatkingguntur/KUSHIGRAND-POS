@@ -249,24 +249,24 @@ $$;
 
 create or replace function public.has_hotel_admin_access(p_hotel_id uuid)
 returns boolean language sql stable security definer set search_path=''
-as $
+as $$
  select exists(
   select 1 from public.hotel_properties hp
   join public.restaurant_memberships rm on rm.restaurant_id=hp.restaurant_id
   where hp.id=p_hotel_id and rm.user_id=(select auth.uid()) and rm.status='active'
    and rm.role in ('owner','manager')
  );
-$;
+$$;
 
 create or replace function public.can_manage_hotel_business(p_restaurant_id uuid)
 returns boolean language sql stable security definer set search_path=''
-as $
+as $$
  select exists(
   select 1 from public.restaurant_memberships rm
   where rm.restaurant_id=p_restaurant_id and rm.user_id=(select auth.uid())
    and rm.status='active' and rm.role in ('owner','manager')
  );
-$;
+$$;
 
 revoke all on function public.is_hotel_member(uuid) from public,anon;
 revoke all on function public.has_hotel_admin_access(uuid) from public,anon;
