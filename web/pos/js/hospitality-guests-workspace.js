@@ -1,3 +1,5 @@
+import { normalizeGuestNotes } from "./hospitality-guest-notes-policy.js";
+
 const make = (tag, text, className) => {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -64,9 +66,10 @@ export async function mountHospitalityGuestsEntry({ client, restaurant }) {
   const mobile = control("tel"); mobile.maxLength = 25; mobile.autocomplete = "tel"; mobile.placeholder = "+91…";
   const email = control("email"); email.maxLength = 254; email.autocomplete = "email";
   const address = document.createElement("textarea"); address.maxLength = 1000; address.rows = 2; address.placeholder = "Guest address (optional)";
+  const notes = document.createElement("textarea"); notes.maxLength = 1000; notes.rows = 2; notes.placeholder = "Preferences or important guest notes (optional)";
   const submit = make("button", "Create guest profile"); submit.type = "submit";
   const cancel = make("button", "Cancel edit", "secondary"); cancel.type = "button"; cancel.classList.add("hidden");
-  form.append(field("Full name", name), field("Mobile number", mobile), field("Email", email), field("Address", address), submit, cancel);
+  form.append(field("Full name", name), field("Mobile number", mobile), field("Email", email), field("Address", address), field("Guest notes", notes), submit, cancel);
   formCard.append(form);
   section.append(formCard);
 
@@ -121,6 +124,7 @@ export async function mountHospitalityGuestsEntry({ client, restaurant }) {
       if (guest.mobile_number) details.append(make("div", guest.mobile_number, "muted"));
       if (guest.email) details.append(make("div", guest.email, "muted"));
       if (guest.address) details.append(make("div", guest.address, "muted"));
+      if (guest.notes) details.append(make("div", "Notes: " + guest.notes, "muted"));
       const actions = make("div", undefined, "row");
       const edit = make("button", "Edit", "secondary"); edit.type = "button";
       edit.addEventListener("click", () => {
@@ -129,6 +133,7 @@ export async function mountHospitalityGuestsEntry({ client, restaurant }) {
         mobile.value = guest.mobile_number || "";
         email.value = guest.email || "";
         address.value = guest.address || "";
+        notes.value = guest.notes || "";
         submit.textContent = "Save guest changes";
         cancel.classList.remove("hidden");
         formCard.querySelector("h2").textContent = "Edit guest profile";
@@ -169,6 +174,7 @@ export async function mountHospitalityGuestsEntry({ client, restaurant }) {
         mobile_number: mobile.value.trim() || null,
         email: email.value.trim() || null,
         address: address.value.trim() || null,
+        notes: normalizeGuestNotes(notes.value),
       };
       if (state.editingId) await invoke("update", { guest_id: state.editingId, ...values });
       else await invoke("create", values);
