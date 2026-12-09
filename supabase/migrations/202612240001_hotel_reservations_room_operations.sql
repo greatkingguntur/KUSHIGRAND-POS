@@ -1,3 +1,4 @@
+-- PR2 migration version is intentionally unique; the original 20261223 prefix collided with web POS QR ordering.
 -- PR2A: Hotel room operations and reservations foundation.
 begin;
 
