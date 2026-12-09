@@ -1,4 +1,4 @@
-const ACTIONS = new Set(["availability","list","create","update","cancel","check_in","check_out"]);
+const ACTIONS = new Set(["availability","list","create","update","cancel","check_in","check_out","extend_stay"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function validateReservationPeriod(checkIn, checkOut) {
@@ -35,7 +35,8 @@ export function normalizeReservationPayload(payload) {
   if (["update","cancel","check_in"].includes(action) && !UUID.test(String(payload.reservation_id || ""))) {
     throw new Error("Select a valid reservation.");
   }
-  if (action === "check_out" && !UUID.test(String(payload.stay_id || ""))) throw new Error("Select a valid active stay.");
+  if (["check_out","extend_stay"].includes(action) && !UUID.test(String(payload.stay_id || ""))) throw new Error("Select a valid active stay.");
+  if (action === "extend_stay" && (typeof payload.expected_check_out_at !== "string" || !Number.isFinite(Date.parse(payload.expected_check_out_at)))) throw new Error("Enter a valid expected checkout time.");
   if (action === "check_in" && payload.actual_check_in_at != null && !Number.isFinite(Date.parse(payload.actual_check_in_at))) throw new Error("Enter a valid check-in time.");
   if (action === "check_out" && payload.actual_check_out_at != null && !Number.isFinite(Date.parse(payload.actual_check_out_at))) throw new Error("Enter a valid check-out time.");
   return { ...payload };
@@ -54,6 +55,10 @@ const MESSAGES = Object.freeze({
   room_not_checkin_eligible: "The assigned room is not available for check-in.",
   room_capacity_exceeded: "The guest count exceeds this room capacity.",
   stay_already_checked_out: "This stay has already been checked out.",
+  stay_not_found: "The guest stay could not be found. Refresh reservations and try again.",
+  stay_not_active: "Only an active checked-in stay can be extended.",
+  checkout_must_be_later: "The new checkout must be later than the current expected checkout.",
+  room_unavailable_for_extension: "The room is already reserved during the requested extension. Choose an earlier checkout time.",
 });
 
 export async function callHospitalityReservations({ client, restaurantId, action, ...fields }) {

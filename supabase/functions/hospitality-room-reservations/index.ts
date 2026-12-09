@@ -72,6 +72,20 @@ Deno.serve(async(req:Request)=>{
    if(error){if(error.message.includes("room_already_reserved"))return json(409,{error:"room_already_reserved"});if(error.message.includes("room_unavailable"))return json(409,{error:"room_unavailable"});if(error.message.includes("guest_not_found"))return json(400,{error:"guest_not_found_or_inactive"});if(error.message.includes("invalid_"))return json(400,{error:"invalid_reservation"});throw error;}
    return json(201,{reservation:data});
   }
+  if(action==="extend_stay"){
+   const stayId=String(body.stay_id||""),checkOut=body.expected_check_out_at;
+   if(!uuid.test(stayId)||!validDate(checkOut))return json(400,{error:"invalid_stay_extension"});
+   const {data,error}=await admin.rpc("hospitality_extend_stay",{p_restaurant_id:restaurantId,p_stay_id:stayId,p_new_expected_check_out_at:new Date(String(checkOut)).toISOString(),p_actor_user_id:identity.user.id});
+   if(error){
+    const m=error.message||"";
+    if(m.includes("stay_not_found"))return json(404,{error:"stay_not_found"});
+    if(m.includes("stay_not_active"))return json(409,{error:"stay_not_active"});
+    if(m.includes("checkout_must_be_later"))return json(400,{error:"checkout_must_be_later"});
+    if(m.includes("room_already_reserved")||m.includes("room_unavailable"))return json(409,{error:"room_unavailable_for_extension"});
+    throw error;
+   }
+   return json(200,{stay:data});
+  }
   if(action==="check_in"){
    const reservationId=String(body.reservation_id||"");
    if(!uuid.test(reservationId))return json(400,{error:"invalid_reservation_id"});
