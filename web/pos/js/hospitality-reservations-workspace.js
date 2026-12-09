@@ -1,4 +1,5 @@
 import { callHospitalityReservations } from "./hospitality-reservation-api.js";
+import { validateActualCheckoutTime } from "./hospitality-stay-policy.js";
 
 const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
 const field=(labelText,control)=>{const wrap=el("label",undefined,"field");wrap.append(el("span",labelText),control);return wrap;};
@@ -96,15 +97,15 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
     checkOutForm.append(field("Actual checkout time",actualCheckout),field("Notes",checkoutNotes),confirmCheckout);
     checkOutForm.addEventListener("submit",async(event)=>{
      event.preventDefault();
-     const actualTime=new Date(actualCheckout.value);
-     if(!Number.isFinite(actualTime.valueOf())||actualTime.valueOf()<Date.parse(reservation.stay.actual_check_in_at)){
-      setMessage("Actual checkout time cannot be earlier than the recorded check-in.", "error");return;
-     }
+     let checkout;
+     try { checkout = validateActualCheckoutTime(new Date(actualCheckout.value).toISOString(), reservation.stay.actual_check_in_at, reservation.stay.expected_check_out_at); }
+     catch (error) { setMessage(error.message, "error"); return; }
+     const actualTime=new Date(checkout.actualCheckout);
      if(!window.confirm("Complete checkout for "+reservation.booking_reference+" at "+actualTime.toLocaleString()+"? The room will move to Cleaning and a housekeeping task will be created."))return;
      confirmCheckout.disabled=true;
      try{
-      await callHospitalityReservations({client,restaurantId:restaurant.id,action:"check_out",stay_id:reservation.stay.id,actual_check_out_at:actualTime.toISOString(),notes:checkoutNotes.value.trim()||null});
-      setMessage("Guest checked out. Room moved to Cleaning and a housekeeping task was created.","success");
+      await callHospitalityReservations({client,restaurantId:restaurant.id,action:"check_out",stay_id:reservation.stay.id,actual_check_out_at:checkout.actualCheckout,notes:checkoutNotes.value.trim()||null});
+      setMessage("Guest checked out ("+checkout.classification.replace("_"," ")+"). Room moved to Cleaning and a housekeeping task was created.","success");
       await loadReferenceData();await loadReservations();
      }catch(error){setMessage(error.message||"Unable to check out guest.","error");}
      finally{confirmCheckout.disabled=false;}
