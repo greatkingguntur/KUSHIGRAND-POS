@@ -1,4 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import * as policy from "../js/hospitality-kitchen-routing-policy.js";
-test("hospitality kitchen-routing policy exports executable rules",()=>{assert.ok(Object.keys(policy).length>0);for(const value of Object.values(policy))assert.ok(typeof value==="function"||typeof value==="object");});
+import test from "node:test";import assert from "node:assert/strict";
+import {routeHospitalityItem,canSendToKitchen} from "../js/hospitality-kitchen-routing-policy.js";
+test("hospitality items route only to active configured stations",()=>{assert.deepEqual(routeHospitalityItem({stationId:"grill",source:"room_service",referenceId:"order-1"},[{id:"grill",isActive:true}]),{stationId:"grill",source:"room_service",referenceId:"order-1"});assert.throws(()=>routeHospitalityItem({stationId:"cold"},[{id:"cold",isActive:false}]));assert.throws(()=>routeHospitalityItem({},[]));});
+test("only eligible order states can be sent to kitchen",()=>{for(const s of ["draft","submitted","accepted"])assert.equal(canSendToKitchen(s),true);for(const s of ["ready","completed","cancelled","unknown"])assert.equal(canSendToKitchen(s),false);});
