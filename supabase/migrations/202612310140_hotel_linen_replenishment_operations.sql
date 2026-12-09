@@ -27,9 +27,6 @@ returns trigger language plpgsql security definer set search_path=''
 as $linen_stock$
 declare v_delta numeric(12,2);
 begin
-  if new.movement_type in ('issue','return') and new.room_id is null then
-    raise exception 'Room is required for linen issue and return' using errcode='22023';
-  end if;
   v_delta := case
     when new.movement_type in ('opening','purchase','return','adjustment') then new.quantity
     else -new.quantity
@@ -95,6 +92,10 @@ begin
   if p_room_id is not null and not exists (
     select 1 from public.hotel_rooms where id=p_room_id and hotel_id=v_item.hotel_id
   ) then raise exception 'Room does not belong to this hotel' using errcode='23503'; end if;
+  if p_movement_type='return' and p_room_id is not null and p_quantity > coalesce((
+    select sum(case when movement_type='issue' then quantity when movement_type='return' then -quantity else 0 end)
+      from public.hotel_linen_stock_movements where hotel_id=v_item.hotel_id and linen_item_id=v_item.id and room_id=p_room_id
+  ),0) then raise exception 'Return quantity exceeds linen issued to this room' using errcode='23514'; end if;
   insert into public.hotel_linen_stock_movements
     (hotel_id,linen_item_id,movement_type,quantity,room_id,reference_note,reference_type,actor_user_id)
   values
@@ -138,6 +139,10 @@ begin
   if p_movement_type in ('issue','return') and p_room_id is null then
     raise exception 'Room is required for issue and return movements' using errcode='22023';
   end if;
+  if p_movement_type='return' and p_quantity > coalesce((
+    select sum(case when movement_type='issue' then quantity when movement_type='return' then -quantity else 0 end)
+      from public.hotel_housekeeping_supply_movements where hotel_id=v_supply.hotel_id and supply_id=v_supply.id and room_id=p_room_id
+  ),0) then raise exception 'Return quantity exceeds supplies issued to this room' using errcode='23514'; end if;
   insert into public.hotel_housekeeping_supply_movements
     (hotel_id,supply_id,movement_type,quantity,room_id,reference_note,reference_type,actor_user_id)
   values
@@ -171,7 +176,7 @@ group by hotel_id,room_id,supply_id;
 
 create or replace view public.hotel_linen_replenishment_alerts
 with (security_invoker=true) as
-select hotel_id,id as linen_item_id,item_code,item_name,category,unit_name,on_hand,reorder_level,
+select hotel_id,id as linen_item_id,item_code,item_name,category,on_hand,reorder_level,unit_name,
        (reorder_level-on_hand)::numeric(12,2) as suggested_reorder_quantity
 from public.hotel_linen_items
 where is_active and on_hand<=reorder_level;
