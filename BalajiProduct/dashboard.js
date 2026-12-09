@@ -4,7 +4,7 @@ const root=document.querySelector("[data-dashboard]");if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{};
 const client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
 window.funtastikDashboardClient=client;
-const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format((Number(n)||0)/100);
+const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format((Number(n)||0)/100),moneyRupees=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(n)||0);
 let restaurant=null,monthCursor=new Date(new Date().getFullYear(),new Date().getMonth(),1),monthlyRows=[],busy=false;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function notice(message,kind="info"){const el=$("[data-dashboard-message]");if(!el)return;el.textContent=message;el.dataset.kind=kind;el.hidden=!message;}
@@ -25,7 +25,7 @@ function renderMonth(){
 }
 async function loadHotelOverview(restaurantId){
  const name=$("[data-hotel-name]");
- const fields=["[data-hotel-rooms]","[data-hotel-occupied]","[data-hotel-reserved]","[data-hotel-available]","[data-hotel-cleaning]","[data-hotel-maintenance]"];
+ const fields=["[data-hotel-rooms]","[data-hotel-occupied]","[data-hotel-reserved]","[data-hotel-available]","[data-hotel-cleaning]","[data-hotel-maintenance]","[data-hotel-revenue-today]","[data-hotel-revenue-month]"];
  fields.forEach(selector=>$(selector).textContent="—");
  try{
   const propertyResult=await client.from("hotel_properties").select("id,display_name").eq("restaurant_id",restaurantId).maybeSingle();
@@ -35,13 +35,13 @@ async function loadHotelOverview(restaurantId){
   name.textContent=hotel.display_name||"Hotel property";
   const roomsResult=await client.from("hotel_rooms").select("operational_status").eq("hotel_id",hotel.id);
   if(roomsResult.error)throw roomsResult.error;
-  const rooms=roomsResult.data||[],count=status=>rooms.filter(room=>String(room.operational_status||"").toLowerCase()===status).length;
+  const rooms=roomsResult.data||[],count=status=>rooms.filter(room=>String(room.operational_status||"").toLowerCase()===status).length,sum=rows=>rows.reduce((total,row)=>total+Number(row.total_amount||0),0);
   $("[data-hotel-rooms]").textContent=String(rooms.length);
   $("[data-hotel-occupied]").textContent=String(count("occupied"));
   $("[data-hotel-reserved]").textContent=String(count("reserved"));
   $("[data-hotel-available]").textContent=String(count("available"));
   $("[data-hotel-cleaning]").textContent=String(count("cleaning"));
-  $("[data-hotel-maintenance]").textContent=String(count("maintenance"));
+  $("[data-hotel-maintenance]").textContent=String(count("maintenance"));\n  $("[data-hotel-revenue-today]").textContent=moneyRupees(sum(todayBookings.data||[]));\n  $("[data-hotel-revenue-month]").textContent=moneyRupees(sum(monthBookings.data||[]));
  }catch(error){
   console.error("Hotel dashboard load failed",error);
   name.textContent="Hotel overview unavailable";
