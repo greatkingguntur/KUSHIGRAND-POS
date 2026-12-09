@@ -42,6 +42,32 @@ create table if not exists public.hotel_housekeeping_task_checklists (
          (jsonb_typeof(results) = 'array' and completed_at is not null))
 );
 
+create or replace function public.hotel_validate_housekeeping_checklist_template()
+returns trigger language plpgsql set search_path=''
+as $validate$
+declare v_item jsonb; v_label text; v_seen text[]:=array[]::text[];
+begin
+  if jsonb_typeof(new.items)<>'array' or jsonb_array_length(new.items) not between 1 and 100 then
+    raise exception 'Checklist templates require 1 to 100 items' using errcode='22023';
+  end if;
+  for v_item in select value from jsonb_array_elements(new.items) loop
+    v_label:=nullif(trim(v_item->>'label'),'');
+    if jsonb_typeof(v_item)<>'object' or v_label is null or char_length(v_label)>160 then
+      raise exception 'Each checklist item requires a label up to 160 characters' using errcode='22023';
+    end if;
+    if v_label=any(v_seen) then
+      raise exception 'Checklist item labels must be unique' using errcode='23505';
+    end if;
+    v_seen:=array_append(v_seen,v_label);
+  end loop;
+  return new;
+end;
+$validate$;
+drop trigger if exists hotel_housekeeping_checklist_template_validate on public.hotel_housekeeping_checklist_templates;
+create trigger hotel_housekeeping_checklist_template_validate
+before insert or update of items on public.hotel_housekeeping_checklist_templates
+for each row execute function public.hotel_validate_housekeeping_checklist_template();
+
 create or replace function public.hotel_snapshot_housekeeping_checklist()
 returns trigger language plpgsql security definer set search_path=''
 as $snapshot$
@@ -302,7 +328,7 @@ select hotel_id,'low_supply'::text,id,
 from public.hotel_housekeeping_supplies
 where is_active and on_hand<=reorder_level;
 
-revoke all on function public.hotel_snapshot_housekeeping_checklist() from public,anon;
+revoke all on function public.hotel_validate_housekeeping_checklist_template() from public,anon;\nrevoke all on function public.hotel_snapshot_housekeeping_checklist() from public,anon;
 revoke all on function public.hotel_apply_housekeeping_supply_movement() from public,anon;
 revoke all on function public.hotel_submit_housekeeping_checklist(uuid,jsonb) from public,anon;
 grant execute on function public.hotel_submit_housekeeping_checklist(uuid,jsonb) to authenticated;
