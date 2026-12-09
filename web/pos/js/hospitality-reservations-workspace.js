@@ -98,7 +98,7 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
     checkOutForm.addEventListener("submit",async(event)=>{
      event.preventDefault();
      let checkout;
-     try { checkout = validateActualCheckoutTime(new Date(actualCheckout.value).toISOString(), reservation.stay.actual_check_in_at, reservation.stay.expected_check_out_at); }
+     try { checkout = validateActualCheckoutTime(actualCheckout.value, reservation.stay.actual_check_in_at, reservation.stay.expected_check_out_at); }
      catch (error) { setMessage(error.message, "error"); return; }
      const actualTime=new Date(checkout.actualCheckout);
      if(!window.confirm("Complete checkout for "+reservation.booking_reference+" at "+actualTime.toLocaleString()+"? The room will move to Cleaning and a housekeeping task will be created."))return;
