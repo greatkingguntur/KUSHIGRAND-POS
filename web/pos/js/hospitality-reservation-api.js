@@ -1,4 +1,4 @@
-const ACTIONS = new Set(["availability","list","create","update","cancel"]);
+const ACTIONS = new Set(["availability","list","create","update","cancel","check_in","check_out"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function validateReservationPeriod(checkIn, checkOut) {
@@ -32,9 +32,12 @@ export function normalizeReservationPayload(payload) {
       throw new Error("Choose cash, UPI or card for an advance payment collected at the venue.");
     }
   }
-  if (["update","cancel"].includes(action) && !UUID.test(String(payload.reservation_id || ""))) {
+  if (["update","cancel","check_in"].includes(action) && !UUID.test(String(payload.reservation_id || ""))) {
     throw new Error("Select a valid reservation.");
   }
+  if (action === "check_out" && !UUID.test(String(payload.stay_id || ""))) throw new Error("Select a valid active stay.");
+  if (action === "check_in" && payload.actual_check_in_at != null && !Number.isFinite(Date.parse(payload.actual_check_in_at))) throw new Error("Enter a valid check-in time.");
+  if (action === "check_out" && payload.actual_check_out_at != null && !Number.isFinite(Date.parse(payload.actual_check_out_at))) throw new Error("Enter a valid check-out time.");
   return { ...payload };
 }
 
@@ -47,6 +50,10 @@ const MESSAGES = Object.freeze({
   guest_not_found_or_inactive: "One or more selected guests are unavailable.",
   reservation_not_modifiable: "This reservation can no longer be modified.",
   reservation_not_cancellable: "This reservation can no longer be cancelled.",
+  reservation_not_checkin_eligible: "Only a confirmed reservation can be checked in.",
+  room_not_checkin_eligible: "The assigned room is not available for check-in.",
+  room_capacity_exceeded: "The guest count exceeds this room capacity.",
+  stay_already_checked_out: "This stay has already been checked out.",
 });
 
 export async function callHospitalityReservations({ client, restaurantId, action, ...fields }) {

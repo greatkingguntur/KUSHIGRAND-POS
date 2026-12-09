@@ -39,3 +39,12 @@ test("rejects unauthenticated reservation calls",async()=>{
  const client={auth:{getSession:async()=>({data:{session:null},error:null})},functions:{invoke:async()=>{throw new Error("should not invoke");}}};
  await assert.rejects(()=>callHospitalityReservations({client,restaurantId:restaurant,action:"cancel",reservation_id:reservation}),/Sign in again/);
 });
+
+test("validates reservation and active stay identifiers for check-in and checkout",()=>{
+ assert.equal(normalizeReservationPayload({restaurant_id:restaurant,action:"check_in",reservation_id:reservation}).reservation_id,reservation);
+ assert.throws(()=>normalizeReservationPayload({restaurant_id:restaurant,action:"check_in",reservation_id:"bad"}),/valid reservation/);
+ const stay="55555555-5555-4555-8555-555555555555";
+ assert.equal(normalizeReservationPayload({restaurant_id:restaurant,action:"check_out",stay_id:stay}).stay_id,stay);
+ assert.throws(()=>normalizeReservationPayload({restaurant_id:restaurant,action:"check_out",stay_id:"bad"}),/valid active stay/);
+ assert.throws(()=>normalizeReservationPayload({restaurant_id:restaurant,action:"check_out",stay_id:stay,actual_check_out_at:"not-a-date"}),/valid check-out time/);
+});

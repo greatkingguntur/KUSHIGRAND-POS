@@ -54,7 +54,10 @@ Deno.serve(async(req:Request)=>{
    const profileMap=new Map((profiles||[]).map(item=>[item.id,item]));
    const guestMap=new Map();
    for(const link of links||[]){const profile=profileMap.get(link.guest_id);if(!profile)continue;const rows=guestMap.get(link.reservation_id)||[];rows.push({...profile,is_primary:link.is_primary});guestMap.set(link.reservation_id,rows);}
-   return json(200,{reservations:reservations.map(item=>({...item,guests:guestMap.get(item.id)||[]}))});
+   const {data:stays,error:staysError}=await admin.from("hospitality_guest_stays").select("id,reservation_id,status,actual_check_in_at,expected_check_out_at,actual_check_out_at").eq("restaurant_id",restaurantId).in("reservation_id",reservationIds);
+   if(staysError)throw staysError;
+   const stayMap=new Map((stays||[]).map(item=>[item.reservation_id,item]));
+   return json(200,{reservations:reservations.map(item=>({...item,guests:guestMap.get(item.id)||[],stay:stayMap.get(item.id)||null}))});
   }
   if(action==="create"){
    const roomId=String(body.room_id||""),checkIn=body.check_in_at,checkOut=body.check_out_at;
@@ -68,6 +71,38 @@ Deno.serve(async(req:Request)=>{
    const {data,error}=await admin.rpc("hospitality_create_reservation",{p_restaurant_id:restaurantId,p_room_id:roomId,p_check_in_at:new Date(String(checkIn)).toISOString(),p_check_out_at:new Date(String(checkOut)).toISOString(),p_guest_ids:guests,p_primary_guest_id:primary,p_special_requests:typeof body.special_requests==="string"?body.special_requests.trim().slice(0,2000):null,p_advance_amount_paise:advance,p_advance_payment_mode:mode,p_advance_reference:typeof body.advance_reference==="string"?body.advance_reference.trim().slice(0,120):null,p_created_by:identity.user.id});
    if(error){if(error.message.includes("room_already_reserved"))return json(409,{error:"room_already_reserved"});if(error.message.includes("room_unavailable"))return json(409,{error:"room_unavailable"});if(error.message.includes("guest_not_found"))return json(400,{error:"guest_not_found_or_inactive"});if(error.message.includes("invalid_"))return json(400,{error:"invalid_reservation"});throw error;}
    return json(201,{reservation:data});
+  }
+  if(action==="check_in"){
+   const reservationId=String(body.reservation_id||"");
+   if(!uuid.test(reservationId))return json(400,{error:"invalid_reservation_id"});
+   const actual=body.actual_check_in_at==null?new Date().toISOString():body.actual_check_in_at;
+   if(!validDate(actual))return json(400,{error:"invalid_check_in_time"});
+   const {data,error}=await admin.rpc("hospitality_check_in_reservation",{p_restaurant_id:restaurantId,p_reservation_id:reservationId,p_actor_user_id:identity.user.id,p_actual_check_in_at:new Date(String(actual)).toISOString(),p_notes:typeof body.notes==="string"?body.notes.trim().slice(0,2000):null});
+   if(error){
+    const m=error.message||"";
+    if(m.includes("reservation_not_found"))return json(404,{error:"reservation_not_found"});
+    if(m.includes("not_checkin_eligible"))return json(409,{error:"reservation_not_checkin_eligible"});
+    if(m.includes("room_not_checkin_eligible")||m.includes("room_has_active_stay")||m.includes("room_already_reserved"))return json(409,{error:"room_not_checkin_eligible"});
+    if(m.includes("capacity_exceeded"))return json(409,{error:"room_capacity_exceeded"});
+    if(m.includes("checkout_must_be_after"))return json(400,{error:"invalid_check_in_time"});
+    throw error;
+   }
+   return json(200,{stay:data});
+  }
+  if(action==="check_out"){
+   const stayId=String(body.stay_id||"");
+   if(!uuid.test(stayId))return json(400,{error:"invalid_stay_id"});
+   const actual=body.actual_check_out_at==null?new Date().toISOString():body.actual_check_out_at;
+   if(!validDate(actual))return json(400,{error:"invalid_check_out_time"});
+   const {data,error}=await admin.rpc("hospitality_check_out_stay",{p_restaurant_id:restaurantId,p_stay_id:stayId,p_actor_user_id:identity.user.id,p_actual_check_out_at:new Date(String(actual)).toISOString(),p_notes:typeof body.notes==="string"?body.notes.trim().slice(0,2000):null});
+   if(error){
+    const m=error.message||"";
+    if(m.includes("stay_not_found"))return json(404,{error:"stay_not_found"});
+    if(m.includes("already_checked_out"))return json(409,{error:"stay_already_checked_out"});
+    if(m.includes("checkout_before_checkin"))return json(400,{error:"invalid_check_out_time"});
+    throw error;
+   }
+   return json(200,{stay:data});
   }
   const reservationId=String(body.reservation_id||"");
   if(!uuid.test(reservationId))return json(400,{error:"invalid_reservation_id"});
