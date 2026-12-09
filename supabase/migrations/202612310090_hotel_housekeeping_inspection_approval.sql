@@ -34,13 +34,19 @@ create index if not exists hotel_housekeeping_inspections_task_history_idx
 
 alter table public.hotel_housekeeping_inspections enable row level security;
 revoke all on public.hotel_housekeeping_inspections from anon, public;
-grant select on public.hotel_housekeeping_inspections to authenticated;
+grant select, insert on public.hotel_housekeeping_inspections to authenticated;
 drop policy if exists hotel_housekeeping_inspections_member_read
   on public.hotel_housekeeping_inspections;
 create policy hotel_housekeeping_inspections_member_read
   on public.hotel_housekeeping_inspections
   for select to authenticated
   using (public.is_hotel_member(hotel_id));
+drop policy if exists hotel_housekeeping_inspections_admin_insert
+  on public.hotel_housekeeping_inspections;
+create policy hotel_housekeeping_inspections_admin_insert
+  on public.hotel_housekeeping_inspections
+  for insert to authenticated
+  with check (public.has_hotel_admin_access(hotel_id));
 
 create or replace function public.hotel_submit_housekeeping_inspection(
   p_task_id uuid,
