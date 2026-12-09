@@ -25,7 +25,7 @@ Deno.serve(async(req:Request)=>{
  if(membershipError)return json(500,{error:"membership_lookup_failed"});
  if(!membership||!["owner","manager"].includes(membership.role))return json(403,{error:"owner_or_manager_required"});
  const guestId=String(body.guest_id||"");
- if(["update","deactivate","add_document","list_documents"].includes(action)&&!uuid.test(guestId))return json(400,{error:"invalid_guest_id"});
+ if(["update","deactivate","add_document","list_documents","stay_history"].includes(action)&&!uuid.test(guestId))return json(400,{error:"invalid_guest_id"});
  try{
   if(action==="list"){
    const search=String(body.search||"").trim().slice(0,100);
@@ -33,6 +33,24 @@ Deno.serve(async(req:Request)=>{
    if(search)query=query.or("full_name.ilike.%"+search.replace(/[^a-zA-Z0-9@+ .-]/g," ")+"%,mobile_number.ilike.%"+search.replace(/[%_,]/g," ")+"%,email.ilike.%"+search.replace(/[%_,]/g," ")+"%");
    const {data,error}=await query;if(error)throw error;
    return json(200,{guests:data||[]});
+  }
+  if(action==="stay_history"){
+   const {data:guest,error:guestError}=await admin.from("hospitality_guests").select("id").eq("restaurant_id",restaurantId).eq("id",guestId).maybeSingle();
+   if(guestError)throw guestError;if(!guest)return json(404,{error:"guest_not_found"});
+   const {data:stays,error:stayError}=await admin.from("hospitality_guest_stays")
+    .select("id,reservation_id,room_id,status,actual_check_in_at,expected_check_out_at,actual_check_out_at")
+    .eq("restaurant_id",restaurantId).eq("primary_guest_id",guestId)
+    .order("actual_check_in_at",{ascending:false}).limit(100);
+   if(stayError)throw stayError;
+   const rows=stays||[],roomIds=[...new Set(rows.map((x)=>x.room_id))],reservationIds=[...new Set(rows.map((x)=>x.reservation_id))];
+   const [roomsResult,reservationsResult]=await Promise.all([
+    roomIds.length?admin.from("hospitality_rooms").select("id,room_number").eq("restaurant_id",restaurantId).in("id",roomIds):Promise.resolve({data:[],error:null}),
+    reservationIds.length?admin.from("hospitality_reservations").select("id,booking_reference,check_in_at,check_out_at,status").eq("restaurant_id",restaurantId).in("id",reservationIds):Promise.resolve({data:[],error:null})
+   ]);
+   if(roomsResult.error)throw roomsResult.error;if(reservationsResult.error)throw reservationsResult.error;
+   const roomMap=new Map((roomsResult.data||[]).map((x)=>[x.id,x.room_number]));
+   const reservationMap=new Map((reservationsResult.data||[]).map((x)=>[x.id,x]));
+   return json(200,{stays:rows.map((stay)=>({ ...stay,room_number:roomMap.get(stay.room_id)||null,reservation:reservationMap.get(stay.reservation_id)||null }))});
   }
   if(action==="create"||action==="update"){
    const fullName=String(body.full_name||"").trim(),mobile=body.mobile_number==null||body.mobile_number===""?null:String(body.mobile_number).trim(),email=body.email==null||body.email===""?null:String(body.email).trim().toLowerCase(),address=body.address==null||body.address===""?null:String(body.address).trim();
