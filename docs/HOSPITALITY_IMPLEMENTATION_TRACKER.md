@@ -158,7 +158,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | EB-06 | Capture expected guest count and validate hall capacity | IN PROGRESS | PR #497 validates expected guests against hall capacity |
 | EB-07 | Assign a hall after availability validation | IN PROGRESS | PR #497 assigns a configured hall; database prevents active overlap |
 | EB-08 | Capture event requirements and special instructions | IN PROGRESS | PR #497 captures event requirements |
-| EB-09 | Confirm, cancel and reschedule with audit history | IN PROGRESS | PR #497 adds confirmation/cancellation; reschedule and audit history remain follow-up |
+| EB-09 | Confirm, cancel and reschedule with audit history | IN PROGRESS | PR #499 adds reschedule/edit controls and database-triggered audit events with history viewer |
 | EB-10 | Record advance, outstanding amount and booking history | IN PROGRESS | PR #497 stores advances and generated outstanding balance |
 
 ## 09 — Catering & Event Packages
