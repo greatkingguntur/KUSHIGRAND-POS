@@ -16,6 +16,7 @@ export function normalizeGuestStayHistory(value) {
         id: String(row.id || ""),
         status: row.status,
         room_number: row.room_number == null ? null : String(row.room_number),
+        is_primary_guest: row.is_primary_guest === true,
         actual_check_in_at: new Date(checkIn).toISOString(),
         expected_check_out_at: new Date(expectedOut).toISOString(),
         actual_check_out_at: actualOut == null ? null : new Date(actualOut).toISOString(),
