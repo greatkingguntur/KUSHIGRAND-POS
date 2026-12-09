@@ -350,9 +350,15 @@ begin
   end if;
   if v_order.asset_id is not null then
     update public.hotel_maintenance_assets set
-      asset_status=case when v_order.status='completed' then 'operational' when v_order.status='cancelled' then 'operational' else 'under_maintenance' end,
+      asset_status=case
+        when exists(select 1 from public.hotel_maintenance_work_orders other
+          where other.hotel_id=v_order.hotel_id and other.asset_id=v_order.asset_id
+            and other.id<>v_order.id and other.status in ('open','in_progress'))
+          then 'under_maintenance'
+        when v_order.status in ('completed','cancelled') then 'operational'
+        else 'under_maintenance' end,
       updated_at=now()
-    where hotel_id=v_order.hotel_id and id=v_order.asset_id;
+    where hotel_id=v_order.hotel_id and id=v_order.asset_id and asset_status<>'retired';
   end if;
   return v_order;
 end;
