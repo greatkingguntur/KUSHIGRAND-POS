@@ -1,7 +1,7 @@
 const node=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=value;if(cls)n.className=cls;return n;};
 const field=(label,control)=>{const w=node("label",undefined,"field");w.append(node("span",label),control);return w;};
 const money=paise=>"₹"+(Number(paise||0)/100).toFixed(2);
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{3}-[0-9a-f]{3}-[0-9a-f]{12}$/i;
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function mountHospitalityRoomServiceEntry({client,restaurant}){
  if(!client||!uuid.test(String(restaurant?.id||"")))throw new Error("Room Service requires an authenticated restaurant.");
