@@ -37,20 +37,26 @@ Deno.serve(async(req:Request)=>{
   if(action==="stay_history"){
    const {data:guest,error:guestError}=await admin.from("hospitality_guests").select("id").eq("restaurant_id",restaurantId).eq("id",guestId).maybeSingle();
    if(guestError)throw guestError;if(!guest)return json(404,{error:"guest_not_found"});
+   const {data:guestLinks,error:linksError}=await admin.from("hospitality_reservation_guests")
+    .select("reservation_id,is_primary").eq("restaurant_id",restaurantId).eq("guest_id",guestId);
+   if(linksError)throw linksError;
+   const primaryByReservation=new Map((guestLinks||[]).map((link)=>[link.reservation_id,link.is_primary]));
+   const reservationIds=[...primaryByReservation.keys()];
+   if(!reservationIds.length)return json(200,{stays:[]});
    const {data:stays,error:stayError}=await admin.from("hospitality_guest_stays")
-    .select("id,reservation_id,room_id,status,actual_check_in_at,expected_check_out_at,actual_check_out_at")
-    .eq("restaurant_id",restaurantId).eq("primary_guest_id",guestId)
+    .select("id,reservation_id,room_id,primary_guest_id,status,actual_check_in_at,expected_check_out_at,actual_check_out_at")
+    .eq("restaurant_id",restaurantId).in("reservation_id",reservationIds)
     .order("actual_check_in_at",{ascending:false}).limit(100);
    if(stayError)throw stayError;
-   const rows=stays||[],roomIds=[...new Set(rows.map((x)=>x.room_id))],reservationIds=[...new Set(rows.map((x)=>x.reservation_id))];
+   const rows=stays||[],roomIds=[...new Set(rows.map((x)=>x.room_id))],stayReservationIds=[...new Set(rows.map((x)=>x.reservation_id))];
    const [roomsResult,reservationsResult]=await Promise.all([
     roomIds.length?admin.from("hospitality_rooms").select("id,room_number").eq("restaurant_id",restaurantId).in("id",roomIds):Promise.resolve({data:[],error:null}),
-    reservationIds.length?admin.from("hospitality_reservations").select("id,booking_reference,check_in_at,check_out_at,status").eq("restaurant_id",restaurantId).in("id",reservationIds):Promise.resolve({data:[],error:null})
+    stayReservationIds.length?admin.from("hospitality_reservations").select("id,booking_reference,check_in_at,check_out_at,status").eq("restaurant_id",restaurantId).in("id",stayReservationIds):Promise.resolve({data:[],error:null})
    ]);
    if(roomsResult.error)throw roomsResult.error;if(reservationsResult.error)throw reservationsResult.error;
    const roomMap=new Map((roomsResult.data||[]).map((x)=>[x.id,x.room_number]));
    const reservationMap=new Map((reservationsResult.data||[]).map((x)=>[x.id,x]));
-   return json(200,{stays:rows.map((stay)=>({ ...stay,room_number:roomMap.get(stay.room_id)||null,reservation:reservationMap.get(stay.reservation_id)||null }))});
+   return json(200,{stays:rows.map((stay)=>({ ...stay,room_number:roomMap.get(stay.room_id)||null,is_primary_guest:primaryByReservation.get(stay.reservation_id)===true,reservation:reservationMap.get(stay.reservation_id)||null }))});
   }
   if(action==="create"||action==="update"){
    const fullName=String(body.full_name||"").trim(),mobile=body.mobile_number==null||body.mobile_number===""?null:String(body.mobile_number).trim(),email=body.email==null||body.email===""?null:String(body.email).trim().toLowerCase(),address=body.address==null||body.address===""?null:String(body.address).trim();
