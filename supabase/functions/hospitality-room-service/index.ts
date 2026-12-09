@@ -32,7 +32,7 @@ Deno.serve(async(req:Request)=>{
    const {data:items,error}=await admin.from("menu_items").select("id,name,price_paise,category_id,is_available,sort_order").eq("restaurant_id",restaurantId).eq("is_available",true).order("sort_order").limit(1000);
    if(error)throw error;
    const ids=(items||[]).map((x:any)=>x.id);
-   const {data:options,error:optionError}=ids.length?await admin.from("menu_item_options").select("id,menu_item_id,option_type,name,price_delta_paise,sort_order").eq("restaurant_id",restaurantId).eq("is_active",true).in("menu_item_id",ids).order("sort_order"):{data:[],error:null};
+   const {data:options,error:optionError}=ids.length?await admin.from("menu_item_options").select("id,menu_item_id,option_group_id,option_type,name,price_delta_paise,sort_order").eq("restaurant_id",restaurantId).eq("is_active",true).in("menu_item_id",ids).order("sort_order"):{data:[],error:null};
    if(optionError)throw optionError;
    return json(200,{items:(items||[]).map((item:any)=>({...item,options:(options||[]).filter((o:any)=>o.menu_item_id===item.id)}))});
   }
