@@ -9,11 +9,12 @@ language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
-declare v_order public.hotel_laundry_orders; v_allowed boolean := false;
+declare v_order public.hotel_laundry_orders; v_previous_status text; v_allowed boolean := false;
 begin
   select * into v_order from public.hotel_laundry_orders
    where id=p_order_id for update;
   if not found then raise exception 'Laundry order not found'; end if;
+  v_previous_status := v_order.status;
   if not public.has_hotel_admin_access(v_order.hotel_id) then
     raise exception 'Hotel administrator access required';
   end if;
@@ -32,8 +33,7 @@ begin
    where id=p_order_id returning * into v_order;
   insert into public.hotel_laundry_status_events(hotel_id,order_id,from_status,to_status,notes,actor_user_id)
    values(v_order.hotel_id,v_order.id,
-     case when p_target_status='received' then null else
-       (select from_status from public.hotel_laundry_status_events where order_id=v_order.id order by created_at desc limit 1) end,
+     v_previous_status,
      p_target_status,p_notes,auth.uid());
   return v_order;
 end $$;
