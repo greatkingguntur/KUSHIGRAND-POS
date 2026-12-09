@@ -51,14 +51,20 @@ create or replace function public.hotel_guard_linen_item_stock()
 returns trigger language plpgsql set search_path=''
 as $guard$
 begin
-  if new.on_hand is distinct from old.on_hand and pg_trigger_depth()=1 then
+  if tg_op='INSERT' and new.on_hand<>0 then
+    raise exception 'Create linen items with zero stock, then post an opening movement' using errcode='42501';
+  end if;
+  if tg_op='UPDATE' and new.on_hand is distinct from old.on_hand and pg_trigger_depth()=1 then
     raise exception 'Linen stock must be changed through a stock movement' using errcode='42501';
   end if;
   return new;
 end;
 $guard$;
 drop trigger if exists hotel_linen_item_stock_guard on public.hotel_linen_items;
-create trigger hotel_linen_item_stock_guard
+create trigger hotel_linen_item_stock_guard_insert
+before insert on public.hotel_linen_items
+for each row execute function public.hotel_guard_linen_item_stock();
+create trigger hotel_linen_item_stock_guard_update
 before update of on_hand on public.hotel_linen_items
 for each row execute function public.hotel_guard_linen_item_stock();
 
@@ -105,6 +111,27 @@ begin
   return v_movement;
 end;
 $record_linen$;
+
+
+create or replace function public.hotel_guard_housekeeping_supply_stock()
+returns trigger language plpgsql set search_path=''
+as $guard_supply$
+begin
+  if tg_op='INSERT' and new.on_hand<>0 then
+    raise exception 'Create amenity/minibar items with zero stock, then post an opening movement' using errcode='42501';
+  end if;
+  if tg_op='UPDATE' and new.on_hand is distinct from old.on_hand and pg_trigger_depth()=1 then
+    raise exception 'Amenity/minibar stock must be changed through a stock movement' using errcode='42501';
+  end if;
+  return new;
+end;
+$guard_supply$;
+drop trigger if exists hotel_housekeeping_supply_stock_guard_insert on public.hotel_housekeeping_supplies;
+drop trigger if exists hotel_housekeeping_supply_stock_guard_update on public.hotel_housekeeping_supplies;
+create trigger hotel_housekeeping_supply_stock_guard_insert before insert on public.hotel_housekeeping_supplies
+for each row execute function public.hotel_guard_housekeeping_supply_stock();
+create trigger hotel_housekeeping_supply_stock_guard_update before update of on_hand on public.hotel_housekeeping_supplies
+for each row execute function public.hotel_guard_housekeeping_supply_stock();
 
 create or replace function public.hotel_record_housekeeping_supply_movement(
   p_supply_id uuid,
@@ -196,6 +223,7 @@ grant select on public.hotel_housekeeping_supply_movements to authenticated;
 revoke delete on public.hotel_linen_items from authenticated;
 revoke all on function public.hotel_apply_linen_stock_movement() from public,anon;
 revoke all on function public.hotel_guard_linen_item_stock() from public,anon;
+revoke all on function public.hotel_guard_housekeeping_supply_stock() from public,anon;
 revoke all on function public.hotel_record_linen_stock_movement(uuid,text,numeric,uuid,text,text) from public,anon;
 revoke all on function public.hotel_record_housekeeping_supply_movement(uuid,text,numeric,uuid,text,text) from public,anon;
 grant execute on function public.hotel_record_linen_stock_movement(uuid,text,numeric,uuid,text,text) to authenticated;
