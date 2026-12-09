@@ -18,7 +18,7 @@ language plpgsql security invoker set search_path=''
 as $checkin$
 declare v_res public.hotel_reservations; v_type public.hotel_room_types; v_result public.hotel_reservations;
 begin
- if p_actual_adults not between 1 and 20 or p_actual_children not between 0 and 20 then
+ if p_actual_adults is null or p_actual_children is null or p_actual_adults not between 1 and 20 or p_actual_children not between 0 and 20 then
   raise exception 'Actual guest occupancy is invalid' using errcode='22023';
  end if;
  select * into v_res from public.hotel_reservations where id=p_reservation_id for update;
