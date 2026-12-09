@@ -32,7 +32,11 @@ select ok(not has_function_privilege('anon',
 select ok((select prosecdef = false from pg_proc
   where oid='public.hotel_submit_housekeeping_inspection(uuid,text,jsonb,text)'::regprocedure),
   'inspection RPC runs with caller privileges and RLS');
-select ok((select proconfig @> array['search_path='] from pg_proc
+select ok((select exists (
+    select 1 from unnest(coalesce(proconfig, array[]::text[])) as setting
+    where setting like 'search_path=%'
+      and replace(split_part(setting, '=', 2), '"', '') = ''
+  ) from pg_proc
   where oid='public.hotel_submit_housekeeping_inspection(uuid,text,jsonb,text)'::regprocedure),
   'inspection RPC pins an empty search path');
 select * from finish();
