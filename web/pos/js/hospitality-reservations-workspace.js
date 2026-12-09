@@ -1,9 +1,11 @@
 import { callHospitalityReservations } from "./hospitality-reservation-api.js";
+import { validateActualCheckoutTime } from "./hospitality-stay-policy.js";
 
 const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
 const field=(labelText,control)=>{const wrap=el("label",undefined,"field");wrap.append(el("span",labelText),control);return wrap;};
 const dateValue=(date)=>{const d=new Date(date);return Number.isNaN(d.valueOf())?"—":d.toLocaleString();};
 const toLocalInput=(value)=>{const d=new Date(value);if(Number.isNaN(d.valueOf()))return "";const local=new Date(d.getTime()-d.getTimezoneOffset()*60000);return local.toISOString().slice(0,16);};
+const currentLocalInput=()=>toLocalInput(new Date().toISOString());
 const money=(paise)=>"₹"+(Number(paise||0)/100).toFixed(2);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -86,9 +88,29 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
     card.append(details,actions,editForm);
    } else if(reservation.status==="checked_in"&&reservation.stay?.id){
     const stayInfo=el("div","Checked in: "+dateValue(reservation.stay.actual_check_in_at)+" · Expected checkout: "+dateValue(reservation.stay.expected_check_out_at),"muted");
-    const checkOutAction=el("button","Check out");checkOutAction.type="button";
-    checkOutAction.addEventListener("click",async()=>{if(!window.confirm("Check out "+reservation.booking_reference+"? This will move the room to Cleaning and create a housekeeping task."))return;checkOutAction.disabled=true;try{await callHospitalityReservations({client,restaurantId:restaurant.id,action:"check_out",stay_id:reservation.stay.id});setMessage("Guest checked out. Room moved to Cleaning and a housekeeping task was created.","success");await loadReservations();}catch(error){setMessage(error.message||"Unable to check out guest.","error");}finally{checkOutAction.disabled=false;}});
-    actions.append(checkOutAction);card.append(details,stayInfo,actions);
+    const checkOutAction=el("button","Check out","secondary");checkOutAction.type="button";
+    const checkOutForm=el("form",undefined,"row");checkOutForm.classList.add("hidden");
+    const actualCheckout=document.createElement("input");actualCheckout.type="datetime-local";actualCheckout.required=true;actualCheckout.value=currentLocalInput();
+    const checkoutNotes=document.createElement("input");checkoutNotes.type="text";checkoutNotes.maxLength=2000;checkoutNotes.placeholder="Checkout notes (optional)";
+    const confirmCheckout=el("button","Complete checkout");confirmCheckout.type="submit";
+    checkOutAction.addEventListener("click",()=>{checkOutForm.classList.toggle("hidden");});
+    checkOutForm.append(field("Actual checkout time",actualCheckout),field("Notes",checkoutNotes),confirmCheckout);
+    checkOutForm.addEventListener("submit",async(event)=>{
+     event.preventDefault();
+     let checkout;
+     try { checkout = validateActualCheckoutTime(actualCheckout.value, reservation.stay.actual_check_in_at, reservation.stay.expected_check_out_at); }
+     catch (error) { setMessage(error.message, "error"); return; }
+     const actualTime=new Date(checkout.actualCheckout);
+     if(!window.confirm("Complete checkout for "+reservation.booking_reference+" at "+actualTime.toLocaleString()+"? The room will move to Cleaning and a housekeeping task will be created."))return;
+     confirmCheckout.disabled=true;
+     try{
+      await callHospitalityReservations({client,restaurantId:restaurant.id,action:"check_out",stay_id:reservation.stay.id,actual_check_out_at:checkout.actualCheckout,notes:checkoutNotes.value.trim()||null});
+      setMessage("Guest checked out ("+checkout.classification.replace("_"," ")+"). Room moved to Cleaning and a housekeeping task was created.","success");
+      await loadReferenceData();await loadReservations();
+     }catch(error){setMessage(error.message||"Unable to check out guest.","error");}
+     finally{confirmCheckout.disabled=false;}
+    });
+    actions.append(checkOutAction);card.append(details,stayInfo,actions,checkOutForm);
    } else card.append(details);
    list.append(card);
   }
