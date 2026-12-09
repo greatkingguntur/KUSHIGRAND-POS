@@ -388,11 +388,13 @@ $generate$;
 -- Work orders may be property-wide (room_id NULL); the legacy room-state trigger safely ignores a NULL room.
 revoke all on function public.hotel_report_maintenance_issue(uuid,uuid,uuid,text,text,text,text) from public,anon;
 revoke all on function public.hotel_convert_maintenance_request(uuid,uuid,timestamptz,numeric) from public,anon;
-revoke all on function public.hotel_assign_maintenance_technician(uuid,uuid,text) from public,anon;\nrevoke all on function public.hotel_update_maintenance_work_order(uuid,text,numeric,text,text) from public,anon;
+revoke all on function public.hotel_assign_maintenance_technician(uuid,uuid,text) from public,anon;
+revoke all on function public.hotel_update_maintenance_work_order(uuid,text,numeric,text,text) from public,anon;
 revoke all on function public.hotel_generate_preventive_maintenance_orders(uuid,timestamptz) from public,anon;
 grant execute on function public.hotel_report_maintenance_issue(uuid,uuid,uuid,text,text,text,text) to authenticated;
 grant execute on function public.hotel_convert_maintenance_request(uuid,uuid,timestamptz,numeric) to authenticated;
-grant execute on function public.hotel_assign_maintenance_technician(uuid,uuid,text) to authenticated;\ngrant execute on function public.hotel_update_maintenance_work_order(uuid,text,numeric,text,text) to authenticated;
+grant execute on function public.hotel_assign_maintenance_technician(uuid,uuid,text) to authenticated;
+grant execute on function public.hotel_update_maintenance_work_order(uuid,text,numeric,text,text) to authenticated;
 grant execute on function public.hotel_generate_preventive_maintenance_orders(uuid,timestamptz) to authenticated;
 
 commit;
