@@ -91,3 +91,10 @@ The PR2A evidence items above are foundational implementation checks, not substi
 - Maintenance work orders support issue, priority, staff assignment, estimated/actual cost and resolution lifecycle.
 - Room readiness board displays operational and housekeeping states; task completion and maintenance work-order changes synchronize room states.
 - PR2C feature completion remains pending Cloud Database CI and browser workflow verification.
+
+## PR2D delivery status
+- Printable guest folio action added to each reservation, showing guest, stay, room, charges and hotel details.
+- Hotel reservation reports page provides date/status/guest filters, arrivals, departures, in-house and no-show counts, room-night occupancy, booking-source mix, reservation register and room-operation history.
+- CSV export and print-report actions are implemented.
+- Day/week/month grouping is available for reservation trend reporting.
+- PR2D items remain pending workflow CI and browser verification.
