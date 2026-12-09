@@ -1,4 +1,5 @@
 import {defaultRange,validateRange,formatPaise,summarizeDaily,toCsv,sortItems,previousRange,aggregateHourly,sortRows,percentageChange} from "./reports-core.mjs";
+import {assertTenantReportDatasets} from "../web/pos/js/restaurant-reporting-integration-policy.js";
 (function(){"use strict";
 const root=document.querySelector("[data-reports]");if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},db=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;window.funtastikReportsClient=db;
@@ -25,15 +26,17 @@ async function load(){if(!db)throw Error("Supabase configuration is unavailable.
 async function loadReports(){
  const range=validateRange($("[data-from]").value,$("[data-to]").value,366),previous=previousRange(range.from,range.to),id=$("[data-restaurant]").value;
  const [daily,items,profit,hourly,payments,categories,prior]=await Promise.all([
- db.from("web_pos_daily_sales_v").select("sales_date,paid_orders,collected_paise").eq("restaurant_id",id).gte("sales_date",range.from).lte("sales_date",range.to).order("sales_date"),
- db.from("web_pos_item_performance_v").select("sales_date,item_name,quantity_sold,gross_sales_paise,paid_order_count").eq("restaurant_id",id).gte("sales_date",range.from).lte("sales_date",range.to).order("gross_sales_paise",{ascending:false}),
- db.from("web_pos_profit_analysis_v").select("sales_date,item_name,quantity_sold,gross_sales_paise,estimated_ingredient_cost_paise,estimated_contribution_paise").eq("restaurant_id",id).gte("sales_date",range.from).lte("sales_date",range.to).order("gross_sales_paise",{ascending:false}),
- db.from("web_pos_hourly_sales_detail_v").select("sales_date,sales_hour,paid_orders,collected_paise").eq("restaurant_id",id).gte("sales_date",range.from).lte("sales_date",range.to).order("sales_hour"),
- db.from("web_pos_payment_method_sales_v").select("sales_date,payment_method,paid_orders,transaction_count,collected_paise").eq("restaurant_id",id).gte("sales_date",range.from).lte("sales_date",range.to).order("collected_paise",{ascending:false}),
- db.from("web_pos_category_performance_v").select("sales_date,category_name,quantity_sold,gross_sales_paise,paid_order_count").eq("restaurant_id",id).gte("sales_date",range.from).lte("sales_date",range.to).order("gross_sales_paise",{ascending:false}),
- db.from("web_pos_daily_sales_v").select("sales_date,paid_orders,collected_paise").eq("restaurant_id",id).gte("sales_date",previous.from).lte("sales_date",previous.to).order("sales_date")
+ db.from("web_pos_daily_sales_v").select("restaurant_id,sales_date,paid_orders,collected_paise").eq("restaurant_id",id).gte("sales_date",range.from).lte("sales_date",range.to).order("sales_date"),
+ db.from("web_pos_item_performance_v").select("restaurant_id,sales_date,item_name,quantity_sold,gross_sales_paise,paid_order_count").eq("restaurant_id",id).gte("sales_date",range.from).lte("sales_date",range.to).order("gross_sales_paise",{ascending:false}),
+ db.from("web_pos_profit_analysis_v").select("restaurant_id,sales_date,item_name,quantity_sold,gross_sales_paise,estimated_ingredient_cost_paise,estimated_contribution_paise").eq("restaurant_id",id).gte("sales_date",range.from).lte("sales_date",range.to).order("gross_sales_paise",{ascending:false}),
+ db.from("web_pos_hourly_sales_detail_v").select("restaurant_id,sales_date,sales_hour,paid_orders,collected_paise").eq("restaurant_id",id).gte("sales_date",range.from).lte("sales_date",range.to).order("sales_hour"),
+ db.from("web_pos_payment_method_sales_v").select("restaurant_id,sales_date,payment_method,paid_orders,transaction_count,collected_paise").eq("restaurant_id",id).gte("sales_date",range.from).lte("sales_date",range.to).order("collected_paise",{ascending:false}),
+ db.from("web_pos_category_performance_v").select("restaurant_id,sales_date,category_name,quantity_sold,gross_sales_paise,paid_order_count").eq("restaurant_id",id).gte("sales_date",range.from).lte("sales_date",range.to).order("gross_sales_paise",{ascending:false}),
+ db.from("web_pos_daily_sales_v").select("restaurant_id,sales_date,paid_orders,collected_paise").eq("restaurant_id",id).gte("sales_date",previous.from).lte("sales_date",previous.to).order("sales_date")
  ]);
  for(const r of [daily,items,profit,hourly,payments,categories,prior])if(r.error)throw r.error;
+ assertTenantReportDatasets(id,range.from,range.to,{daily:daily.data||[],items:items.data||[],profit:profit.data||[],hourly:hourly.data||[],payments:payments.data||[],categories:categories.data||[]});
+ assertTenantReportDatasets(id,previous.from,previous.to,{previousDaily:prior.data||[]});
  dailyRows=daily.data||[];itemRows=items.data||[];profitRows=profit.data||[];hourlyRows=hourly.data||[];paymentRows=payments.data||[];categoryRows=categories.data||[];previousDailyRows=prior.data||[];
  const restaurant=restaurants.find(r=>r.id===id);$("[data-restaurant-label]").textContent=restaurant?.name||"Restaurant";render();notice("Reports updated successfully.");
 }
