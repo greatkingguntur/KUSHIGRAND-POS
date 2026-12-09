@@ -7,14 +7,33 @@ alter table public.restaurant_orders
 alter table public.restaurant_orders drop constraint if exists restaurant_orders_source_check;
 alter table public.restaurant_orders add constraint restaurant_orders_source_check
   check (source in ('waiter','billing','online','room_service','function_hall'));
-alter table public.restaurant_orders
-  add constraint restaurant_orders_hospitality_room_fk
-  foreign key (restaurant_id,hospitality_room_id)
-  references public.hospitality_rooms(restaurant_id,id) on delete restrict;
-alter table public.restaurant_orders
-  add constraint restaurant_orders_hospitality_stay_fk
-  foreign key (restaurant_id,hospitality_stay_id)
-  references public.hospitality_guest_stays(restaurant_id,id) on delete restrict;
+-- This migration is also present in the earlier room-service rollout.
+-- Guard both constraints so applying the later compatibility copy is safe.
+do $
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'restaurant_orders_hospitality_room_fk'
+      and conrelid = 'public.restaurant_orders'::regclass
+  ) then
+    alter table public.restaurant_orders
+      add constraint restaurant_orders_hospitality_room_fk
+      foreign key (restaurant_id,hospitality_room_id)
+      references public.hospitality_rooms(restaurant_id,id) on delete restrict;
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'restaurant_orders_hospitality_stay_fk'
+      and conrelid = 'public.restaurant_orders'::regclass
+  ) then
+    alter table public.restaurant_orders
+      add constraint restaurant_orders_hospitality_stay_fk
+      foreign key (restaurant_id,hospitality_stay_id)
+      references public.hospitality_guest_stays(restaurant_id,id) on delete restrict;
+  end if;
+end
+$;
 
 create table if not exists public.hospitality_guest_folios (
   id uuid primary key default gen_random_uuid(),
