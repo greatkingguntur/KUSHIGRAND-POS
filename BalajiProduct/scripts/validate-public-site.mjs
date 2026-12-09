@@ -66,7 +66,7 @@ for (const [name, heading] of requiredWorkspaces) {
     if (!source.includes(heading)) errors.push(`${name}: expected workspace heading/content is missing`);
     if (name === "reports.html") {
       if (!source.includes('data-reports')) errors.push("reports.html: Reports & Analytics mount point is missing");
-      if (!/type=["']module["']\s+src=["']reports\\.js["']/i.test(source)) errors.push("reports.html: reports.js module entry point is missing");
+      if (!/type=["']module["']\s+src=["']reports\.js["']/i.test(source)) errors.push("reports.html: reports.js module entry point is missing");
     }
   } catch {
     errors.push(`${name}: required release workspace is missing from the public-site artifact`);
