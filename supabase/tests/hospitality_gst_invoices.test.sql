@@ -1,0 +1,17 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(12);
+select has_table('public','hospitality_tax_settings','Tenant GST settings exist');
+select has_table('public','hospitality_invoices','Hospitality invoice headers exist');
+select has_table('public','hospitality_invoice_lines','Immutable invoice lines exist');
+select has_table('public','hospitality_invoice_counters','Tenant invoice counters exist');
+select has_function('public','configure_hospitality_gst',array['uuid','boolean','text','text','integer','text'],'GST configuration RPC exists');
+select has_function('public','issue_hospitality_invoice',array['uuid','uuid'],'Invoice issuance RPC exists');
+select ok((select relrowsecurity from pg_class where oid='public.hospitality_invoices'::regclass),'Invoices have RLS enabled');
+select ok((select relrowsecurity from pg_class where oid='public.hospitality_invoice_lines'::regclass),'Invoice lines have RLS enabled');
+select ok((select relrowsecurity from pg_class where oid='public.hospitality_tax_settings'::regclass),'GST settings have RLS enabled');
+select ok(not has_table_privilege('authenticated','public.hospitality_invoice_counters','SELECT'),'Invoice counters are not directly readable');
+select ok(not has_table_privilege('authenticated','public.hospitality_invoices','INSERT'),'Invoices cannot be inserted directly by browser clients');
+select ok(has_function_privilege('authenticated','public.issue_hospitality_invoice(uuid,uuid)','EXECUTE'),'Invoice issuance is available through role-checked RPC');
+select * from finish();
+rollback;
