@@ -66,4 +66,27 @@ for each row execute function public.hotel_audit_room_task_change();
 revoke all on function public.hotel_audit_reservation_change() from public,anon;
 revoke all on function public.hotel_audit_room_task_change() from public,anon;
 
+
+create or replace function public.hotel_audit_guest_change()
+returns trigger language plpgsql security definer set search_path=''
+as $audit$
+declare v_action text;
+begin
+ if tg_op='INSERT' then v_action:='created';
+ elsif old.archived_at is null and new.archived_at is not null then v_action:='archived';
+ elsif old.archived_at is not null and new.archived_at is null then v_action:='restored';
+ else v_action:='updated'; end if;
+ insert into public.hotel_audit_events(hotel_id,actor_user_id,action,entity_type,entity_id,details)
+ values(new.hotel_id,(select auth.uid()),v_action,'guest',new.id::text,jsonb_build_object('archived',new.archived_at is not null));
+ return new;
+end
+$audit$;
+
+drop trigger if exists hotel_guest_audit on public.hotel_guests;
+create trigger hotel_guest_audit
+after insert or update on public.hotel_guests
+for each row execute function public.hotel_audit_guest_change();
+
+revoke all on function public.hotel_audit_guest_change() from public,anon;
+
 commit;
