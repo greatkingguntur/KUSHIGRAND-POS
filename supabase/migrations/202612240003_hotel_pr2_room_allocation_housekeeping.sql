@@ -136,6 +136,9 @@ begin
    and r.id<>new.reservation_id and r.status in ('pending','confirmed','checked_in')
    and daterange(r.check_in_date,r.check_out_date,'[)') && daterange(new.check_in_date,new.check_out_date,'[)'))
  then raise exception 'Room conflicts with another active reservation' using errcode='23P01'; end if;
+ if exists(select 1 from public.hotel_reservation_room_allocations a where a.hotel_id=new.hotel_id and a.room_id=new.room_id and a.is_active and a.reservation_id<>new.reservation_id and daterange(a.check_in_date,a.check_out_date,'[)') && daterange(new.check_in_date,new.check_out_date,'[)')) then
+  raise exception 'Room conflicts with another multi-room allocation' using errcode='23P01';
+ end if;
  if v_res.status in ('pending','confirmed') then
   if v_room.operational_status in ('maintenance','blocked','occupied','cleaning')
     or v_room.housekeeping_status in ('dirty','in_progress','out_of_order') then
