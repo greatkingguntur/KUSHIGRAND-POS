@@ -1,7 +1,9 @@
 begin;
-select plan(8);
+select plan(10);
 select has_column('public','hotel_guests','archived_at','guest archive timestamp exists');
 select has_column('public','hotel_guests','archived_by','guest archive actor is recorded');
+select has_function('public','hotel_audit_guest_change',array[]::text[],'guest archive audit function exists');
+select has_trigger('public','hotel_guests','hotel_guest_audit','guest changes are audited');
 select has_function('public','hotel_audit_reservation_change',array[]::text[],'reservation audit trigger function exists');
 select has_trigger('public','hotel_reservations','hotel_reservation_audit','reservation changes are audited');
 select has_function('public','hotel_audit_room_task_change',array[]::text[],'room task audit function exists');
