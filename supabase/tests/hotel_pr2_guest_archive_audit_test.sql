@@ -1,0 +1,12 @@
+begin;
+select plan(8);
+select has_column('public','hotel_guests','archived_at','guest archive timestamp exists');
+select has_column('public','hotel_guests','archived_by','guest archive actor is recorded');
+select has_function('public','hotel_audit_reservation_change',array[]::text[],'reservation audit trigger function exists');
+select has_trigger('public','hotel_reservations','hotel_reservation_audit','reservation changes are audited');
+select has_function('public','hotel_audit_room_task_change',array[]::text[],'room task audit function exists');
+select has_trigger('public','hotel_housekeeping_tasks','hotel_housekeeping_event_audit','housekeeping task changes are audited');
+select has_trigger('public','hotel_maintenance_work_orders','hotel_maintenance_event_audit','maintenance changes are audited');
+select has_index('public','hotel_guests','hotel_guests_active_search_idx','active guest search index exists');
+select * from finish();
+rollback;
