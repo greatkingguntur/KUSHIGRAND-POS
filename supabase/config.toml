@@ -32,3 +32,24 @@ verify_jwt = false
 verify_jwt = false
 [functions.restaurant-dashboard]
 verify_jwt = false
+
+[functions.hospitality-room-management]
+verify_jwt = false
+
+[functions.hospitality-guest-management]
+verify_jwt = false
+
+[functions.hospitality-room-reservations]
+verify_jwt = false
+
+[functions.hospitality-hall-management]
+verify_jwt = false
+
+[functions.hospitality-event-bookings]
+verify_jwt = false
+
+[functions.hospitality-event-packages]
+verify_jwt = false
+
+[functions.hospitality-kitchen-context]
+verify_jwt = false

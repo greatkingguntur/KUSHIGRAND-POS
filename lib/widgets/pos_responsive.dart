@@ -7,6 +7,26 @@ abstract final class PosResponsive {
   static bool isNarrowPhone(BuildContext context) => width(context) < 360;
   static bool isTablet(BuildContext context) => width(context) >= 600;
   static bool isWideTablet(BuildContext context) => width(context) >= 900;
+  static bool isDesktop(BuildContext context) => width(context) >= 1200;
+  static bool isWideDesktop(BuildContext context) => width(context) >= 1600;
+
+  /// Shared maximum content width keeps wide browser layouts readable while
+  /// allowing the same pages to fill phone/tablet screens naturally.
+  static double contentMaxWidth(BuildContext context) {
+    final available = width(context);
+    if (available >= 1600) return 1520;
+    if (available >= 1200) return 1320;
+    return available;
+  }
+
+  /// Number of side-by-side workspace panes at common viewport widths.
+  /// Pages may use this for layout only; it must not alter POS behavior.
+  static int workspaceColumns(BuildContext context) {
+    final available = width(context);
+    if (available >= 1440) return 3;
+    if (available >= 900) return 2;
+    return 1;
+  }
 
   static double pagePadding(BuildContext context) {
     final available = width(context);

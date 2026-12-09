@@ -1,0 +1,5 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {validateCateringOrder,cateringPortionsPerGuest} from "../js/hospitality-catering-policy.js";
+test("catering order normalizes event, guests, service time and item quantities",()=>{assert.deepEqual(validateCateringOrder({eventId:"event-1",guestCount:"80",items:[{menuItemId:"meal-1",quantity:"80"}],serviceAt:"2026-12-10T12:00:00Z"}),{eventId:"event-1",guestCount:80,items:[{menuItemId:"meal-1",quantity:80}],serviceAt:"2026-12-10T12:00:00.000Z"});});
+test("catering order rejects empty events, guests, items and invalid quantities",()=>{for(const x of [{eventId:"",guestCount:1,items:[{menuItemId:"x",quantity:1}],serviceAt:"2026-12-10"},{eventId:"e",guestCount:0,items:[{menuItemId:"x",quantity:1}],serviceAt:"2026-12-10"},{eventId:"e",guestCount:1,items:[],serviceAt:"2026-12-10"},{eventId:"e",guestCount:1,items:[{menuItemId:"x",quantity:0}],serviceAt:"2026-12-10"}])assert.throws(()=>validateCateringOrder(x));});
+test("portions per guest rejects invalid denominators",()=>{assert.equal(cateringPortionsPerGuest(160,80),2);assert.throws(()=>cateringPortionsPerGuest(160,0));});
