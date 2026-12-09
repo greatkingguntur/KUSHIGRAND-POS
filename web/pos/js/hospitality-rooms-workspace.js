@@ -117,6 +117,9 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
       const messages = {
         room_number_already_exists: "That room number is already used in this restaurant.",
         room_has_active_assignment: "A reserved or occupied room cannot be deactivated.",
+        room_must_be_available_before_delete: "Complete guest checkout, finish housekeeping, and set the room to Available before deleting it.",
+        room_has_active_stay: "This room still has an active guest stay. Complete checkout before deleting it.",
+        room_has_active_reservation: "This room has a pending, confirmed or checked-in reservation. Complete or cancel the reservation before deleting it.",
         invalid_room_status_transition: "That room status change is not allowed.",
         owner_or_manager_required: "Only an owner or manager can manage rooms.",
         hospitality_entitlement_inactive: "Hospitality Management is not active for this restaurant.",
