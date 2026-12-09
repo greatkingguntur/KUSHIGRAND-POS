@@ -93,7 +93,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | CI-01 | Check in a reservation/guest into an assigned room | IN PROGRESS | PR #TBD — transactional stay API, audit events and Web POS controls; CI/live verification pending |
 | CI-02 | Record actual check-in and expected checkout | IN PROGRESS | PR #TBD — transactional stay API, audit events and Web POS controls; CI/live verification pending |
 | CI-03 | Validate room is eligible for check-in | IN PROGRESS | PR #TBD — transactional stay API, audit events and Web POS controls; CI/live verification pending |
-| CI-04 | Change room allocation with audit history | NOT IMPLEMENTED | — |
+| CI-04 | Change room allocation with audit history | IN PROGRESS | PR #484 adds transactional room transfer, room turnover housekeeping task and room_changed audit event; database CI passed, remaining CI/live/browser verification pending |
 | CI-05 | Extend stay after availability validation | NOT IMPLEMENTED | — |
 | CI-06 | Handle early checkout | NOT IMPLEMENTED | — |
 | CI-07 | Handle late checkout and any configured charges | NOT IMPLEMENTED | — |
