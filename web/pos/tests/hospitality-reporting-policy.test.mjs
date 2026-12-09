@@ -1,4 +1,3 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import * as policy from "../js/hospitality-reporting-policy.js";
-test("hospitality reporting policy exports executable rules",()=>{assert.ok(Object.keys(policy).length>0);for(const value of Object.values(policy))assert.ok(typeof value==="function"||typeof value==="object");});
+import test from "node:test";import assert from "node:assert/strict";import {validateReportPeriod,csvCell} from "../js/hospitality-reporting-policy.js";
+test("report period accepts bounded inclusive windows and normalizes ISO",()=>{assert.deepEqual(validateReportPeriod("2026-12-01","2026-12-31"),{from:"2026-12-01T00:00:00.000Z",to:"2026-12-31T00:00:00.000Z"});assert.throws(()=>validateReportPeriod("bad","2026-12-31"));assert.throws(()=>validateReportPeriod("2026-12-31","2026-12-01"));assert.throws(()=>validateReportPeriod("2025-01-01","2026-12-31"));});
+test("CSV cells escape delimiters, quotes and line breaks",()=>{assert.equal(csvCell("plain"),"plain");assert.equal(csvCell('a,b'),'"a,b"');assert.equal(csvCell('a"b'),'"a""b"');assert.equal(csvCell("a\nb"),'"a\nb"');assert.equal(csvCell(null),"");});
