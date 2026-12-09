@@ -1,6 +1,7 @@
 begin;
-select plan(12);
+select plan(13);
 select has_table('public','hotel_reservation_room_allocations','multi-room allocation records exist');
+select has_function('public','hotel_assign_reservation_rooms',array['uuid','uuid[]'],'atomic room assignment RPC exists');
 select has_table('public','hotel_housekeeping_tasks','housekeeping task queue exists');
 select has_table('public','hotel_maintenance_work_orders','maintenance work orders exist');
 select has_column('public','hotel_housekeeping_tasks','assigned_staff_id','housekeeping tasks support staff assignment');
