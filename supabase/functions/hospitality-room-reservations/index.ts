@@ -54,7 +54,10 @@ Deno.serve(async(req:Request)=>{
    const profileMap=new Map((profiles||[]).map(item=>[item.id,item]));
    const guestMap=new Map();
    for(const link of links||[]){const profile=profileMap.get(link.guest_id);if(!profile)continue;const rows=guestMap.get(link.reservation_id)||[];rows.push({...profile,is_primary:link.is_primary});guestMap.set(link.reservation_id,rows);}
-   return json(200,{reservations:reservations.map(item=>({...item,guests:guestMap.get(item.id)||[]}))});
+   const {data:stays,error:staysError}=await admin.from("hospitality_guest_stays").select("id,reservation_id,status,actual_check_in_at,expected_check_out_at,actual_check_out_at").eq("restaurant_id",restaurantId).in("reservation_id",reservationIds);
+   if(staysError)throw staysError;
+   const stayMap=new Map((stays||[]).map(item=>[item.reservation_id,item]));
+   return json(200,{reservations:reservations.map(item=>({...item,guests:guestMap.get(item.id)||[],stay:stayMap.get(item.id)||null}))});
   }
   if(action==="create"){
    const roomId=String(body.room_id||""),checkIn=body.check_in_at,checkOut=body.check_out_at;
