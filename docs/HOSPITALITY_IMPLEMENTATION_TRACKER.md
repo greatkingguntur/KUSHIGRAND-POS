@@ -50,8 +50,8 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | RM-03 | Delete/deactivate a room safely without orphaning history | IN PROGRESS | — |
 | RM-04 | Configure unique room numbers (e.g. 101, 102) per tenant | IN PROGRESS | — |
 | RM-05 | Configure multiple floors | IN PROGRESS | — |
-| RM-06 | Create room types | IN PROGRESS | — |
-| RM-07 | Support Standard, Deluxe, Premium and Suite defaults/custom types | IN PROGRESS | — |
+| RM-06 | Create room types | IN PROGRESS | PR #477 adds tenant-scoped room type create/list/update/deactivate API and UI; CI/live verification pending |
+| RM-07 | Support Standard, Deluxe, Premium and Suite defaults/custom types | IN PROGRESS | PR #477 adds configurable type names, descriptions, default capacity and amenities; CI/live verification pending |
 | RM-08 | Configure room capacity | IN PROGRESS | — |
 | RM-09 | Configure room facilities/amenities | IN PROGRESS | — |
 | RM-10 | Configure room tariff and tariff basis | IN PROGRESS | — |
