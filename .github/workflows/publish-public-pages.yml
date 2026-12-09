@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "BalajiProduct/**"
+      - "BalajiProduct/**"\n      - "web/pos/**"
       - ".github/workflows/publish-public-pages.yml"
   workflow_dispatch:
 
