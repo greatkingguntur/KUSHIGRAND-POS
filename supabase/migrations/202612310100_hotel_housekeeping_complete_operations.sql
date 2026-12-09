@@ -37,7 +37,7 @@ create table if not exists public.hotel_housekeeping_task_checklists (
   created_at timestamptz not null default now(),
   unique (hotel_id,task_id),
   foreign key (hotel_id,task_id) references public.hotel_housekeeping_tasks(hotel_id,id) on delete cascade,
-  foreign key (hotel_id,template_id) references public.hotel_housekeeping_checklist_templates(hotel_id,id) on delete set null,
+  foreign key (hotel_id,template_id) references public.hotel_housekeeping_checklist_templates(hotel_id,id) on delete set null (template_id),
   check ((results is null and completed_at is null) or
          (jsonb_typeof(results) = 'array' and completed_at is not null))
 );
