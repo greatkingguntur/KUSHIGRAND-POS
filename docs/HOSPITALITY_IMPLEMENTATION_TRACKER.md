@@ -70,7 +70,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | GM-03 | Store guest name and mobile number | IN PROGRESS | — |
 | GM-04 | Store guest email and address | IN PROGRESS | — |
 | GM-05 | Store identity-document references with restricted access | IN PROGRESS | — |
-| GM-06 | Maintain guest history and previous stays | IN PROGRESS | — |
+| GM-06 | Maintain guest history and previous stays | IN PROGRESS | PR #483 adds tenant-scoped primary-guest stay history API and Guest Management UI; CI passed, live/browser verification pending |
 | GM-07 | Link guests to reservations and active stays | IN PROGRESS | — |
 | GM-08 | Support multiple guests per room/stay and identify primary guest | IN PROGRESS | — |
 
