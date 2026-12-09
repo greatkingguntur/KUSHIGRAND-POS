@@ -205,6 +205,7 @@ grant select on public.hotel_linen_room_balances,public.hotel_housekeeping_room_
 
 -- Outsourced laundry batches carry linen quantities out of the hotel store and
 -- reconcile returned/damaged quantities without losing the movement history.
+alter table public.hotel_laundry_vendor_batches add column if not exists updated_at timestamptz not null default now();
 create table if not exists public.hotel_laundry_vendor_batch_items (
   id uuid primary key default gen_random_uuid(),
   hotel_id uuid not null references public.hotel_properties(id) on delete cascade,
