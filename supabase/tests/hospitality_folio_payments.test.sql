@@ -1,5 +1,5 @@
 begin;
-select plan(9);
+select plan(8);
 select has_table('public','hospitality_folio_payments','Folio payment ledger exists');
 select has_column('public','hospitality_guest_folios','invoice_number','Folio supports a tenant-scoped invoice number');
 select has_column('public','hospitality_guest_folios','invoice_issued_at','Folio stores invoice issue timestamp');
