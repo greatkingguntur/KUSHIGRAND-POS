@@ -1,0 +1,3 @@
+export function validateHospitalityRefundRequest(amountPaise,reason){const amount=Number(amountPaise),note=String(reason||"").trim();if(!Number.isSafeInteger(amount)||amount<=0)throw new Error("Refund amount must be a positive whole-paise value.");if(note.length<3||note.length>240)throw new Error("Refund reason must contain 3 to 240 characters.");return {amountPaise:amount,reason:note};}
+export function canReviewHospitalityRefund(role,status){return ["owner","manager"].includes(role)&&status==="requested";}
+export function canCompleteHospitalityRefund(role,status){return ["owner","manager"].includes(role)&&status==="approved";}
