@@ -14,8 +14,8 @@ select has_column('public','hotel_rooms','operational_status','room operations r
 select has_column('public','hotel_rooms','housekeeping_status','room operations reuse housekeeping status');
 select has_index('public','hotel_reservations','hotel_reservations_calendar_idx','reservation calendar lookup index exists');
 select has_index('public','hotel_reservations','hotel_reservations_room_dates_no_overlap','overlapping active room reservations are rejected');
-select has_policy('public','hotel_reservations','hotel_reservations_member_read','members can read reservations in their hotel');
-select has_policy('public','hotel_reservations','hotel_reservations_admin_manage','hotel admins can manage reservations');
-select has_policy('public','hotel_room_operation_events','hotel_room_operation_events_member_read','hotel members can read room operation history');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='hotel_reservations' and policyname='hotel_reservations_member_read'),'members can read reservations in their hotel');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='hotel_reservations' and policyname='hotel_reservations_admin_manage'),'hotel admins can manage reservations');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='hotel_room_operation_events' and policyname='hotel_room_operation_events_member_read'),'hotel members can read room operation history');
 select * from finish();
 rollback;
