@@ -98,3 +98,8 @@ The PR2A evidence items above are foundational implementation checks, not substi
 - CSV export and print-report actions are implemented.
 - Day/week/month grouping is available for reservation trend reporting.
 - PR2D items remain pending workflow CI and browser verification.
+
+- Guest profiles support archive/restore without deleting reservation history; active/archived/all filters are available.
+- Guest, reservation, room, housekeeping and maintenance changes write hotel-scoped audit/room-operation events.
+- The availability calendar offers day, week and month ranges.
+- Guest archive and room-state audit schema assertions are included in pgTAP.
