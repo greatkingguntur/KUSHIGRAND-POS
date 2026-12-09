@@ -142,8 +142,36 @@ export async function mountHospitalityGuestsEntry({ client, restaurant }) {
         catch (error) { setNotice(error.message || "Unable to deactivate guest.", "error"); }
         finally { deactivate.disabled = false; }
       });
-      actions.append(edit, deactivate);
-      card.append(details, actions);
+      const history = make("button", "Stay history", "secondary"); history.type = "button";
+      const historyPanel = make("div"); historyPanel.className = "hidden";
+      history.addEventListener("click", async () => {
+        if (!historyPanel.classList.contains("hidden")) { historyPanel.classList.add("hidden"); return; }
+        history.disabled = true;
+        historyPanel.replaceChildren(make("div", "Loading stay history…", "muted"));
+        historyPanel.classList.remove("hidden");
+        try {
+          const result = await invoke("stay_history", { guest_id: guest.id });
+          historyPanel.replaceChildren();
+          const stays = Array.isArray(result.stays) ? result.stays : [];
+          if (!stays.length) historyPanel.append(make("div", "No completed or active stays found for this guest.", "muted"));
+          for (const stay of stays) {
+            const reservation = stay.reservation || {};
+            const row = make("div", undefined, "restaurant");
+            const checkedIn = stay.actual_check_in_at ? new Date(stay.actual_check_in_at).toLocaleString() : "—";
+            const checkedOut = stay.actual_check_out_at ? new Date(stay.actual_check_out_at).toLocaleString() : "Still checked in";
+            row.append(make("strong", "Room " + (stay.room_number || "—") + " · " + (stay.status === "active" ? "Active stay" : "Checked out")));
+            row.append(make("div", "Booking " + (reservation.booking_reference || "—"), "muted"));
+            row.append(make("div", "Check-in: " + checkedIn, "muted"));
+            row.append(make("div", "Expected checkout: " + (stay.expected_check_out_at ? new Date(stay.expected_check_out_at).toLocaleString() : "—"), "muted"));
+            row.append(make("div", "Actual checkout: " + checkedOut, "muted"));
+            historyPanel.append(row);
+          }
+        } catch (error) {
+          historyPanel.replaceChildren(make("div", error.message || "Unable to load guest stay history.", "error"));
+        } finally { history.disabled = false; }
+      });
+      actions.append(edit, deactivate, history);
+      card.append(details, actions, historyPanel);
       list.append(card);
     }
   };
