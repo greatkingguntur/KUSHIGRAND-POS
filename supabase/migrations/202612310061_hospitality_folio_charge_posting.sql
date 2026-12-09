@@ -60,7 +60,7 @@ begin
   where restaurant_id=p_restaurant_id and idempotency_key=p_idempotency_key;
  if found then
   if v_existing.stay_id<>p_stay_id or v_existing.charge_type<>p_charge_type then
-   raise exception 'Charge idempotency key was already used for a different charge' using errcode='22023');
+   raise exception 'Charge idempotency key was already used for a different charge' using errcode='22023';
   end if;
   return jsonb_build_object('charge_id',v_existing.id,'amount_paise',v_existing.amount_paise,'idempotent',true);
  end if;
