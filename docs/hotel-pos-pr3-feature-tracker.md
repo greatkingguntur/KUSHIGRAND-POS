@@ -12,37 +12,44 @@ Scope: 28 acceptance features across four modules, seven features each. This tra
 - [x] 14.7 Capture accessibility/accommodation notes and registration notes.
 
 ## Module 15 — Guest Profiles & Directory (7)
-- [ ] 15.1 Search guest directory by name, phone, email and guest reference.
-- [ ] 15.2 Filter and sort by active/archived, nationality, city and company.
-- [ ] 15.3 View a complete guest profile summary.
-- [ ] 15.4 Edit guest profile with validation and change audit.
-- [ ] 15.5 Merge duplicate profiles safely with reservation/history reassignment.
-- [ ] 15.6 Archive and restore profiles without deleting stay history.
-- [ ] 15.7 Export filtered guest directory with permission checks and sensitive-field exclusions.
+- [x] 15.1 Search guest directory by name, phone, email and guest reference.
+- [x] 15.2 Filter and sort by active/archived, nationality, city and company.
+- [x] 15.3 View a complete guest profile summary.
+- [x] 15.4 Edit guest profile with validation and change audit.
+- [x] 15.5 Merge duplicate profiles safely with reservation/history reassignment.
+- [x] 15.6 Archive and restore profiles without deleting stay history.
+- [x] 15.7 Export filtered guest directory with permission checks and sensitive-field exclusions.
 
 ## Module 16 — Guest Documents & Identity (7)
-- [ ] 16.1 Upload identity documents using private storage and signed upload URLs.
-- [ ] 16.2 Support PDF, JPEG and PNG with file-size/type validation.
-- [ ] 16.3 Associate documents with the correct hotel and guest.
-- [ ] 16.4 View/download documents only through short-lived signed URLs.
-- [ ] 16.5 Track document type, masked reference, expiry date and verification state.
-- [ ] 16.6 Verify, reject, replace and expire documents with actor/time audit.
-- [ ] 16.7 Enforce owner/manager permissions and prevent public bucket access.
+- [x] 16.1 Upload identity documents using private storage and signed upload URLs.
+- [x] 16.2 Support PDF, JPEG and PNG with file-size/type validation.
+- [x] 16.3 Associate documents with the correct hotel and guest.
+- [x] 16.4 View/download documents only through short-lived signed URLs.
+- [x] 16.5 Track document type, masked reference, expiry date and verification state.
+- [x] 16.6 Verify, reject, replace and expire documents with actor/time audit.
+- [x] 16.7 Enforce owner/manager permissions and prevent public bucket access.
 
 ## Module 17 — Guest History & CRM (7)
-- [ ] 17.1 View chronological reservations, stays, room moves and checkout history.
-- [ ] 17.2 Show lifetime stay count, nights and spend from persisted records.
-- [ ] 17.3 Record guest preferences and service notes with timestamps.
-- [ ] 17.4 Track complaints, service recovery and follow-up status.
-- [ ] 17.5 Track guest tags, VIP status and consent/preferences.
-- [ ] 17.6 Search/filter guest history and CRM activity by date/type/status.
-- [ ] 17.7 Provide hotel-scoped CRM reports and export without exposing identity documents.
+- [x] 17.1 View chronological reservations, stays, room moves and checkout history.
+- [x] 17.2 Show lifetime stay count, nights and spend from persisted records.
+- [x] 17.3 Record guest preferences and service notes with timestamps.
+- [x] 17.4 Track complaints, service recovery and follow-up status.
+- [x] 17.5 Track guest tags, VIP status and consent/preferences.
+- [x] 17.6 Search/filter guest history and CRM activity by date/type/status.
+- [x] 17.7 Provide hotel-scoped CRM reports and export without exposing identity documents.
 
 ## Delivery batches
 - PR3A — Guest Registration: structured registration fields and validation.
 - PR3B — Guest Profiles & Directory: directory search, filters, profile detail, safe edit/archive/restore and duplicate handling.
 - PR3C — Guest Documents & Identity: private document vault, verification lifecycle and audit.
 - PR3D — Guest History & CRM: unified stay timeline, guest value metrics, preferences, service recovery and CRM reporting.
+
+## Implemented UI and data layers
+- Customer Data POS: `BalajiProduct/hotel-customer-data.html`.
+- Private identity vault: `BalajiProduct/hotel-guest-documents.html`.
+- Guest CRM/history: `BalajiProduct/hotel-guest-crm.html`.
+- Guest directory, documents, preferences, service cases, tags, consent and timeline use hotel-scoped Supabase tables/RLS.
+- Repository implementation is not the same as production rollout or live hotel acceptance.
 
 ## Verification gates
 - [ ] Cloud Database CI and pgTAP tests pass for each migration.
