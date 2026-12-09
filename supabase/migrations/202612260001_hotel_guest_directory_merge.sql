@@ -46,13 +46,18 @@ grant select on public.hotel_guest_merge_events to authenticated;
 drop policy if exists hotel_guest_merge_events_admin_read on public.hotel_guest_merge_events;
 create policy hotel_guest_merge_events_admin_read on public.hotel_guest_merge_events
   for select to authenticated using (public.has_hotel_admin_access(hotel_id));
+drop policy if exists hotel_guest_merge_events_admin_insert on public.hotel_guest_merge_events;
+create policy hotel_guest_merge_events_admin_insert on public.hotel_guest_merge_events
+  for insert to authenticated with check (
+    public.has_hotel_admin_access(hotel_id) and actor_user_id=(select auth.uid())
+  );
 
 create or replace function public.hotel_merge_guest_profiles(
   p_source_guest_id uuid,
   p_target_guest_id uuid,
   p_reason text
 ) returns jsonb
-language plpgsql security invoker set search_path=''
+language plpgsql security definer set search_path=''
 as $merge$
 declare
   v_source public.hotel_guests;
