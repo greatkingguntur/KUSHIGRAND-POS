@@ -89,4 +89,28 @@ for each row execute function public.hotel_audit_guest_change();
 
 revoke all on function public.hotel_audit_guest_change() from public,anon;
 
+
+create or replace function public.hotel_audit_room_state_change()
+returns trigger language plpgsql security definer set search_path=''
+as $audit$
+begin
+ if old.operational_status is distinct from new.operational_status then
+  insert into public.hotel_room_operation_events(hotel_id,room_id,event_type,from_status,to_status,notes,actor_user_id)
+  values(new.hotel_id,new.id,'status_changed',old.operational_status,new.operational_status,'Room operational status updated',(select auth.uid()));
+ end if;
+ if old.housekeeping_status is distinct from new.housekeeping_status then
+  insert into public.hotel_room_operation_events(hotel_id,room_id,event_type,from_status,to_status,notes,actor_user_id)
+  values(new.hotel_id,new.id,'housekeeping_changed',old.housekeeping_status,new.housekeeping_status,'Room housekeeping status updated',(select auth.uid()));
+ end if;
+ return new;
+end
+$audit$;
+
+drop trigger if exists hotel_room_state_audit on public.hotel_rooms;
+create trigger hotel_room_state_audit
+after update of operational_status,housekeeping_status on public.hotel_rooms
+for each row execute function public.hotel_audit_room_state_change();
+
+revoke all on function public.hotel_audit_room_state_change() from public,anon;
+
 commit;
