@@ -67,10 +67,17 @@ Deno.serve(async(req:Request)=>{
   if(action==="deactivate"){
    const {data:room,error:readError}=await admin.from("hospitality_rooms").select("status").eq("restaurant_id",restaurantId).eq("id",roomId).eq("is_active",true).maybeSingle();
    if(readError)throw readError;if(!room)return json(404,{error:"room_not_found"});
-   if(["reserved","occupied","checkout_pending"].includes(room.status))return json(409,{error:"room_has_active_assignment"});
-   const {data,error}=await admin.from("hospitality_rooms").update({is_active:false,updated_by:identity.user.id}).eq("restaurant_id",restaurantId).eq("id",roomId).eq("is_active",true).select("id,is_active").maybeSingle();
+   if(!["available","maintenance"].includes(room.status))return json(409,{error:"room_must_be_available_before_delete",status:room.status});
+   const {data:activeStay,error:stayError}=await admin.from("hospitality_guest_stays").select("id").eq("restaurant_id",restaurantId).eq("room_id",roomId).eq("status","active").limit(1).maybeSingle();
+   if(stayError)throw stayError;
+   if(activeStay)return json(409,{error:"room_has_active_stay"});
+   const {data:activeReservation,error:reservationError}=await admin.from("hospitality_reservations").select("id,status").eq("restaurant_id",restaurantId).eq("room_id",roomId).in("status",["pending","confirmed","checked_in"]).limit(1).maybeSingle();
+   if(reservationError)throw reservationError;
+   if(activeReservation)return json(409,{error:"room_has_active_reservation"});
+   // Soft-delete: preserve historical guest, reservation, stay and audit references.
+   const {data,error}=await admin.from("hospitality_rooms").update({is_active:false,updated_by:identity.user.id}).eq("restaurant_id",restaurantId).eq("id",roomId).eq("is_active",true).in("status",["available","maintenance"]).select("id,is_active").maybeSingle();
    if(error)throw error;if(!data)return json(409,{error:"room_changed_concurrently"});
-   return json(200,{room:data});
+   return json(200,{room:data,deleted:true,mode:"archived"});
   }
   return json(400,{error:"unsupported_action"});
  }catch(error){

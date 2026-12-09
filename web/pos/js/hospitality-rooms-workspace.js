@@ -83,7 +83,7 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
   const tariffBasis = document.createElement("select");
   for (const [value, label] of [["per_night", "Per night"], ["per_day", "Per day"], ["per_hour", "Per hour"]]) tariffBasis.append(new Option(label, value));
   const amenities = input("text"); amenities.maxLength = 500; amenities.placeholder = "Wi-Fi, AC, TV (comma separated)";
-  const submit = make("button", "Create room");
+  const submit = make("button", "Save room");
   submit.type = "submit";
   const cancelEdit = make("button", "Cancel edit", "secondary");
   cancelEdit.type = "button";
@@ -117,6 +117,9 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
       const messages = {
         room_number_already_exists: "That room number is already used in this restaurant.",
         room_has_active_assignment: "A reserved or occupied room cannot be deactivated.",
+        room_must_be_available_before_delete: "Complete guest checkout, finish housekeeping, and set the room to Available before deleting it.",
+        room_has_active_stay: "This room still has an active guest stay. Complete checkout before deleting it.",
+        room_has_active_reservation: "This room has a pending, confirmed or checked-in reservation. Complete or cancel the reservation before deleting it.",
         invalid_room_status_transition: "That room status change is not allowed.",
         owner_or_manager_required: "Only an owner or manager can manage rooms.",
         hospitality_entitlement_inactive: "Hospitality Management is not active for this restaurant.",
@@ -130,7 +133,7 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
     state.editingId = null;
     form.reset();
     floor.value = "0"; capacity.value = "2"; tariff.value = "0"; tariffBasis.value = "per_night";
-    submit.textContent = "Create room";
+    submit.textContent = "Save room";
     cancelEdit.classList.add("hidden");
     formCard.querySelector("h2").textContent = "Add a room";
   };
@@ -143,7 +146,7 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
     tariff.value = (Number(room.tariff_paise || 0) / 100).toFixed(2);
     tariffBasis.value = room.tariff_basis || "per_night";
     amenities.value = Array.isArray(room.amenities) ? room.amenities.join(", ") : "";
-    submit.textContent = "Save room changes";
+    submit.textContent = "Save changes";
     cancelEdit.classList.remove("hidden");
     formCard.querySelector("h2").textContent = "Edit room " + room.room_number;
     formCard.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -183,15 +186,29 @@ export async function mountHospitalityRoomsEntry({ client, restaurant }) {
         catch (error) { setNotice(error.message, "error"); status.value = room.status; }
         finally { status.disabled = false; }
       });
-      const deactivate = make("button", "Deactivate", "secondary"); deactivate.type = "button";
-      deactivate.addEventListener("click", async () => {
-        if (!window.confirm("Deactivate room " + room.room_number + "? Historical records will be retained.")) return;
-        deactivate.disabled = true;
-        try { await invoke("deactivate", { room_id: room.id }); setNotice("Room deactivated. Historical records are retained.", "success"); await load(); }
-        catch (error) { setNotice(error.message, "error"); }
-        finally { deactivate.disabled = false; }
+      const canDelete = ["available", "maintenance"].includes(room.status);
+      const remove = make("button", "Delete", "secondary");
+      remove.type = "button";
+      remove.disabled = !canDelete;
+      remove.title = canDelete
+        ? "Remove this room from active inventory. Historical records will be retained."
+        : "Complete checkout, housekeeping and set the room to Available before deleting.";
+      remove.addEventListener("click", async () => {
+        if (!canDelete) {
+          setNotice("Room " + room.room_number + " cannot be deleted while " + (STATUS_LABELS[room.status] || room.status) + ". Complete checkout, finish cleaning, and set it to Available first.", "error");
+          return;
+        }
+        if (!window.confirm("Delete room " + room.room_number + " from active inventory? Historical reservations and guest records will be retained. This cannot be undone from this screen.")) return;
+        remove.disabled = true;
+        try {
+          await invoke("deactivate", { room_id: room.id });
+          if (state.editingId === room.id) resetForm();
+          setNotice("Room " + room.room_number + " deleted from active inventory. Historical records are retained.", "success");
+          await load();
+        } catch (error) { setNotice(error.message, "error"); }
+        finally { remove.disabled = false; }
       });
-      actions.append(edit, status, deactivate);
+      actions.append(edit, status, remove);
       card.append(actions);
       roomGrid.append(card);
     }
