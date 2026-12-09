@@ -25,7 +25,7 @@ Deno.serve(async(req:Request)=>{
  if(membershipError)return json(500,{error:"membership_lookup_failed"});
  if(!membership||!["owner","manager"].includes(membership.role))return json(403,{error:"owner_or_manager_required"});
  const guestId=String(body.guest_id||"");
- if(["update","deactivate","add_document","list_documents","stay_history"].includes(action)&&!uuid.test(guestId))return json(400,{error:"invalid_guest_id"});
+ if(["update","deactivate","add_document","list_documents","stay_history","create_document_upload","get_document_download"].includes(action)&&!uuid.test(guestId))return json(400,{error:"invalid_guest_id"});
  try{
   if(action==="list"){
    const search=String(body.search||"").trim().slice(0,100);
@@ -68,13 +68,32 @@ Deno.serve(async(req:Request)=>{
    const {data,error}=await admin.from("hospitality_guests").update({is_active:false,updated_by:identity.user.id}).eq("restaurant_id",restaurantId).eq("id",guestId).eq("is_active",true).select("id,is_active").maybeSingle();
    if(error)throw error;if(!data)return json(404,{error:"guest_not_found"});return json(200,{guest:data});
   }
+  if(action==="create_document_upload"){
+   const type=String(body.document_type||""),contentType=String(body.content_type||"");
+   if(!docTypes.includes(type)||!["image/jpeg","image/png","application/pdf"].includes(contentType))return json(400,{error:"invalid_document_upload"});
+   const {data:guest,error:guestError}=await admin.from("hospitality_guests").select("id").eq("restaurant_id",restaurantId).eq("id",guestId).eq("is_active",true).maybeSingle();
+   if(guestError)throw guestError;if(!guest)return json(404,{error:"guest_not_found"});
+   const extension=contentType==="image/jpeg"?"jpg":contentType==="image/png"?"png":"pdf";
+   const path=restaurantId+"/"+guestId+"/"+crypto.randomUUID()+"."+extension;
+   const {data,error}=await admin.storage.from("hospitality-guest-identity").createSignedUploadUrl(path);
+   if(error)throw error;return json(200,{storage_path:path,token:data.token});
+  }
   if(action==="add_document"){
    const type=String(body.document_type||""),path=String(body.storage_path||"").trim(),lastFour=body.document_last_four==null||body.document_last_four===""?null:String(body.document_last_four).trim();
    if(!docTypes.includes(type)||path.length<1||path.length>500||!path.startsWith(restaurantId+"/"+guestId+"/")||(lastFour!==null&&!/^[A-Za-z0-9]{4}$/.test(lastFour)))return json(400,{error:"invalid_document_reference"});
    const {data:guest,error:guestError}=await admin.from("hospitality_guests").select("id").eq("restaurant_id",restaurantId).eq("id",guestId).eq("is_active",true).maybeSingle();
    if(guestError)throw guestError;if(!guest)return json(404,{error:"guest_not_found"});
+   const {data:stored,error:storageError}=await admin.storage.from("hospitality-guest-identity").createSignedUrl(path,60);
+   if(storageError||!stored?.signedUrl)return json(400,{error:"uploaded_document_missing"});
    const {data,error}=await admin.from("hospitality_guest_identity_documents").insert({restaurant_id:restaurantId,guest_id:guestId,document_type:type,storage_path:path,document_last_four:lastFour,created_by:identity.user.id}).select("id,document_type,document_last_four,created_at").single();
    if(error)throw error;return json(201,{document:data});
+  }
+  if(action==="get_document_download"){
+   const documentId=String(body.document_id||"");if(!uuid.test(documentId))return json(400,{error:"invalid_document_id"});
+   const {data:document,error:documentError}=await admin.from("hospitality_guest_identity_documents").select("storage_path").eq("restaurant_id",restaurantId).eq("guest_id",guestId).eq("id",documentId).maybeSingle();
+   if(documentError)throw documentError;if(!document)return json(404,{error:"document_not_found"});
+   const {data,error}=await admin.storage.from("hospitality-guest-identity").createSignedUrl(document.storage_path,60);
+   if(error)throw error;return json(200,{signed_url:data.signedUrl,expires_in_seconds:60});
   }
   if(action==="list_documents"){
    const {data,error}=await admin.from("hospitality_guest_identity_documents").select("id,document_type,document_last_four,created_at").eq("restaurant_id",restaurantId).eq("guest_id",guestId).order("created_at",{ascending:false}).limit(50);
