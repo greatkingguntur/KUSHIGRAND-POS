@@ -213,4 +213,67 @@ revoke all on function public.hotel_sync_room_from_allocation() from public,anon
 revoke all on function public.hotel_sync_room_from_housekeeping() from public,anon;
 revoke all on function public.hotel_sync_room_from_maintenance() from public,anon;
 
+
+create or replace function public.hotel_assign_reservation_rooms(
+ p_reservation_id uuid,
+ p_room_ids uuid[]
+) returns public.hotel_reservations
+language plpgsql security invoker set search_path=''
+as $
+declare
+ v_res public.hotel_reservations;
+ v_room_id uuid;
+ v_room public.hotel_rooms;
+ v_first_room uuid;
+ v_result public.hotel_reservations;
+begin
+ select * into v_res from public.hotel_reservations where id=p_reservation_id for update;
+ if not found then raise exception 'Reservation not found' using errcode='P0002'; end if;
+ if not public.has_hotel_admin_access(v_res.hotel_id) then
+  raise exception 'Hotel administrator access required' using errcode='42501';
+ end if;
+ if v_res.status not in ('pending','confirmed','checked_in') then
+  raise exception 'Closed reservation cannot be allocated' using errcode='22023';
+ end if;
+ if coalesce(cardinality(p_room_ids),0)>v_res.rooms_count then
+  raise exception 'Allocated rooms cannot exceed requested room count' using errcode='22023';
+ end if;
+ if coalesce(cardinality(p_room_ids),0)<>(select count(distinct x) from unnest(coalesce(p_room_ids,array[]::uuid[])) x) then
+  raise exception 'Duplicate room IDs are not allowed' using errcode='22023';
+ end if;
+ delete from public.hotel_reservation_room_allocations
+  where hotel_id=v_res.hotel_id and reservation_id=v_res.id;
+ foreach v_room_id in array coalesce(p_room_ids,array[]::uuid[]) loop
+  select * into v_room from public.hotel_rooms
+   where hotel_id=v_res.hotel_id and id=v_room_id for update;
+  if not found then raise exception 'Allocated room does not belong to this hotel' using errcode='23503'; end if;
+  if v_room.room_type_id<>v_res.room_type_id then
+   raise exception 'Allocated room type does not match reservation room type' using errcode='23514';
+  end if;
+  if exists(select 1 from public.hotel_reservations r where r.hotel_id=v_res.hotel_id
+    and r.room_id=v_room_id and r.id<>v_res.id and r.status in ('pending','confirmed','checked_in')
+    and daterange(r.check_in_date,r.check_out_date,'[)') && daterange(v_res.check_in_date,v_res.check_out_date,'[)')) then
+   raise exception 'Room conflicts with another active reservation' using errcode='23P01';
+  end if;
+  if exists(select 1 from public.hotel_reservation_room_allocations a where a.hotel_id=v_res.hotel_id
+    and a.room_id=v_room_id and a.reservation_id<>v_res.id and a.is_active
+    and daterange(a.check_in_date,a.check_out_date,'[)') && daterange(v_res.check_in_date,v_res.check_out_date,'[)')) then
+   raise exception 'Room conflicts with another multi-room allocation' using errcode='23P01';
+  end if;
+  if v_first_room is null then v_first_room:=v_room_id; end if;
+ end loop;
+ update public.hotel_reservations set room_id=v_first_room,updated_at=now()
+  where id=v_res.id returning * into v_result;
+ foreach v_room_id in array coalesce(p_room_ids,array[]::uuid[]) loop
+  if v_room_id<>v_first_room then
+   insert into public.hotel_reservation_room_allocations(
+    hotel_id,reservation_id,room_id,check_in_date,check_out_date
+   ) values(v_res.hotel_id,v_res.id,v_room_id,v_res.check_in_date,v_res.check_out_date);
+  end if;
+ end loop;
+ return v_result;
+end $;
+revoke all on function public.hotel_assign_reservation_rooms(uuid,uuid[]) from public,anon;
+grant execute on function public.hotel_assign_reservation_rooms(uuid,uuid[]) to authenticated;
+
 commit;
