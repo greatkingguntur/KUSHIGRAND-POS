@@ -47,3 +47,6 @@ verify_jwt = false
 
 [functions.hospitality-event-bookings]
 verify_jwt = false
+
+[functions.hospitality-event-packages]
+verify_jwt = false
