@@ -93,10 +93,34 @@ hq("[data-guest-search]")?.addEventListener("input",()=>{clearTimeout(hq("[data-
 showHospitalityTab("reservations");
 hq("[data-reservation-form]")?.addEventListener("submit",async event=>{event.preventDefault();const form=event.currentTarget,d=hformData(form),advance=Number(d.advance_rupees||0);if(!Number.isFinite(advance)||advance<0||Math.round(advance*100)>Number.MAX_SAFE_INTEGER){hmsg("Enter a valid advance amount.",true);return;}try{await hinvoke("hospitality-room-reservations",{action:"create",room_id:d.room_id,check_in_at:new Date(d.check_in_at).toISOString(),check_out_at:new Date(d.check_out_at).toISOString(),guest_ids:[d.guest_id],primary_guest_id:d.guest_id,advance_amount_paise:Math.round(advance*100),advance_payment_mode:advance>0?(d.advance_payment_mode||"cash"):null,special_requests:d.special_requests});form.reset();form.elements.advance_rupees.value="0";hmsg("Reservation created successfully.");await loadReservations();await loadRooms();}catch(e){hmsg(e.message,true);}});
 
-async function init(){if(!client){notice("Account services are not configured.","error");return;}await loadOverview();}
-$("[data-refresh]").addEventListener("click",()=>loadOverview());
-$("[data-month-prev]").addEventListener("click",async()=>{monthCursor=new Date(monthCursor.getFullYear(),monthCursor.getMonth()-1,1);await loadOverview();});
-$("[data-month-next]").addEventListener("click",async()=>{const next=new Date(monthCursor.getFullYear(),monthCursor.getMonth()+1,1);if(next>new Date(new Date().getFullYear(),new Date().getMonth(),1))return;monthCursor=next;await loadOverview();});
+async function loadHospitalityRestaurantContext(){
+ const {data:sessionData,error:sessionError}=await client.auth.getSession();
+ if(sessionError)throw sessionError;
+ if(!sessionData.session){window.location.replace("login.html");return false;}
+ const user=sessionData.session.user;
+ const membershipsResult=await client.from("restaurant_memberships").select("restaurant_id,role").eq("user_id",user.id).eq("status","active").in("role",["owner","manager"]).order("created_at",{ascending:true});
+ if(membershipsResult.error)throw membershipsResult.error;
+ const member=membershipsResult.data?.[0];
+ if(!member){hmsg("No active hotel membership found for "+(user.email||"this account")+". Verify the restaurant_memberships row for this Google user.",true);return false;}
+ const restaurantResult=await client.from("restaurants").select("id,name,timezone,currency_code").eq("id",member.restaurant_id).eq("status","active").single();
+ if(restaurantResult.error)throw restaurantResult.error;
+ restaurant=restaurantResult.data;restaurantRole=member.role;
+ const name=hq("[data-hotel-overview-name]");if(name)name.textContent=restaurant.name;
+ hmsg("Connected to "+restaurant.name+".");return true;
+}
+async function init(){
+ if(!client){notice("Account services are not configured.","error");return;}
+ try{
+  if(root.hasAttribute("data-hospitality-page")){
+   if(await loadHospitalityRestaurantContext())showHospitalityTab("reservations");
+   return;
+  }
+  await loadOverview();
+ }catch(error){console.error("Dashboard initialization failed",error);if(root.hasAttribute("data-hospitality-page"))hmsg(error.message||"Unable to load hotel account.",true);else notice(error.message||"Unable to open dashboard.","error");}
+}
+$("[data-refresh]")?.addEventListener("click",()=>loadOverview());
+$("[data-month-prev]")?.addEventListener("click",async()=>{monthCursor=new Date(monthCursor.getFullYear(),monthCursor.getMonth()-1,1);await loadOverview();});
+$("[data-month-next]")?.addEventListener("click",async()=>{const next=new Date(monthCursor.getFullYear(),monthCursor.getMonth()+1,1);if(next>new Date(new Date().getFullYear(),new Date().getMonth(),1))return;monthCursor=next;await loadOverview();});
 window.addEventListener("funtastik:workspace-refresh",()=>loadOverview());
 init().catch(e=>notice(e.message||"Unable to open dashboard.","error"));
 })();
