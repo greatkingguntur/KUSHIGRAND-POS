@@ -69,7 +69,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | GM-02 | Edit and deactivate guest profiles while retaining history | IN PROGRESS | PR #487 adds editable, bounded guest notes to the existing create/update/list profile workflow; CI pending |
 | GM-03 | Store guest name and mobile number | IN PROGRESS | — |
 | GM-04 | Store guest email and address | IN PROGRESS | — |
-| GM-05 | Store identity-document references with restricted access | IN PROGRESS | — |
+| GM-05 | Store identity-document references with restricted access | IN PROGRESS | PR #500 adds private storage bucket, server-issued signed upload/download URLs and object existence validation; UI and deployment pending |
 | GM-06 | Maintain guest history and previous stays | IN PROGRESS | PR #490 adds tenant-scoped stay history API and Guest Management UI; CI passing, live/browser verification outstanding |
 | GM-07 | Link guests to reservations and active stays | IN PROGRESS | — |
 | GM-08 | Support multiple guests per room/stay and identify primary guest | IN PROGRESS | — |
