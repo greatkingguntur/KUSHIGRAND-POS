@@ -137,13 +137,13 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 ## 07 — Function Hall Management
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| FH-01 | Create and configure function halls | NOT IMPLEMENTED | — |
-| FH-02 | Edit/deactivate halls without deleting booking history | NOT IMPLEMENTED | — |
-| FH-03 | Configure capacity, including the existing 70–100-person hall | NOT IMPLEMENTED | — |
-| FH-04 | Configure hall facilities/equipment | NOT IMPLEMENTED | — |
-| FH-05 | Configure Theatre, Classroom and U-shape seating | NOT IMPLEMENTED | — |
-| FH-06 | Configure Conference and Birthday Party seating | NOT IMPLEMENTED | — |
-| FH-07 | Configure hourly, half-day and full-day rental charges | NOT IMPLEMENTED | — |
+| FH-01 | Create and configure function halls | IN PROGRESS | PR #496 adds tenant-scoped web_pos_halls schema, authenticated list/create API and dedicated Web POS workspace; production deployment pending |
+| FH-02 | Edit/deactivate halls without deleting booking history | IN PROGRESS | PR #496 adds tenant-scoped edit and soft-deactivation; production deployment pending |
+| FH-03 | Configure capacity, including the existing 70–100-person hall | IN PROGRESS | PR #496 adds validated configurable hall capacity |
+| FH-04 | Configure hall facilities/equipment | IN PROGRESS | PR #496 adds configurable hall facilities |
+| FH-05 | Configure Theatre, Classroom and U-shape seating | IN PROGRESS | PR #496 adds Theatre, Classroom and U-shape options |
+| FH-06 | Configure Conference and Birthday Party seating | IN PROGRESS | PR #496 adds Conference and Birthday Party options |
+| FH-07 | Configure hourly, half-day and full-day rental charges | IN PROGRESS | PR #496 adds paise-denominated hourly, half-day and full-day rates |
 | FH-08 | Configure hall availability and blackout periods | NOT IMPLEMENTED | — |
 | FH-09 | Display booking calendar and prevent overlapping confirmed bookings | NOT IMPLEMENTED | — |
 
