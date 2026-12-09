@@ -1,4 +1,3 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import * as policy from "../js/hospitality-permissions-policy.js";
-test("hospitality permissions policy exports executable rules",()=>{assert.ok(Object.keys(policy).length>0);for(const value of Object.values(policy))assert.ok(typeof value==="function"||typeof value==="object");});
+import test from "node:test";import assert from "node:assert/strict";import {hasHospitalityPermission,hospitalityPermissionsFor} from "../js/hospitality-permissions-policy.js";
+test("role permission matrix grants only the configured capabilities",()=>{assert.equal(hasHospitalityPermission("owner","settings:write"),true);assert.equal(hasHospitalityPermission("manager","settings:write"),false);assert.equal(hasHospitalityPermission("housekeeping","housekeeping:write"),true);assert.equal(hasHospitalityPermission("waiter","folio:write"),false);assert.equal(hasHospitalityPermission("unknown","rooms:read"),false);});
+test("permission list is a defensive copy",()=>{const p=hospitalityPermissionsFor("owner");assert.ok(p.includes("rooms:write"));p.push("admin:root");assert.equal(hasHospitalityPermission("owner","admin:root"),false);assert.deepEqual(hospitalityPermissionsFor("unknown"),[]);});
