@@ -22,7 +22,7 @@ async function loadProfile(){
 }
 async function loadInventory(){
  const [ir,mr,rr]=await Promise.all([
- client.from("web_pos_ingredients").select("id,name,unit_code,stock_quantity_milli,low_stock_threshold_milli,unit_cost_paise_per_unit,is_active").eq("restaurant_id",restaurantId).order("name"),
+ client.from("web_pos_ingredients").select("id,name,unit_code,stock_quantity_milli,low_stock_threshold_milli,unit_cost_paise_per_unit,is_active").eq("restaurant_id",restaurantId).eq("is_active",true).order("name"),
  client.from("menu_items").select("id,name").eq("restaurant_id",restaurantId).order("name"),
  client.from("web_pos_recipe_components").select("id,menu_item_id,ingredient_id,quantity_per_menu_unit_milli,menu_items(name),web_pos_ingredients(name,unit_code)").eq("restaurant_id",restaurantId)
  ]);
