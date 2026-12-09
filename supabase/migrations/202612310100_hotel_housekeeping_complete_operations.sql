@@ -125,11 +125,9 @@ begin
   end loop;
   if exists (
     select 1 from jsonb_array_elements(v_checklist.checklist_snapshot) src
-    where not exists (
-      select 1 from jsonb_array_elements(p_results) result
-      where result->>'label'=src->>'label'
-    )
-  ) then raise exception 'Results must match the saved checklist items' using errcode='23514'; end if;
+    where (select count(*) from jsonb_array_elements(p_results) result
+           where result->>'label'=src->>'label') <> 1
+  ) then raise exception 'Results must match the saved checklist items exactly' using errcode='23514'; end if;
   update public.hotel_housekeeping_task_checklists
      set results=p_results,completed_by=auth.uid(),completed_at=now()
    where id=v_checklist.id returning * into v_checklist;
