@@ -9,7 +9,7 @@ alter table public.restaurant_orders add constraint restaurant_orders_source_che
   check (source in ('waiter','billing','online','room_service','function_hall'));
 -- This migration is also present in the earlier room-service rollout.
 -- Guard both constraints so applying the later compatibility copy is safe.
-do $
+do $constraint_guard$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -33,7 +33,7 @@ begin
       references public.hospitality_guest_stays(restaurant_id,id) on delete restrict;
   end if;
 end
-$;
+$constraint_guard$;
 
 create table if not exists public.hospitality_guest_folios (
   id uuid primary key default gen_random_uuid(),
