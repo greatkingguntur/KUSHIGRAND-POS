@@ -1,4 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import * as policy from "../js/hospitality-waiter-delivery-policy.js";
-test("hospitality waiter-delivery policy exports executable rules",()=>{assert.ok(Object.keys(policy).length>0);for(const value of Object.values(policy))assert.ok(typeof value==="function"||typeof value==="object");});
+import test from "node:test";import assert from "node:assert/strict";
+import {canTransitionDelivery,validateDeliveryTarget} from "../js/hospitality-waiter-delivery-policy.js";
+test("delivery lifecycle requires preparation and supports cancellation before delivery",()=>{assert.equal(canTransitionDelivery("queued","preparing"),true);assert.equal(canTransitionDelivery("preparing","ready"),true);assert.equal(canTransitionDelivery("ready","delivered"),true);assert.equal(canTransitionDelivery("delivered","ready"),false);assert.equal(canTransitionDelivery("cancelled","delivered"),false);});
+test("delivery target requires room and order and normalizes waiter",()=>{assert.deepEqual(validateDeliveryTarget({roomId:"room-1",orderId:"order-1"}),{roomId:"room-1",orderId:"order-1",waiterId:null});assert.equal(validateDeliveryTarget({roomId:"r",orderId:"o",waiterId:"staff-1"}).waiterId,"staff-1");assert.throws(()=>validateDeliveryTarget({roomId:"",orderId:"o"}));assert.throws(()=>validateDeliveryTarget({roomId:"r",orderId:"o",waiterId:" "}));});
