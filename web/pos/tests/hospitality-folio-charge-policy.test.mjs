@@ -1,0 +1,4 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {validateFolioCharge,folioBalance} from "../js/hospitality-folio-charge-policy.js";
+test("folio charges normalize valid amounts and sources",()=>{assert.deepEqual(validateFolioCharge({description:"  Room tariff ",amountPaise:"125000",source:"room"}),{description:"Room tariff",amountPaise:125000,source:"room"});for(const x of [{description:"",amountPaise:1,source:"room"},{description:"Food",amountPaise:-1,source:"restaurant"},{description:"Food",amountPaise:1.5,source:"restaurant"},{description:"Food",amountPaise:1,source:"website_payment"}])assert.throws(()=>validateFolioCharge(x));});
+test("folio balance sums charges and payments using integer paise",()=>{assert.equal(folioBalance([{amountPaise:10000},{amountPaise:2500}],[{amountPaise:5000}]),7500);assert.equal(folioBalance([],[]),0);assert.throws(()=>folioBalance([{amountPaise:Number.MAX_SAFE_INTEGER},{amountPaise:1}],[]));});
