@@ -82,8 +82,17 @@ header nav a:hover,header nav a:focus-visible{background:#263b55;border-color:va
 .menu-product .add-product{grid-column:2;grid-row:2/4;width:34px;height:34px;font-size:1.35rem;align-self:center}
 @media(min-width:761px){.menu-grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}}
 @media(max-width:760px){.menu-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.menu-product{min-height:92px;padding:10px;border-radius:11px}.menu-product h3{font-size:.9rem}.menu-product .add-product{width:32px;height:32px}}
+
+/* Six-item More menu restored */
+.more-nav{position:relative;display:inline-flex;align-items:center;z-index:60}
+.more-nav>summary{list-style:none;display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:9px;background:#1b2b40;color:var(--text);font-weight:700;cursor:pointer;white-space:nowrap}
+.more-nav>summary::-webkit-details-marker{display:none}
+.more-nav[open]>summary,.more-nav>summary:hover,.more-nav>summary:focus-visible{background:#263b55;border-color:var(--accent);color:var(--accent)}
+.more-menu{position:absolute;right:0;top:calc(100% + 8px);width:min(340px,calc(100vw - 28px));padding:8px;display:grid;gap:5px;background:#050505;border:1px solid #292929;border-radius:12px;box-shadow:0 16px 40px #0009;z-index:1000}
+.more-menu a{display:flex;align-items:center;padding:9px 10px;border-radius:7px;color:#f4f4f4;text-decoration:none;font-size:.92rem;font-weight:600}
+.more-menu a:hover,.more-menu a:focus-visible{background:#242424;color:#fff;outline:1px solid #555}
 </style></head><body>
-<header class="wrap"><a class="brand" href="index.html">Funtastik POS</a><nav><a href="master-pos.html">Master</a><a href="waiter-pos.html">Waiter</a><a href="kitchen-pos.html">Kitchen</a><a href="dashboard.html">Dashboard</a></nav></header>
+<header class="wrap"><a class="brand" href="index.html">Funtastik POS</a><nav><a href="master-pos.html">Master</a><a href="waiter-pos.html">Waiter</a><a href="kitchen-pos.html">Kitchen</a><a href="dashboard.html">Dashboard</a><details class="more-nav"><summary>More <span aria-hidden="true">⌄</span></summary><div class="more-menu"><a href="more.html#settings">⚙ Settings</a><a href="more.html#restaurant-profile">▤ Restaurant Profile</a><a href="more.html#recipes">♧ Recipe &amp; Ingredient Management</a><a href="more.html#qr-ordering">▦ QR Table Ordering</a><a href="more.html#staff-attendance">◷ Staff Attendance &amp; Shift Management</a><a href="more.html#analytics-ai">♧ Advanced Analytics &amp; AI</a></div></details></nav></header>
 <main class="wrap" data-pos-workspace="billing">
 <section class="panel" data-workspace-access-message role="status" aria-live="polite">Checking your Funtastik POS access…</section>
 <section data-workspace-content hidden>
