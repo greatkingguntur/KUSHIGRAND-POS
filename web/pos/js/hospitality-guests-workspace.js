@@ -161,7 +161,7 @@ export async function mountHospitalityGuestsEntry({ client, restaurant }) {
             const row = make("div", undefined, "restaurant");
             const checkedIn = stay.actual_check_in_at ? new Date(stay.actual_check_in_at).toLocaleString() : "—";
             const checkedOut = stay.actual_check_out_at ? new Date(stay.actual_check_out_at).toLocaleString() : "Still checked in";
-            row.append(make("strong", "Room " + (stay.room_number || "—") + " · " + (stay.status === "active" ? "Active stay" : "Checked out")));
+            row.append(make("strong", "Room " + (stay.room_number || "—") + " · " + (stay.status === "active" ? "Active stay" : "Checked out") + (stay.is_primary_guest ? " · Primary guest" : " · Additional guest")));
             row.append(make("div", "Booking " + (reservation.booking_reference || "—"), "muted"));
             row.append(make("div", "Check-in: " + checkedIn, "muted"));
             row.append(make("div", "Expected checkout: " + (stay.expected_check_out_at ? new Date(stay.expected_check_out_at).toLocaleString() : "—"), "muted"));
