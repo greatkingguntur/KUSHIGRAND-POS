@@ -82,6 +82,7 @@ jobs:
             hospitality-room-management
             hospitality-guest-management
             hospitality-room-reservations
+            hospitality-hall-management
             invite-staff
             manage-device-credential
             manage-restaurant
@@ -95,7 +96,7 @@ jobs:
           )
           for function in "${functions[@]}"; do
             echo "Deploying $function"
-            if [[ "$function" == "public-subscription-plans" || "$function" == "hospitality-room-management" || "$function" == "hospitality-guest-management" || "$function" == "hospitality-room-reservations" ]]; then
+            if [[ "$function" == "public-subscription-plans" || "$function" == "hospitality-room-management" || "$function" == "hospitality-guest-management" || "$function" == "hospitality-room-reservations" || "$function" == "hospitality-hall-management" ]]; then
               # These functions handle CORS preflight before validating the caller JWT themselves.
               # The Hospitality handlers verify the bearer token and active owner/manager membership server-side.
               supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
