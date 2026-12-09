@@ -12,7 +12,7 @@
 .workspace-tile{display:flex;flex-direction:column;justify-content:space-between;gap:18px;min-height:138px;padding:20px;background:linear-gradient(145deg,var(--panel),#17263a);border:1px solid var(--line);border-radius:17px;color:var(--text);text-decoration:none;transition:transform .15s,border-color .15s}
 .workspace-tile:hover,.workspace-tile:focus-visible{transform:translateY(-2px);border-color:var(--accent);outline-offset:3px}
 .workspace-tile .tile-icon{font-size:1.7rem}.workspace-tile strong{font-size:1.18rem}.workspace-tile span:last-child{color:var(--accent);font-weight:800}
-.overview{margin-top:24px}.section-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.section-heading h1{margin:0;font-size:1.55rem}.section-heading p{margin:5px 0 0;color:var(--muted)}
+.overview{margin-top:24px}.hotel-overview{margin-top:28px}.hotel-overview .metric-grid{margin-bottom:0}.hotel-overview .section-heading a{color:var(--accent);font-weight:800;text-decoration:none}.section-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.section-heading h1{margin:0;font-size:1.55rem}.section-heading p{margin:5px 0 0;color:var(--muted)}
 .restaurant-name{color:var(--muted);font-size:.92rem}
 .metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .metric{padding:18px;border:1px solid var(--line);border-radius:15px;background:linear-gradient(145deg,var(--panel),#17263a);min-width:0}
@@ -61,6 +61,19 @@ footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin
 <div class="analytics-grid">
 <section class="panel"><h2>Monthly sales</h2><div class="chart" data-month-chart aria-label="Daily sales bar chart"></div><p class="muted" data-month-total></p></section>
 <section class="panel"><div class="calendar-head"><button type="button" data-month-prev aria-label="Previous month">‹</button><h2 data-calendar-title style="margin:0"></h2><button type="button" data-month-next aria-label="Next month">›</button></div><div class="calendar-grid" data-calendar></div><p class="muted" data-calendar-total></p></section>
+</div>
+</section>
+<section class="overview hotel-overview" aria-label="Hotel overview">
+<div class="section-heading"><div><h1>Hotel Overview</h1><p class="restaurant-name" data-hotel-name>Checking hotel property…</p></div><a href="hotel-master-pos.html">Open Hotel POS →</a></div>
+<div class="metric-grid">
+<div class="metric"><small>Total rooms</small><strong data-hotel-rooms>—</strong></div>
+<div class="metric"><small>Occupied rooms</small><strong data-hotel-occupied>—</strong></div>
+<div class="metric"><small>Reserved rooms</small><strong data-hotel-reserved>—</strong></div>
+<div class="metric"><small>Available rooms</small><strong data-hotel-available>—</strong></div>
+</div>
+<div class="sales-split">
+<div class="metric"><small>Rooms being cleaned</small><strong data-hotel-cleaning>—</strong></div>
+<div class="metric"><small>Rooms under maintenance</small><strong data-hotel-maintenance>—</strong></div>
 </div>
 </section>
 <footer><a href="privacy.html">Privacy policy</a><a href="mailto:support@funtastikpos.co.in">Support</a><span>© 2026 Funtastik POS</span></footer>
