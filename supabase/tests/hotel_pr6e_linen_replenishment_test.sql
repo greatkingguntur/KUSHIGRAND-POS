@@ -1,5 +1,5 @@
 begin;
-select plan(25);
+select plan(33);
 select has_column('public','hotel_linen_stock_movements','room_id','linen movements can be assigned to a room');
 select has_column('public','hotel_linen_stock_movements','reference_type','linen movements can be tied to an operational reference');
 select has_column('public','hotel_housekeeping_supply_movements','room_id','amenity and minibar movements can be assigned to a room');
@@ -25,5 +25,13 @@ select ok(not has_table_privilege('authenticated','public.hotel_linen_items','de
 select ok(has_function_privilege('authenticated','public.hotel_record_linen_stock_movement(uuid,text,numeric,uuid,text,text)','execute'),'authenticated users can invoke the guarded linen RPC');
 select ok(has_function_privilege('authenticated','public.hotel_record_housekeeping_supply_movement(uuid,text,numeric,uuid,text,text)','execute'),'authenticated users can invoke the guarded supply RPC');
 select ok(not has_function_privilege('anon','public.hotel_record_linen_stock_movement(uuid,text,numeric,uuid,text,text)','execute'),'anonymous users cannot invoke linen stock mutations');
+select has_table('public','hotel_laundry_vendor_batch_items','vendor batch quantities are itemized');
+select has_table('public','hotel_laundry_vendor_batch_events','vendor batch reconciliation is auditable');
+select has_function('public','hotel_create_linen_vendor_batch',array['uuid','text','timestamp with time zone','text','jsonb'],'vendor batch dispatch uses a guarded transaction');
+select has_function('public','hotel_reconcile_linen_vendor_batch',array['uuid','jsonb','text'],'vendor returns and damage are reconciled through a guarded transaction');
+select has_column('public','hotel_laundry_vendor_batches','updated_at','vendor batch changes are timestamped');
+select ok((select relrowsecurity from pg_class where oid='public.hotel_laundry_vendor_batch_items'::regclass),'vendor batch item details enforce RLS');
+select ok(not has_table_privilege('authenticated','public.hotel_laundry_vendor_batches','update'),'vendor batch transitions cannot be edited directly');
+select ok(has_function_privilege('authenticated','public.hotel_reconcile_linen_vendor_batch(uuid,jsonb,text)','execute'),'authenticated users can reconcile vendor batches');
 select * from finish();
 rollback;
