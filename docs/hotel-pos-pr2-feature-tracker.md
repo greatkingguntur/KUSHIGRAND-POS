@@ -1,25 +1,72 @@
-# Hotel POS roadmap — PR2 Room Operations and Reservations
+# Hotel POS roadmap — PR2: Room Operations and Reservations
 
-PR2 builds on the hotel property, room, room-type and tariff foundation delivered by PR1. A feature is counted as implemented only when its workflow is persisted, validated, tenant-isolated, permission-checked and covered by automated tests.
+PR2 contains 42 acceptance features across six modules. A feature is marked complete only after its user workflow, persistence, validation, hotel-tenant isolation, permission checks and automated coverage are present. Database groundwork alone does not complete a browser workflow.
 
-## PR2A — Reservation and room-operations data foundation
-- [x] Guest records scoped to a hotel, with contact and identity-reference fields.
-- [x] Reservations with dates, guest, room type, optional room allocation, tariff, source, occupancy and amount snapshots.
-- [x] Active assigned-room date overlap prevention using a database exclusion constraint.
-- [x] Reservation lifecycle statuses: pending, confirmed, checked-in, checked-out, cancelled and no-show.
-- [x] Check-in/check-out timestamps and cancellation reason capture.
-- [x] Room operation event ledger.
-- [x] Hotel membership read policies and hotel-admin mutation policies.
-- [x] Guarded reservation lifecycle RPC with room readiness checks and room status/housekeeping updates.
-- [ ] Browser reservation calendar and booking workflows.
-- [ ] Room assignment and reassignment UI with live availability.
-- [ ] Guest profile CRUD UI and guest history.
-- [ ] Multi-room reservations and split room allocation.
-- [ ] Tariff-derived quote calculation and date/occupancy pricing.
-- [ ] Reservation edits, cancellation policy and no-show automation.
-- [ ] Operational room board, cleaning queue and maintenance controls.
-- [ ] Front-desk arrival/departure workflow and printable folio.
-- [ ] End-to-end browser and disposable Supabase migration verification.
+## Module 8 — Guest Management (7)
+- [ ] 8.1 Create guest profiles from the front desk.
+- [ ] 8.2 View, edit and archive guest profiles.
+- [ ] 8.3 Validate guest contact details and prevent duplicate profiles within a hotel.
+- [ ] 8.4 Capture guest address and identity-document details securely.
+- [ ] 8.5 Search and filter guests by name, phone and email.
+- [ ] 8.6 Show guest reservation, stay and visit history.
+- [ ] 8.7 Reuse an existing guest profile when creating a reservation.
+
+## Module 9 — Reservation and Booking Management (7)
+- [ ] 9.1 Create walk-in, phone, website, OTA and corporate reservations.
+- [ ] 9.2 Edit reservation dates, guest, occupancy, source and notes.
+- [ ] 9.3 Confirm and manage reservation lifecycle states.
+- [ ] 9.4 Cancel reservations with reason and policy validation.
+- [ ] 9.5 Mark no-shows and release eligible room allocations.
+- [ ] 9.6 Support group and multi-room bookings.
+- [ ] 9.7 View reservation details and booking audit history.
+
+## Module 10 — Room Allocation and Availability (7)
+- [ ] 10.1 View date-based room availability calendar.
+- [ ] 10.2 Allocate an available room to a reservation.
+- [ ] 10.3 Reassign rooms with conflict and readiness checks.
+- [ ] 10.4 Prevent overlapping active reservations for the same room.
+- [ ] 10.5 Search availability by room type, capacity and occupancy.
+- [ ] 10.6 Calculate quotes from tariffs, dates and occupancy.
+- [ ] 10.7 Support unassigned reservations and later allocation.
+
+## Module 11 — Check-in and Check-out Operations (7)
+- [ ] 11.1 Front-desk arrivals list for the selected business date.
+- [ ] 11.2 Check-in validation for guest, room readiness and allocation.
+- [ ] 11.3 Capture check-in time and actual occupancy.
+- [ ] 11.4 Extend or shorten a stay with availability revalidation.
+- [ ] 11.5 Check-out workflow with final room and guest validation.
+- [ ] 11.6 Generate and print a guest folio / stay summary.
+- [ ] 11.7 Maintain a searchable check-in/check-out activity history.
+
+## Module 12 — Housekeeping and Maintenance Operations (7)
+- [ ] 12.1 Visual room operations board with live room states.
+- [ ] 12.2 Create, assign and complete housekeeping tasks.
+- [ ] 12.3 Track clean, dirty, in-progress and inspected states.
+- [ ] 12.4 Record room inspection and release rooms as ready.
+- [ ] 12.5 Create and track maintenance work orders.
+- [ ] 12.6 Block rooms under maintenance and prevent allocation.
+- [ ] 12.7 Preserve room-status and task audit history.
+
+## Module 13 — Reservation Dashboard and Reporting (7)
+- [ ] 13.1 Reservation calendar with day, week and month views.
+- [ ] 13.2 Arrivals, departures, in-house and no-show summaries.
+- [ ] 13.3 Occupancy and room availability metrics.
+- [ ] 13.4 Booking source and reservation trend reports.
+- [ ] 13.5 Reservation and guest search with date/status filters.
+- [ ] 13.6 Export reservation and occupancy reports.
+- [ ] 13.7 Hotel-scoped dashboard totals and report access controls.
+
+## PR2A implementation evidence
+- [x] Guest and reservation relational schema with hotel-scoped references.
+- [x] Reservation lifecycle values, stay dates and check-in/check-out timestamps.
+- [x] Database exclusion constraint for overlapping active assigned-room date ranges.
+- [x] Room state synchronization on reservation lifecycle changes.
+- [x] Reservation operation event ledger.
+- [x] Hotel membership read and hotel-admin mutation RLS policies.
+- [x] Guarded reservation lifecycle RPC and room-readiness checks.
+- [x] pgTAP schema and room-state synchronization tests; latest PR2A Cloud Database CI and Flutter CI passed.
+
+The PR2A evidence items above are foundational implementation checks, not substitutes for the 42 user-facing acceptance features. The 42 feature boxes remain unchecked until each complete workflow is delivered and tested.
 
 ## Safety and correctness rules
 - Reservation date range is [check-in, check-out); same-day checkout and next check-in may share a room.
@@ -29,4 +76,3 @@ PR2 builds on the hotel property, room, room-type and tariff foundation delivere
 - Checkout moves the room to Cleaning and housekeeping Dirty; it does not mark the room Available prematurely.
 - Cancel/no-show releases a reserved room only when it is still in Reserved status.
 - Every mutation is tenant-scoped; cross-hotel references are rejected by composite foreign keys and RLS.
-
