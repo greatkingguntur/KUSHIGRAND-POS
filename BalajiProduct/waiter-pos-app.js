@@ -3,7 +3,7 @@
 const root=document.querySelector('[data-pos-workspace="waiter"]');if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format(n/100);
-let rid="",tables=[],menu=[],options=[],groups=[],cartsByTable=new Map(),selectedMenuId="";
+let rid="",tables=[],menu=[],options=[],groups=[],cartsByTable=new Map(),selectedMenuId="",orderTab="active";
 function msg(s,bad=false){const el=$("[data-waiter-message]");el.textContent=s;el.dataset.error=bad?"true":"false";el.hidden=!s;}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function selectedTable(){return $("[data-table-select]").value||"";}
@@ -55,7 +55,7 @@ async function refresh(){
  const [t,m,o,k,g]=await Promise.all([
  client.from("dining_tables").select("id,name,section,capacity,status,operational_status").eq("restaurant_id",rid).order("section").order("sort_order"),
  client.from("menu_items").select("id,name,price_paise,category_id").eq("restaurant_id",rid).eq("is_available",true).order("sort_order"),
- client.from("restaurant_orders").select("id,order_number,status,table_id,total_paise,created_at,dining_tables(name)").eq("restaurant_id",rid).in("status",["submitted","accepted","preparing","ready","served"]).order("created_at",{ascending:false}).limit(30),
+ client.from("restaurant_orders").select("id,order_number,status,table_id,total_paise,created_at,dining_tables(name)").eq("restaurant_id",rid).in("status",["submitted","accepted","preparing","ready","served","completed","cancelled","voided"]).order("created_at",{ascending:false}).limit(60),
  client.from("menu_item_options").select("id,menu_item_id,option_group_id,option_type,name,price_delta_paise").eq("restaurant_id",rid).eq("is_active",true).order("sort_order"),
  client.from("menu_option_groups").select("id,menu_item_id,name,selection_mode,is_required,min_selections,max_selections").eq("restaurant_id",rid).eq("is_active",true).order("sort_order")
  ]);
@@ -65,7 +65,13 @@ async function refresh(){
  ts.innerHTML='<option value="">Choose available / occupied table</option>'+tables.filter(x=>(x.status==="available"||x.status==="occupied")&&(x.operational_status||"ready")==="ready"||x.id===previous).map(x=>'<option value="'+x.id+'">'+esc(x.name)+' · '+esc(x.section)+' · '+x.capacity+' seats'+(x.status==="available"?"":" · occupied")+'</option>').join("");const requestedTable=new URLSearchParams(window.location.search).get("table_id");if(requestedTable&&tables.some(x=>x.id===requestedTable))ts.value=requestedTable;
  if(tables.some(x=>x.id===previous))ts.value=previous;
  renderTablePicker();renderMenu();renderOptionChoices();renderCart();
- $("[data-active-orders]").innerHTML=(o.data||[]).map(x=>'<div class="waiter-order"><span><strong>Order #'+x.order_number+'</strong><small>'+esc(x.dining_tables?.name||"Takeaway")+' · '+esc(x.status)+'</small></span><b>'+money(x.total_paise)+'</b>'+(x.status==="ready"?'<button type="button" data-mark-served="'+x.id+'">Mark as Served</button>':"")+'</div>').join("")||'<p class="muted">No active orders.</p>';$("[data-active-orders]").querySelectorAll("[data-mark-served]").forEach(b=>b.onclick=async()=>{b.disabled=true;msg("Marking order as served…");const {error}=await client.rpc("mark_waiter_order_served",{p_restaurant_id:rid,p_order_id:b.dataset.markServed});if(error){msg(error.message||"Could not mark order as served.",true);b.disabled=false;return;}msg("Order marked as served and table released.");await refresh();});
+ const allOrders=o.data||[],terminal=new Set(["served","completed","cancelled","voided"]),activeOrders=allOrders.filter(x=>!terminal.has(String(x.status||"").toLowerCase())),completedOrders=allOrders.filter(x=>terminal.has(String(x.status||"").toLowerCase()));
+ const orderRow=x=>'<div class="waiter-order"><span><strong>Order #'+esc(x.order_number)+'</strong><small>'+esc(x.dining_tables?.name||"Takeaway")+' · <span class="waiter-order-status '+esc(String(x.status||"").toLowerCase())+'">'+esc(String(x.status||"").replaceAll("_"," "))+'</span></small></span><b>'+money(x.total_paise)+'</b>'+(x.status==="ready"?'<button type="button" data-mark-served="'+x.id+'">Mark as Served</button>':"")+'</div>';
+ $("[data-active-count]").textContent=activeOrders.length;$("[data-completed-count]").textContent=completedOrders.length;
+ $("[data-active-orders]").innerHTML=activeOrders.map(orderRow).join("")||'<p class="muted">No active orders. New kitchen orders will appear here.</p>';
+ $("[data-completed-orders]").innerHTML=completedOrders.map(orderRow).join("")||'<p class="muted">No completed orders yet. Orders move here after they are marked as Served.</p>';
+ $("[data-order-tab='active']").classList.toggle("active",orderTab==="active");$("[data-order-tab='completed']").classList.toggle("active",orderTab==="completed");$("[data-order-tab='active']").setAttribute("aria-selected",String(orderTab==="active"));$("[data-order-tab='completed']").setAttribute("aria-selected",String(orderTab==="completed"));$("[data-active-orders]").hidden=orderTab!=="active";$("[data-completed-orders]").hidden=orderTab!=="completed";
+ root.querySelectorAll("[data-mark-served]").forEach(b=>b.onclick=async()=>{b.disabled=true;msg("Marking order as served…");const {error}=await client.rpc("mark_waiter_order_served",{p_restaurant_id:rid,p_order_id:b.dataset.markServed});if(error){msg(error.message||"Could not mark order as served.",true);b.disabled=false;return;}orderTab="completed";msg("Order marked as served and moved to Completed Orders.");await refresh();});
 }
 function init(){
  if(!client){msg("Account service unavailable.",true);return;}
@@ -80,6 +86,7 @@ function init(){
   catch(error){msg(error.message||"Table could not be created.",true);}
   finally{submit.disabled=false;}
  });
+ root.querySelectorAll("[data-order-tab]").forEach(button=>button.onclick=()=>{orderTab=button.dataset.orderTab;const active=orderTab==="active";$("[data-active-orders]").hidden=!active;$("[data-completed-orders]").hidden=active;root.querySelectorAll("[data-order-tab]").forEach(tab=>{const selected=tab.dataset.orderTab===orderTab;tab.classList.toggle("active",selected);tab.setAttribute("aria-selected",String(selected));});});
  $("[data-menu-search]").oninput=renderMenu;
  $("[data-waiter-floor]").onchange=renderTablePicker;
  $("[data-table-select]").onchange=()=>{renderCart();msg("Showing a separate cart for "+(tables.find(t=>t.id===selectedTable())?.name||"the selected table")+".");};
