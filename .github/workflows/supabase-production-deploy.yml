@@ -79,6 +79,9 @@ jobs:
         run: |
           set -euo pipefail
           functions=(
+            hospitality-guest-management
+            hospitality-room-management
+            hospitality-room-reservations
             invite-staff
             manage-device-credential
             manage-restaurant
@@ -92,9 +95,9 @@ jobs:
           )
           for function in "${functions[@]}"; do
             echo "Deploying $function"
-            if [[ "$function" == "public-subscription-plans" ]]; then
-              # Public pricing is intentionally readable without a user session.
-              # The function exposes only active plan fields and uses its server-side service-role client.
+            if [[ "$function" == "public-subscription-plans" || "$function" == hospitality-* ]]; then
+              # These functions perform their own authorization checks inside the handler.
+              # Keep gateway JWT verification disabled to match supabase/config.toml.
               supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
             else
               supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF" --yes
