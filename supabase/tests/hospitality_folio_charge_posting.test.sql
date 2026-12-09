@@ -1,0 +1,16 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(11);
+select has_column('public','hospitality_folio_charges','idempotency_key','Folio charges support idempotent posting');
+select has_function('public','add_hospitality_folio_charge',array['uuid','uuid','text','text','numeric','bigint','uuid'],'Trusted folio charge RPC exists');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='hospitality_folio_charges_idempotency_uq'),'Charge retries are unique per tenant');
+select ok((select prosecdef from pg_proc where oid='public.add_hospitality_folio_charge(uuid,uuid,text,text,numeric,bigint,uuid)'::regprocedure),'Charge RPC uses definer rights');
+select ok(position('An invoice has already been issued' in pg_get_functiondef('public.add_hospitality_folio_charge(uuid,uuid,text,text,numeric,bigint,uuid)'::regprocedure))>0,'New charges cannot mutate an issued invoice snapshot');
+select ok(not has_function_privilege('anon','public.add_hospitality_folio_charge(uuid,uuid,text,text,numeric,bigint,uuid)','EXECUTE'),'Anonymous users cannot post charges');
+select ok(has_function_privilege('authenticated','public.add_hospitality_folio_charge(uuid,uuid,text,text,numeric,bigint,uuid)','EXECUTE'),'Authenticated users call role-checked charge RPC');
+select ok((select relrowsecurity from pg_class where oid='public.hospitality_folio_charges'::regclass),'Folio charge ledger keeps RLS enabled');
+select ok(not has_table_privilege('authenticated','public.hospitality_folio_charges','INSERT'),'Browser clients cannot directly insert folio charges');
+select ok(not has_table_privilege('authenticated','public.hospitality_folio_charges','UPDATE'),'Browser clients cannot alter folio charges');
+select ok(not has_table_privilege('authenticated','public.hospitality_folio_charges','DELETE'),'Browser clients cannot delete folio charges');
+select * from finish();
+rollback;

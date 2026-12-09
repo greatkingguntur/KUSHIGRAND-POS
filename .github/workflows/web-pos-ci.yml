@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "web/pos/**"
+      - "supabase/migrations/202612310061_hospitality_folio_charge_posting.sql"
+      - "supabase/tests/hospitality_folio_charge_posting.test.sql"
       - "BalajiProduct/hotel-housekeeping-operations.html"
       - "BalajiProduct/hotel-laundry.html"
       - "BalajiProduct/hotel-linen.html"

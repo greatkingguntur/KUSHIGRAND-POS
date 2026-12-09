@@ -121,18 +121,18 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 ## 06 — Room Folio & Guest Billing
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| RF-01 | Create one running folio per active guest stay | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RF-02 | Post room-service orders to the correct active folio | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RF-03 | Post room tariff charges by configured billing period | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RF-04 | Post food and beverage charges | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RF-05 | Post laundry charges | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RF-06 | Post configurable additional service charges | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RF-07 | Apply authorized discounts | IN PROGRESS | PR #481 adds Room Service ordering / folio foundation; CI, live migration and browser E2E pending |
-| RF-08 | Calculate applicable taxes transparently | NOT IMPLEMENTED | — |
-| RF-09 | Show charges, payments and outstanding balance | NOT IMPLEMENTED | — |
-| RF-10 | Support immediate settlement or post-to-folio choice | NOT IMPLEMENTED | — |
-| RF-11 | Record cash, UPI and card-terminal payments collected at venue | NOT IMPLEMENTED | — |
-| RF-12 | Generate consolidated invoice and block posting to checked-out stays | NOT IMPLEMENTED | — |
+| RF-01 | Create one running folio per active guest stay | IN PROGRESS | PR #481 creates the tenant-scoped folio; PR6G opens it on first trusted charge posting; CI/live verification pending |
+| RF-02 | Post room-service orders to the correct active folio | IN PROGRESS | PR #481 transactional Room Service order and folio posting; PR #592 order history; CI/live verification pending |
+| RF-03 | Post room tariff charges by configured billing period | IN PROGRESS | PR6G server-calculates tariff from room tariff basis and actual check-in time; migration and pgTAP coverage added; deployment/E2E pending |
+| RF-04 | Post food and beverage charges | IN PROGRESS | PR #481 Room Service posting and PR #503/restaurant transfer foundation; verification pending |
+| RF-05 | Post laundry charges | IN PROGRESS | PR6G adds authenticated, idempotent laundry charge posting for active stays; CI/live workflow verification pending |
+| RF-06 | Post configurable additional service charges | IN PROGRESS | PR6G adds validated additional-service charge entry and trusted folio RPC; CI/live verification pending |
+| RF-07 | Apply authorized discounts | IN PROGRESS | PR5E settlement RPC enforces owner/manager approval, reason and immutable adjustment audit; verify end-to-end |
+| RF-08 | Calculate applicable taxes transparently | IN PROGRESS | PR5D GST settings/invoice snapshot calculates CGST/SGST or IGST using configured rate; deployment/E2E pending |
+| RF-09 | Show charges, payments and outstanding balance | IN PROGRESS | PR5A payment ledger + PR5E checkout workspace displays charges, payments and balance; PR6G adds charge posting UI |
+| RF-10 | Support immediate settlement or post-to-folio choice | IN PROGRESS | PR5E supports venue settlement against running folio; charge posting supports posting services to folio; explicit immediate-vs-post choice verification pending |
+| RF-11 | Record cash, UPI and card-terminal payments collected at venue | IN PROGRESS | PR5A/PR5E payment ledger supports cash, UPI, card and bank transfer; no online subscription checkout |
+| RF-12 | Generate consolidated invoice and block posting to checked-out stays | IN PROGRESS | PR5D invoice snapshots and PR5E settlement invoice issuance; PR6G charge RPC rejects inactive/checked-out stays; deployment/E2E pending |
 
 ## 07 — Function Hall Management
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
