@@ -127,7 +127,26 @@ export async function mountHospitalityReservationsEntry({client,restaurant}){
      }catch(error){setMessage(error.message||"Unable to extend guest stay.","error");}
      finally{extendSave.disabled=false;}
     });
-    actions.append(checkOutAction,extendToggle);card.append(details,stayInfo,actions,checkOutForm,extendForm);
+    const transferRoom = document.createElement("select");
+    transferRoom.setAttribute("aria-label", "Transfer guest to another room");
+    transferRoom.append(new Option("Transfer to room…", ""));
+    for (const candidate of state.rooms.filter((item) => item.id !== reservation.room_id && item.is_active !== false && ["available", "reserved"].includes(item.status))) {
+     transferRoom.append(new Option("Room " + candidate.room_number + " · Floor " + candidate.floor_number, candidate.id));
+    }
+    const transfer = el("button", "Change room", "secondary"); transfer.type = "button"; transfer.disabled = transferRoom.options.length < 2;
+    transfer.addEventListener("click", async () => {
+     if (!transferRoom.value) { setMessage("Select an available room before transferring the guest.", "error"); return; }
+     const target = state.rooms.find((item) => item.id === transferRoom.value);
+     if (!window.confirm("Move this active stay to Room " + (target?.room_number || "") + "? The current room will move to Cleaning.")) return;
+     transfer.disabled = true;
+     try {
+      await callHospitalityReservations({client,restaurantId:restaurant.id,action:"change_room",stay_id:reservation.stay.id,new_room_id:transferRoom.value});
+      await loadReferenceData(); await loadReservations();
+      setMessage("Guest transferred to Room " + (target?.room_number || "") + ". The previous room is now in Cleaning.", "success");
+     } catch (error) { setMessage(error.message || "Unable to transfer guest.", "error"); }
+     finally { transfer.disabled = false; }
+    });
+    actions.append(checkOutAction,extendToggle,transferRoom,transfer);card.append(details,stayInfo,actions,checkOutForm,extendForm);
    } else card.append(details);
    list.append(card);
   }
