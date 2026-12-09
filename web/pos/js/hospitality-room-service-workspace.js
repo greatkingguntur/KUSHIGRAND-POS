@@ -3,11 +3,11 @@ const field=(label,control)=>{const w=node("label",undefined,"field");w.append(n
 const money=paise=>"₹"+(Number(paise||0)/100).toFixed(2);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export async function mountHospitalityRoomServiceEntry({client,restaurant}){
+export async function mountHospitalityRoomServiceEntry({client,restaurant,workspaceRoot=null}){
  if(!client||!uuid.test(String(restaurant?.id||"")))throw new Error("Room Service requires an authenticated restaurant.");
- if(!["owner","manager"].includes(restaurant.role))return()=>{};
- const master=document.querySelector("#masterWorkspace"),grid=master?.querySelector(".workspace-grid");
- if(!grid)throw new Error("Master POS workspace is unavailable.");
+ if(!["owner","manager","server"].includes(restaurant.role))return()=>{};
+ const master=workspaceRoot||document.querySelector("#masterWorkspace"),grid=master?.querySelector(".workspace-grid");
+ if(!grid)throw new Error("POS workspace is unavailable.");
  const tile=node("div",undefined,"workspace"),open=node("button","Open Room Service","secondary");open.type="button";open.style.width="100%";tile.append(node("strong","Hospitality · Room Service"),node("span","Send room orders to Kitchen POS and post charges to guest folios."),open);grid.append(tile);
  const section=node("section");section.id="hospitalityRoomServiceWorkspace";section.className="card hidden";
  const header=node("div",undefined,"row between"),heading=node("div");heading.append(node("div","HOSPITALITY MANAGEMENT","eyebrow"),node("h1",restaurant.name+" · Room Service"),node("p","Select an occupied room, build an order from the existing menu and send a KOT to the kitchen."));const back=node("button","Back to Master POS","secondary");back.type="button";header.append(heading,back);section.append(header);

@@ -206,14 +206,14 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 ## 12 — Waiter POS Integration
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| WI-01 | Add Room Service order-taking entry point | NOT IMPLEMENTED | — |
-| WI-02 | Restrict room selection to authorized staff | NOT IMPLEMENTED | — |
-| WI-03 | Select only occupied/eligible rooms | NOT IMPLEMENTED | — |
-| WI-04 | Display active guest and room details | NOT IMPLEMENTED | — |
-| WI-05 | Allow additional room orders during an active stay | NOT IMPLEMENTED | — |
-| WI-06 | Send each order round to Kitchen POS | NOT IMPLEMENTED | — |
-| WI-07 | Track room-service delivery status | NOT IMPLEMENTED | — |
-| WI-08 | Reject unavailable-room/inactive-stay orders and preserve Table ordering | NOT IMPLEMENTED | — |
+| WI-01 | Add Room Service order-taking entry point | IN PROGRESS | PR #504 mounts the existing Room Service ordering workspace inside Waiter POS |
+| WI-02 | Restrict room selection to authorized staff | IN PROGRESS | PR #504 enables the server role and retains trusted Edge Function membership checks |
+| WI-03 | Select only occupied/eligible rooms | IN PROGRESS | PR #504 reuses active-stay room selection and transactional stay validation |
+| WI-04 | Display active guest and room details | IN PROGRESS | PR #504 reuses Room Service room/guest selector in Waiter POS |
+| WI-05 | Allow additional room orders during an active stay | IN PROGRESS | PR #504 exposes repeat room-order submission to authorised server staff |
+| WI-06 | Send each order round to Kitchen POS | IN PROGRESS | PR #504 reuses the transactional room-service RPC and creates a new KOT per order |
+| WI-07 | Track room-service delivery status | IN PROGRESS | Kitchen source/delivery status integration remains in PR #503 and follow-up delivery work |
+| WI-08 | Reject unavailable-room/inactive-stay orders and preserve Table ordering | IN PROGRESS | PR #504 uses existing active-stay validation while leaving the Table order form unchanged |
 
 ## 13 — Master POS Dashboard
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
