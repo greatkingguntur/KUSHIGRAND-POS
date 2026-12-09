@@ -213,7 +213,7 @@ create or replace function public.hotel_generate_housekeeping_scheduled_tasks(
 ) returns integer
 language plpgsql security invoker set search_path=''
 as $schedule$
-declare v_schedule public.hotel_housekeeping_schedules; v_created integer:=0; v_iterations integer;
+declare v_schedule public.hotel_housekeeping_schedules; v_created integer:=0; v_iterations integer; v_rows integer;
 begin
   if auth.uid() is null then raise exception 'Authentication required' using errcode='28000'; end if;
   if not public.has_hotel_admin_access(p_hotel_id) then
