@@ -80,7 +80,7 @@ html,body{background:#090909!important;color:#f3f3f3}
 .hms-empty{padding:28px;color:#aaa;text-align:center}
 @media(max-width:850px){.hms-sidebar{width:220px}#hospitalityManagement{margin-left:220px;padding:24px 18px}}
 @media(max-width:620px){.dash-header{padding:0 12px}.hms-sidebar{position:static;width:auto;display:flex;gap:6px;overflow-x:auto;padding:8px;background:#101010;border-right:0;border-bottom:1px solid #333}.hms-nav-group{display:flex;gap:5px;align-items:center;margin:0}.hms-nav-label{display:none}.hms-nav-item{width:auto;white-space:nowrap;padding:9px 11px}.hms-nav-icon{display:none}#hospitalityManagement{margin:0;padding:20px 12px}.hms-top-search{display:none}.hms-page-heading{align-items:flex-start;flex-direction:column}.hospitality-shell .section-heading{align-items:flex-start}}
-</style></head>
+\n.hotel-overview{margin:26px 0 0 310px;padding:0 clamp(22px,6vw,116px)}.hotel-overview .hms-overview-actions{display:flex;align-items:center;gap:12px}.hotel-overview .panel{background:#171717;border-color:#333}.hotel-overview .metric{background:#171717;border-color:#333}@media(max-width:850px){.hotel-overview{margin-left:220px;padding:0 18px}}@media(max-width:620px){.hotel-overview{margin:0;padding:20px 12px}.hotel-overview .hms-page-heading{align-items:flex-start;flex-direction:column}}\n</style></head>
 <body>
 <main class="dashboard-shell" data-dashboard>
 <header class="dash-header"><span class="brand-text" aria-label="Funtastik Hotel Management POS">Funtastik Hotel Management POS</span><div class="dash-actions"><input class="hms-top-search" type="search" placeholder="⌕  Search" aria-label="Search HMS"><button class="hms-avatar" type="button" aria-label="Account">A</button><button class="quiet" type="button" data-signout>Log out</button></div></header>
@@ -124,8 +124,23 @@ html,body{background:#090909!important;color:#f3f3f3}
 <section class="panel"><div class="calendar-head"><button type="button" data-month-prev aria-label="Previous month">‹</button><h2 data-calendar-title style="margin:0"></h2><button type="button" data-month-next aria-label="Next month">›</button></div><div class="calendar-grid" data-calendar></div><p class="muted" data-calendar-total></p></section>
 </div>
 </section>
+<section class="hotel-overview" aria-label="Hotel sales overview" data-hotel-overview>
+<div class="hms-page-heading"><div><div class="restaurant-name">Hotel performance</div><h2>Hotel Sales Overview</h2><p class="restaurant-name" data-hotel-overview-name>Loading hotel data…</p></div><div class="hms-overview-actions"><span class="restaurant-name" data-hotel-overview-date></span><button class="hospitality-action" type="button" data-hotel-overview-refresh>Refresh</button></div></div>
+<p class="dash-message" data-hotel-overview-message role="status" aria-live="polite" hidden></p>
+<div class="metric-grid">
+<div class="metric"><small>Today's advance collections</small><strong data-hotel-today-advance>—</strong></div>
+<div class="metric"><small>Today's bookings</small><strong data-hotel-today-bookings>—</strong></div>
+<div class="metric"><small>Occupied rooms</small><strong data-hotel-occupied-rooms>—</strong></div>
+<div class="metric"><small>Today's check-ins</small><strong data-hotel-today-checkins>—</strong></div>
+</div>
+<div class="analytics-grid">
+<section class="panel"><h2>Monthly advance collections</h2><div class="chart" data-hotel-month-chart aria-label="Daily hotel advance collection bar chart"></div><p class="muted" data-hotel-month-total></p></section>
+<section class="panel"><div class="calendar-head"><button type="button" data-hotel-month-prev aria-label="Previous month">‹</button><h2 data-hotel-calendar-title style="margin:0"></h2><button type="button" data-hotel-month-next aria-label="Next month">›</button></div><div class="calendar-grid" data-hotel-calendar></div><p class="muted" data-hotel-calendar-total></p></section>
+</div>
+<p class="restaurant-name">Collection chart uses advance amounts recorded against hotel bookings. Room tariff and final checkout payments are not included until a hotel folio payment workflow records them.</p>
+</section>
 <footer><a href="privacy.html">Privacy policy</a><a href="mailto:support@funtastikpos.co.in">Support</a><span>© 2026 Funtastik POS</span></footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="dashboard.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="dashboard.js"></script><script src="hospitality-sales-overview.js"></script>
 <script>document.querySelectorAll("[data-signout]").forEach(button=>button.addEventListener("click",async()=>{const c=window.funtastikDashboardClient;if(c)await c.auth.signOut();window.location.href="login.html";}));</script>
 </body></html>
