@@ -164,14 +164,14 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 ## 09 — Catering & Event Packages
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
-| CP-01 | Create reusable catering packages | NOT IMPLEMENTED | — |
-| CP-02 | Configure per-person package pricing | NOT IMPLEMENTED | — |
-| CP-03 | Support breakfast, lunch and dinner package sections | NOT IMPLEMENTED | — |
-| CP-04 | Support snacks and beverages | NOT IMPLEMENTED | — |
-| CP-05 | Create BNI meeting packages | NOT IMPLEMENTED | — |
-| CP-06 | Create doctor meeting packages | NOT IMPLEMENTED | — |
-| CP-07 | Create birthday party and custom packages | NOT IMPLEMENTED | — |
-| CP-08 | Configure minimum and maximum guest counts | NOT IMPLEMENTED | — |
+| CP-01 | Create reusable catering packages | IN PROGRESS | PR #498 adds tenant-scoped package catalogue and dedicated Web POS package workspace; deployment pending |
+| CP-02 | Configure per-person package pricing | IN PROGRESS | PR #498 stores per-person paise pricing |
+| CP-03 | Support breakfast, lunch and dinner package sections | IN PROGRESS | PR #498 supports breakfast, lunch and dinner categories |
+| CP-04 | Support snacks and beverages | IN PROGRESS | PR #498 supports snacks and beverage categories |
+| CP-05 | Create BNI meeting packages | IN PROGRESS | PR #498 supports BNI package category |
+| CP-06 | Create doctor meeting packages | IN PROGRESS | PR #498 supports doctor meeting package category |
+| CP-07 | Create birthday party and custom packages | IN PROGRESS | PR #498 supports birthday and custom package categories |
+| CP-08 | Configure minimum and maximum guest counts | IN PROGRESS | PR #498 validates minimum and maximum package guest counts |
 | CP-09 | Allow additional food orders during events | NOT IMPLEMENTED | — |
 | CP-10 | Calculate package quantities from confirmed guest count | NOT IMPLEMENTED | — |
 | CP-11 | Generate linked catering orders/KOTs for Kitchen POS | NOT IMPLEMENTED | — |
