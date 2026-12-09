@@ -203,6 +203,30 @@ begin
   raise exception 'Target profile must be active and not merged' using errcode='22023';
  end if;
 
+ update public.hotel_guests set
+  phone=coalesce(nullif(v_target.phone,''),v_source.phone),
+  email=coalesce(nullif(v_target.email,''),v_source.email),
+  address=coalesce(nullif(v_target.address,''),v_source.address),
+  city=coalesce(nullif(v_target.city,''),v_source.city),
+  state=coalesce(nullif(v_target.state,''),v_source.state),
+  country=coalesce(nullif(v_target.country,''),v_source.country),
+  date_of_birth=coalesce(v_target.date_of_birth,v_source.date_of_birth),
+  gender=coalesce(v_target.gender,v_source.gender),
+  nationality=coalesce(nullif(v_target.nationality,''),v_source.nationality),
+  company_name=coalesce(nullif(v_target.company_name,''),v_source.company_name),
+  preferred_language=coalesce(nullif(v_target.preferred_language,''),v_source.preferred_language),
+  emergency_contact_name=coalesce(nullif(v_target.emergency_contact_name,''),v_source.emergency_contact_name),
+  emergency_contact_phone=coalesce(nullif(v_target.emergency_contact_phone,''),v_source.emergency_contact_phone),
+  id_document_type=coalesce(v_target.id_document_type,v_source.id_document_type),
+  id_document_reference=coalesce(v_target.id_document_reference,v_source.id_document_reference),
+  accessibility_notes=coalesce(nullif(v_target.accessibility_notes,''),v_source.accessibility_notes),
+  notes=case when nullif(v_source.notes,'') is null then v_target.notes
+    when nullif(v_target.notes,'') is null then v_source.notes
+    when v_target.notes=v_source.notes then v_target.notes
+    else v_target.notes||E'\\n--- merged profile notes ---\\n'||v_source.notes end,
+  updated_at=now()
+  where id=v_target.id and hotel_id=v_source.hotel_id;
+
  update public.hotel_reservations set guest_id=v_target.id,updated_at=now()
   where hotel_id=v_source.hotel_id and guest_id=v_source.id;
  get diagnostics v_reservations=row_count;
