@@ -39,7 +39,7 @@ begin
  if p_stay_id is null or p_idempotency_key is null or p_charge_type is null
   or p_charge_type not in ('room_tariff','laundry','other')
   or coalesce(char_length(trim(p_description)),0)>240
-  or p_quantity is null or p_quantity<=0 or p_quantity>10000
+  or p_quantity is null or p_quantity<=0 or p_quantity>10000 or p_quantity<>round(p_quantity,3)
   or p_unit_amount_paise is null or p_unit_amount_paise<0 or p_unit_amount_paise>100000000 then
   raise exception 'Invalid guest folio charge details' using errcode='22023';
  end if;
@@ -59,7 +59,9 @@ begin
  select * into v_existing from public.hospitality_folio_charges
   where restaurant_id=p_restaurant_id and idempotency_key=p_idempotency_key;
  if found then
-  if v_existing.stay_id<>p_stay_id or v_existing.charge_type<>p_charge_type then
+  if v_existing.stay_id<>p_stay_id or v_existing.charge_type<>p_charge_type
+   or (p_charge_type<>'room_tariff' and (v_existing.description<>trim(p_description)
+    or v_existing.quantity<>p_quantity or v_existing.unit_amount_paise<>p_unit_amount_paise)) then
    raise exception 'Charge idempotency key was already used for a different charge' using errcode='22023';
   end if;
   return jsonb_build_object('charge_id',v_existing.id,'amount_paise',v_existing.amount_paise,'idempotent',true);
