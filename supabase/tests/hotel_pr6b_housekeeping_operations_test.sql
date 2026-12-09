@@ -1,5 +1,5 @@
 begin;
-select plan(24);
+select plan(26);
 select has_table('public','hotel_housekeeping_checklist_templates','checklist templates are persisted');
 select has_table('public','hotel_housekeeping_task_checklists','task checklist snapshots are persisted');
 select has_table('public','hotel_lost_found_items','lost and found records are persisted');
@@ -22,7 +22,9 @@ select ok(has_function_privilege('authenticated','public.hotel_submit_housekeepi
 select ok(not has_function_privilege('anon','public.hotel_submit_housekeeping_checklist(uuid,jsonb)','execute'),'anonymous users cannot submit checklists');
 select ok(has_function_privilege('authenticated','public.hotel_generate_housekeeping_scheduled_tasks(uuid,timestamp with time zone)','execute'),'authenticated users can generate scheduled tasks');
 select ok(not has_function_privilege('anon','public.hotel_generate_housekeeping_scheduled_tasks(uuid,timestamp with time zone)','execute'),'anonymous users cannot generate scheduled tasks');
-select ok((select prosecdef=false from pg_proc where oid='public.hotel_submit_housekeeping_checklist(uuid,jsonb)'::regprocedure),'checklist RPC runs with caller privileges');
+select ok((select prosecdef=true from pg_proc where oid='public.hotel_submit_housekeeping_checklist(uuid,jsonb)'::regprocedure),'checklist RPC uses a guarded definer context');
 select ok((select prosecdef=false from pg_proc where oid='public.hotel_generate_housekeeping_scheduled_tasks(uuid,timestamp with time zone)'::regprocedure),'schedule RPC runs with caller privileges');
+select ok(not has_table_privilege('authenticated','public.hotel_housekeeping_task_checklists','update'),'checklist snapshots cannot be edited directly');
+select ok(not has_table_privilege('authenticated','public.hotel_housekeeping_supply_movements','update'),'stock ledger cannot be edited directly');
 select * from finish();
 rollback;
