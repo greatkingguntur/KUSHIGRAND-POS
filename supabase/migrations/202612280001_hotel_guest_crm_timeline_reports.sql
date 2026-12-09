@@ -102,6 +102,52 @@ begin
 end
 $policies$;
 
+-- Consent is append-only: a withdrawal is a new event, never an overwrite.
+revoke update,delete on public.hotel_guest_consents from authenticated;
+drop policy if exists hotel_guest_consents_admin_all on public.hotel_guest_consents;
+create policy hotel_guest_consents_admin_read on public.hotel_guest_consents
+ for select to authenticated using (public.has_hotel_admin_access(hotel_id));
+create policy hotel_guest_consents_admin_insert on public.hotel_guest_consents
+ for insert to authenticated with check (
+  public.has_hotel_admin_access(hotel_id) and captured_by=(select auth.uid())
+ );
+
+create or replace function public.hotel_audit_guest_crm_change()
+returns trigger language plpgsql security definer set search_path=''
+as $audit$
+declare v_row jsonb; v_guest_id text; v_entity_id text; v_action text;
+begin
+ v_row:=to_jsonb(new);
+ v_guest_id:=v_row->>'guest_id';
+ v_entity_id:=coalesce(v_row->>'id',v_row->>'tag_id',v_guest_id);
+ v_action:=case
+  when tg_table_name='hotel_guest_preferences' then 'guest_preference_'||lower(tg_op)
+  when tg_table_name='hotel_guest_service_cases' then 'guest_service_case_'||lower(tg_op)
+  when tg_table_name='hotel_guest_consents' then 'guest_consent_recorded'
+  else 'guest_tag_assigned'
+ end;
+ insert into public.hotel_audit_events(hotel_id,actor_user_id,action,entity_type,entity_id,details)
+ values(new.hotel_id,(select auth.uid()),v_action,tg_table_name,v_entity_id,
+  jsonb_build_object('guest_id',v_guest_id,'status',v_row->>'status',
+   'preference_type',v_row->>'preference_type','consent_type',v_row->>'consent_type',
+   'consent_status',v_row->>'consent_status'));
+ return new;
+end
+$audit$;
+drop trigger if exists hotel_guest_preference_audit on public.hotel_guest_preferences;
+create trigger hotel_guest_preference_audit after insert or update on public.hotel_guest_preferences
+ for each row execute function public.hotel_audit_guest_crm_change();
+drop trigger if exists hotel_guest_service_case_audit on public.hotel_guest_service_cases;
+create trigger hotel_guest_service_case_audit after insert or update on public.hotel_guest_service_cases
+ for each row execute function public.hotel_audit_guest_crm_change();
+drop trigger if exists hotel_guest_consent_audit on public.hotel_guest_consents;
+create trigger hotel_guest_consent_audit after insert on public.hotel_guest_consents
+ for each row execute function public.hotel_audit_guest_crm_change();
+drop trigger if exists hotel_guest_tag_assignment_audit on public.hotel_guest_tag_assignments;
+create trigger hotel_guest_tag_assignment_audit after insert on public.hotel_guest_tag_assignments
+ for each row execute function public.hotel_audit_guest_crm_change();
+revoke all on function public.hotel_audit_guest_crm_change() from public,anon;
+
 -- Guest value is derived from completed stays, not bookings or uncollected estimates.
 create or replace view public.hotel_guest_crm_summary
 with (security_invoker=true)
