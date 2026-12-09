@@ -39,7 +39,7 @@ create table if not exists public.hotel_guest_service_cases (
   unique(hotel_id,id),
   unique(hotel_id,case_number),
   foreign key(hotel_id,guest_id) references public.hotel_guests(hotel_id,id) on delete restrict,
-  foreign key(hotel_id,assigned_staff_id) references public.hotel_staff_profiles(hotel_id,id) on delete set null
+  foreign key(hotel_id,assigned_staff_id) references public.hotel_staff_profiles(hotel_id,id) on delete set null (assigned_staff_id)
 );
 create index if not exists hotel_guest_service_cases_queue_idx
  on public.hotel_guest_service_cases(hotel_id,status,priority,follow_up_at);
@@ -180,6 +180,7 @@ declare
  v_reservations integer:=0;
  v_documents integer:=0;
  v_cases integer:=0;
+ v_consents integer:=0;
  v_crm integer:=0;
 begin
  if p_source_guest_id is null or p_target_guest_id is null or p_source_guest_id=p_target_guest_id then
@@ -223,8 +224,8 @@ begin
   where hotel_id=v_source.hotel_id and guest_id=v_source.id;
  update public.hotel_guest_consents set guest_id=v_target.id
   where hotel_id=v_source.hotel_id and guest_id=v_source.id;
- get diagnostics v_cases=row_count;
- v_crm:=v_crm+v_cases;
+ get diagnostics v_consents=row_count;
+ v_crm:=v_crm+v_consents;
 
  update public.hotel_guests set merged_into_guest_id=v_target.id,archived_at=now(),
   archived_by=(select auth.uid()),updated_at=now()
@@ -235,7 +236,7 @@ begin
   (select auth.uid()),trim(p_reason));
  return jsonb_build_object('source_guest_id',v_source.id,'target_guest_id',v_target.id,
   'moved_reservations',v_reservations,'moved_documents',v_documents,
-  'moved_crm_records',v_crm,'moved_service_cases',v_cases,'merged',true);
+  'moved_crm_records',v_crm,'moved_service_cases',v_cases,'moved_consents',v_consents,'merged',true);
 end
 $merge$;
 revoke all on function public.hotel_merge_guest_profiles(uuid,uuid,text) from public,anon;
