@@ -23,6 +23,31 @@ function renderMonth(){
  chart.innerHTML=values.map((v,i)=>'<div class="chart-day" title="'+(i+1)+': '+money(v)+'"><div class="chart-bar" style="height:'+Math.max(v?3:1,Math.round(v/max*100))+'%"></div><span>'+((i===0||i===days-1||(i+1)%5===0)?i+1:"")+'</span></div>').join("");
  const total=values.reduce((a,b)=>a+b,0);$("[data-month-total]").textContent="Collected this month: "+money(total);$("[data-calendar-total]").textContent="Daily totals show recorded collections; blank days had no recorded collection.";
 }
+async function loadHotelOverview(restaurantId){
+ const name=$("[data-hotel-name]");
+ const fields=["[data-hotel-rooms]","[data-hotel-occupied]","[data-hotel-reserved]","[data-hotel-available]","[data-hotel-cleaning]","[data-hotel-maintenance]"];
+ fields.forEach(selector=>$(selector).textContent="—");
+ try{
+  const propertyResult=await client.from("hotel_properties").select("id,display_name").eq("restaurant_id",restaurantId).maybeSingle();
+  if(propertyResult.error)throw propertyResult.error;
+  const hotel=propertyResult.data;
+  if(!hotel){name.textContent="No hotel property configured";fields.forEach(selector=>$(selector).textContent="0");return;}
+  name.textContent=hotel.display_name||"Hotel property";
+  const roomsResult=await client.from("hotel_rooms").select("operational_status").eq("hotel_id",hotel.id);
+  if(roomsResult.error)throw roomsResult.error;
+  const rooms=roomsResult.data||[],count=status=>rooms.filter(room=>String(room.operational_status||"").toLowerCase()===status).length;
+  $("[data-hotel-rooms]").textContent=String(rooms.length);
+  $("[data-hotel-occupied]").textContent=String(count("occupied"));
+  $("[data-hotel-reserved]").textContent=String(count("reserved"));
+  $("[data-hotel-available]").textContent=String(count("available"));
+  $("[data-hotel-cleaning]").textContent=String(count("cleaning"));
+  $("[data-hotel-maintenance]").textContent=String(count("maintenance"));
+ }catch(error){
+  console.error("Hotel dashboard load failed",error);
+  name.textContent="Hotel overview unavailable";
+  fields.forEach(selector=>$(selector).textContent="—");
+ }
+}
 async function loadOverview(){
  if(busy)return;busy=true;notice("Loading live restaurant data…");
  try{
@@ -35,7 +60,7 @@ async function loadOverview(){
   if(!member){$("[data-restaurant-name]").textContent="No active restaurant linked";notice("Your account is connected, but no active restaurant membership was found. Open Master POS to complete restaurant setup.");return;}
   const restaurantResult=await client.from("restaurants").select("id,name,timezone,currency_code").eq("id",member.restaurant_id).single();
   if(restaurantResult.error)throw restaurantResult.error;
-  restaurant=restaurantResult.data;$("[data-restaurant-name]").textContent=restaurant.name;
+  restaurant=restaurantResult.data;$("[data-restaurant-name]").textContent=restaurant.name;await loadHotelOverview(restaurant.id);
   const now=new Date(),todayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate()),tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
   const monthStart=new Date(monthCursor.getFullYear(),monthCursor.getMonth(),1),monthEnd=new Date(monthCursor.getFullYear(),monthCursor.getMonth()+1,1);
   const [todayPayments,todayOrders,occupied,kots,monthPayments]=await Promise.all([
