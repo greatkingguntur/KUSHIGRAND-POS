@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(19);
 select has_table('public','hospitality_cash_drawer_sessions','Cash drawer sessions exist');
 select has_table('public','hospitality_cash_drawer_movements','Cash drawer movements exist');
 select has_function('public','open_hospitality_cash_drawer',array['uuid','text','bigint'],'Open drawer RPC exists');
@@ -19,6 +19,6 @@ select ok(has_function_privilege('authenticated','public.close_hospitality_cash_
 select ok(has_function_privilege('authenticated','public.get_hospitality_financial_report(uuid,timestamp with time zone,timestamp with time zone)','execute'),'Authenticated callers use role-gated report RPC');
 select ok(not has_table_privilege('anon','public.hospitality_cash_drawer_sessions','select'),'Anonymous users cannot read drawers');
 select ok(not has_table_privilege('anon','public.hospitality_cash_drawer_movements','select'),'Anonymous users cannot read movements');
-select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='hospitality_cash_drawer_one_open_per_name'),'Only one active session per drawer is enforced');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='hospitality_cash_drawer_one_open_per_restaurant'),'Only one active session per drawer is enforced');
 select * from finish();
 rollback;
