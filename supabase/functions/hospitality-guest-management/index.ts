@@ -29,7 +29,7 @@ Deno.serve(async(req:Request)=>{
  try{
   if(action==="list"){
    const search=String(body.search||"").trim().slice(0,100);
-   let query=admin.from("hospitality_guests").select("id,full_name,mobile_number,email,address,is_active,created_at,updated_at").eq("restaurant_id",restaurantId).eq("is_active",true).order("full_name").limit(200);
+   let query=admin.from("hospitality_guests").select("id,full_name,mobile_number,email,address,notes,is_active,created_at,updated_at").eq("restaurant_id",restaurantId).eq("is_active",true).order("full_name").limit(200);
    if(search)query=query.or("full_name.ilike.%"+search.replace(/[^a-zA-Z0-9@+ .-]/g," ")+"%,mobile_number.ilike.%"+search.replace(/[%_,]/g," ")+"%,email.ilike.%"+search.replace(/[%_,]/g," ")+"%");
    const {data,error}=await query;if(error)throw error;
    return json(200,{guests:data||[]});
@@ -39,10 +39,10 @@ Deno.serve(async(req:Request)=>{
    if(fullName.length<1||fullName.length>160||(mobile!==null&&(mobile.length<5||mobile.length>25||!/^[+0-9() .-]+$/.test(mobile)))||(email!==null&&(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))||(address!==null&&address.length>1000))return json(400,{error:"invalid_guest_fields"});
    const values={full_name:fullName,mobile_number:mobile,email,address,notes:typeof body.notes==="string"?body.notes.trim().slice(0,1000)||null:null,updated_by:identity.user.id};
    if(action==="create"){
-    const {data,error}=await admin.from("hospitality_guests").insert({...values,restaurant_id:restaurantId,created_by:identity.user.id}).select("id,full_name,mobile_number,email,address,is_active,created_at").single();
+    const {data,error}=await admin.from("hospitality_guests").insert({...values,restaurant_id:restaurantId,created_by:identity.user.id}).select("id,full_name,mobile_number,email,address,notes,is_active,created_at").single();
     if(error)throw error;return json(201,{guest:data});
    }
-   const {data,error}=await admin.from("hospitality_guests").update(values).eq("restaurant_id",restaurantId).eq("id",guestId).eq("is_active",true).select("id,full_name,mobile_number,email,address,is_active,updated_at").maybeSingle();
+   const {data,error}=await admin.from("hospitality_guests").update(values).eq("restaurant_id",restaurantId).eq("id",guestId).eq("is_active",true).select("id,full_name,mobile_number,email,address,notes,is_active,updated_at").maybeSingle();
    if(error)throw error;if(!data)return json(404,{error:"guest_not_found"});return json(200,{guest:data});
   }
   if(action==="deactivate"){

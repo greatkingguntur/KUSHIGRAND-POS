@@ -66,7 +66,7 @@ This tracker is the acceptance register for the 18 approved scope areas. Every a
 | ID | Atomic acceptance requirement | Status | Evidence / PR |
 |---|---|---|---|
 | GM-01 | Create guest profiles | IN PROGRESS | — |
-| GM-02 | Edit and deactivate guest profiles while retaining history | IN PROGRESS | — |
+| GM-02 | Edit and deactivate guest profiles while retaining history | IN PROGRESS | PR #487 adds editable, bounded guest notes to the existing create/update/list profile workflow; CI pending |
 | GM-03 | Store guest name and mobile number | IN PROGRESS | — |
 | GM-04 | Store guest email and address | IN PROGRESS | — |
 | GM-05 | Store identity-document references with restricted access | IN PROGRESS | — |
