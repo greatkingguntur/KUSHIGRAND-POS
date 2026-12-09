@@ -19,6 +19,14 @@ create table if not exists public.hotel_housekeeping_inspections (
     references public.hotel_rooms(hotel_id, id) on delete restrict
 );
 
+alter table public.hotel_room_operation_events
+  drop constraint if exists hotel_room_operation_events_event_type_check;
+alter table public.hotel_room_operation_events
+  add constraint hotel_room_operation_events_event_type_check
+  check (event_type in ('status_changed','housekeeping_changed','room_allocated',
+    'room_released','checked_in','checked_out','maintenance_started',
+    'maintenance_completed','housekeeping_inspection'));
+
 create index if not exists hotel_housekeeping_inspections_room_history_idx
   on public.hotel_housekeeping_inspections(hotel_id, room_id, inspected_at desc);
 create index if not exists hotel_housekeeping_inspections_task_history_idx
@@ -90,8 +98,8 @@ begin
     raise exception 'Complete the cleaning task before inspection' using errcode = '55000';
   end if;
   if p_result = 'passed' and exists (
-    select 1 from jsonb_array_elements(p_checklist) x
-     where coalesce(x->>'passed','false') <> 'true'
+    select 1 from jsonb_array_elements(p_checklist) as item(value)
+     where coalesce(value->>'passed','false') <> 'true'
   ) then
     raise exception 'A failed checklist item cannot receive a passing inspection'
       using errcode = '23514';
