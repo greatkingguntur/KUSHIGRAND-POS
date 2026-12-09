@@ -1,0 +1,17 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(12);
+select has_column('public','hospitality_guest_stays','tariff_paise_snapshot','Stay stores tariff snapshot');
+select has_column('public','hospitality_guest_stays','tariff_basis_snapshot','Stay stores tariff basis snapshot');
+select has_table('public','hospitality_reservation_deposits','Reservation deposit ledger exists');
+select has_column('public','hospitality_reservation_deposits','idempotency_key','Deposit ledger is idempotent');
+select has_function('public','record_hospitality_reservation_deposit',array['uuid','uuid','bigint','text','uuid','text','text'],'Deposit collection RPC exists');
+select has_function('public','apply_hospitality_reservation_deposit',array['uuid','uuid','uuid','bigint','text','uuid','text'],'Deposit application RPC exists');
+select has_function('public','add_hospitality_folio_extra_charge',array['uuid','uuid','text','text','numeric','bigint','uuid','text'],'Extra folio charge RPC exists');
+select has_function('public','post_hospitality_room_tariff',array['uuid','uuid','uuid'],'Room tariff posting RPC exists');
+select has_column('public','hospitality_folio_charges','idempotency_key','Folio charges support idempotency');
+select is((select relrowsecurity from pg_class where oid='public.hospitality_reservation_deposits'::regclass),true,'Deposit ledger has RLS enabled');
+select ok(has_function_privilege('authenticated','public.record_hospitality_reservation_deposit(uuid,uuid,bigint,text,uuid,text,text)','EXECUTE'),'Authenticated users invoke role-checked deposit RPC');
+select ok(not has_table_privilege('authenticated','public.hospitality_reservation_deposits','SELECT'),'Deposit ledger is not directly readable');
+select * from finish();
+rollback;
