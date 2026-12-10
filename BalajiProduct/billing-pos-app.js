@@ -69,9 +69,12 @@ function saveWebPrinter(){webPrinter.transport=$("[data-web-printer-transport]")
 async function connectQzPrinter(){
  if(!window.qz)throw new Error("Install QZ Tray on this Windows PC and keep it running. Then reload this page.");
  if(!qz.websocket.isActive())await qz.websocket.connect();
- const printers=await qz.printers.find();const wanted=webPrinter.name||printers[0];
- if(!wanted)throw new Error("No printer found. Install the thermal printer in Windows first.");
- const selected=await qz.printers.find(wanted);webPrinter.name=Array.isArray(selected)?selected[0]:selected;
+ const printers=await qz.printers.find();
+ if(!printers||!printers.length)throw new Error("No printer found. Install the thermal printer in Windows first.");
+ let wanted=printers.includes(webPrinter.name)?webPrinter.name:"";
+ if(!wanted){const choice=window.prompt("Available Windows printers:\\n"+printers.map((p,i)=>(i+1)+". "+p).join("\\n")+"\\n\\nEnter the exact printer name:",printers[0]);if(choice===null)throw new Error("Printer selection cancelled.");wanted=choice.trim();}
+ if(!printers.includes(wanted))throw new Error("Choose an exact printer name from the installed Windows printer list.");
+ webPrinter.name=wanted;
  if(!webPrinter.name)throw new Error("Select an installed Windows printer.");
  localStorage.setItem("funtastik_web_printer_name",webPrinter.name);printerStatus("Connected to Windows printer: "+webPrinter.name);
 }
