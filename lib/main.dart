@@ -521,13 +521,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
                             ),
                           ),
                           const SizedBox(height: 18),
-                          if (posAppMode != 'main')
-                            TextButton(
-                              onPressed: submitting ? null : () => setState(() {
-                                adminLogin = false; showPin = false; pin.clear(); error = null;
-                              }),
-                              child: const Text('Staff Login'),
-                            ),
+                          TextButton(
+                            onPressed: submitting ? null : () => setState(() {
+                              adminLogin = false; showPin = false; pin.clear(); error = null;
+                            }),
+                            child: const Text('Staff Login'),
+                          ),
                           const SizedBox(height: 12),
                           const Text('Your Google account securely connects your Funtastik workspace.',
                             textAlign: TextAlign.center,
