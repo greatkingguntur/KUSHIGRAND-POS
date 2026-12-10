@@ -413,6 +413,15 @@ class _DiningTablesPageState extends State<DiningTablesPage> with SingleTickerPr
           Row(children: [
             Icon(table['shape'] == 'round' ? Icons.circle_outlined : Icons.table_restaurant, color: color, size: compact ? 18 : 22),
             const Spacer(),
+            if (canManage) IconButton(
+              tooltip: 'Delete table',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              color: Theme.of(context).colorScheme.error,
+              onPressed: () => deleteTable(table),
+              icon: const Icon(Icons.delete_outline, size: 20),
+            ),
             if (canManage) PopupMenuButton<String>(
               padding: EdgeInsets.zero,
               onSelected: (value) async {
