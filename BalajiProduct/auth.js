@@ -29,6 +29,44 @@
     window.location.replace(destination.href);
   }
 
+  document.querySelectorAll("[data-staff-login]").forEach(form => {
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!client) return showMessage(form.closest("section"), "Account services are not configured.");
+      const button = form.querySelector('button[type="submit"]');
+      const values = Object.fromEntries(new FormData(form).entries());
+      button.disabled = true;
+      button.textContent = "Signing in…";
+      showMessage(form.closest("section"), "");
+      try {
+        const { data, error } = await client.auth.signInWithPassword({
+          email: String(values.email || "").trim().toLowerCase(),
+          password: String(values.password || "")
+        });
+        if (error) throw error;
+        const { data: memberships, error: membershipError } = await client
+          .from("restaurant_memberships")
+          .select("role,status")
+          .eq("user_id", data.user.id)
+          .eq("status", "active");
+        if (membershipError) throw membershipError;
+        const roles = (memberships || []).map(row => String(row.role || "").toLowerCase());
+        const role = roles.includes("owner") ? "owner" : roles.includes("manager") ? "manager" :
+          roles.includes("cashier") ? "cashier" : roles.includes("server") || roles.includes("waiter") ? "server" :
+          roles.includes("kitchen") ? "kitchen" : "";
+        const destination = role === "cashier" ? "billing-pos.html" :
+          role === "server" ? "waiter-pos.html" : role === "kitchen" ? "kitchen-pos.html" : "dashboard.html";
+        if (!role) throw new Error("This account has no active Funtastik restaurant staff access. Ask the owner to invite you.");
+        window.location.replace(destination);
+      } catch (error) {
+        showMessage(form.closest("section"), friendly(error));
+      } finally {
+        button.disabled = false;
+        button.textContent = "Sign in as Staff";
+      }
+    });
+  });
+
   document.querySelectorAll("[data-google-auth]").forEach(button => {
     button.addEventListener("click", async () => {
       const host = button.closest("section") || button.parentElement;
