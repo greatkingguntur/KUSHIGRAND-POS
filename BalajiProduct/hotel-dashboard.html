@@ -98,20 +98,20 @@
  async function load(){
   if(!client)throw Error("Supabase configuration unavailable.");
   const session=await client.auth.getSession();if(session.error)throw session.error;if(!session.data.session){location.replace("login.html");return;}
-  const user=session.data.session.user;$("[data-user-label]").textContent=user.user_metadata?.full_name||user.email||"Hotel staff";
+  const user=session.data.session.user;document.querySelector("[data-user-label]").textContent=user.user_metadata?.full_name||user.email||"Hotel staff";
   const memberships=await client.from("restaurant_memberships").select("restaurant_id,role,status").eq("user_id",user.id).eq("status","active");if(memberships.error)throw memberships.error;
   const allowed=(memberships.data||[]).filter(m=>["owner","manager"].includes(m.role));if(!allowed.length)throw Error("An active hotel owner or manager membership is required.");
   const properties=await client.from("hotel_properties").select("*").in("restaurant_id",allowed.map(m=>m.restaurant_id)).order("created_at");if(properties.error)throw properties.error;if(!properties.data?.length)throw Error("No hotel property is configured. Set up the property in Hotel Master POS.");
-  hotel=properties.data[0];$("[data-property-name]").textContent=hotel.display_name||"Hotel workspace";$("[data-property-subtitle]").textContent="Live property dashboard";
+  hotel=properties.data[0];document.querySelector("[data-property-name]").textContent=hotel.display_name||"Hotel workspace";document.querySelector("[data-property-subtitle]").textContent="Live property dashboard";
   const query=async(table,columns="*")=>{const result=await client.from(table).select(columns).eq("hotel_id",hotel.id);if(result.error)throw result.error;return result.data||[]};
   [rooms,floors,types,reservations,guests,events]=await Promise.all([
    query("hotel_rooms"),query("hotel_floors"),query("hotel_room_types"),query("hotel_reservations"),query("hotel_guests","id,full_name"),query("hotel_room_operation_events")
   ]);
   reservations=reservations.filter(r=>["pending","confirmed","checked_in"].includes(r.status));
   events.sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
-  render();notice.textContent="Live hotel data connected for "+hotel.display_name+".";
+  const selectedFloor=$("floorFilter").value;$("floorFilter").innerHTML='<option value="all">All floors</option>'+floors.slice().sort((a,b)=>a.floor_number-b.floor_number).map(f=>'<option value="'+esc(f.floor_number)+'">'+esc(f.name||("Floor "+f.floor_number))+'</option>').join("");$("floorFilter").value=selectedFloor==="all"?"all":selectedFloor;render();notice.textContent="Live hotel data connected for "+hotel.display_name+".";
  }
- function tick(){$("[data-clock]").textContent=new Intl.DateTimeFormat("en-IN",{hour:"2-digit",minute:"2-digit"}).format(new Date())}
+ function tick(){document.querySelector("[data-clock]").textContent=new Intl.DateTimeFormat("en-IN",{hour:"2-digit",minute:"2-digit"}).format(new Date())}
  tick();setInterval(tick,30000);
  $("refreshPreview").addEventListener("click",()=>load().catch(e=>{notice.textContent=e.message}));
  $("showLegend").addEventListener("click",()=>{ $("statusLegend").scrollIntoView({behavior:"smooth",block:"center"});notice.textContent="Room status guide: green available, blue occupied, purple reserved, amber cleaning, red maintenance, grey blocked."});
