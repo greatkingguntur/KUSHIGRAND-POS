@@ -125,7 +125,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed &&
         session == null &&
         sb.Supabase.instance.client.auth.currentUser != null) {
-      _completeCloudOwnerSignIn();
+      final provider = sb.Supabase.instance.client.auth.currentUser?.appMetadata['provider']?.toString();
+      _completeCloudSignIn(googleOwnerFlow: provider == 'google');
     }
   }
 
@@ -164,8 +165,6 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       if (mounted) setState(() { submitting = false; error = e.toString(); });
     }
   }
-
-  String? get _requiredStaffRole => switch (posAppMode) { 'billing' => 'cashier', 'server' => 'server', 'kitchen' => 'kitchen', _ => null };
 
   String? get _requiredStaffRole => switch (posAppMode) {
     'billing' => 'cashier',
@@ -219,14 +218,6 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       await sb.Supabase.instance.client.auth.signOut();
       if (mounted) setState(() { error = e.toString(); submitting = false; });
     }
-  }
-
-  void _continueToPin() {
-    if (name.text.trim().isEmpty) {
-      setState(() => error = 'Enter your staff name to continue.');
-      return;
-    }
-    setState(() { showPin = true; error = null; });
   }
 
   Future<void> _submit() async => _signInWithEmail();
