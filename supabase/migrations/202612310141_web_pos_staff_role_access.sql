@@ -61,7 +61,7 @@ grant execute on function public.restaurant_has_app_entitlement(uuid,text) to au
 -- Cashiers may see their own tender records for reconciliation. Only owners
 -- and managers can read the restaurant-wide payment ledger.
 alter table public.payment_transactions enable row level security;
-do $
+do $$
 declare p record;
 begin
  for p in select policyname from pg_policies where schemaname='public' and tablename='payment_transactions'
