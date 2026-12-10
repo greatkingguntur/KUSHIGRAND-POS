@@ -28,7 +28,6 @@ import 'pages/cloud_terminal_pairing_page.dart';
 import 'services/cloud_sync_runtime.dart';
 import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
-import 'services/terminal_connection_settings.dart';
 import 'services/cloud_owner_auth_service.dart';
 
 const String posAppMode = String.fromEnvironment('POS_APP', defaultValue: 'main');
@@ -173,12 +172,14 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       _completeCloudSignIn(googleOwnerFlow: provider == 'google');
       return;
     }
-    if (mounted) setState(() {
-      loading = false;
-      adminLogin = true;
-      standaloneBilling = false;
-      setup = false;
-    });
+    if (mounted) {
+      setState(() {
+        loading = false;
+        adminLogin = true;
+        standaloneBilling = false;
+        setup = false;
+      });
+    }
   }
 
   Future<void> _signInWithEmail() async {
