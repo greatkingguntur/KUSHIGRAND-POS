@@ -1,6 +1,7 @@
 name: Web POS CI
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "web/pos/**"
