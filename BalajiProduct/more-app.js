@@ -18,7 +18,7 @@ async function loadProfile(){
  for(const k of ["phone","email","address","business_type","gstin","gst_treatment","tax_mode"])$("[name="+k+"]").value=p[k]||({business_type:"full_service",gst_treatment:"not_registered",tax_mode:"exclusive"}[k]||"");
  const {data:s,error:se}=await client.from("web_pos_settings").select("*").eq("restaurant_id",restaurantId).maybeSingle();
  if(se)throw se;
- const v=s||{};$("[name=receipt_footer]").value=v.receipt_footer||"";$("[name=timezone]").value=v.timezone||"Asia/Kolkata";$("[name=default_order_type]").value=v.default_order_type||"dine_in";$("[name=require_table_for_dine_in]").checked=v.require_table_for_dine_in!==false;
+ const v=s||{};$("[name=receipt_footer]").value=v.receipt_footer||"";$("[name=printer_name]").value=v.printer_name||"";$("[name=receipt_paper_width]").value=v.receipt_paper_width||"80mm";$("[name=auto_print_receipt]").checked=v.auto_print_receipt===true;$("[name=print_receipt_logo]").checked=v.print_receipt_logo!==false;$("[name=timezone]").value=v.timezone||"Asia/Kolkata";$("[name=default_order_type]").value=v.default_order_type||"dine_in";$("[name=require_table_for_dine_in]").checked=v.require_table_for_dine_in!==false;
 }
 async function loadInventory(){
  const [ir,mr,rr]=await Promise.all([
@@ -46,7 +46,7 @@ async function saveProfile(e){
 async function saveSettings(e){
  e.preventDefault();if(!canManage())throw Error("Only owners and managers can update POS settings.");
  const f=new FormData(e.currentTarget),user=(await client.auth.getUser()).data.user;
- const row={restaurant_id:restaurantId,receipt_footer:String(f.get("receipt_footer")||"").trim(),timezone:f.get("timezone"),default_order_type:f.get("default_order_type"),require_table_for_dine_in:f.get("require_table_for_dine_in")==="on",updated_by:user.id,updated_at:new Date().toISOString()};
+ const row={restaurant_id:restaurantId,receipt_footer:String(f.get("receipt_footer")||"").trim(),printer_name:String(f.get("printer_name")||"").trim(),receipt_paper_width:f.get("receipt_paper_width"),auto_print_receipt:f.get("auto_print_receipt")==="on",print_receipt_logo:f.get("print_receipt_logo")==="on",timezone:f.get("timezone"),default_order_type:f.get("default_order_type"),require_table_for_dine_in:f.get("require_table_for_dine_in")==="on",updated_by:user.id,updated_at:new Date().toISOString()};
  const {error}=await client.from("web_pos_settings").upsert(row,{onConflict:"restaurant_id"});if(error)throw error;say("POS settings saved.");
 }
 async function addIngredient(e){
