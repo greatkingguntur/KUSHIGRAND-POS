@@ -40,10 +40,20 @@ alter table public.hotel_maintenance_work_orders
   add column if not exists resolution_code text
     check (resolution_code is null or resolution_code in ('repaired','replaced','adjusted','no_fault_found','deferred','other'));
 
-alter table public.hotel_maintenance_work_orders
-  add constraint hotel_maintenance_work_order_asset_fk
-  foreign key (hotel_id,asset_id) references public.hotel_maintenance_assets(hotel_id,id)
-  on delete set null (asset_id);
+do $constraint$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conname = 'hotel_maintenance_work_order_asset_fk'
+       and conrelid = 'public.hotel_maintenance_work_orders'::regclass
+  ) then
+    alter table public.hotel_maintenance_work_orders
+      add constraint hotel_maintenance_work_order_asset_fk
+      foreign key (hotel_id,asset_id) references public.hotel_maintenance_assets(hotel_id,id)
+      on delete set null (asset_id);
+  end if;
+end;
+$constraint$;
 
 create table if not exists public.hotel_maintenance_requests (
   id uuid primary key default gen_random_uuid(),
@@ -72,10 +82,20 @@ create table if not exists public.hotel_maintenance_requests (
   foreign key (hotel_id,asset_id) references public.hotel_maintenance_assets(hotel_id,id) on delete set null (asset_id)
 );
 
-alter table public.hotel_maintenance_requests
-  add constraint hotel_maintenance_request_work_order_fk
-  foreign key (hotel_id,work_order_id) references public.hotel_maintenance_work_orders(hotel_id,id)
-  on delete set null (work_order_id);
+do $constraint$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conname = 'hotel_maintenance_request_work_order_fk'
+       and conrelid = 'public.hotel_maintenance_requests'::regclass
+  ) then
+    alter table public.hotel_maintenance_requests
+      add constraint hotel_maintenance_request_work_order_fk
+      foreign key (hotel_id,work_order_id) references public.hotel_maintenance_work_orders(hotel_id,id)
+      on delete set null (work_order_id);
+  end if;
+end;
+$constraint$;
 
 create table if not exists public.hotel_maintenance_technician_assignments (
   id uuid primary key default gen_random_uuid(),
