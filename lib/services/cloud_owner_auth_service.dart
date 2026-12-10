@@ -61,10 +61,9 @@ class CloudOwnerAuthService {
     if (memberships.isNotEmpty) {
       final normalized = memberships.map((m) => Map<String, dynamic>.from(m)).toList();
       if (requiredRole != null) {
-        selected = normalized.where((m) {
-          final candidate = _normalizeRole(m['role']?.toString());
-          return candidate == requiredRole;
-        }).firstOrNull;
+        final matches = normalized.where((m) =>
+            _normalizeRole(m['role']?.toString()) == requiredRole).toList();
+        selected = matches.isEmpty ? null : matches.first;
         if (selected == null) {
           final available = normalized.map((m) => _normalizeRole(m['role']?.toString())).toSet();
           throw AuthException(available.isEmpty
@@ -73,10 +72,11 @@ class CloudOwnerAuthService {
         }
         role = requiredRole;
       } else if (googleOwnerFlow) {
-        selected = normalized.where((m) {
+        final matches = normalized.where((m) {
           final candidate = _normalizeRole(m['role']?.toString());
           return candidate == 'owner' || candidate == 'manager';
-        }).firstOrNull;
+        }).toList();
+        selected = matches.isEmpty ? null : matches.first;
         if (selected != null) {
           role = _normalizeRole(selected['role']?.toString());
         } else {
