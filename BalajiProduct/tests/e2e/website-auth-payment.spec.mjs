@@ -59,6 +59,15 @@ test("login uses Google OAuth and does not require email/password fields", async
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect.poll(() => page.evaluate(() => window.__mockState.oauthCalls)).toBe(1);
 });
+test("staff login is separate from owner Google sign-in", async ({ page }) => {
+  await mockSupabaseCdn(page); await page.goto("/BalajiProduct/login.html");
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  await expect(page.locator("[data-staff-login]")).toBeVisible();
+  await expect(page.locator("[data-staff-login] input[name=email]")).toHaveAttribute("type", "email");
+  await expect(page.locator("[data-staff-login] input[name=password]")).toHaveAttribute("type", "password");
+  await expect(page.getByRole("button", { name: "Sign in as Staff" })).toBeVisible();
+  await expect(page.getByText(/created by your restaurant owner/i)).toBeVisible();
+});
 test("an existing Google session is routed directly to the dashboard", async ({ page }) => {
   await mockSupabaseCdn(page); await page.addInitScript(() => localStorage.setItem("mock-auth-session", "1"));
   await page.goto("/BalajiProduct/login.html"); await expect(page).toHaveURL(/dashboard\.html$/);
