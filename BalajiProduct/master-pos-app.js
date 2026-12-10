@@ -33,13 +33,31 @@ function render(){
 async function save(query,success){message("Saving…");const {error}=await query;if(error){message(error.message,true);return false;}message(success);await load();return true;}
 async function remove(table,id,label){if(!window.confirm("Delete this "+label.toLowerCase()+"?"))return;await save(client.from(table).delete().eq("restaurant_id",restaurantId).eq("id",id),label+" deleted.");}
 async function loadAdminLists(){
- const [inv,dev]=await Promise.all([
+ const staff=$("[data-staff-list]"),devices=$("[data-device-list]");
+ staff.innerHTML='<p class="muted">Loading staff invitations…</p>';
+ devices.innerHTML='<p class="muted">Loading registered terminals…</p>';
+ const [inv,dev]=await Promise.allSettled([
   client.functions.invoke("invite-staff",{body:{action:"list",restaurant_id:restaurantId}}),
   client.from("pos_devices").select("id,display_name,app_role,platform,status,last_seen_at,created_at").eq("restaurant_id",restaurantId).order("created_at",{ascending:false}).limit(50)
  ]);
- const staff=$("[data-staff-list]"),devices=$("[data-device-list]");
- staff.innerHTML=inv.error||inv.data?.error?'<p class="muted">Staff invitations are unavailable.</p>':(inv.data?.invitations||[]).map(x=>'<div class="master-row"><span><strong>'+esc(x.email)+'</strong><small>'+esc(x.role)+' · '+esc(x.status)+' · expires '+new Date(x.expires_at).toLocaleDateString('en-IN')+'</small></span></div>').join("")||'<p class="muted">No staff invitations yet.</p>';
- devices.innerHTML=dev.error?'<p class="muted">Terminal list is unavailable.</p>':(dev.data||[]).map(x=>'<div class="master-row"><span><strong>'+esc(x.display_name)+'</strong><small>'+esc(x.app_role)+' · '+esc(x.platform)+' · '+esc(x.status)+'</small></span>'+(x.status==="pending"?'<button type="button" data-activate-device="'+x.id+'">Activate</button>':x.status==="active"?'<button type="button" data-issue-token="'+x.id+'">Issue token</button>':'')+'</div>').join("")||'<p class="muted">No terminals registered yet.</p>';
+ if(inv.status==="rejected"){
+  staff.innerHTML='<p class="muted">Invitation service request failed: '+esc(inv.reason?.message||String(inv.reason))+'</p>';
+ }else if(inv.value.error||inv.value.data?.error){
+  const err=inv.value.error;
+  const detail=inv.value.data?.message||inv.value.data?.error||err?.message||"Unknown service error";
+  staff.innerHTML='<p class="muted">Invitation service unavailable: '+esc(detail)+'. Confirm the invite-staff Edge Function is deployed and its secrets are configured.</p>';
+ }else{
+  const invitations=inv.value.data?.invitations||[];
+  staff.innerHTML=invitations.map(x=>'<div class="master-row"><span><strong>'+esc(x.email)+'</strong><small>'+esc(x.role)+' · '+esc(x.status)+' · expires '+new Date(x.expires_at).toLocaleDateString('en-IN')+'</small></span></div>').join("")||'<p class="muted">No invitations yet. Use the form above to invite your first team member.</p>';
+ }
+ if(dev.status==="rejected"){
+  devices.innerHTML='<p class="muted">Terminal list request failed: '+esc(dev.reason?.message||String(dev.reason))+'</p>';
+ }else if(dev.value.error){
+  devices.innerHTML='<p class="muted">Could not load terminals: '+esc(dev.value.error.message||"Database request failed")+'. Check owner/manager membership and POS device read access.</p>';
+ }else{
+  const terminals=dev.value.data||[];
+  devices.innerHTML=terminals.map(x=>'<div class="master-row"><span><strong>'+esc(x.display_name)+'</strong><small>'+esc(x.app_role)+' · '+esc(x.platform)+' · '+esc(x.status)+'</small></span>'+(x.status==="pending"?'<button type="button" data-activate-device="'+x.id+'">Activate</button>':x.status==="active"?'<button type="button" data-issue-token="'+x.id+'">Issue token</button>':'')+'</div>').join("")||'<p class="muted">No terminals registered yet. Register a browser or Android terminal using the form above.</p>';
+ }
  root.querySelectorAll("[data-activate-device]").forEach(b=>b.onclick=async()=>{message("Activating terminal…");const {data,error}=await client.rpc("activate_pos_device",{p_restaurant_id:restaurantId,p_device_id:b.dataset.activateDevice});if(error||data!==true){message(error?.message||"Terminal could not be activated.",true);return;}message("Terminal activated.");await loadAdminLists();});
  root.querySelectorAll("[data-issue-token]").forEach(b=>b.onclick=async()=>{message("Creating one-time terminal credential…");const {data,error}=await client.functions.invoke("manage-device-credential",{body:{action:"issue",restaurant_id:restaurantId,device_id:b.dataset.issueToken}});if(error||!data?.token){message(data?.error||error?.message||"Credential could not be issued.",true);return;}window.prompt("Copy this terminal token now. It will not be shown again:",data.token);message("Credential issued. Store it securely; it is displayed only once.");});
 }
