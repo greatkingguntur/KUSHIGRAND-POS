@@ -95,3 +95,63 @@ header .brand > .brand-text {
   .hotel-brand .hotel-logo { width: 150px; height: 46px; flex-basis: 150px; }
   .qr-brand-logo { width: 124px; height: 42px; }
 }
+
+
+/* Brand ownership tagline displayed directly beneath the Funtastik logo. */
+header .brand,
+header .brand-text,
+.dash-header .brand-text,
+.topbar .brand,
+.hotel-topbar .hotel-logo,
+.hotel-brand .hotel-logo {
+  position: relative;
+  height: 72px;
+  background-position: center top;
+  background-size: 100% calc(100% - 16px);
+}
+header .brand::after,
+header .brand-text::after,
+.dash-header .brand-text::after,
+.topbar .brand::after,
+.hotel-topbar .hotel-logo::after,
+.hotel-brand .hotel-logo::after {
+  content: "A Product of BALAJI";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: block;
+  color: #d5dce8;
+  font-family: Arial, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 13px;
+  letter-spacing: .65px;
+  text-align: center;
+  text-transform: none;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0,0,0,.35);
+}
+header .brand > .brand-text::after { content: none; }
+.hotel-brand .hotel-logo::after,
+.hotel-topbar .hotel-logo::after { font-size: 9px; letter-spacing: .55px; }
+@media (max-width: 560px) {
+  header .brand,
+  header .brand-text,
+  .dash-header .brand-text,
+  .topbar .brand,
+  .hotel-topbar .hotel-logo,
+  .hotel-brand .hotel-logo {
+    height: 62px;
+    background-size: 100% calc(100% - 15px);
+  }
+  header .brand::after,
+  header .brand-text::after,
+  .dash-header .brand-text::after,
+  .topbar .brand::after,
+  .hotel-topbar .hotel-logo::after,
+  .hotel-brand .hotel-logo::after {
+    font-size: 9px;
+    line-height: 12px;
+  }
+}
