@@ -49,7 +49,14 @@ class CloudOwnerAuthService {
       throw const AuthException('Your account email must be verified before continuing.');
     }
 
-    final response = await client.functions.invoke('restaurant-dashboard');
+    final response = await client.functions
+        .invoke('restaurant-dashboard')
+        .timeout(
+          const Duration(seconds: 25),
+          onTimeout: () => throw const AuthException(
+            'Google sign-in succeeded, but loading your workspace timed out. Check your connection and try again.',
+          ),
+        );
     if (response.status < 200 || response.status >= 300) {
       final body = response.data;
       final reason = body is Map ? body['error']?.toString() : null;
