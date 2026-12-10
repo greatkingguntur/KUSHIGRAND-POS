@@ -30,6 +30,9 @@ import 'services/cloud_sync_runtime.dart';
 import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
 import 'services/cloud_owner_auth_service.dart';
+import 'services/cloud_pos_device_enrollment_service.dart';
+import 'services/cloud_owner_onboarding_service.dart';
+import 'services/cloud_terminal_secure_store.dart';
 
 const String posAppMode = String.fromEnvironment('POS_APP', defaultValue: 'main');
 
@@ -148,12 +151,93 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _ensureMasterCloudEnrollment(AuthSession actor) async {
+    if (posAppMode != 'main' ||
+        (!actor.isOwner && actor.user.role != 'manager')) return;
+
+    const cloudUrl = String.fromEnvironment(
+      'SUPABASE_URL',
+      defaultValue: 'https://fviuwzfjaajlcpmucoct.supabase.co',
+    );
+    const cloudKey = String.fromEnvironment(
+      'SUPABASE_PUBLISHABLE_KEY',
+      defaultValue: 'sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB5',
+    );
+    if (cloudUrl.isEmpty || cloudKey.isEmpty) return;
+
+    final store = CloudTerminalSecureStore();
+    // Do not register a second Master terminal on every login. A stored
+    // credential is the stable installation identity; owners can re-enroll
+    // explicitly if the server has revoked it.
+    if (await store.readDeviceCredential() != null) return;
+
+    final authSession = sb.Supabase.instance.client.auth.currentSession;
+    final user = sb.Supabase.instance.client.auth.currentUser;
+    if (authSession == null || user == null || user.email == null) return;
+
+    final ownerSession = CloudOwnerSession(
+      accessToken: authSession.accessToken,
+      refreshToken: authSession.refreshToken,
+      userId: user.id,
+      email: user.email!,
+      expiresAt: null,
+    );
+    final api = CloudPosDeviceEnrollmentService(
+      supabaseUrl: Uri.parse(cloudUrl),
+      publishableKey: cloudKey,
+    );
+    try {
+      final memberships = await sb.Supabase.instance.client
+          .from('restaurant_memberships')
+          .select('restaurant_id, restaurants!inner(status)')
+          .eq('user_id', user.id)
+          .eq('status', 'active')
+          .eq('restaurants.status', 'active')
+          .limit(2);
+      if (memberships.length != 1) return;
+      final restaurantId = memberships.single['restaurant_id'] as String;
+      final deviceId = await api.registerDevice(
+        session: ownerSession,
+        restaurantId: restaurantId,
+        displayName: 'Master POS - Android',
+        appRole: 'master',
+        platform: 'android',
+      );
+      final activated = await api.activateDevice(
+        session: ownerSession,
+        restaurantId: restaurantId,
+        deviceId: deviceId,
+      );
+      if (!activated) {
+        throw StateError('Master terminal activation was not approved.');
+      }
+      final credential = await api.issueCredential(
+        session: ownerSession,
+        restaurantId: restaurantId,
+        deviceId: deviceId,
+      );
+      await store.saveDeviceCredential(
+        restaurantId: restaurantId,
+        deviceId: deviceId,
+        token: credential.token,
+        tokenVersion: credential.tokenVersion,
+      );
+      await CloudSyncRuntime.instance.syncNow();
+    } catch (error) {
+      // Cloud enrollment must never prevent an otherwise valid POS login.
+      debugPrint('Master cloud enrollment was not completed: $error');
+    } finally {
+      api.close();
+    }
+  }
+
   Future<void> _completeCloudSignIn({required bool googleOwnerFlow}) async {
     if (!mounted || _completingCloudSignIn) return;
     _completingCloudSignIn = true;
     setState(() { submitting = true; error = null; });
     try {
       final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(googleOwnerFlow: googleOwnerFlow, requiredRole: googleOwnerFlow ? null : _requiredStaffRole);
+      await _ensureMasterCloudEnrollment(cloud);
       if (mounted) {
         setState(() {
           session = cloud;
