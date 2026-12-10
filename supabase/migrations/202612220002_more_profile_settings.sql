@@ -9,6 +9,8 @@ create table if not exists public.web_pos_restaurant_profiles (
  tax_mode text not null default 'exclusive' check(tax_mode in ('inclusive','exclusive')),
  updated_by uuid not null default auth.uid() references auth.users(id),updated_at timestamptz not null default now()
 );
+alter table public.web_pos_restaurant_profiles
+ add column if not exists updated_by uuid default auth.uid() references auth.users(id);
 alter table public.web_pos_restaurant_profiles enable row level security;
 revoke all on public.web_pos_restaurant_profiles from anon;
 grant select,insert,update on public.web_pos_restaurant_profiles to authenticated;
@@ -25,6 +27,8 @@ create table if not exists public.web_pos_settings (
  require_table_for_dine_in boolean not null default true,
  updated_by uuid not null default auth.uid() references auth.users(id),updated_at timestamptz not null default now()
 );
+alter table public.web_pos_settings
+ add column if not exists updated_by uuid default auth.uid() references auth.users(id);
 alter table public.web_pos_settings enable row level security;
 revoke all on public.web_pos_settings from anon;
 grant select,insert,update on public.web_pos_settings to authenticated;
