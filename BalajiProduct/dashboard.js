@@ -75,6 +75,13 @@ async function loadOverview(){
   const memberships=await client.from("restaurant_memberships").select("restaurant_id,role").eq("user_id",user.id).eq("status","active");
   if(memberships.error)throw memberships.error;
   const member=memberships.data?.[0];
+  if(member && !["owner","manager"].includes(String(member.role||"").toLowerCase())){
+   const role=String(member.role||"").toLowerCase();
+   const target=role==="cashier"?"billing-pos.html":role==="server"||role==="waiter"?"waiter-pos.html":role==="kitchen"?"kitchen-pos.html":"login.html";
+   notice("Sales dashboards are restricted to restaurant owners and managers. Opening your assigned POS workspace.");
+   window.location.replace(target);
+   return;
+  }
   if(!member){$("[data-restaurant-name]").textContent="No active restaurant linked";notice("Your account is connected, but no active restaurant membership was found. Open Master POS to complete restaurant setup.");return;}
   const restaurantResult=await client.from("restaurants").select("id,name,timezone,currency_code").eq("id",member.restaurant_id).single();
   if(restaurantResult.error)throw restaurantResult.error;
