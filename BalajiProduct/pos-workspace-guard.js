@@ -7,6 +7,7 @@ const workspace=root.dataset.posWorkspace;
 const notice=root.querySelector("[data-workspace-access-message]");
 const content=root.querySelector("[data-workspace-content]");
 const allowed={
+ account:["master","billing","waiter","kitchen","dashboard"],
  owner:["master","billing","waiter","kitchen","dashboard"],
  manager:["master","billing","waiter","kitchen","dashboard"],
  cashier:["billing"],
@@ -41,7 +42,15 @@ async function start(){
   .select("restaurant_id,role,restaurants(name)")
   .eq("user_id",data.session.user.id).eq("status","active");
  if(membershipError){deny("We could not verify your restaurant permissions. Please sign in again.");return;}
- if(!memberships?.length){deny("No active restaurant membership was found. Ask your restaurant owner to invite you.");return;}
+ if(!memberships?.length){
+  root.dataset.membershipRole="account";
+  root.dataset.restaurantId="";
+  root.dataset.restaurantName="";
+  const roleNode=root.querySelector("[data-workspace-role]");if(roleNode)roleNode.textContent="Signed-in account";
+  const name=root.querySelector("[data-workspace-restaurant]");if(name)name.textContent="Signed-in account";
+  const plan=root.querySelector("[data-workspace-plan]");if(plan)plan.textContent="Free access";
+  showWorkspace();return;
+ }
  if(memberships.length>1){
   const owners=memberships.filter(m=>["owner","manager"].includes(String(m.role||"").toLowerCase()));
   if(owners.length!==1){deny("This account has multiple restaurant memberships. Ask your owner to select the correct workspace.");return;}
