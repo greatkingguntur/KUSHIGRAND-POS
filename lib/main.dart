@@ -111,7 +111,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       if (event.event == sb.AuthChangeEvent.signedIn && event.session != null) {
         // Do not gate this on the button's loading flag. Supabase can emit
         // signedIn before startGoogleSignIn() finishes returning to this page.
-        _completeCloudSignIn(googleOwnerFlow: true);
+        final provider = event.session!.user.appMetadata['provider']?.toString();
+        _completeCloudSignIn(googleOwnerFlow: provider == 'google');
       }
     });
     _load();
@@ -444,6 +445,69 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 }
 
+class AccountWorkspacePage extends StatelessWidget {
+  const AccountWorkspacePage({
+    super.key,
+    required this.displayName,
+    required this.onSignOut,
+  });
+
+  final String displayName;
+  final VoidCallback onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Funtastik Account'),
+        actions: [
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: onSignOut,
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.verified_user_outlined, size: 58),
+                    const SizedBox(height: 18),
+                    Text('Welcome, $displayName',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      )),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Your Google account is connected. There is no active restaurant workspace linked to this account yet. You can continue using your Funtastik account; ask your restaurant owner to invite this email or finish workspace setup on Funtastik Web POS.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 22),
+                    OutlinedButton.icon(
+                      onPressed: onSignOut,
+                      icon: const Icon(Icons.logout),
+                      label: const Text('Sign out'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class PosShell extends StatefulWidget {
   const PosShell({super.key, required this.session, required this.onSignOut, this.standaloneBilling = false});
   final AuthSession session;
@@ -525,6 +589,12 @@ class _PosShellState extends State<PosShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.session.user.role == 'account') {
+      return AccountWorkspacePage(
+        displayName: widget.session.user.displayName,
+        onSignOut: widget.onSignOut,
+      );
+    }
     if (posAppMode == 'server') return _buildServerShell(context);
     if (posAppMode == 'billing') {
       final standaloneOwner = widget.standaloneBilling && widget.session.isOwner;
