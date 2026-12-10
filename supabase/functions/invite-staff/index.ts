@@ -45,8 +45,8 @@ Deno.serve(async (request: Request) => {
   const { data: membership } = await admin.from("restaurant_memberships")
     .select("role").eq("restaurant_id", restaurantId).eq("user_id", auth.user.id)
     .eq("status", "active").maybeSingle();
-  if (!membership || membership.role !== "owner") {
-    return json(403, { error: "restaurant_owner_required" });
+  if (!membership || !["owner", "manager"].includes(String(membership.role).toLowerCase())) {
+    return json(403, { error: "restaurant_owner_or_manager_required" });
   }
   const { data: restaurant } = await admin.from("restaurants").select("id,status")
     .eq("id", restaurantId).eq("status", "active").maybeSingle();
