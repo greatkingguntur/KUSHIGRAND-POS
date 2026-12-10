@@ -119,14 +119,36 @@ root.addEventListener("click",async e=>{
  }catch(err){say(err.message||"Could not update or delete this record.",true);}
 });
 function bind(form,fn){$(form).addEventListener("submit",async e=>{try{await fn(e);}catch(err){say(err.message||"Could not save changes.",true);}});}
+function formatSubscriptionDate(value){
+ if(!value)return "Not recorded";
+ const date=new Date(value);
+ return Number.isNaN(date.getTime())?"Not recorded":date.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
+}
+async function loadSubscription(){
+ const plan=$("[data-subscription-plan]"),status=$("[data-subscription-status]"),days=$("[data-subscription-days]"),activated=$("[data-subscription-activated]"),code=$("[data-subscription-code]"),type=$("[data-subscription-type]"),expiry=$("[data-subscription-expiry]"),note=$("[data-subscription-message]");
+ if(!plan)return;
+ plan.textContent="Loading…";status.textContent="—";days.textContent="—";activated.textContent="—";
+ const {data,error}=await client.rpc("get_restaurant_subscription_summary",{p_restaurant_id:restaurantId});
+ if(error)throw error;
+ const s=data||{};
+ plan.textContent=s.plan_name||"Plan not assigned";
+ code.textContent=s.plan_code?String(s.plan_code).toUpperCase():"";
+ status.textContent=String(s.status||"unknown").replaceAll("_"," ").replace(/\b\w/g,x=>x.toUpperCase());
+ type.textContent=s.access_type==="trial"?"Trial access":s.access_type==="free"?"Free workspace access":s.billing_period?String(s.billing_period).toUpperCase()+" billing":"";
+ days.textContent=s.no_expiry?"No expiry":Number.isFinite(Number(s.days_remaining))?String(s.days_remaining):"—";
+ expiry.textContent=s.no_expiry?"No expiry date":s.expires_at?"Expires "+formatSubscriptionDate(s.expires_at):"Expiry date not recorded";
+ activated.textContent=formatSubscriptionDate(s.activated_at);
+ note.textContent=s.message||"Subscription details loaded.";
+ note.dataset.error=s.status==="expired"?"true":"false";
+}
 async function ready(){
  if(!client)return say("Account service unavailable.",true);
  restaurantId=root.dataset.restaurantId||"";role=root.dataset.membershipRole||"";
  if(!restaurantId){say(root.dataset.masterMembershipCount?"Select one active restaurant membership before managing More features.":"An active restaurant membership is required to use More features.",true);return;}
  if(!canManage())root.querySelectorAll("[data-admin-only]").forEach(x=>x.hidden=true);
- try{await Promise.all([loadProfile(),loadInventory()]);say("");}catch(e){say(e.message,true);}
+ try{const results=await Promise.allSettled([loadProfile(),loadInventory(),loadSubscription()]);const failed=results.find(x=>x.status==="rejected");if(failed)throw failed.reason;say("");}catch(e){say(e.message,true);}
 }
-bind("[data-profile-form]",saveProfile);bind("[data-settings-form]",saveSettings);bind("[data-ingredient-form]",addIngredient);bind("[data-adjust-form]",adjustStock);bind("[data-recipe-form]",saveRecipe);
+$("[data-subscription-refresh]")?.addEventListener("click",()=>loadSubscription().catch(e=>say(e.message||"Could not load subscription details.",true)));\nbind("[data-profile-form]",saveProfile);bind("[data-settings-form]",saveSettings);bind("[data-ingredient-form]",addIngredient);bind("[data-adjust-form]",adjustStock);bind("[data-recipe-form]",saveRecipe);
 document.addEventListener("funtastik:workspace-ready",ready,{once:true});
 if(root.dataset.restaurantId)ready();
 })();
