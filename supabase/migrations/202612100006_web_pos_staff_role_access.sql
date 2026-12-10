@@ -20,10 +20,17 @@ as $$
        and m.status = 'active'
        and (
          lower(m.role) = any (
-           select lower(role_name) from unnest(coalesce(p_roles, array[]::text[])) as role_name
+           select lower(role_name)
+             from unnest(coalesce(p_roles, array[]::text[])) as role_values(role_name)
          )
-         or (lower(m.role) = 'server' and 'waiter' = any(select lower(x) from unnest(coalesce(p_roles,array[]::text[])) x))
-         or (lower(m.role) = 'waiter' and 'server' = any(select lower(x) from unnest(coalesce(p_roles,array[]::text[])) x))
+         or (lower(m.role) = 'server' and exists (
+           select 1 from unnest(coalesce(p_roles,array[]::text[])) as role_values(role_name)
+            where lower(role_name) = 'waiter'
+         ))
+         or (lower(m.role) = 'waiter' and exists (
+           select 1 from unnest(coalesce(p_roles,array[]::text[])) as role_values(role_name)
+            where lower(role_name) = 'server'
+         ))
        )
   );
 $$;
