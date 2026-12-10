@@ -42,15 +42,29 @@ Deno.serve(async (request: Request) => {
   if (typeof restaurantId !== "string") return json(400, { error: "invalid_restaurant_id" });
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: membership } = await admin.from("restaurant_memberships")
+  const { data: membership, error: membershipError } = await admin.from("restaurant_memberships")
     .select("role").eq("restaurant_id", restaurantId).eq("user_id", auth.user.id)
     .eq("status", "active").maybeSingle();
+  if (membershipError) {
+    console.error("invite-staff membership lookup failed", membershipError);
+    return json(500, { error: "restaurant_membership_lookup_failed" });
+  }
   if (!membership || !["owner", "manager"].includes(String(membership.role).toLowerCase())) {
     return json(403, { error: "restaurant_owner_or_manager_required" });
   }
-  const { data: restaurant } = await admin.from("restaurants").select("id,status")
-    .eq("id", restaurantId).eq("status", "active").maybeSingle();
-  if (!restaurant) return json(404, { error: "restaurant_not_found_or_inactive" });
+
+  // Look up the restaurant independently of its status so a suspended/closed
+  // tenant is distinguishable from a missing ID or a database lookup failure.
+  const { data: restaurant, error: restaurantError } = await admin.from("restaurants")
+    .select("id,status").eq("id", restaurantId).maybeSingle();
+  if (restaurantError) {
+    console.error("invite-staff restaurant lookup failed", restaurantError);
+    return json(500, { error: "restaurant_lookup_failed" });
+  }
+  if (!restaurant) return json(404, { error: "restaurant_not_found" });
+  if (restaurant.status !== "active") {
+    return json(409, { error: "restaurant_not_active", restaurant_status: restaurant.status });
+  }
   if (body.action === "list") {
     const { data, error } = await admin.from("restaurant_staff_invitations")
       .select("id,email,role,status,expires_at,created_at").eq("restaurant_id", restaurantId)
