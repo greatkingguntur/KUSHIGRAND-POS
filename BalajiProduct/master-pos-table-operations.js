@@ -4,7 +4,7 @@ const root=document.querySelector('[data-pos-workspace="master"]');if(!root)retu
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{};
 const client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function deleteDiningTable(table,refresh,say){
+async function deleteDiningTable(restaurantId,table,refresh,say){
  if(table.merge_group_id){say("Split this merged table group before deleting the table.",true);return;}
  const active=await client.from("restaurant_orders").select("id",{count:"exact",head:true})
   .eq("restaurant_id",restaurantId).eq("table_id",table.id).not("status","in","(completed,cancelled,voided)");
@@ -77,7 +77,7 @@ function mount(){
   });
   $("[data-android-table-grid]").querySelectorAll("[data-card-delete-table]").forEach(button=>button.onclick=async()=>{
    const table=ts.find(row=>row.id===button.dataset.cardDeleteTable);if(!table)return;
-   await deleteDiningTable(table,load,say);
+   await deleteDiningTable(restaurantId,table,load,say);
   });
   $("[data-android-table-grid]").querySelectorAll("[data-open-table-actions]").forEach(button=>button.onclick=()=>{
    const target=$("[data-tableops-list] [data-table-id='"+button.dataset.openTableActions+"'][data-table-action='edit']");
@@ -134,7 +134,7 @@ function mount(){
    }else if(action==="merge"){
     $("[data-merge-primary]").value=table.id;$("[data-merge-form] [name=members]").focus();$("[data-merge-form]").scrollIntoView({behavior:"smooth",block:"center"});say("Enter the ID of the additional table to merge.");
    }else if(action==="delete"){
-    await deleteDiningTable(table,load,say);
+    await deleteDiningTable(restaurantId,table,load,say);
    }else{
     if(action==="ready"&&table.status==="occupied"){
      const active=await client.from("restaurant_orders").select("id",{count:"exact",head:true}).eq("restaurant_id",restaurantId).eq("table_id",table.id).not("status","in","(completed,cancelled,voided)");
