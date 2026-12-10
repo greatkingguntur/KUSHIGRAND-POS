@@ -14,11 +14,17 @@ class CloudOwnerAuthService {
   static const redirectUrl = 'io.supabase.funtastik://login-callback/';
 
   static Future<void> startGoogleSignIn() async {
-    await sb.Supabase.instance.client.auth.signInWithOAuth(
+    final launched = await sb.Supabase.instance.client.auth.signInWithOAuth(
       sb.OAuthProvider.google,
       redirectTo: kIsWeb ? Uri.base.origin : redirectUrl,
+      authScreenLaunchMode: kIsWeb
+          ? sb.LaunchMode.platformDefault
+          : sb.LaunchMode.externalApplication,
       queryParams: const {'prompt': 'select_account'},
     );
+    if (!launched) {
+      throw const AuthException('Could not open Google sign-in. Please try again.');
+    }
   }
 
   static Future<void> signInWithPassword({
