@@ -1,5 +1,5 @@
 import {defaultRange,validateRange,formatPaise,summarizeDaily,toCsv,sortItems,previousRange,aggregateHourly,sortRows,percentageChange} from "./reports-core.mjs";
-import {assertTenantReportDatasets} from "../web/pos/js/restaurant-reporting-integration-policy.js";
+import {assertTenantReportDatasets} from "./restaurant-reporting-integration-policy.js";
 (function(){"use strict";
 const root=document.querySelector("[data-reports]");if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},db=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;window.funtastikReportsClient=db;
