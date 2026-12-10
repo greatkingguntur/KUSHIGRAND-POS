@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
+import 'package:flutter_svg/flutter_svg.dart';
 
 // Flutter 3.50 deprecates the umbrella import; keep it until the stable
 // Material UI package migration is complete for this app.
@@ -322,11 +323,16 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Icon(Icons.storefront_rounded, size: 64, color: Color(0xFFD83B55)),
-                        const SizedBox(height: 16),
-                        const Text('Funtastik POS™', textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900, color: Colors.black)),
-                        const SizedBox(height: 8),
+                        Center(
+                          child: SvgPicture.asset(
+                            'assets/funtastik_brand_logo.svg',
+                            width: compact ? 250 : 290,
+                            height: compact ? 100 : 112,
+                            fit: BoxFit.contain,
+                            semanticsLabel: 'Funtastik',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
                         const Text('Sign in to your Funtastik workspace.',
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 15, color: Color(0xFF555555))),
@@ -645,14 +651,16 @@ class _PosShellState extends State<PosShell> {
           onPressed: () => Scaffold.of(context).openDrawer(),
         )),
         title: Row(children: [
+          // Keep the restaurant mark visible alongside the Funtastik brand.
           const Icon(Icons.restaurant, size: 25),
           const SizedBox(width: 8),
-          Flexible(child: Text(
-            MediaQuery.sizeOf(context).width < 600 ? 'Funtastik POS™' : 'Funtastik POS™',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          )),
+          SvgPicture.asset(
+            'assets/funtastik_brand_logo.svg',
+            width: 104,
+            height: 42,
+            fit: BoxFit.contain,
+            semanticsLabel: 'Funtastik',
+          ),
         ]),
         actions: [
           if (MediaQuery.sizeOf(context).width >= 600)
