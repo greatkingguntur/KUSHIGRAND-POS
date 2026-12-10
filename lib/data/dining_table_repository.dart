@@ -615,20 +615,16 @@ class DiningTableRepository {
   }
 }
 ).hasMatch(deletedName);
-    final tombstoneName = '__deleted_table__$deletedId';
-    await txn.update('dining_tables', {'name': tombstoneName},
-      where: 'id = ?', whereArgs: [deletedId]);
-    await _auditAndQueue(txn, actor,
-      action: 'dining_table_delete_tombstone',
+    final tombstoneName = '__deleted_table__' + deletedId;
+    await txn.update('dining_tables', {'name': tombstoneName}, where: 'id = ?', whereArgs: [deletedId]);
+    await _auditAndQueue(txn, actor, action: 'dining_table_delete_tombstone',
       entityType: 'dining_table', entityId: deletedId,
-      payload: {'id': deletedId, 'name': tombstoneName, 'is_active': false},
-      key: 'dining-table-delete');
+      payload: {'id': deletedId, 'name': tombstoneName, 'is_active': false}, key: 'dining-table-delete');
     if (!standardName) return;
-
     final rows = await txn.query('dining_tables',
-      columns: ['id', 'name', 'sort_order', 'capacity', 'section_id', 'shape', 'position_x', 'position_y', 'assigned_server_user_id', 'is_active'], where: 'is_active = 1');
-    final standardRows = rows.where((row) =>
-      RegExp(r'^Table [0-9]+
+      columns: ['id', 'name', 'sort_order', 'capacity', 'section_id', 'shape', 'position_x', 'position_y', 'assigned_server_user_id', 'is_active'],
+      where: 'is_active = 1');
+    final standardRows = rows.where((row) => RegExp(r'^Table [0-9]+
     final rows = await txn.query('users', columns: ['is_active'], where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
     if (rows.isEmpty || rows.single['is_active'] != 1) {
       throw const AuthException('Your account is inactive. Sign in again.');
@@ -1226,39 +1222,27 @@ class DiningTableRepository {
 }
 ).hasMatch(row['name'] as String)).toList()
       ..sort((a, b) {
-        final aNumber = int.parse((a['name'] as String).substring(6));
-        final bNumber = int.parse((b['name'] as String).substring(6));
-        final byNumber = aNumber.compareTo(bNumber);
+        final byNumber = int.parse((a['name'] as String).substring(6)).compareTo(int.parse((b['name'] as String).substring(6)));
         if (byNumber != 0) return byNumber;
         final byOrder = (a['sort_order'] as int).compareTo(b['sort_order'] as int);
         if (byOrder != 0) return byOrder;
         return (a['id'] as String).compareTo(b['id'] as String);
       });
-
-    // Move names aside first to avoid collisions with the unique-name constraint.
     for (final row in standardRows) {
       final id = row['id'] as String;
-      await txn.update('dining_tables', {'name': '__table_sequence_tmp__$id'},
-        where: 'id = ?', whereArgs: [id]);
+      await txn.update('dining_tables', {'name': '__table_sequence_tmp__' + id}, where: 'id = ?', whereArgs: [id]);
     }
     for (var index = 0; index < standardRows.length; index++) {
       final row = standardRows[index];
       final id = row['id'] as String;
-      final name = 'Table ${index + 1}';
-      await txn.update('dining_tables', {'name': name},
-        where: 'id = ?', whereArgs: [id]);
-      await _auditAndQueue(txn, actor,
-        action: 'dining_table_renumbered', entityType: 'dining_table',
-        entityId: id, payload: {
-          'id': id, 'name': name, 'capacity': row['capacity'],
-          'section_id': row['section_id'], 'shape': row['shape'],
-          'position_x': row['position_x'], 'position_y': row['position_y'],
-          'assigned_server_user_id': row['assigned_server_user_id'],
-          'is_active': row['is_active'],
-        }, key: 'dining-table-renumber');
+      final name = 'Table ' + (index + 1).toString();
+      await txn.update('dining_tables', {'name': name}, where: 'id = ?', whereArgs: [id]);
+      await _auditAndQueue(txn, actor, action: 'dining_table_renumbered', entityType: 'dining_table', entityId: id,
+        payload: {'id': id, 'name': name, 'capacity': row['capacity'], 'section_id': row['section_id'],
+          'shape': row['shape'], 'position_x': row['position_x'], 'position_y': row['position_y'],
+          'assigned_server_user_id': row['assigned_server_user_id'], 'is_active': row['is_active']}, key: 'dining-table-renumber');
     }
   }
-
   Future<void> _requireActive(Transaction txn, AuthSession actor) async {
     final rows = await txn.query('users', columns: ['is_active'], where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
     if (rows.isEmpty || rows.single['is_active'] != 1) {
