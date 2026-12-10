@@ -148,7 +148,8 @@ async function ready(){
  if(!canManage())root.querySelectorAll("[data-admin-only]").forEach(x=>x.hidden=true);
  try{const results=await Promise.allSettled([loadProfile(),loadInventory(),loadSubscription()]);const failed=results.find(x=>x.status==="rejected");if(failed)throw failed.reason;say("");}catch(e){say(e.message,true);}
 }
-$("[data-subscription-refresh]")?.addEventListener("click",()=>loadSubscription().catch(e=>say(e.message||"Could not load subscription details.",true)));\nbind("[data-profile-form]",saveProfile);bind("[data-settings-form]",saveSettings);bind("[data-ingredient-form]",addIngredient);bind("[data-adjust-form]",adjustStock);bind("[data-recipe-form]",saveRecipe);
+$("[data-subscription-refresh]")?.addEventListener("click",()=>loadSubscription().catch(e=>say(e.message||"Could not load subscription details.",true)));
+bind("[data-profile-form]",saveProfile);bind("[data-settings-form]",saveSettings);bind("[data-ingredient-form]",addIngredient);bind("[data-adjust-form]",adjustStock);bind("[data-recipe-form]",saveRecipe);
 document.addEventListener("funtastik:workspace-ready",ready,{once:true});
 if(root.dataset.restaurantId)ready();
 })();
