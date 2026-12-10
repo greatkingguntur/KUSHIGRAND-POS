@@ -7,6 +7,23 @@ const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"
 let restaurantId="",categories=[],items=[],tables=[],options=[],menuQuery="";
 function message(s,error=false){const el=$("[data-master-message]");if(el){el.textContent=s;el.dataset.error=error?"true":"false";el.hidden=!s;}}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function serviceError(error){
+ if(!error)return "Unknown service error";
+ let detail=error.message||String(error);
+ const status=error.context?.status;
+ try{
+  const response=error.context;
+  if(response&&typeof response.clone==="function"){
+   const body=await response.clone().json();
+   detail=body?.message||body?.error_description||body?.error||body?.msg||detail;
+   if(body?.hint)detail+=" · "+body.hint;
+  }
+ }catch(_){
+  try{const raw=await error.context.clone().text();if(raw)detail=raw.slice(0,700);}catch(__){}
+ }
+ return (status?"HTTP "+status+": ":"")+detail;
+}
+
 async function load(){
  const [c,i,t,o]=await Promise.all([
   client.from("menu_categories").select("id,name,sort_order,is_active").eq("restaurant_id",restaurantId).order("sort_order"),
@@ -44,8 +61,8 @@ async function loadAdminLists(){
   staff.innerHTML='<p class="muted">Invitation service request failed: '+esc(inv.reason?.message||String(inv.reason))+'</p>';
  }else if(inv.value.error||inv.value.data?.error){
   const err=inv.value.error;
-  const detail=inv.value.data?.message||inv.value.data?.error||err?.message||"Unknown service error";
-  staff.innerHTML='<p class="muted">Invitation service unavailable: '+esc(detail)+'. Confirm the invite-staff Edge Function is deployed and its secrets are configured.</p>';
+  const detail=inv.value.data?.message||inv.value.data?.error||(await serviceError(err))||"Unknown service error";
+  staff.innerHTML='<p class="muted">Invitation service unavailable: '+esc(detail)+'. Check the status and response detail above before changing secrets or permissions.</p>';
  }else{
   const invitations=inv.value.data?.invitations||[];
   staff.innerHTML=invitations.map(x=>'<div class="master-row"><span><strong>'+esc(x.email)+'</strong><small>'+esc(x.role)+' · '+esc(x.status)+' · expires '+new Date(x.expires_at).toLocaleDateString('en-IN')+'</small></span></div>').join("")||'<p class="muted">No invitations yet. Use the form above to invite your first team member.</p>';
@@ -112,7 +129,7 @@ function init(){
   const {error}=await client.from("dining_tables").insert(rows);if(error){message(error.message,true);return;}message(count+" tables created.");e.currentTarget.reset();await load();
  });
  $("[data-option-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget),price=Math.round(Number(fd.get("price_delta"))*100),itemId=String(fd.get("menu_item_id")),type=String(fd.get("option_type"));if(!Number.isSafeInteger(price)){message("Enter a valid option price.",true);return;}message("Saving menu option…");let {data:group,error}=await client.from("menu_option_groups").select("id").eq("restaurant_id",restaurantId).eq("menu_item_id",itemId).eq("option_type",type).eq("name",type==="variant"?"Variants":"Add-ons").limit(1).maybeSingle();if(error){message(error.message,true);return;}if(!group){const created=await client.from("menu_option_groups").insert({restaurant_id:restaurantId,menu_item_id:itemId,name:type==="variant"?"Variants":"Add-ons",option_type:type,selection_mode:"multiple",is_required:false,min_selections:0,max_selections:20}).select("id").single();if(created.error){message(created.error.message,true);return;}group=created.data;}const saved=await client.from("menu_item_options").insert({restaurant_id:restaurantId,menu_item_id:itemId,option_group_id:group.id,option_type:type,name:String(fd.get("name")).trim(),price_delta_paise:price});if(saved.error){message(saved.error.message,true);return;}message("Menu option created.");e.currentTarget.reset();await load();});
- $("[data-staff-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);message("Sending staff invitation…");const {data,error}=await client.functions.invoke("invite-staff",{body:{restaurant_id:restaurantId,email:String(fd.get("email")).trim().toLowerCase(),role:fd.get("role")}});if(error||data?.error){message(data?.error||error?.message||"Invitation failed.",true);return;}message("Invitation sent. It expires in seven days.");e.currentTarget.reset();await loadAdminLists();});
+ $("[data-staff-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);message("Sending staff invitation…");const {data,error}=await client.functions.invoke("invite-staff",{body:{restaurant_id:restaurantId,email:String(fd.get("email")).trim().toLowerCase(),role:fd.get("role")}});if(error||data?.error){message(data?.error||(await serviceError(error))||"Invitation failed.",true);return;}message("Invitation sent. It expires in seven days.");e.currentTarget.reset();await loadAdminLists();});
  $("[data-device-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);message("Registering terminal…");const {data,error}=await client.rpc("register_pos_device",{p_restaurant_id:restaurantId,p_display_name:String(fd.get("display_name")).trim(),p_app_role:fd.get("app_role"),p_platform:fd.get("platform"),p_app_version:null});if(error){message(error.message,true);return;}message("Terminal registered and awaiting activation.");e.currentTarget.reset();await loadAdminLists();});
  window.addEventListener("funtastik:workspace-refresh",()=>load().catch(e=>message(e.message||"Realtime refresh failed.",true)));
  Promise.all([load(),loadAdminLists()]).catch(e=>message(e.message||"Could not load restaurant administration.",true));
