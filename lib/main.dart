@@ -84,8 +84,8 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   final auth = AuthRepository(AppDatabase.instance);
-  final name = TextEditingController();
-  final pin = TextEditingController();
+  final email = TextEditingController();
+  final password = TextEditingController();
   // Keep pairing inputs owned by AuthGate while the dialog route is mounted.
   final masterAddress = TextEditingController();
   final masterFingerprint = TextEditingController();
@@ -94,10 +94,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   bool loading = true;
   bool submitting = false;
   bool setup = false;
-  bool showPin = false;
+  bool showPassword = false;
   bool adminLogin = false;
   bool standaloneBilling = false;
-  bool obscurePin = true;
+  bool obscurePassword = true;
   String? error;
   AuthSession? session;
   StreamSubscription<sb.AuthState>? _cloudAuthSubscription;
@@ -111,7 +111,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       if (event.event == sb.AuthChangeEvent.signedIn && event.session != null) {
         // Do not gate this on the button's loading flag. Supabase can emit
         // signedIn before startGoogleSignIn() finishes returning to this page.
-        _completeCloudOwnerSignIn();
+        _completeCloudSignIn(googleOwnerFlow: true);
       }
     });
     _load();
@@ -129,16 +129,16 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _completeCloudOwnerSignIn() async {
+  Future<void> _completeCloudSignIn({required bool googleOwnerFlow}) async {
     if (!mounted || _completingCloudSignIn) return;
     _completingCloudSignIn = true;
     setState(() { submitting = true; error = null; });
     try {
-      final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveOwnerSession();
+      final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(googleOwnerFlow: googleOwnerFlow, requiredRole: googleOwnerFlow ? null : _requiredStaffRole);
       if (mounted) {
         setState(() {
           session = cloud;
-          adminLogin = true;
+          adminLogin = false;
           setup = false;
           loading = false;
           submitting = false;
@@ -165,98 +165,59 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _load() async {
-    try {
-      if (sb.Supabase.instance.client.auth.currentUser != null) {
-        final cloudSession = await CloudOwnerAuthService(AppDatabase.instance).resolveOwnerSession();
-        if (mounted) setState(() { session = cloudSession; adminLogin = true; setup = false; loading = false; });
-        return;
-      }
-      // Billing can be sold on its own: in that package it owns a local
-      // staff directory. When paired, all staff authentication comes from Master.
-      final connectionSettings = TerminalConnectionSettings();
-      final config = posAppMode == 'main'
-          ? null
-          : await connectionSettings.read();
-      if (posAppMode != 'main' && config == null) {
-        final draft = await connectionSettings.readPairingDraft();
-        if (draft != null) {
-          masterAddress.text = draft['master_address'] ?? '';
-          masterFingerprint.text = draft['fingerprint'] ?? '';
-          terminalDeviceId.text = draft['device_id'] ?? '';
-          pairingToken.text = draft['pairing_token'] ?? '';
-        }
-      }
-      final isStandaloneBilling = posAppMode == 'billing' && config == null;
-      // Owner access is cloud-only. Never bootstrap a local Android owner/PIN.
-      // Staff accounts remain available through the existing local/paired PIN flow.
-      const needsSetup = false;
+  String? get _requiredStaffRole => switch (posAppMode) { 'billing' => 'cashier', 'server' => 'server', 'kitchen' => 'kitchen', _ => null };
 
-      // Credentials are stored only in Android/iOS encrypted secure storage.
-      // Every launch re-authenticates against the local users table or Master
-      // POS, so changed permissions/deactivated accounts are not trusted from
-      // a stale in-memory snapshot.
-      AuthSession? restored;
-      final savedRaw = await _secureStorage.read(key: _savedLoginKey);
-      if (savedRaw != null) {
-        try {
-          final saved = jsonDecode(savedRaw);
-          // Keep the encrypted login across app closure and device restarts.
-          // Only the explicit Sign out action deletes this saved credential.
-          if (saved is Map<String, dynamic> &&
-              saved['name'] is String && saved['pin'] is String) {
-            final savedName = saved['name'] as String;
-            final savedPin = saved['pin'] as String;
-            if (posAppMode == 'main' || isStandaloneBilling) {
-              restored = await auth.signIn(displayName: savedName, pin: savedPin);
-            } else if (config != null) {
-              final client = LanSyncClient(
-                masterUri: config.masterUri,
-                deviceId: config.deviceId,
-                pairingToken: config.pairingToken,
-                certificateFingerprint: config.certificateFingerprint,
-              );
-              try {
-                restored = await client.authenticateStaff(
-                  displayName: savedName,
-                  pin: savedPin,
-                );
-              } finally {
-                client.close(force: true);
-              }
-            }
-            final requiredRole = switch (posAppMode) {
-              'billing' => 'cashier',
-              'server' => 'server',
-              'kitchen' => 'kitchen',
-              'main' => null,
-              _ => 'unsupported',
-            };
-            if (restored?.isOwner == true ||
-                (requiredRole != null && restored?.user.role != requiredRole) ||
-                (posAppMode == 'main' && restored != null &&
-                    restored.user.role != 'manager')) {
-              restored = null;
-              await _secureStorage.delete(key: _savedLoginKey);
-            }
-          }
-        } catch (_) {
-          // A failed remote re-authentication can be a temporary network
-          // outage. Keep encrypted credentials so the user can retry.
-          restored = null;
-        }
+  String? get _requiredStaffRole => switch (posAppMode) {
+    'billing' => 'cashier',
+    'server' => 'server',
+    'kitchen' => 'kitchen',
+    _ => null,
+  };
+
+  Future<void> _load() async {
+    final client = sb.Supabase.instance.client;
+    final current = client.auth.currentUser;
+    if (current != null) {
+      final provider = current.appMetadata['provider']?.toString();
+      _completeCloudSignIn(googleOwnerFlow: provider == 'google');
+      return;
+    }
+    if (mounted) setState(() {
+      loading = false;
+      adminLogin = true;
+      standaloneBilling = false;
+      setup = false;
+    });
+  }
+
+  Future<void> _signInWithEmail() async {
+    if (email.text.trim().isEmpty || password.text.isEmpty) {
+      setState(() => error = 'Enter your work email and password.');
+      return;
+    }
+    if (submitting) return;
+    setState(() { submitting = true; error = null; });
+    try {
+      await CloudOwnerAuthService.signInWithPassword(
+        email: email.text,
+        password: password.text,
+      );
+      final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(
+        requiredRole: _requiredStaffRole,
+      );
+      if (posAppMode == 'main' && !cloud.isOwner &&
+          cloud.user.role != 'manager' && cloud.user.role != 'account') {
+        throw const AuthException('Use the Billing, Waiter or Kitchen POS app assigned to your staff role.');
       }
-      if (mounted) {
-        setState(() {
-          standaloneBilling = isStandaloneBilling;
-          setup = needsSetup;
-          adminLogin = posAppMode == 'main' || isStandaloneBilling;
-          session = restored;
-          loading = false;
-        });
-      }
+      if (mounted) setState(() {
+        session = cloud;
+        adminLogin = false;
+        loading = false;
+        submitting = false;
+      });
     } catch (e) {
-      if (mounted) setState(() { error = e.toString(); loading = false; });
+      await sb.Supabase.instance.client.auth.signOut();
+      if (mounted) setState(() { error = e.toString(); submitting = false; });
     }
   }
 
@@ -268,85 +229,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     setState(() { showPin = true; error = null; });
   }
 
-  Future<void> _submit() async {
-    if (name.text.trim().isEmpty || !RegExp(r'^\d{4,8}$').hasMatch(pin.text)) {
-      setState(() => error = 'Enter your name and a 4–8 digit PIN.');
-      return;
-    }
-    setState(() { submitting = true; error = null; });
-    try {
-      AuthSession signedIn;
-      final config = posAppMode == 'main'
-          ? null
-          : await TerminalConnectionSettings().read();
-      final useLocalAccounts = posAppMode == 'main' ||
-          (posAppMode == 'billing' && config == null);
-      if (useLocalAccounts) {
-        signedIn = await auth.signIn(displayName: name.text, pin: pin.text);
-        if (signedIn.isOwner) {
-          throw const AuthException('Owner accounts must continue with Google. Local Android owner PIN sign-in is disabled.');
-        }
-      } else {
-        if (config == null) {
-          throw const AuthException('Connect this POS to the Master POS before staff sign-in.');
-        }
-        final client = LanSyncClient(
-          masterUri: config.masterUri,
-          deviceId: config.deviceId,
-          pairingToken: config.pairingToken,
-          certificateFingerprint: config.certificateFingerprint,
-        );
-        try {
-          signedIn = await client.authenticateStaff(displayName: name.text, pin: pin.text);
-        } finally {
-          client.close(force: true);
-        }
-      }
-
-      // A role is bound to exactly one app. Custom permissions never allow a
-      // staff account to cross into another terminal application.
-      final requiredRole = switch (posAppMode) {
-        'billing' => 'cashier',
-        'server' => 'server',
-        'kitchen' => 'kitchen',
-        'main' => null,
-        _ => throw const AuthException('This POS app has an unsupported application role.'),
-      };
-      final standaloneOwnerSetup = standaloneBilling && config == null && signedIn.isOwner;
-      // The restaurant owner can administer every terminal app through Admin Login.
-      // Staff accounts remain restricted to their assigned terminal role.
-      final ownerAdminLogin = adminLogin && signedIn.isOwner;
-      if (requiredRole != null && signedIn.user.role != requiredRole &&
-          !standaloneOwnerSetup && !ownerAdminLogin) {
-        final appLabel = switch (posAppMode) {
-          'billing' => 'Billing POS (Cashier role)',
-          'server' => 'Waiter POS (Server role)',
-          'kitchen' => 'Kitchen POS (Kitchen role)',
-          _ => 'this POS',
-        };
-        throw AuthException('This account has the “${signedIn.user.role}” role and cannot access $appLabel. Sign in with an account assigned the “$requiredRole” role.');
-      }
-      if (posAppMode == 'main' && !signedIn.isOwner && signedIn.user.role != 'manager') {
-        throw const AuthException('Master POS access is restricted to Owner and Manager accounts. Use the POS app assigned to your staff role.');
-      }
-      if (adminLogin && !signedIn.isOwner) {
-        throw const AuthException('This account does not have administrator access. Use Staff Login.');
-      }
-      if (!adminLogin && signedIn.isOwner) {
-        throw const AuthException('Use Admin Login for the owner account.');
-      }
-      await _secureStorage.write(
-        key: _savedLoginKey,
-        value: jsonEncode({
-          'name': name.text.trim(),
-          'pin': pin.text,
-        }),
-      );
-      if (mounted) setState(() { session = signedIn; submitting = false; });
-    } catch (e) {
-      if (mounted) setState(() { error = e.toString(); submitting = false; });
-    }
-  }
+  Future<void> _submit() async => _signInWithEmail();
 
   Future<void> _pairUsingCloudCode() async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
@@ -411,8 +294,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
           standaloneBilling = false;
           adminLogin = false;
           setup = false;
-          showPin = false;
-          pin.clear();
+          showPassword = false;
+          password.clear();
           masterAddress.clear();
           masterFingerprint.clear();
           terminalDeviceId.clear();
@@ -429,8 +312,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _cloudAuthSubscription?.cancel();
-    name.dispose();
-    pin.dispose();
+    email.dispose();
+    password.dispose();
     masterAddress.dispose();
     masterFingerprint.dispose();
     terminalDeviceId.dispose();
@@ -450,8 +333,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
           if (mounted) {
             setState(() {
               session = null;
-              showPin = false;
-              pin.clear();
+              showPassword = false;
+              password.clear();
             });
           }
         },
@@ -464,75 +347,99 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     final theme = Theme.of(context);
     const blue = Color(0xFF2476E8);
 
-    if (adminLogin) {
-      return Scaffold(
-        body: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Colors.white, Color(0xFFFDFEFF), Color(0xFFE7F0FF)],
-              stops: [0, 0.55, 1],
-            ),
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.white, Color(0xFFFDFEFF), Color(0xFFE7F0FF)],
+            stops: [0, 0.55, 1],
           ),
-          child: SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.all(compact ? 20 : 28),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: Card(
-                    color: Colors.white,
-                    elevation: 5,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                    child: Padding(
-                      padding: EdgeInsets.all(compact ? 24 : 36),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Icon(Icons.storefront_rounded, size: 64, color: Color(0xFFD83B55)),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.all(compact ? 20 : 28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Card(
+                  color: Colors.white,
+                  elevation: 5,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                  child: Padding(
+                    padding: EdgeInsets.all(compact ? 24 : 36),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Icon(Icons.storefront_rounded, size: 64, color: Color(0xFFD83B55)),
+                        const SizedBox(height: 16),
+                        const Text('Funtastik POS™', textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900, color: Colors.black)),
+                        const SizedBox(height: 8),
+                        const Text('Sign in to your Funtastik workspace.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 15, color: Color(0xFF555555))),
+                        if (error != null) ...[
                           const SizedBox(height: 16),
-                          const Text('Funtastik POS™',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900, color: Colors.black)),
-                          const SizedBox(height: 8),
-                          const Text('Sign in or create your owner account with Google.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 16, color: Color(0xFF555555))),
-                          if (error != null) ...[
-                            const SizedBox(height: 16),
-                            Text(error!, textAlign: TextAlign.center,
-                              style: TextStyle(color: theme.colorScheme.error)),
-                          ],
-                          const SizedBox(height: 26),
-                          SizedBox(
-                            height: 54,
-                            child: OutlinedButton.icon(
-                              onPressed: submitting ? null : _signInWithGoogle,
-                              icon: const Icon(Icons.g_mobiledata, size: 32, color: Color(0xFF4285F4)),
-                              label: Text(submitting ? 'Connecting to Google…' : 'Continue with Google',
-                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.black87,
-                                side: const BorderSide(color: Color(0xFFDADADA)),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          TextButton(
-                            onPressed: submitting ? null : () => setState(() {
-                              adminLogin = false; showPin = false; pin.clear(); error = null;
-                            }),
-                            child: const Text('Staff Login'),
-                          ),
-                          const SizedBox(height: 12),
-                          const Text('Your Google account securely connects your Funtastik workspace.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 13, color: Color(0xFF777777))),
+                          Text(error!, textAlign: TextAlign.center,
+                            style: TextStyle(color: theme.colorScheme.error)),
                         ],
-                      ),
+                        const SizedBox(height: 22),
+                        SizedBox(height: 52, child: OutlinedButton.icon(
+                          onPressed: submitting ? null : _signInWithGoogle,
+                          icon: const Icon(Icons.g_mobiledata, size: 32, color: Color(0xFF4285F4)),
+                          label: Text(submitting ? 'Connecting…' : 'Continue with Google',
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.black87,
+                            side: const BorderSide(color: Color(0xFFDADADA)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        )),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 18),
+                          child: Row(children: [
+                            Expanded(child: Divider()),
+                            Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('OR')),
+                            Expanded(child: Divider()),
+                          ]),
+                        ),
+                        const Text('Staff sign in', style: TextStyle(fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 12),
+                        TextField(controller: email, keyboardType: TextInputType.emailAddress,
+                          autofillHints: const [AutofillHints.username, AutofillHints.email],
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(labelText: 'Work email',
+                            prefixIcon: Icon(Icons.email_outlined), border: OutlineInputBorder())),
+                        const SizedBox(height: 14),
+                        TextField(controller: password, obscureText: obscurePassword,
+                          autofillHints: const [AutofillHints.password],
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) { if (!submitting) _signInWithEmail(); },
+                          decoration: InputDecoration(labelText: 'Password',
+                            prefixIcon: const Icon(Icons.lock_outline), border: const OutlineInputBorder(),
+                            suffixIcon: IconButton(
+                              tooltip: obscurePassword ? 'Show password' : 'Hide password',
+                              onPressed: () => setState(() => obscurePassword = !obscurePassword),
+                              icon: Icon(obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined)))),
+                        const SizedBox(height: 20),
+                        SizedBox(height: 52, child: FilledButton.icon(
+                          onPressed: submitting ? null : _signInWithEmail,
+                          icon: submitting
+                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.login),
+                          label: Text(submitting ? 'Please wait…' : 'Sign in as Staff'))),
+                        if (posAppMode != 'main')
+                          Align(alignment: Alignment.center, child: TextButton(
+                            onPressed: submitting ? null : _pairUsingCloudCode,
+                            child: const Text('Register this device'))),
+                        const SizedBox(height: 10),
+                        const Text('Use the same account you use on Funtastik Web POS.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: Color(0xFF777777))),
+                      ],
                     ),
                   ),
                 ),
@@ -540,69 +447,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
             ),
           ),
         ),
-      );
-    }
-
-    // Staff retain the original single-screen name + PIN login.
-    return Scaffold(
-      body: SafeArea(child: Center(child: SingleChildScrollView(
-        padding: EdgeInsets.all(compact ? 20 : 28),
-        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440),
-          child: Card(elevation: 2, clipBehavior: Clip.antiAlias,
-            child: Padding(padding: EdgeInsets.all(compact ? 22 : 32),
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Center(child: Container(width: 76, height: 76,
-                  decoration: BoxDecoration(color: theme.colorScheme.primaryContainer, borderRadius: BorderRadius.circular(22)),
-                  child: Icon(Icons.restaurant_menu_rounded, size: 42, color: theme.colorScheme.primary))),
-                const SizedBox(height: 18),
-                Text('Funtastik POS™', textAlign: TextAlign.center,
-                  style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 1.1)),
-                const SizedBox(height: 6),
-                Text('Staff sign in', textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                const SizedBox(height: 28),
-                TextField(controller: name, textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.next, autofillHints: const [AutofillHints.username],
-                  decoration: const InputDecoration(labelText: 'Staff name', hintText: 'Enter your registered name',
-                    prefixIcon: Icon(Icons.person_outline), border: OutlineInputBorder())),
-                const SizedBox(height: 16),
-                TextField(controller: pin, obscureText: obscurePin, keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.done, autofillHints: const [AutofillHints.password], maxLength: 8,
-                  onSubmitted: (_) { if (!submitting) _submit(); },
-                  decoration: InputDecoration(labelText: 'PIN', hintText: 'Enter 4–8 digit PIN',
-                    prefixIcon: const Icon(Icons.lock_outline), border: const OutlineInputBorder(), counterText: '',
-                    suffixIcon: IconButton(tooltip: obscurePin ? 'Show PIN' : 'Hide PIN',
-                      onPressed: () => setState(() => obscurePin = !obscurePin),
-                      icon: Icon(obscurePin ? Icons.visibility_outlined : Icons.visibility_off_outlined)))),
-                if (error != null) ...[const SizedBox(height: 16), Text(error!, style: TextStyle(color: theme.colorScheme.error))],
-                const SizedBox(height: 24),
-                SizedBox(height: 52, child: FilledButton.icon(
-                  onPressed: submitting ? null : _submit,
-                  icon: submitting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.login),
-                  label: Text(submitting ? 'Please wait…' : 'Sign in'))),
-                if (posAppMode != 'main')
-                  Align(alignment: Alignment.center, child: TextButton(
-                    onPressed: submitting ? null : _connectToMaster,
-                    child: const Text('Connect to Master POS'))),
-                if (posAppMode != 'main')
-                  Align(alignment: Alignment.center, child: TextButton(
-                    onPressed: submitting ? null : _pairUsingCloudCode,
-                    child: const Text('Pair using cloud code'))),
-                Align(alignment: Alignment.center, child: TextButton(
-                  onPressed: submitting ? null : () => setState(() {
-                    adminLogin = true;
-                    showPin = false;
-                    pin.clear();
-                    error = null;
-                  }),
-                  child: const Text('Admin Login'))),
-              ]),
-            ),
-          ),
-        ),
-      ))),
+      ),
     );
+
   }
 }
 
