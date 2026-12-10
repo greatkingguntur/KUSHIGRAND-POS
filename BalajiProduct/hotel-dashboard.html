@@ -19,16 +19,16 @@
  <div class="hotel-brand"><span class="hotel-logo">⌂</span><span><strong>Funtastik</strong><small>Hotel POS</small></span></div>
  <nav class="hotel-nav" aria-label="Hotel navigation">
   <a class="active" href="hotel-dashboard.html"><span class="nav-icon">▦</span>Dashboard</a>
-  <a href="#" data-coming-soon="hotel-rooms"><span class="nav-icon">▤</span>Rooms</a>
-  <a href="#" data-coming-soon="hotel-reservations"><span class="nav-icon">▣</span>Reservations</a>
-  <a href="#" data-coming-soon="hotel-checkin"><span class="nav-icon">↳</span>Check-in</a>
-  <a href="#" data-coming-soon="hotel-checkout"><span class="nav-icon">↗</span>Check-out</a>
-  <a href="#" data-coming-soon="hotel-guests"><span class="nav-icon">♙</span>Guests</a>
-  <a href="#" data-coming-soon="hotel-laundry"><span class="nav-icon">▧</span>Laundry</a>
-  <a href="#" data-coming-soon="hotel-housekeeping"><span class="nav-icon">✦</span>Housekeeping</a>
-  <a href="#" data-coming-soon="hotel-maintenance"><span class="nav-icon">⚒</span>Maintenance</a>
-  <a href="#" data-coming-soon="hotel-reports"><span class="nav-icon">▥</span>Reports</a>
-  <a href="#" data-coming-soon="hotel-settings"><span class="nav-icon">⚙</span>Settings</a>
+  <a href="hotel-master-pos.html#roomsView"><span class="nav-icon">▤</span>Rooms</a>
+  <a href="hotel-reservations.html"><span class="nav-icon">▣</span>Reservations</a>
+  <a href="hotel-reservations.html?action=check-in"><span class="nav-icon">↳</span>Check-in</a>
+  <a href="hotel-reservations.html?action=check-out"><span class="nav-icon">↗</span>Check-out</a>
+  <a href="hotel-reservations.html?action=guest-search"><span class="nav-icon">♙</span>Guests</a>
+  <a href="hotel-laundry.html"><span class="nav-icon">▧</span>Laundry</a>
+  <a href="hotel-housekeeping.html"><span class="nav-icon">✦</span>Housekeeping</a>
+  <a href="hotel-maintenance.html"><span class="nav-icon">⚒</span>Maintenance</a>
+  <a href="hotel-reservation-reports.html"><span class="nav-icon">▥</span>Reports</a>
+  <a href="hotel-master-pos.html"><span class="nav-icon">⚙</span>Settings</a>
  </nav>
  <div class="hotel-side-foot">Hotel workspace<br><span class="green">●</span> Connected to Funtastik</div>
 </aside>
@@ -39,12 +39,12 @@
  </header>
  <section class="page-heading"><div><h1>Hotel Room Dashboard</h1><p>Live operational workspace design · Room overview</p></div><div class="heading-actions"><button class="btn" type="button" id="refreshPreview">↻ Refresh view</button><button class="btn primary" type="button" id="showLegend">Room status guide</button></div></section>
  <section class="metric-grid" aria-label="Room statistics">
-  <article class="metric"><div class="metric-top"><span>Today's arrivals</span><span class="metric-icon blue">↘</span></div><strong>—</strong><small>Connect reservations to populate</small></article>
-  <article class="metric"><div class="metric-top"><span>Today's departures</span><span class="metric-icon purple">↗</span></div><strong>—</strong><small>Connect active stays to populate</small></article>
-  <article class="metric"><div class="metric-top"><span>Available rooms</span><span class="metric-icon green">⌂</span></div><strong>—</strong><small>Ready for allocation</small></article>
-  <article class="metric"><div class="metric-top"><span>Occupied rooms</span><span class="metric-icon blue">♙</span></div><strong>—</strong><small>Currently checked in</small></article>
-  <article class="metric"><div class="metric-top"><span>Cleaning rooms</span><span class="metric-icon amber">✦</span></div><strong>—</strong><small>Housekeeping required</small></article>
-  <article class="metric"><div class="metric-top"><span>Maintenance</span><span class="metric-icon red">⚒</span></div><strong>—</strong><small>Unavailable for allocation</small></article>
+  <article class="metric"><div class="metric-top"><span>Today's arrivals</span><span class="metric-icon blue">↘</span></div><strong id="metric0">—</strong><small>Expected check-ins today</small></article>
+  <article class="metric"><div class="metric-top"><span>Today's departures</span><span class="metric-icon purple">↗</span></div><strong id="metric1">—</strong><small>Expected check-outs today</small></article>
+  <article class="metric"><div class="metric-top"><span>Available rooms</span><span class="metric-icon green">⌂</span></div><strong id="metric2">—</strong><small>Ready for allocation</small></article>
+  <article class="metric"><div class="metric-top"><span>Occupied rooms</span><span class="metric-icon blue">♙</span></div><strong id="metric3">—</strong><small>Currently checked in</small></article>
+  <article class="metric"><div class="metric-top"><span>Cleaning rooms</span><span class="metric-icon amber">✦</span></div><strong id="metric4">—</strong><small>Housekeeping required</small></article>
+  <article class="metric"><div class="metric-top"><span>Maintenance</span><span class="metric-icon red">⚒</span></div><strong id="metric5">—</strong><small>Unavailable for allocation</small></article>
  </section>
  <div class="quick-actions" aria-label="Common hotel actions"><button class="btn primary" type="button" data-action="new-reservation">＋ New reservation</button><button class="btn" type="button" data-action="check-in">↳ Check-in</button><button class="btn" type="button" data-action="check-out">↗ Check-out</button><button class="btn" type="button" data-action="find-room">⌕ Find room</button><button class="btn" type="button" data-action="guest-search">♙ Guest search</button></div>
  <div class="dashboard-columns">
@@ -66,18 +66,58 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script>
 <script>
 (function(){
- const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{};const client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
- if(!client){document.getElementById("hotelNotice").textContent="Account services are not configured. Please contact Funtastik support.";return;}
- client.auth.getSession().then(({data,error})=>{if(error||!data.session){location.replace("login.html");return;}const user=data.session.user;const label=user.user_metadata?.full_name||user.email||"Hotel staff";document.querySelector("[data-user-label]").textContent=label;}).catch(()=>location.replace("login.html"));
-
- const clock=document.querySelector('[data-clock]');function tick(){clock.textContent=new Intl.DateTimeFormat('en-IN',{hour:'2-digit',minute:'2-digit'}).format(new Date())}tick();setInterval(tick,30000);
- const floor=document.getElementById('floorFilter'),status=document.getElementById('statusFilter'),notice=document.getElementById('hotelNotice');
- document.getElementById('refreshPreview').addEventListener('click',()=>{notice.textContent='View refreshed. Live hotel data will populate after the property and room services are connected.';});
- document.getElementById('showLegend').addEventListener('click',()=>{document.getElementById('statusLegend').scrollIntoView({behavior:'smooth',block:'center'});notice.textContent='Room status guide: green available, blue occupied, purple reserved, amber cleaning, red maintenance, grey blocked.';});
- floor.addEventListener('change',()=>{notice.textContent=floor.value==='all'?'Showing all configured floors.':'Floor filter selected: '+floor.options[floor.selectedIndex].text+'. Room records will be filtered when connected.';});
- status.addEventListener('change',()=>{notice.textContent=status.value==='all'?'Showing all room statuses.':'Status filter selected: '+status.options[status.selectedIndex].text+'. Room records will be filtered when connected.';});
- document.querySelectorAll('[data-coming-soon]').forEach(link=>link.addEventListener('click',event=>{event.preventDefault();notice.textContent=link.textContent.trim()+' workspace is scheduled for a subsequent implementation PR.';}));
- document.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.action;const routes={'new-reservation':'hotel-reservations.html','check-in':'hotel-checkin.html','check-out':'hotel-checkout.html','find-room':'hotel-rooms.html','guest-search':'hotel-guests.html'};notice.textContent='This workflow will be enabled when its workspace is delivered.';if(routes[action]&&document.querySelector('a[href="'+routes[action]+'"]'))location.href=routes[action];}));
+ const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{};
+ const client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
+ const notice=document.getElementById("hotelNotice"),$=id=>document.getElementById(id);
+ let hotel=null,rooms=[],floors=[],types=[],reservations=[],guests=[],events=[];
+ const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+ const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(new Date());
+ const setMetric=(index,value)=>$("metric"+index).textContent=String(value);
+ const guestName=id=>guests.find(g=>g.id===id)?.full_name||"Guest";
+ function render(){
+  const operational=rooms.map(r=>({...r,displayStatus:r.operational_status==="available"&&r.housekeeping_status==="dirty"?"cleaning":r.operational_status}));
+  setMetric(0,reservations.filter(r=>["pending","confirmed"].includes(r.status)&&r.check_in_date===today()).length);
+  setMetric(1,reservations.filter(r=>r.status==="checked_in"&&r.check_out_date===today()).length);
+  setMetric(2,operational.filter(r=>r.displayStatus==="available"&&r.housekeeping_status!=="dirty"&&r.housekeeping_status!=="out_of_order").length);
+  setMetric(3,operational.filter(r=>r.displayStatus==="occupied").length);
+  setMetric(4,operational.filter(r=>r.displayStatus==="cleaning"||r.housekeeping_status==="dirty"||r.housekeeping_status==="in_progress").length);
+  setMetric(5,operational.filter(r=>r.displayStatus==="maintenance"||r.displayStatus==="blocked").length);
+  const floorValue=$("floorFilter").value,statusValue=$("statusFilter").value;
+  const filtered=operational.filter(r=>(floorValue==="all"||String(floors.find(f=>f.id===r.floor_id)?.floor_number)===floorValue)&&(statusValue==="all"||r.displayStatus===statusValue));
+  const groups=new Map();
+  filtered.forEach(r=>{const floor=floors.find(f=>f.id===r.floor_id);const key=r.floor_id||"unassigned";if(!groups.has(key))groups.set(key,{name:floor?.name|| (floor?("Floor "+floor.floor_number):"Unassigned floor"),number:floor?.floor_number??999,rooms:[]});groups.get(key).rooms.push(r)});
+  $("roomGrid").innerHTML=groups.size?[...groups.values()].sort((a,b)=>a.number-b.number).map(group=>'<section class="floor"><h3 class="floor-title">'+esc(group.name)+'</h3><div class="room-grid">'+group.rooms.sort((a,b)=>String(a.room_number).localeCompare(String(b.room_number),undefined,{numeric:true})).map(r=>{const type=types.find(t=>t.id===r.room_type_id);const state=r.operational_status==="available"&&r.housekeeping_status==="dirty"?"cleaning":r.operational_status;return '<a class="room-card '+esc(state)+'" href="hotel-master-pos.html#roomsView" aria-label="Open room '+esc(r.room_number)+' in room management"><div class="room-number">'+esc(r.room_number)+'</div><div class="room-type">'+esc(type?.name||r.room_name||"Hotel room")+'</div><div class="room-state">'+esc(state.replace(/_/g," "))+'</div><div class="room-meta">'+esc(r.housekeeping_status||"")+'</div></a>'}).join("")+'</div></section>').join(""):'<div class="empty-note">'+(rooms.length?"No rooms match the selected filters.":"No rooms are configured for this hotel yet. Add rooms in Hotel Master POS.")+'</div>';
+  const arrivals=reservations.filter(r=>["pending","confirmed"].includes(r.status)&&r.check_in_date===today()).sort((a,b)=>String(a.check_in_date).localeCompare(String(b.check_in_date)));
+  const departures=reservations.filter(r=>r.status==="checked_in"&&r.check_out_date===today());
+  const list=(items,empty)=>items.length?items.slice(0,6).map(r=>'<div class="side-row"><span><b>'+esc(guestName(r.guest_id))+'</b><small>'+esc(r.reservation_number)+' · '+esc(r.room_id?(rooms.find(x=>x.id===r.room_id)?.room_number||"Room assigned"):"Room not assigned")+'</small></span><b>'+esc(r.status.replace(/_/g," "))+'</b></div>').join(""):'<div class="empty-note">'+empty+'</div>';
+  document.querySelectorAll(".right-stack .side-panel")[0].innerHTML='<h3>Today\'s arrivals ('+arrivals.length+')</h3>'+list(arrivals,"No arrivals scheduled for today.");
+  document.querySelectorAll(".right-stack .side-panel")[1].innerHTML='<h3>Today\'s departures ('+departures.length+')</h3>'+list(departures,"No departures scheduled for today.");
+  const recent=events.slice(0,6);
+  document.querySelectorAll(".right-stack .side-panel")[2].innerHTML='<h3>Recent activity</h3>'+(recent.length?recent.map(e=>'<div class="side-row"><span><b>'+esc((e.event_type||"Room update").replace(/_/g," "))+'</b><small>'+esc(rooms.find(r=>r.id===e.room_id)?.room_number||"Room")+' · '+esc(e.notes||e.to_status||"")+'</small></span><small>'+esc(new Date(e.created_at).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}))+'</small></div>').join(""):'<div class="empty-note">No room activity recorded yet.</div>');
+ }
+ async function load(){
+  if(!client)throw Error("Supabase configuration unavailable.");
+  const session=await client.auth.getSession();if(session.error)throw session.error;if(!session.data.session){location.replace("login.html");return;}
+  const user=session.data.session.user;document.querySelector("[data-user-label]").textContent=user.user_metadata?.full_name||user.email||"Hotel staff";
+  const memberships=await client.from("restaurant_memberships").select("restaurant_id,role,status").eq("user_id",user.id).eq("status","active");if(memberships.error)throw memberships.error;
+  const allowed=(memberships.data||[]).filter(m=>["owner","manager"].includes(m.role));if(!allowed.length)throw Error("An active hotel owner or manager membership is required.");
+  const properties=await client.from("hotel_properties").select("*").in("restaurant_id",allowed.map(m=>m.restaurant_id)).order("created_at");if(properties.error)throw properties.error;if(!properties.data?.length)throw Error("No hotel property is configured. Set up the property in Hotel Master POS.");
+  hotel=properties.data[0];document.querySelector("[data-property-name]").textContent=hotel.display_name||"Hotel workspace";document.querySelector("[data-property-subtitle]").textContent="Live property dashboard";
+  const query=async(table,columns="*")=>{const result=await client.from(table).select(columns).eq("hotel_id",hotel.id);if(result.error)throw result.error;return result.data||[]};
+  [rooms,floors,types,reservations,guests,events]=await Promise.all([
+   query("hotel_rooms"),query("hotel_floors"),query("hotel_room_types"),query("hotel_reservations"),query("hotel_guests","id,full_name"),query("hotel_room_operation_events")
+  ]);
+  reservations=reservations.filter(r=>["pending","confirmed","checked_in"].includes(r.status));
+  events.sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
+  const selectedFloor=$("floorFilter").value;$("floorFilter").innerHTML='<option value="all">All floors</option>'+floors.slice().sort((a,b)=>a.floor_number-b.floor_number).map(f=>'<option value="'+esc(f.floor_number)+'">'+esc(f.name||("Floor "+f.floor_number))+'</option>').join("");$("floorFilter").value=selectedFloor==="all"?"all":selectedFloor;render();notice.textContent="Live hotel data connected for "+hotel.display_name+".";
+ }
+ function tick(){document.querySelector("[data-clock]").textContent=new Intl.DateTimeFormat("en-IN",{hour:"2-digit",minute:"2-digit"}).format(new Date())}
+ tick();setInterval(tick,30000);
+ $("refreshPreview").addEventListener("click",()=>load().catch(e=>{notice.textContent=e.message}));
+ $("showLegend").addEventListener("click",()=>{ $("statusLegend").scrollIntoView({behavior:"smooth",block:"center"});notice.textContent="Room status guide: green available, blue occupied, purple reserved, amber cleaning, red maintenance, grey blocked."});
+ $("floorFilter").addEventListener("change",render);$("statusFilter").addEventListener("change",render);
+ document.querySelectorAll("[data-action]").forEach(button=>button.addEventListener("click",()=>{const routes={"new-reservation":"hotel-reservations.html","check-in":"hotel-reservations.html","check-out":"hotel-reservations.html","find-room":"hotel-master-pos.html#roomsView","guest-search":"hotel-reservations.html"};location.href=routes[button.dataset.action]}));
+ load().catch(e=>{notice.textContent="Dashboard could not load live data: "+e.message;});
 })();
 </script>
 </body></html>
