@@ -11,6 +11,7 @@ on:
       - "BalajiProduct/hotel-linen.html"
       - "BalajiProduct/hotel-laundry-vendors.html"
       - "BalajiProduct/hotel-master-pos.html"
+      - "BalajiProduct/hotel-dashboard.html"
       - "supabase/migrations/202612310120_hotel_lost_found_management.sql"
       - "supabase/migrations/202612310140_hotel_linen_replenishment_operations.sql"
       - "supabase/tests/hotel_pr6d_lost_found_management_test.sql"
