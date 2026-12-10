@@ -105,6 +105,8 @@ $policies$;
 -- Consent is append-only: a withdrawal is a new event, never an overwrite.
 revoke update,delete on public.hotel_guest_consents from authenticated;
 drop policy if exists hotel_guest_consents_admin_all on public.hotel_guest_consents;
+drop policy if exists hotel_guest_consents_admin_read on public.hotel_guest_consents;
+drop policy if exists hotel_guest_consents_admin_insert on public.hotel_guest_consents;
 create policy hotel_guest_consents_admin_read on public.hotel_guest_consents
  for select to authenticated using (public.has_hotel_admin_access(hotel_id));
 create policy hotel_guest_consents_admin_insert on public.hotel_guest_consents
