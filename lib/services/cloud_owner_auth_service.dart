@@ -19,6 +19,7 @@ class CloudOwnerAuthService {
       // Browser OAuth must return to the deployed Flutter origin. Native apps
       // continue using the registered deep-link callback unchanged.
       redirectTo: kIsWeb ? Uri.base.origin : redirectUrl,
+      queryParams: const {'prompt': 'select_account'},
     );
   }
 
@@ -50,10 +51,8 @@ class CloudOwnerAuthService {
     if (restaurantId == null || restaurantId.isEmpty) {
       throw const AuthException('The owner membership is missing its restaurant reference.');
     }
-    final subscriptions = body['subscriptions'];
-    final active = subscriptions is List && subscriptions.any((item) => item is Map &&
-      item['restaurant_id'] == restaurantId && (item['status'] == 'active' || item['status'] == 'trialing'));
-    if (!active) throw const AuthException('Your restaurant subscription is not active. Open the website to review your subscription.');
+    // Funtastik is free: an active verified owner membership is sufficient.
+    // Do not block Android sign-in on legacy trial/subscription records.
 
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     final db = await database.database;
