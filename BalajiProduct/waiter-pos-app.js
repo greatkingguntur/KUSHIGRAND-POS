@@ -28,10 +28,60 @@ async function deleteWaiterTable(table){
  msg(table.name+" deleted. Remaining table names and numbers were left unchanged.");await refresh();
 }
 function renderWaiterFloorPlan(){
- const canvas=$("[data-waiter-floor-canvas]");if(!canvas)return;const floor=$("[data-waiter-floor]").value;
- const rows=tables.filter(t=>!floor||(t.section||"Main")===floor).slice().sort(naturalTableSort),unplaced=rows.length>1&&rows.every(t=>Number(t.position_x||0)===0&&Number(t.position_y||0)===0);
- canvas.innerHTML=rows.map((t,i)=>{const fallbackX=(i%4)*.22+.03,fallbackY=Math.floor(i/4)*.2+.04,x=Math.max(0,Math.min(.88,unplaced?fallbackX:Number(t.position_x??fallbackX))),y=Math.max(0,Math.min(.82,unplaced?fallbackY:Number(t.position_y??fallbackY))),shape=["round","square","rectangle"].includes(t.shape)?t.shape:"rectangle";return '<button type="button" class="waiter-floor-table '+shape+'" data-floor-table="'+t.id+'" style="left:'+(x*100)+'%;top:'+(y*100)+'%"><strong>'+esc(t.name)+'</strong><small>'+Number(t.capacity||0)+' seats</small><span>'+esc(t.status||"available")+'</span></button>';}).join("")||'<p class="muted" style="padding:18px">No tables configured for this floor.</p>';
- canvas.querySelectorAll("[data-floor-table]").forEach(button=>{let start=null,moved=false;button.onclick=()=>{if(!canManageTables()){msg("Floor plan editing is available to restaurant owners and managers.",true);return;}canvas.querySelectorAll("[data-floor-table]").forEach(x=>x.classList.remove("selected"));button.classList.add("selected");$("[data-floor-selected]").value=button.dataset.floorTable;};button.onpointerdown=e=>{if(!canManageTables()){msg("Floor plan editing is available to restaurant owners and managers.",true);return;}start={x:e.clientX,y:e.clientY,left:button.offsetLeft,top:button.offsetTop};moved=false;button.setPointerCapture(e.pointerId);};button.onpointermove=e=>{if(!start)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;if(Math.abs(dx)+Math.abs(dy)>4)moved=true;if(moved){button.style.left=Math.max(0,Math.min(canvas.clientWidth-button.offsetWidth,start.left+dx))+"px";button.style.top=Math.max(0,Math.min(canvas.clientHeight-button.offsetHeight,start.top+dy))+"px";}};button.onpointerup=async()=>{if(!start)return;start=null;if(!moved)return;const position_x=Math.max(0,Math.min(1,button.offsetLeft/Math.max(1,canvas.clientWidth-button.offsetWidth))),position_y=Math.max(0,Math.min(1,button.offsetTop/Math.max(1,canvas.clientHeight-button.offsetHeight)));const {error}=await client.from("dining_tables").update({position_x,position_y,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("id",button.dataset.floorTable);if(error){msg(error.message||"Could not save table position.",true);await refresh();return;}const t=tables.find(x=>x.id===button.dataset.floorTable);if(t){t.position_x=position_x;t.position_y=position_y;}msg((t?.name||"Table")+" position saved.");};});
+ const canvas=$("[data-waiter-floor-canvas]");if(!canvas)return;
+ const floor=$("[data-waiter-floor]").value;
+ const rows=tables.filter(t=>!floor||(t.section||"Main")===floor).slice().sort(naturalTableSort);
+ const canvasWidth=canvas.clientWidth||800;
+ const shapes={round:{w:104,h:104},square:{w:104,h:104},rectangle:{w:150,h:76}};
+ const positions=rows.map((t,i)=>{
+  const shape=shapes[["round","square","rectangle"].includes(t.shape)?t.shape:"rectangle"];
+  const storedX=Number(t.position_x),storedY=Number(t.position_y);
+  // Legacy values between 0 and 1 were normalized fractions; convert once to pixel coordinates.
+  const legacy=storedX>=0&&storedX<=1&&storedY>=0&&storedY<=1&&(storedX!==0||storedY!==0);
+  const left=legacy?Math.round(storedX*Math.max(1,canvasWidth-shape.w)):Number.isFinite(storedX)&&storedX>=0?storedX:(24+(i%4)*174);
+  const top=legacy?Math.round(storedY*Math.max(1,canvas.clientHeight-shape.h)):Number.isFinite(storedY)&&storedY>=0?storedY:(24+Math.floor(i/4)*132);
+  return {t,shape,left,top};
+ });
+ canvas.innerHTML=positions.map(({t,shape,left,top})=>'<button type="button" class="waiter-floor-table '+shape+'" data-floor-table="'+t.id+'" style="left:'+left+'px;top:'+top+'px"><strong>'+esc(t.name)+'</strong><small>'+Number(t.capacity||0)+' seats</small><span>'+esc(t.status||"available")+'</span></button>').join("")||'<p class="muted" style="padding:18px">No tables configured for this floor.</p>';
+ canvas.querySelectorAll("[data-floor-table]").forEach(button=>{
+  let drag=null,wasDragged=false;
+  button.onclick=()=>{
+   if(wasDragged){wasDragged=false;return;}
+   if(!canManageTables()){msg("Floor plan editing is available to restaurant owners and managers.",true);return;}
+   canvas.querySelectorAll("[data-floor-table]").forEach(x=>x.classList.remove("selected"));
+   button.classList.add("selected");$("[data-floor-selected]").value=button.dataset.floorTable;
+  };
+  button.onpointerdown=e=>{
+   if(!canManageTables()){msg("Floor plan editing is available to restaurant owners and managers.",true);return;}
+   if(e.button!==undefined&&e.button!==0)return;
+   const canvasRect=canvas.getBoundingClientRect(),tableRect=button.getBoundingClientRect();
+   drag={pointerId:e.pointerId,grabX:e.clientX-tableRect.left,grabY:e.clientY-tableRect.top,startX:e.clientX,startY:e.clientY,canvasRect};
+   wasDragged=false;button.setPointerCapture(e.pointerId);e.preventDefault();
+  };
+  button.onpointermove=e=>{
+   if(!drag||e.pointerId!==drag.pointerId)return;
+   if(Math.abs(e.clientX-drag.startX)+Math.abs(e.clientY-drag.startY)>2)wasDragged=true;
+   if(!wasDragged)return;
+   const rect=canvas.getBoundingClientRect();
+   const left=Math.max(0,Math.min(canvas.clientWidth-button.offsetWidth,e.clientX-rect.left-drag.grabX));
+   const top=Math.max(0,Math.min(canvas.clientHeight-button.offsetHeight,e.clientY-rect.top-drag.grabY));
+   button.style.left=left+"px";button.style.top=top+"px";
+  };
+  const finishDrag=async e=>{
+   if(!drag||e.pointerId!==drag.pointerId)return;
+   const moved=wasDragged;drag=null;
+   if(!moved)return;
+   const left=Math.max(0,Math.min(canvas.clientWidth-button.offsetWidth,parseFloat(button.style.left)||0));
+   const top=Math.max(0,Math.min(canvas.clientHeight-button.offsetHeight,parseFloat(button.style.top)||0));
+   const {error}=await client.from("dining_tables").update({position_x:left,position_y:top,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("id",button.dataset.floorTable);
+   if(error){msg(error.message||"Could not save table position.",true);await refresh();return;}
+   const table=tables.find(x=>x.id===button.dataset.floorTable);
+   if(table){table.position_x=left;table.position_y=top;}
+   msg((table?.name||"Table")+" position saved.");
+  };
+  button.onpointerup=finishDrag;
+  button.onpointercancel=()=>{drag=null;};
+ });
 }
 function renderTablePicker(){
  const counts=["available","occupied","reserved","cleaning","blocked"];
