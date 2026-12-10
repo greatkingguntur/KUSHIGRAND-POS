@@ -153,7 +153,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
   Future<void> _ensureMasterCloudEnrollment(AuthSession actor) async {
     if (posAppMode != 'main' ||
-        (!actor.isOwner && actor.user.role != 'manager')) return;
+        (!actor.isOwner && actor.user.role != 'manager')) {
+      return;
+    }
 
     const cloudUrl = String.fromEnvironment(
       'SUPABASE_URL',
@@ -163,23 +165,32 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       'SUPABASE_PUBLISHABLE_KEY',
       defaultValue: 'sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB5',
     );
-    if (cloudUrl.isEmpty || cloudKey.isEmpty) return;
+    if (cloudUrl.isEmpty || cloudKey.isEmpty) {
+      return;
+    }
 
     final store = CloudTerminalSecureStore();
     // Do not register a second Master terminal on every login. A stored
     // credential is the stable installation identity; owners can re-enroll
     // explicitly if the server has revoked it.
-    if (await store.readDeviceCredential() != null) return;
+    if (await store.readDeviceCredential() != null) {
+      return;
+    }
 
     final authSession = sb.Supabase.instance.client.auth.currentSession;
     final user = sb.Supabase.instance.client.auth.currentUser;
-    if (authSession == null || user == null || user.email == null) return;
+    final emailAddress = user?.email;
+    final refreshToken = authSession?.refreshToken;
+    if (authSession == null || user == null || emailAddress == null ||
+        refreshToken == null || refreshToken.isEmpty) {
+      return;
+    }
 
     final ownerSession = CloudOwnerSession(
       accessToken: authSession.accessToken,
-      refreshToken: authSession.refreshToken,
+      refreshToken: refreshToken,
       userId: user.id,
-      email: user.email!,
+      email: emailAddress,
       expiresAt: null,
     );
     final api = CloudPosDeviceEnrollmentService(
