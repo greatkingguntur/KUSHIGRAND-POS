@@ -188,9 +188,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         }
       }
       final isStandaloneBilling = posAppMode == 'billing' && config == null;
-      final needsSetup = posAppMode == 'main' || isStandaloneBilling
-          ? await auth.needsOwnerSetup()
-          : false;
+      // Owner access is cloud-only. Never bootstrap a local Android owner/PIN.
+      // Staff accounts remain available through the existing local/paired PIN flow.
+      const needsSetup = false;
 
       // Credentials are stored only in Android/iOS encrypted secure storage.
       // Every launch re-authenticates against the local users table or Master
@@ -232,10 +232,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
               'main' => null,
               _ => 'unsupported',
             };
-            if ((requiredRole != null && restored?.user.role != requiredRole &&
-                    !(isStandaloneBilling && restored?.isOwner == true)) ||
+            if (restored?.isOwner == true ||
+                (requiredRole != null && restored?.user.role != requiredRole) ||
                 (posAppMode == 'main' && restored != null &&
-                    !restored.isOwner && restored.user.role != 'manager')) {
+                    restored.user.role != 'manager')) {
               restored = null;
               await _secureStorage.delete(key: _savedLoginKey);
             }
@@ -250,7 +250,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         setState(() {
           standaloneBilling = isStandaloneBilling;
           setup = needsSetup;
-          adminLogin = needsSetup;
+          adminLogin = posAppMode == 'main' || isStandaloneBilling;
           session = restored;
           loading = false;
         });
@@ -282,8 +282,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       final useLocalAccounts = posAppMode == 'main' ||
           (posAppMode == 'billing' && config == null);
       if (useLocalAccounts) {
-        if (setup) await auth.bootstrapOwner(displayName: name.text, pin: pin.text);
         signedIn = await auth.signIn(displayName: name.text, pin: pin.text);
+        if (signedIn.isOwner) {
+          throw const AuthException('Owner accounts must continue with Google. Local Android owner PIN sign-in is disabled.');
+        }
       } else {
         if (config == null) {
           throw const AuthException('Connect this POS to the Master POS before staff sign-in.');
@@ -465,92 +467,79 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     if (adminLogin) {
       return Scaffold(
         body: Container(
-          decoration: const BoxDecoration(gradient: LinearGradient(
-            begin: Alignment.topCenter, end: Alignment.bottomCenter,
-            colors: [Colors.white, Color(0xFFFDFEFF), Color(0xFFE7F0FF)],
-            stops: [0, 0.55, 1],
-          )),
-          child: SafeArea(child: LayoutBuilder(builder: (context, constraints) =>
-            SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(compact ? 16 : 28, 28, compact ? 16 : 28, 24),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight - 52),
-                child: Center(child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
-                    Padding(padding: const EdgeInsets.only(bottom: 42), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Container(width: 58, height: 58, decoration: BoxDecoration(
-                        color: const Color(0xFFD83B55), borderRadius: BorderRadius.circular(17)),
-                        child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 36)),
-                      const SizedBox(width: 12),
-                      const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('FUNTASTIK', style: TextStyle(fontSize: 17, height: 1.05, color: Color(0xFF252525), fontWeight: FontWeight.w500)),
-                        Text('POS™', style: TextStyle(fontSize: 32, height: 1.05, color: Colors.black, fontWeight: FontWeight.w900)),
-                      ]),
-                    ])),
-                    Card(color: Colors.white, elevation: 5, shadowColor: const Color(0x18000000),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                      child: Padding(padding: EdgeInsets.symmetric(horizontal: compact ? 22 : 40, vertical: compact ? 28 : 38),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          Text(setup ? 'Create Admin Account' : 'Admin Sign In',
-                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.black)),
-                          const SizedBox(height: 12),
-                          Text(setup ? 'Set up your restaurant owner account' : 'to access Admin Account',
-                            style: const TextStyle(fontSize: 18, color: Color(0xFF242424))),
-                          const SizedBox(height: 28),
-                          TextField(controller: name, enabled: !showPin, textCapitalization: TextCapitalization.words,
-                            textInputAction: TextInputAction.next,
-                            decoration: InputDecoration(hintText: 'Admin name', contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFDADADA))))),
-                          if (showPin) ...[
-                            const SizedBox(height: 14),
-                            TextField(controller: pin, obscureText: obscurePin, keyboardType: TextInputType.number,
-                              maxLength: 8, autofocus: true, textInputAction: TextInputAction.done,
-                              onSubmitted: (_) { if (!submitting) _submit(); },
-                              decoration: InputDecoration(hintText: setup ? 'Create 4–8 digit PIN' : 'Enter 4–8 digit PIN',
-                                counterText: '', contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
-                                suffixIcon: IconButton(onPressed: () => setState(() => obscurePin = !obscurePin),
-                                  icon: Icon(obscurePin ? Icons.visibility_outlined : Icons.visibility_off_outlined)),
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)))),
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Colors.white, Color(0xFFFDFEFF), Color(0xFFE7F0FF)],
+              stops: [0, 0.55, 1],
+            ),
+          ),
+          child: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.all(compact ? 20 : 28),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Card(
+                    color: Colors.white,
+                    elevation: 5,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                    child: Padding(
+                      padding: EdgeInsets.all(compact ? 24 : 36),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Icon(Icons.storefront_rounded, size: 64, color: Color(0xFFD83B55)),
+                          const SizedBox(height: 16),
+                          const Text('Funtastik POS™',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900, color: Colors.black)),
+                          const SizedBox(height: 8),
+                          const Text('Sign in or create your owner account with Google.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 16, color: Color(0xFF555555))),
+                          if (error != null) ...[
+                            const SizedBox(height: 16),
+                            Text(error!, textAlign: TextAlign.center,
+                              style: TextStyle(color: theme.colorScheme.error)),
                           ],
-                          if (error != null) ...[const SizedBox(height: 12), Text(error!, style: TextStyle(color: theme.colorScheme.error))],
-                          const SizedBox(height: 22),
-                          SizedBox(height: 52, child: FilledButton(
-                            style: FilledButton.styleFrom(backgroundColor: blue, foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9))),
-                            onPressed: submitting ? null : (showPin ? _submit : _continueToPin),
-                            child: submitting ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                              : Text(showPin ? (setup ? 'Create Admin Account' : 'Sign In') : 'Continue', style: const TextStyle(fontSize: 17)))),
-                          if (!showPin) ...[
-                            const SizedBox(height: 22),
-                            const Row(children: [Expanded(child: Divider(color: Color(0xFFD9E0E8))),
-                              Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('or', style: TextStyle(color: Color(0xFF9AA9B9)))),
-                              Expanded(child: Divider(color: Color(0xFFD9E0E8)))]),
-                            const SizedBox(height: 22),
-                            OutlinedButton.icon(onPressed: submitting ? null : _signInWithGoogle, icon: const Icon(Icons.g_mobiledata, size: 30, color: Color(0xFF4285F4)),
-                              label: const Text('Sign in with Google'),
-                              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), disabledForegroundColor: Colors.black54,
-                                side: const BorderSide(color: Color(0xFFDADADA)))),
-                            const SizedBox(height: 22),
-                            const Center(child: Text('Admin access for Funtastik POS™', style: TextStyle(fontSize: 15))),
-                          ] else
-                            TextButton(onPressed: () => setState(() { showPin = false; pin.clear(); error = null; }), child: const Text('Change admin name')),
-                          TextButton(onPressed: () => setState(() { adminLogin = false; showPin = false; pin.clear(); error = null; }),
-                            child: const Text('Staff Login')),
-                        ]))),
-                    const SizedBox(height: 34),
-                    const Divider(color: blue, thickness: 1.4, indent: 20, endIndent: 20),
-                    const SizedBox(height: 16),
-                    const Text('© 2026 Funtastik POS™', textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 8),
-                    const Text('Privacy     Terms & conditions', textAlign: TextAlign.center),
-                  ]),
-                )),
+                          const SizedBox(height: 26),
+                          SizedBox(
+                            height: 54,
+                            child: OutlinedButton.icon(
+                              onPressed: submitting ? null : _signInWithGoogle,
+                              icon: const Icon(Icons.g_mobiledata, size: 32, color: Color(0xFF4285F4)),
+                              label: Text(submitting ? 'Connecting to Google…' : 'Continue with Google',
+                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.black87,
+                                side: const BorderSide(color: Color(0xFFDADADA)),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          if (posAppMode != 'main')
+                            TextButton(
+                              onPressed: submitting ? null : () => setState(() {
+                                adminLogin = false; showPin = false; pin.clear(); error = null;
+                              }),
+                              child: const Text('Staff Login'),
+                            ),
+                          const SizedBox(height: 12),
+                          const Text('Your Google account securely connects your Funtastik workspace.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 13, color: Color(0xFF777777))),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-          )),
+          ),
         ),
       );
     }
