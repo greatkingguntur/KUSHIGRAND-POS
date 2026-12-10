@@ -49,6 +49,9 @@ do $$ declare t text; begin
   execute format('alter table public.%I enable row level security',t);
   execute format('revoke all on public.%I from anon',t);
   execute format('grant select,insert,update,delete on public.%I to authenticated',t);
+  -- Production may contain policies from a partially applied earlier attempt.
+  execute format('drop policy if exists %I on public.%I',t||'_member_read',t);
+  execute format('drop policy if exists %I on public.%I',t||'_admin_manage',t);
   execute format('create policy %I on public.%I for select to authenticated using (public.is_hotel_member(hotel_id))',t||'_member_read',t);
   execute format('create policy %I on public.%I for all to authenticated using (public.has_hotel_admin_access(hotel_id)) with check (public.has_hotel_admin_access(hotel_id))',t||'_admin_manage',t);
  end loop;
