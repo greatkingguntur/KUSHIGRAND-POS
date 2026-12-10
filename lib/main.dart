@@ -82,7 +82,7 @@ class AuthGate extends StatefulWidget {
   State<AuthGate> createState() => _AuthGateState();
 }
 
-class _AuthGateState extends State<AuthGate> {
+class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   final auth = AuthRepository(AppDatabase.instance);
   final name = TextEditingController();
   final pin = TextEditingController();
@@ -101,24 +101,53 @@ class _AuthGateState extends State<AuthGate> {
   String? error;
   AuthSession? session;
   StreamSubscription<sb.AuthState>? _cloudAuthSubscription;
+  bool _completingCloudSignIn = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _cloudAuthSubscription = sb.Supabase.instance.client.auth.onAuthStateChange.listen((event) {
-      if (event.event == sb.AuthChangeEvent.signedIn && event.session != null) _completeCloudOwnerSignIn();
+      if (event.event == sb.AuthChangeEvent.signedIn && event.session != null) {
+        // Do not gate this on the button's loading flag. Supabase can emit
+        // signedIn before startGoogleSignIn() finishes returning to this page.
+        _completeCloudOwnerSignIn();
+      }
     });
     _load();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Some Android browsers return to the app after the OAuth callback has
+    // completed without a timely stream notification. Re-check the persisted
+    // Supabase session when the app becomes active.
+    if (state == AppLifecycleState.resumed &&
+        session == null &&
+        sb.Supabase.instance.client.auth.currentUser != null) {
+      _completeCloudOwnerSignIn();
+    }
+  }
+
   Future<void> _completeCloudOwnerSignIn() async {
-    if (!mounted || submitting) return;
+    if (!mounted || _completingCloudSignIn) return;
+    _completingCloudSignIn = true;
     setState(() { submitting = true; error = null; });
     try {
       final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveOwnerSession();
-      if (mounted) setState(() { session = cloud; adminLogin = true; setup = false; submitting = false; });
+      if (mounted) {
+        setState(() {
+          session = cloud;
+          adminLogin = true;
+          setup = false;
+          loading = false;
+          submitting = false;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); submitting = false; });
+    } finally {
+      _completingCloudSignIn = false;
     }
   }
 
@@ -127,7 +156,10 @@ class _AuthGateState extends State<AuthGate> {
     setState(() { submitting = true; error = null; });
     try {
       await CloudOwnerAuthService.startGoogleSignIn();
-      if (mounted) setState(() { submitting = false; });
+      // The auth-state listener may already be resolving the owner session.
+      if (mounted && !_completingCloudSignIn) {
+        setState(() { submitting = false; });
+      }
     } catch (e) {
       if (mounted) setState(() { submitting = false; error = e.toString(); });
     }
@@ -393,6 +425,7 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _cloudAuthSubscription?.cancel();
     name.dispose();
     pin.dispose();
