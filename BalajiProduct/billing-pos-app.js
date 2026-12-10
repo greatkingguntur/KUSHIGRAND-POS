@@ -52,9 +52,76 @@ function applyReceiptPrintSettings(){
  if(!style){style=document.createElement("style");style.id="funtastik-receipt-print-style";document.head.appendChild(style);}
  style.textContent=width==="a4"?"@page{size:A4;margin:12mm}#receipt{width:100%;max-width:100%;margin:0 auto}": "@page{size:"+width+" auto;margin:3mm}#receipt{width:"+width+";max-width:"+width+";margin:0 auto;padding:3mm;font-size:12px}";
 }
-function printReceipt(){
- applyReceiptPrintSettings();
- window.print();
+let lastReceipt=null,webPrinter={transport:localStorage.getItem("funtastik_web_printer_transport")||"browser",name:localStorage.getItem("funtastik_web_printer_name")||"",device:null,characteristic:null,usbDevice:null,usbEndpoint:null};
+const escpos={init:[27,64],alignCenter:[27,97,1],alignLeft:[27,97,0],boldOn:[27,69,1],boldOff:[27,69,0],feed:[10,10,10],cut:[29,86,66,0]};
+function receiptBytes(r){
+ const out=[...escpos.init],width=(printerSettings.receipt_paper_width||"80mm")==="58mm"?32:48;
+ const line=s=>{let v=String(s??"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^\\x20-\\x7E]/g," ");while(v.length>width){out.push(...v.slice(0,width).split("").map(x=>x.charCodeAt(0)),10);v=v.slice(width);}out.push(...v.split("").map(x=>x.charCodeAt(0)),10);};
+ const rule=()=>line("-".repeat(width));
+ out.push(...escpos.alignCenter,...escpos.boldOn);line("FUNTASTIK POS");out.push(...escpos.boldOff,...escpos.alignLeft);rule();
+ line("Order #"+(r.order.order_number??""));line(r.order.dining_tables?.name||"Takeaway");line(new Date().toLocaleString("en-IN"));rule();
+ line("Subtotal: "+money(r.totals.sub));line("Discount: -"+money(r.totals.discount));line("Tax: "+money(r.totals.tax));out.push(...escpos.boldOn);line("TOTAL: "+money(r.totals.total));out.push(...escpos.boldOff);rule();
+ for(const p of r.paymentMethods||[])line(String(p.method).toUpperCase()+": "+money(p.amount_paise));
+ line("Checkout: "+(r.reference||""));out.push(...escpos.alignCenter);line("Thank you! Visit again.");out.push(...escpos.alignLeft,...escpos.feed,...escpos.cut);return new Uint8Array(out);
+}
+function printerStatus(s){const el=$("[data-web-printer-status]");if(el){el.textContent=s;el.hidden=false;}}
+function saveWebPrinter(){webPrinter.transport=$("[data-web-printer-transport]").value;localStorage.setItem("funtastik_web_printer_transport",webPrinter.transport);localStorage.setItem("funtastik_web_printer_name",webPrinter.name||"");}
+async function connectQzPrinter(){
+ if(!window.qz)throw new Error("Install QZ Tray on this Windows PC and keep it running. Then reload this page.");
+ if(!qz.websocket.isActive())await qz.websocket.connect();
+ const printers=await qz.printers.find();const wanted=webPrinter.name||printers[0];
+ if(!wanted)throw new Error("No printer found. Install the thermal printer in Windows first.");
+ const selected=await qz.printers.find(wanted);webPrinter.name=Array.isArray(selected)?selected[0]:selected;
+ if(!webPrinter.name)throw new Error("Select an installed Windows printer.");
+ localStorage.setItem("funtastik_web_printer_name",webPrinter.name);printerStatus("Connected to Windows printer: "+webPrinter.name);
+}
+async function connectUsbPrinter(){
+ if(!navigator.usb)throw new Error("WebUSB is unavailable. Use Chrome/Edge on HTTPS, or QZ Tray on Windows.");
+ const device=await navigator.usb.requestDevice({filters:[]});await device.open();
+ if(device.configuration===null)await device.selectConfiguration(1);
+ const iface=device.configuration.interfaces.find(x=>x.alternate.endpoints.some(e=>e.direction==="out"));
+ if(!iface)throw new Error("No USB print output endpoint was found.");
+ await device.claimInterface(iface.interfaceNumber);
+ const endpoint=iface.alternate.endpoints.find(e=>e.direction==="out");
+ webPrinter.usbDevice=device;webPrinter.usbEndpoint=endpoint.endpointNumber;webPrinter.name=device.productName||"USB thermal printer";localStorage.setItem("funtastik_web_printer_name",webPrinter.name);
+ printerStatus("USB printer connected: "+webPrinter.name);
+}
+async function connectBlePrinter(){
+ if(!navigator.bluetooth)throw new Error("Web Bluetooth is unavailable in this browser. Use Chrome on Android with a BLE ESC/POS printer.");
+ const device=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:["6e400001-b5a3-f393-e0a9-e50e24dcca9e"]});
+ const server=await device.gatt.connect(),service=await server.getPrimaryService("6e400001-b5a3-f393-e0a9-e50e24dcca9e");
+ webPrinter.characteristic=await service.getCharacteristic("6e400002-b5a3-f393-e0a9-e50e24dcca9e");webPrinter.device=device;webPrinter.name=device.name||"BLE printer";localStorage.setItem("funtastik_web_printer_name",webPrinter.name);
+ printerStatus("BLE printer connected: "+webPrinter.name+" (Nordic UART compatible)");
+}
+async function sendThermal(bytes){
+ if(webPrinter.transport==="qz"){
+  await connectQzPrinter();const config=qz.configs.create(webPrinter.name,{encoding:"ISO-8859-1",copies:1});
+  const binary=Array.from(bytes).map(x=>String.fromCharCode(x)).join("");
+  await qz.print(config,[{type:"raw",format:"command",data:binary}]);return;
+ }
+ if(webPrinter.transport==="usb"){
+  if(!webPrinter.usbDevice?.opened)await connectUsbPrinter();
+  for(let i=0;i<bytes.length;i+=1024)await webPrinter.usbDevice.transferOut(webPrinter.usbEndpoint,bytes.slice(i,i+1024));return;
+ }
+ if(webPrinter.transport==="ble"){
+  if(!webPrinter.characteristic)await connectBlePrinter();
+  for(let i=0;i<bytes.length;i+=webPrinter.characteristic.properties.writeWithoutResponse?180:20){
+   const chunk=bytes.slice(i,i+(webPrinter.characteristic.properties.writeWithoutResponse?180:20));
+   if(webPrinter.characteristic.properties.writeWithoutResponse)await webPrinter.characteristic.writeValueWithoutResponse(chunk);
+   else await webPrinter.characteristic.writeValue(chunk);
+  }return;
+ }
+ throw new Error("Choose a direct printer connection first.");
+}
+async function printReceipt(){
+ if(!lastReceipt){applyReceiptPrintSettings();window.print();return;}
+ if(webPrinter.transport==="browser"){applyReceiptPrintSettings();window.print();return;}
+ try{printerStatus("Sending receipt to printer…");await sendThermal(receiptBytes(lastReceipt));printerStatus("Receipt data sent to "+(webPrinter.name||"printer")+". Check the paper output.");}
+ catch(e){printerStatus("Direct print failed: "+(e.message||e));msg("Direct thermal print failed. Use browser print as a fallback.",true);}
+}
+async function testThermalPrinter(){
+ const sample={order:{order_number:"TEST",dining_tables:{name:"Printer test"}},totals:{sub:100,discount:0,tax:5,total:105},paymentMethods:[{method:"cash",amount_paise:105}],reference:"TEST-PRINT"};
+ await sendThermal(receiptBytes(sample));printerStatus("Test ticket sent. Verify the physical print.");
 }
 async function loadMenu(){
  const [m,c,t]=await Promise.all([
@@ -130,7 +197,10 @@ $("[data-add-payment]").onclick=()=>{paymentMethods.push({method:"upi",amount_pa
 $("[data-refresh-billing]").onclick=()=>refresh().then(()=>msg("Orders refreshed.")).catch(e=>msg(e.message,true));
 $("[data-checkout]").onclick=async()=>{if(!selected){msg("Select an order first.",true);return;}const t=taxAndTotal();if(t.total<=0||paymentMethods.length===0||paymentMethods.some(p=>!Number.isSafeInteger(p.amount_paise)||p.amount_paise<=0)||paymentMethods.reduce((n,p)=>n+p.amount_paise,0)!==t.total){msg("Allocate payment amounts that exactly match the bill total.",true);return;}const key=crypto.randomUUID();msg("Saving bill and payment modes…");const {data,error}=await client.rpc("complete_billing_checkout",{p_restaurant_id:rid,p_order_id:selected.id,p_discount_paise:t.discount,p_tax_mode:$("[name=tax_mode]").value,p_tax_rate:$("[name=tax_mode]").value==="none"?0:Number($("[name=tax_rate]").value),p_payments:paymentMethods.map(p=>({method:p.method,amount_paise:p.amount_paise})),p_idempotency_key:key});if(error){msg(error.message||"Checkout failed.",true);return;}const receipt={order:selected,totals:t,paymentMethods:paymentMethods.map(x=>({...x})),reference:key};renderReceipt(receipt);msg("Payment mode recorded and order completed.");if(printerSettings.auto_print_receipt)printReceipt();await refresh();resetWorkspace();};
 $("[data-print-receipt]").onclick=printReceipt;
+ const transport=$("[data-web-printer-transport]");if(transport){transport.value=webPrinter.transport;transport.onchange=saveWebPrinter;}
+ const connect=$("[data-web-printer-connect]");if(connect)connect.onclick=async()=>{try{saveWebPrinter();if(webPrinter.transport==="qz")await connectQzPrinter();else if(webPrinter.transport==="usb")await connectUsbPrinter();else if(webPrinter.transport==="ble")await connectBlePrinter();else printerStatus("Browser print dialog selected.");}catch(e){printerStatus(e.message||String(e));}};
+ const test=$("[data-web-printer-test]");if(test)test.onclick=async()=>{try{await testThermalPrinter();}catch(e){printerStatus(e.message||String(e));}};
 await refresh();}
-function renderReceipt(r){const el=$("[data-receipt]");el.hidden=false;el.innerHTML='<h2>Funtastik POS · Receipt</h2><p>Order #'+r.order.order_number+'</p><p>'+esc(r.order.dining_tables?.name||"Takeaway")+'</p><hr><p>Subtotal: '+money(r.totals.sub)+'</p><p>Discount: −'+money(r.totals.discount)+'</p><p>Tax: '+money(r.totals.tax)+'</p><h2>Total: '+money(r.totals.total)+'</h2><h3>Payments</h3>'+r.paymentMethods.map(p=>'<p>'+esc(p.method.toUpperCase())+': '+money(p.amount_paise)+'</p>').join("")+'<small>Checkout ref: '+esc(r.reference)+'</small>';}
+function renderReceipt(r){lastReceipt=r;const el=$("[data-receipt]");el.hidden=false;el.innerHTML='<h2>Funtastik POS · Receipt</h2><p>Order #'+r.order.order_number+'</p><p>'+esc(r.order.dining_tables?.name||"Takeaway")+'</p><hr><p>Subtotal: '+money(r.totals.sub)+'</p><p>Discount: −'+money(r.totals.discount)+'</p><p>Tax: '+money(r.totals.tax)+'</p><h2>Total: '+money(r.totals.total)+'</h2><h3>Payments</h3>'+r.paymentMethods.map(p=>'<p>'+esc(p.method.toUpperCase())+': '+money(p.amount_paise)+'</p>').join("")+'<small>Checkout ref: '+esc(r.reference)+'</small>';}
 document.addEventListener("funtastik:workspace-ready",()=>init().catch(e=>msg(e.message||"Could not load billing workspace.",true)));if(root.dataset.restaurantId)init().catch(e=>msg(e.message||"Could not load billing workspace.",true));
 })();
