@@ -115,7 +115,7 @@ header .brand-text::after,
 .topbar .brand::after,
 .hotel-topbar .hotel-logo::after,
 .hotel-brand .hotel-logo::after {
-  content: "A Product of BALAJI";
+  content: "A Product of BALAJI since 1975";
   position: absolute;
   left: 0;
   right: 0;
