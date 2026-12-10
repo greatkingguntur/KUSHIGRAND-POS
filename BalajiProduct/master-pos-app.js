@@ -15,9 +15,15 @@ async function serviceError(error){
   const response=error.context;
   if(response&&typeof response.clone==="function"){
    const body=await response.clone().json();
-   detail=body?.message||body?.error_description||body?.error||body?.msg||detail;
+   const db=body?.database_error;
+   if(db){
+    const parts=[db.code,db.message,db.details,db.hint].filter(Boolean);
+    detail="Database error: "+parts.join(" · ");
+   }else{
+    detail=body?.message||body?.error_description||body?.error||body?.msg||detail;
+    if(body?.hint)detail+=" · "+body.hint;
+   }
    if(body?.restaurant_status)detail+=" (restaurant status: "+body.restaurant_status+")";
-   if(body?.hint)detail+=" · "+body.hint;
   }
  }catch(_){
   try{const raw=await error.context.clone().text();if(raw)detail=raw.slice(0,700);}catch(__){}
@@ -62,7 +68,7 @@ async function loadAdminLists(){
   staff.innerHTML='<p class="muted">Invitation service request failed: '+esc(inv.reason?.message||String(inv.reason))+'</p>';
  }else if(inv.value.error||inv.value.data?.error){
   const err=inv.value.error;
-  const detail=inv.value.data?.message||inv.value.data?.error||(await serviceError(err))||"Unknown service error";
+  const detail=(err?await serviceError(err):"")||inv.value.data?.message||inv.value.data?.error||"Unknown service error";
   staff.innerHTML='<p class="muted">Invitation service unavailable: '+esc(detail)+'. Check the status and response detail above before changing secrets or permissions.</p>';
  }else{
   const invitations=inv.value.data?.invitations||[];
@@ -130,7 +136,7 @@ function init(){
   const {error}=await client.from("dining_tables").insert(rows);if(error){message(error.message,true);return;}message(count+" tables created.");e.currentTarget.reset();await load();
  });
  $("[data-option-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget),price=Math.round(Number(fd.get("price_delta"))*100),itemId=String(fd.get("menu_item_id")),type=String(fd.get("option_type"));if(!Number.isSafeInteger(price)){message("Enter a valid option price.",true);return;}message("Saving menu option…");let {data:group,error}=await client.from("menu_option_groups").select("id").eq("restaurant_id",restaurantId).eq("menu_item_id",itemId).eq("option_type",type).eq("name",type==="variant"?"Variants":"Add-ons").limit(1).maybeSingle();if(error){message(error.message,true);return;}if(!group){const created=await client.from("menu_option_groups").insert({restaurant_id:restaurantId,menu_item_id:itemId,name:type==="variant"?"Variants":"Add-ons",option_type:type,selection_mode:"multiple",is_required:false,min_selections:0,max_selections:20}).select("id").single();if(created.error){message(created.error.message,true);return;}group=created.data;}const saved=await client.from("menu_item_options").insert({restaurant_id:restaurantId,menu_item_id:itemId,option_group_id:group.id,option_type:type,name:String(fd.get("name")).trim(),price_delta_paise:price});if(saved.error){message(saved.error.message,true);return;}message("Menu option created.");e.currentTarget.reset();await load();});
- $("[data-staff-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);message("Sending staff invitation…");const {data,error}=await client.functions.invoke("invite-staff",{body:{restaurant_id:restaurantId,email:String(fd.get("email")).trim().toLowerCase(),role:fd.get("role")}});if(error||data?.error){message(data?.error||(await serviceError(error))||"Invitation failed.",true);return;}message("Invitation sent. It expires in seven days.");e.currentTarget.reset();await loadAdminLists();});
+ $("[data-staff-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);message("Sending staff invitation…");const {data,error}=await client.functions.invoke("invite-staff",{body:{restaurant_id:restaurantId,email:String(fd.get("email")).trim().toLowerCase(),role:fd.get("role")}});if(error||data?.error){message((error?await serviceError(error):"")||data?.message||data?.error||"Invitation failed.",true);return;}message("Invitation sent. It expires in seven days.");e.currentTarget.reset();await loadAdminLists();});
  $("[data-device-form]").addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);message("Registering terminal…");const {data,error}=await client.rpc("register_pos_device",{p_restaurant_id:restaurantId,p_display_name:String(fd.get("display_name")).trim(),p_app_role:fd.get("app_role"),p_platform:fd.get("platform"),p_app_version:null});if(error){message(error.message,true);return;}message("Terminal registered and awaiting activation.");e.currentTarget.reset();await loadAdminLists();});
  window.addEventListener("funtastik:workspace-refresh",()=>load().catch(e=>message(e.message||"Realtime refresh failed.",true)));
  Promise.all([load(),loadAdminLists()]).catch(e=>message(e.message||"Could not load restaurant administration.",true));
