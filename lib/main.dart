@@ -91,21 +91,37 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   StreamSubscription<sb.AuthState>? _cloudAuthSubscription;
   bool _completingCloudSignIn = false;
   bool _googleOAuthPending = false;
+  Timer? _googleOAuthWatchdog;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _cloudAuthSubscription = sb.Supabase.instance.client.auth.onAuthStateChange.listen((event) {
-      if (event.event == sb.AuthChangeEvent.signedIn && event.session != null) {
-        // Google OAuth can complete before the browser/deep-link launch call
-        // returns. Staff password sign-in is resolved by its submit handler.
-        final provider = event.session!.user.appMetadata['provider']?.toString();
-        if (_googleOAuthPending || provider == 'google') {
-          _completeCloudSignIn(googleOwnerFlow: true);
+    _cloudAuthSubscription = sb.Supabase.instance.client.auth.onAuthStateChange.listen(
+      (event) {
+        // Supabase Flutter exchanges the PKCE callback before publishing the
+        // resulting session. Accept any session-bearing event while the
+        // Google flow is pending, not only signedIn, to avoid a stuck button
+        // if the SDK restores/emits the session through another event.
+        final authSession = event.session;
+        if (authSession != null) {
+          final provider = authSession.user.appMetadata['provider']?.toString();
+          if (_googleOAuthPending || provider == 'google') {
+            _googleOAuthWatchdog?.cancel();
+            _completeCloudSignIn(googleOwnerFlow: true);
+          }
         }
-      }
-    });
+      },
+      onError: (Object streamError, StackTrace stackTrace) {
+        if (!mounted) return;
+        setState(() {
+          submitting = false;
+          error = 'Google authentication callback failed: $streamError';
+        });
+        _googleOAuthPending = false;
+        _googleOAuthWatchdog?.cancel();
+      },
+    );
     _load();
   }
 
@@ -114,13 +130,20 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     // Some Android browsers return to the app after the OAuth callback has
     // completed without a timely stream notification. Re-check the persisted
     // Supabase session when the app becomes active.
-    if (state == AppLifecycleState.resumed &&
-        session == null &&
-        sb.Supabase.instance.client.auth.currentUser != null) {
-      final provider = sb.Supabase.instance.client.auth.currentUser?.appMetadata['provider']?.toString();
-      _completeCloudSignIn(
-        googleOwnerFlow: _googleOAuthPending || provider == 'google',
-      );
+    if (state == AppLifecycleState.resumed && session == null) {
+      // Allow the SDK's deep-link handler a moment to exchange the PKCE code,
+      // then inspect the persisted session as a fallback.
+      Future<void>.delayed(const Duration(seconds: 2), () {
+        if (!mounted || session != null) return;
+        final current = sb.Supabase.instance.client.auth.currentSession;
+        if (current != null) {
+          final provider = current.user.appMetadata['provider']?.toString();
+          _googleOAuthWatchdog?.cancel();
+          _completeCloudSignIn(
+            googleOwnerFlow: _googleOAuthPending || provider == 'google',
+          );
+        }
+      });
     }
   }
 
@@ -144,6 +167,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     } finally {
       _completingCloudSignIn = false;
       _googleOAuthPending = false;
+      _googleOAuthWatchdog?.cancel();
     }
   }
 
@@ -151,12 +175,27 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     if (submitting) return;
     setState(() { submitting = true; error = null; });
     _googleOAuthPending = true;
+    _googleOAuthWatchdog?.cancel();
+    _googleOAuthWatchdog = Timer(const Duration(seconds: 45), () {
+      if (!mounted || !_googleOAuthPending || session != null) return;
+      final current = sb.Supabase.instance.client.auth.currentSession;
+      if (current != null) {
+        _completeCloudSignIn(googleOwnerFlow: true);
+        return;
+      }
+      setState(() {
+        submitting = false;
+        error = 'Google returned to Funtastik, but Supabase did not deliver a session. Please try again; callback diagnostics are needed.';
+      });
+      _googleOAuthPending = false;
+    });
     try {
       await CloudOwnerAuthService.startGoogleSignIn();
-      // OAuth launches an external browser and completes later through the
-      // deep-link callback. Keep the pending flag until the callback arrives.
+      // The browser opens separately. Supabase Flutter receives the callback
+      // and publishes the session through onAuthStateChange.
     } catch (e) {
       _googleOAuthPending = false;
+      _googleOAuthWatchdog?.cancel();
       if (mounted) setState(() { submitting = false; error = e.toString(); });
     }
   }
@@ -227,6 +266,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _cloudAuthSubscription?.cancel();
+    _googleOAuthWatchdog?.cancel();
     email.dispose();
     password.dispose();
     super.dispose();
