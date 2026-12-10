@@ -21,6 +21,10 @@
     if (!invitationId || !/^[0-9a-f-]{36}$/i.test(invitationId)) {
       return show("This invitation link is incomplete. Ask the restaurant owner to send a new invitation.");
     }
+    // Finish Supabase's email-link callback before checking the session. This
+    // is important on mobile browsers where the redirect can race page startup.
+    const { error: initError } = await client.auth.initialize();
+    if (initError) return show("We could not verify this invitation link. Open the latest invitation email in the same browser and try again.");
     const { data, error } = await client.auth.getSession();
     if (error || !data.session) {
       return show("Open this page using the Accept Invitation button in your email. If the link has expired, ask the owner to resend it.");
@@ -48,8 +52,16 @@
     button.textContent = "Activating account…";
     show("");
     try {
+      // Re-read the persisted session at submit time; do not rely on a
+      // possibly stale page-load snapshot after the user fills the form.
+      const { data: sessionData, error: sessionError } = await client.auth.getSession();
+      if (sessionError || !sessionData.session) {
+        throw new Error("Your invitation sign-in has expired or was opened in a different browser. Reopen the latest invitation email in this same browser.");
+      }
       const { data: userData, error: userError } = await client.auth.getUser();
-      if (userError || !userData.user?.email_confirmed_at) throw new Error("Your invitation session is invalid. Reopen the invitation email.");
+      if (userError || !userData.user?.email_confirmed_at) {
+        throw new Error("The invited email has not been verified in this browser session. Reopen the latest invitation email and complete its verification first.");
+      }
       const { error: updateError } = await client.auth.updateUser({
         password: values.password,
         data: { full_name: values.full_name.trim(), mobile_number: values.mobile_number.trim() }
