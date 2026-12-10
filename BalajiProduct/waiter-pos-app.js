@@ -23,11 +23,9 @@ async function deleteWaiterTable(table){
  if(ids.length){const reservations=await client.from("dining_table_reservations").select("id,status").eq("restaurant_id",rid).in("id",ids).in("status",["booked","seated"]);if(reservations.error){msg(reservations.error.message,true);return;}if((reservations.data||[]).length){msg("This table has active reservations. Complete or cancel them before deleting it.",true);return;}}
  if(!window.confirm("Delete "+table.name+"? This cannot be undone."))return;
  const removed=await client.from("dining_tables").delete().eq("restaurant_id",rid).eq("id",table.id);if(removed.error){msg(removed.error.message,true);return;}
- const remaining=await client.from("dining_tables").select("id,name").eq("restaurant_id",rid);if(remaining.error){msg("Table deleted, but sequence refresh failed: "+remaining.error.message,true);await refresh();return;}
- const standard=(remaining.data||[]).filter(x=>/^Table\s+\d+$/i.test(String(x.name||""))).sort(naturalTableSort);
- for(const row of standard){const r=await client.from("dining_tables").update({name:"__renumber_"+row.id,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("id",row.id);if(r.error){msg("Table deleted; renumbering needs attention: "+r.error.message,true);await refresh();return;}}
- for(let i=0;i<standard.length;i++){const r=await client.from("dining_tables").update({name:"Table "+(i+1),updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("id",standard[i].id);if(r.error){msg("Table deleted; renumbering needs attention: "+r.error.message,true);await refresh();return;}}
- msg(table.name+" deleted. Standard tables renumbered sequentially.");await refresh();
+ // Keep every surviving table's name, ID, floor position and references unchanged.
+ // New standard tables are numbered after the highest existing Table N in the create flow.
+ msg(table.name+" deleted. Remaining table names and numbers were left unchanged.");await refresh();
 }
 function renderWaiterFloorPlan(){
  const canvas=$("[data-waiter-floor-canvas]");if(!canvas)return;const floor=$("[data-waiter-floor]").value;
