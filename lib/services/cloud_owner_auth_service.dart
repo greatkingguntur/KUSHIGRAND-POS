@@ -5,8 +5,8 @@ import 'package:sqflite/sqflite.dart';
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 
-/// Cloud owner authentication layered over the device-local POS database.
-/// Local POS data remains available for offline billing and operations.
+/// Supabase is the identity provider for every POS app. Device-local records
+/// remain operational/offline data only; they are not used to authenticate.
 class CloudOwnerAuthService {
   CloudOwnerAuthService(this.database);
   final AppDatabase database;
@@ -16,54 +16,138 @@ class CloudOwnerAuthService {
   static Future<void> startGoogleSignIn() async {
     await sb.Supabase.instance.client.auth.signInWithOAuth(
       sb.OAuthProvider.google,
-      // Browser OAuth must return to the deployed Flutter origin. Native apps
-      // continue using the registered deep-link callback unchanged.
       redirectTo: kIsWeb ? Uri.base.origin : redirectUrl,
       queryParams: const {'prompt': 'select_account'},
     );
   }
 
-  Future<AuthSession> resolveOwnerSession() async {
+  static Future<void> signInWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    final result = await sb.Supabase.instance.client.auth.signInWithPassword(
+      email: email.trim().toLowerCase(),
+      password: password,
+    );
+    if (result.user == null || result.session == null) {
+      throw const AuthException('Sign-in did not return an active account session.');
+    }
+  }
+
+  /// Resolves the authenticated Supabase identity against active memberships.
+  /// An account with no restaurant yet is still a valid signed-in account.
+  Future<AuthSession> resolveSession({String? requiredRole, bool googleOwnerFlow = false}) async {
     final client = sb.Supabase.instance.client;
     final user = client.auth.currentUser;
     if (user == null || user.emailConfirmedAt == null) {
-      throw const AuthException('Sign in with a verified Google account to continue.');
+      throw const AuthException('Your account email must be verified before continuing.');
     }
+
     final response = await client.functions.invoke('restaurant-dashboard');
     if (response.status < 200 || response.status >= 300) {
       final body = response.data;
       final reason = body is Map ? body['error']?.toString() : null;
-      throw AuthException(reason ?? 'Unable to load your restaurant workspace. Please try again.');
+      throw AuthException(reason ?? 'Unable to load your Funtastik workspace. Please try again.');
     }
     final body = response.data;
-    if (body is! Map) throw const AuthException('The restaurant service returned an invalid response.');
-    final memberships = body['restaurants'];
-    if (memberships is! List || memberships.isEmpty) {
-      throw const AuthException('No active restaurant membership was found for this Google account.');
-    }
-    final owned = memberships.where((item) => item is Map && item['role'] == 'owner' &&
-      item['restaurants'] is Map && item['restaurants']['status'] == 'active').toList();
-    if (owned.length != 1) {
-      throw const AuthException('Your account must have exactly one active owner restaurant. Contact support if you manage multiple restaurants.');
-    }
-    final membership = owned.single as Map;
-    final restaurantId = membership['restaurant_id']?.toString();
-    if (restaurantId == null || restaurantId.isEmpty) {
-      throw const AuthException('The owner membership is missing its restaurant reference.');
-    }
-    // Funtastik is free: an active verified owner membership is sufficient.
-    // Do not block Android sign-in on legacy trial/subscription records.
+    if (body is! Map) throw const AuthException('The workspace service returned an invalid response.');
+    final rawMemberships = body['restaurants'];
+    final memberships = rawMemberships is List
+        ? rawMemberships.whereType<Map>().toList()
+        : <Map>[];
 
+    Map? selected;
+    String role = 'account';
+    if (memberships.isNotEmpty) {
+      final normalized = memberships.map((m) => Map<String, dynamic>.from(m)).toList();
+      if (requiredRole != null) {
+        selected = normalized.where((m) {
+          final candidate = _normalizeRole(m['role']?.toString());
+          return candidate == requiredRole;
+        }).firstOrNull;
+        if (selected == null) {
+          final available = normalized.map((m) => _normalizeRole(m['role']?.toString())).toSet();
+          throw AuthException(available.isEmpty
+              ? 'No active restaurant staff access was found. Ask the owner to invite this email.'
+              : 'This account does not have the $requiredRole role required by this POS app.');
+        }
+        role = requiredRole;
+      } else if (googleOwnerFlow) {
+        selected = normalized.where((m) {
+          final candidate = _normalizeRole(m['role']?.toString());
+          return candidate == 'owner' || candidate == 'manager';
+        }).firstOrNull;
+        if (selected != null) {
+          role = _normalizeRole(selected['role']?.toString());
+        } else {
+          // Google authentication itself is valid even before a restaurant is
+          // created or an owner membership is attached.
+          role = 'account';
+        }
+      } else {
+        selected = _selectMembership(normalized);
+        if (selected != null) role = _normalizeRole(selected['role']?.toString());
+      }
+    } else if (requiredRole != null) {
+      throw const AuthException('No active restaurant staff access was found. Ask the owner to invite this email.');
+    }
+
+    final displayName = (user.userMetadata?['full_name'] ??
+            user.userMetadata?['name'] ??
+            user.email ??
+            'Funtastik Account')
+        .toString();
+    final permissions = _permissionsFrom(selected?['permissions'], role);
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     final db = await database.database;
-    final displayName = (user.userMetadata?['full_name'] ?? user.userMetadata?['name'] ?? user.email ?? 'Restaurant Owner').toString();
     await db.insert('users', {
-      'id': user.id, 'display_name': displayName, 'pin_hash': null, 'role': 'owner',
-      'is_active': 1, 'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      'id': user.id,
+      'display_name': displayName,
+      'pin_hash': null,
+      'role': role,
+      'is_active': 1,
+      'created_at_utc_ms': now,
+      'updated_at_utc_ms': now,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+
     return AuthSession(AuthenticatedUser(
-      id: user.id, displayName: displayName, role: 'owner',
-      permissions: PosPermission.values.toSet(),
+      id: user.id,
+      displayName: displayName,
+      role: role,
+      permissions: permissions,
     ));
+  }
+
+  static Map<String, dynamic>? _selectMembership(List<Map<String, dynamic>> memberships) {
+    const priority = ['owner', 'manager', 'cashier', 'server', 'kitchen'];
+    for (final role in priority) {
+      for (final membership in memberships) {
+        if (_normalizeRole(membership['role']?.toString()) == role) return membership;
+      }
+    }
+    return null;
+  }
+
+  static String _normalizeRole(String? value) {
+    final role = (value ?? '').trim().toLowerCase();
+    if (role == 'waiter') return 'server';
+    return role;
+  }
+
+  static Set<PosPermission> _permissionsFrom(Object? raw, String role) {
+    final result = <PosPermission>{};
+    if (raw is Map) {
+      for (final permission in PosPermission.values) {
+        final value = raw[permission.name];
+        if (value == true) result.add(permission);
+      }
+    } else if (raw is List) {
+      final names = raw.map((value) => value.toString()).toSet();
+      for (final permission in PosPermission.values) {
+        if (names.contains(permission.name)) result.add(permission);
+      }
+    }
+    if (role == 'owner') return PosPermission.values.toSet();
+    return result;
   }
 }
