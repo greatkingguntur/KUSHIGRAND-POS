@@ -626,7 +626,7 @@ class DiningTableRepository {
     if (!standardName) return;
 
     final rows = await txn.query('dining_tables',
-      columns: ['id', 'name', 'sort_order'], where: 'is_active = 1');
+      columns: ['id', 'name', 'sort_order', 'capacity', 'section_id', 'shape', 'position_x', 'position_y', 'assigned_server_user_id', 'is_active'], where: 'is_active = 1');
     final standardRows = rows.where((row) =>
       RegExp(r'^Table [0-9]+
     final rows = await txn.query('users', columns: ['is_active'], where: 'id = ?', whereArgs: [actor.user.id], limit: 1);
@@ -1249,8 +1249,13 @@ class DiningTableRepository {
         where: 'id = ?', whereArgs: [id]);
       await _auditAndQueue(txn, actor,
         action: 'dining_table_renumbered', entityType: 'dining_table',
-        entityId: id, payload: {'id': id, 'name': name},
-        key: 'dining-table-renumber');
+        entityId: id, payload: {
+          'id': id, 'name': name, 'capacity': row['capacity'],
+          'section_id': row['section_id'], 'shape': row['shape'],
+          'position_x': row['position_x'], 'position_y': row['position_y'],
+          'assigned_server_user_id': row['assigned_server_user_id'],
+          'is_active': row['is_active'],
+        }, key: 'dining-table-renumber');
     }
   }
 
