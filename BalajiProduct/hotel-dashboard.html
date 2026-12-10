@@ -69,7 +69,7 @@
  const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{};
  const client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
  const notice=document.getElementById("hotelNotice"),$=id=>document.getElementById(id);
- let hotel=null,rooms=[],floors=[],types=[],reservations=[],guests=[],events=[];
+ let hotel=null,rooms=[],floors=[],types=[],reservations=[],guests=[],events=[],liveChannel=null,refreshTimer=null;
  const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
  const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(new Date());
  const setMetric=(index,value)=>$("metric"+index).textContent=String(value);
@@ -110,7 +110,15 @@
   reservations=reservations.filter(r=>["pending","confirmed","checked_in"].includes(r.status));
   events.sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
   const selectedFloor=$("floorFilter").value;$("floorFilter").innerHTML='<option value="all">All floors</option>'+floors.slice().sort((a,b)=>a.floor_number-b.floor_number).map(f=>'<option value="'+esc(f.floor_number)+'">'+esc(f.name||("Floor "+f.floor_number))+'</option>').join("");$("floorFilter").value=selectedFloor==="all"?"all":selectedFloor;render();notice.textContent="Live hotel data connected for "+hotel.display_name+".";
+  if(!liveChannel){
+   liveChannel=client.channel("hotel-dashboard-"+hotel.id)
+    .on("postgres_changes",{event:"*",schema:"public",table:"hotel_rooms",filter:"hotel_id=eq."+hotel.id},scheduleRefresh)
+    .on("postgres_changes",{event:"*",schema:"public",table:"hotel_reservations",filter:"hotel_id=eq."+hotel.id},scheduleRefresh)
+    .on("postgres_changes",{event:"*",schema:"public",table:"hotel_room_operation_events",filter:"hotel_id=eq."+hotel.id},scheduleRefresh)
+    .subscribe(status=>{if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")notice.textContent="Live updates unavailable; use Refresh view to reload the latest hotel data."});
+  }
  }
+ function scheduleRefresh(){if(refreshTimer)clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{refreshTimer=null;load().catch(e=>{notice.textContent="Could not refresh dashboard: "+e.message})},350)}
  function tick(){document.querySelector("[data-clock]").textContent=new Intl.DateTimeFormat("en-IN",{hour:"2-digit",minute:"2-digit"}).format(new Date())}
  tick();setInterval(tick,30000);
  $("refreshPreview").addEventListener("click",()=>load().catch(e=>{notice.textContent=e.message}));
