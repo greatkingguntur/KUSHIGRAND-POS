@@ -64,3 +64,34 @@ header .brand > .brand-text {
     flex-basis: 150px;
   }
 }
+
+/* Hotel sidebar branding. */
+.hotel-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hotel-brand .hotel-logo {
+  display: block;
+  width: 190px;
+  min-width: 132px;
+  height: 56px;
+  flex: 0 0 190px;
+  overflow: hidden;
+  color: transparent !important;
+  font-size: 0 !important;
+  background: var(--funtastik-brand-logo) left center / contain no-repeat;
+}
+.hotel-brand > span:not(.hotel-logo) { display: none; }
+
+/* A compact logo for the public table-ordering page. */
+.qr-brand-logo {
+  display: block;
+  width: 148px;
+  height: 48px;
+  object-fit: contain;
+}
+@media (max-width: 560px) {
+  .hotel-brand .hotel-logo { width: 150px; height: 46px; flex-basis: 150px; }
+  .qr-brand-logo { width: 124px; height: 42px; }
+}
