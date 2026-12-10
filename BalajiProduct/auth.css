@@ -20,3 +20,31 @@
 
 /* Ensure the native hidden attribute wins over component display rules. */
 [hidden]{display:none!important}
+
+
+/* Authenticated Funtastik workspace brand: use the official logo asset.
+   The public landing page is intentionally excluded. */
+body:not(.public-home) header .brand,
+body:not(.public-home) header .brand-text,
+body:not(.public-home) .dash-header .brand-text,
+body:not(.public-home) .top .brand {
+  display:inline-flex; align-items:center; justify-content:flex-start;
+  width:190px; min-width:132px; height:56px; max-width:42vw;
+  overflow:hidden; color:transparent!important; font-size:0!important;
+  line-height:0; text-decoration:none;
+  background-image:url("assets/funtastik-logo.png");
+  background-repeat:no-repeat; background-position:left center;
+  background-size:contain;
+}
+body:not(.public-home) header .hotel-brand .hotel-logo { display:none!important; }
+body:not(.public-home) header .hotel-brand strong {
+  display:block; width:150px; height:46px; overflow:hidden;
+  color:transparent!important; font-size:0!important; line-height:0;
+  background:url("assets/funtastik-logo.png") left center/contain no-repeat;
+}
+@media(max-width:560px){
+  body:not(.public-home) header .brand,
+  body:not(.public-home) header .brand-text,
+  body:not(.public-home) .dash-header .brand-text,
+  body:not(.public-home) .top .brand { width:150px; height:46px; }
+}
