@@ -109,10 +109,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _cloudAuthSubscription = sb.Supabase.instance.client.auth.onAuthStateChange.listen((event) {
       if (event.event == sb.AuthChangeEvent.signedIn && event.session != null) {
-        // Do not gate this on the button's loading flag. Supabase can emit
-        // signedIn before startGoogleSignIn() finishes returning to this page.
+        // Google OAuth can complete before the browser/deep-link launch call
+        // returns. Staff password sign-in is resolved by its submit handler.
         final provider = event.session!.user.appMetadata['provider']?.toString();
-        _completeCloudSignIn(googleOwnerFlow: provider == 'google');
+        if (provider == 'google') {
+          _completeCloudSignIn(googleOwnerFlow: true);
+        }
       }
     });
     _load();
