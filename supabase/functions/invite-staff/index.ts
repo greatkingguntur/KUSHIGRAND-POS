@@ -58,8 +58,24 @@ Deno.serve(async (request: Request) => {
   const { data: restaurant, error: restaurantError } = await admin.from("restaurants")
     .select("id,status").eq("id", restaurantId).maybeSingle();
   if (restaurantError) {
-    console.error("invite-staff restaurant lookup failed", restaurantError);
-    return json(500, { error: "restaurant_lookup_failed" });
+    // Return only PostgREST's structured diagnostic fields (never request
+    // headers, credentials, or environment values) so production failures
+    // can be diagnosed without exposing secrets.
+    console.error("invite-staff restaurant lookup failed", {
+      code: restaurantError.code,
+      message: restaurantError.message,
+      details: restaurantError.details,
+      hint: restaurantError.hint,
+    });
+    return json(500, {
+      error: "restaurant_lookup_failed",
+      database_error: {
+        code: restaurantError.code ?? null,
+        message: restaurantError.message ?? "Unknown database error",
+        details: restaurantError.details ?? null,
+        hint: restaurantError.hint ?? null,
+      },
+    });
   }
   if (!restaurant) return json(404, { error: "restaurant_not_found" });
   if (restaurant.status !== "active") {
