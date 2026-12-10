@@ -29,7 +29,6 @@ import 'services/cloud_sync_runtime.dart';
 import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
 import 'services/terminal_connection_settings.dart';
-import 'services/lan_sync_transport.dart';
 import 'services/cloud_owner_auth_service.dart';
 
 const String posAppMode = String.fromEnvironment('POS_APP', defaultValue: 'main');
@@ -81,10 +80,6 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   final email = TextEditingController();
   final password = TextEditingController();
   // Keep pairing inputs owned by AuthGate while the dialog route is mounted.
-  final masterAddress = TextEditingController();
-  final masterFingerprint = TextEditingController();
-  final terminalDeviceId = TextEditingController();
-  final pairingToken = TextEditingController();
   bool loading = true;
   bool submitting = false;
   bool setup = false;
@@ -143,7 +138,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         });
       }
     } catch (e) {
-      if (mounted) setState(() { error = e.toString(); submitting = false; });
+      if (mounted) { setState(() { error = e.toString(); submitting = false; }); }
     } finally {
       _completingCloudSignIn = false;
     }
@@ -205,95 +200,22 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
           cloud.user.role != 'manager' && cloud.user.role != 'account') {
         throw const AuthException('Use the Billing, Waiter or Kitchen POS app assigned to your staff role.');
       }
-      if (mounted) setState(() {
+      if (mounted) { setState(() {
         session = cloud;
         adminLogin = false;
         loading = false;
         submitting = false;
-      });
+      }); }
     } catch (e) {
       await sb.Supabase.instance.client.auth.signOut();
       if (mounted) setState(() { error = e.toString(); submitting = false; });
     }
   }
 
-  Future<void> _submit() async => _signInWithEmail();
-
   Future<void> _pairUsingCloudCode() async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => const CloudTerminalPairingPage(appRole: posAppMode),
     ));
-  }
-
-  Future<void> _savePairingDraft() async {
-    await TerminalConnectionSettings().savePairingDraft(
-      masterAddress: masterAddress.text,
-      fingerprint: masterFingerprint.text,
-      deviceId: terminalDeviceId.text,
-      pairingToken: pairingToken.text,
-    );
-  }
-
-  Future<void> _connectToMaster() async {
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Connect to Master POS'),
-        content: SizedBox(
-          width: 420,
-          child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('Register this device in Master POS → Staff & permissions → Registered POS terminals. Enter the credentials shown there.'),
-              const SizedBox(height: 12),
-              TextField(controller: masterAddress, keyboardType: TextInputType.url,
-                onChanged: (_) => _savePairingDraft(),
-                decoration: const InputDecoration(labelText: 'Master HTTPS address', hintText: 'https://192.168.1.10:8765')),
-              TextField(controller: masterFingerprint, onChanged: (_) => _savePairingDraft(),
-                decoration: const InputDecoration(labelText: 'Master SHA-256 fingerprint')),
-              TextField(controller: terminalDeviceId, onChanged: (_) => _savePairingDraft(),
-                decoration: const InputDecoration(labelText: 'Terminal device ID')),
-              TextField(controller: pairingToken, obscureText: true, onChanged: (_) => _savePairingDraft(),
-                decoration: const InputDecoration(labelText: 'One-time pairing token')),
-            ]),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Connect')),
-        ],
-      ),
-    );
-    if (accepted != true) {
-      await _savePairingDraft();
-      return;
-    }
-    try {
-      await TerminalConnectionSettings().pair(
-        database: AppDatabase.instance,
-        masterAddress: masterAddress.text,
-        certificateFingerprint: masterFingerprint.text,
-        deviceId: terminalDeviceId.text,
-        pairingToken: pairingToken.text,
-      );
-      await TerminalConnectionSettings().clearPairingDraft();
-      await TerminalBackgroundSyncScheduler.instance.ensureScheduledIfPaired();
-      if (mounted) {
-        setState(() {
-          standaloneBilling = false;
-          adminLogin = false;
-          setup = false;
-          showPassword = false;
-          password.clear();
-          masterAddress.clear();
-          masterFingerprint.clear();
-          terminalDeviceId.clear();
-          pairingToken.clear();
-          error = 'Connected to Master POS. Sign in using a staff account created on the Master POS.';
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => error = e.toString());
-    }
   }
 
   @override
@@ -302,10 +224,6 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     _cloudAuthSubscription?.cancel();
     email.dispose();
     password.dispose();
-    masterAddress.dispose();
-    masterFingerprint.dispose();
-    terminalDeviceId.dispose();
-    pairingToken.dispose();
     super.dispose();
   }
 
@@ -332,7 +250,6 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 420;
     final theme = Theme.of(context);
-    const blue = Color(0xFF2476E8);
 
     return Scaffold(
       body: Container(
