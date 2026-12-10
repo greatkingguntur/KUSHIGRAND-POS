@@ -24,6 +24,7 @@ dependencies:
   print_bluetooth_thermal_plus: ^1.0.0
   permission_handler: ^13.0.2
   supabase_flutter: ^2.9.1
+  flutter_svg: ^2.0.10+1
 
 dev_dependencies:
   flutter_test:
@@ -34,6 +35,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/funtastik_brand_logo.svg
 
 # Android already ships SQLite. The app uses sqflite for production data;
 # sqlite3 is pulled in by sqflite_common_ffi for host-side tests only.
