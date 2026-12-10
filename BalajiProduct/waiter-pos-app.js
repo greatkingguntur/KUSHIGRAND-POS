@@ -104,11 +104,22 @@ function init(){
  window.addEventListener("funtastik:workspace-refresh",()=>refresh().catch(e=>msg(e.message||"Realtime refresh failed.",true)));
  const tableForm=$("[data-waiter-table-form]");
  if(tableForm)tableForm.addEventListener("submit",async event=>{
-  event.preventDefault();const fd=new FormData(tableForm),name=String(fd.get("name")||"").trim(),section=String(fd.get("section")||"Main").trim(),capacity=Number(fd.get("capacity"));
-  if(!name||!section||!Number.isInteger(capacity)||capacity<1||capacity>100){msg("Enter a table name, floor / section and a capacity from 1 to 100.",true);return;}
-  const submit=tableForm.querySelector('button[type="submit"]');submit.disabled=true;msg("Creating table…");
-  try{const {data,error}=await client.from("dining_tables").insert({restaurant_id:rid,name,section,capacity}).select("id").single();if(error)throw error;await refresh();if(data?.id){$("[data-table-select]").value=data.id;$("[data-table-select]").dispatchEvent(new Event("change",{bubbles:true}));renderTablePicker();}tableForm.reset();tableForm.elements.section.value=section;tableForm.elements.capacity.value="4";msg(name+" created and selected.");}
-  catch(error){msg(error.message||"Table could not be created.",true);}
+  event.preventDefault();if(!canManageTables()){msg("Only restaurant owners and managers can create tables.",true);return;}
+  const fd=new FormData(tableForm),name=String(fd.get("name")||"").trim(),section=String(fd.get("section")||"Main").trim(),capacity=Number(fd.get("capacity")),count=Number(fd.get("count")||1),startValue=String(fd.get("start_number")||"").trim(),shape=String(fd.get("shape")||"rectangle");
+  if(!name||!section||!Number.isInteger(capacity)||capacity<1||capacity>100||!Number.isInteger(count)||count<1||count>100||!["round","square","rectangle"].includes(shape)){msg("Enter a name, floor, capacity (1–100), table count (1–100) and valid shape.",true);return;}
+  const submit=tableForm.querySelector('button[type="submit"]');submit.disabled=true;msg("Preparing "+count+" table"+(count===1?"":"s")+"…");
+  try{
+   const existing=await client.from("dining_tables").select("name").eq("restaurant_id",rid);if(existing.error)throw existing.error;
+   const used=new Set((existing.data||[]).map(x=>String(x.name||"").toLocaleLowerCase()));
+   let first=Number(startValue);if(!startValue){const nums=(existing.data||[]).map(x=>{const m=String(x.name||"").match(/^Table\s+(\d+)$/i);return m?Number(m[1]):0;});first=Math.max(0,...nums)+1;}
+   if(!Number.isInteger(first)||first<1){msg("Starting table number must be at least 1.",true);return;}
+   const rows=Array.from({length:count},(_,i)=>({restaurant_id:rid,name:count===1?name:(/^Table\s+\d+$/i.test(name)?"Table "+(first+i):name+" "+(i+1)),section,capacity,shape}));
+   const duplicates=rows.filter(x=>used.has(x.name.toLocaleLowerCase()));if(duplicates.length){throw new Error("A table with the name "+duplicates[0].name+" already exists. Choose a different starting number or name.");}
+   const {data,error}=await client.from("dining_tables").insert(rows).select("id,name");if(error)throw error;
+   await refresh();if(data?.length===1){$("[data-table-select]").value=data[0].id;$("[data-table-select]").dispatchEvent(new Event("change",{bubbles:true}));renderTablePicker();}
+   tableForm.reset();tableForm.elements.section.value=section;tableForm.elements.capacity.value="4";tableForm.elements.count.value="1";tableForm.elements.start_number.value="";tableForm.elements.shape.value="rectangle";
+   msg(data.length+" table"+(data.length===1?"":"s")+" created on "+section+" with "+shape+" shape"+(data.length===1?".":"s. They are now available in Restaurant Floor Design."));
+  }catch(error){msg(error.message||"Tables could not be created.",true);}
   finally{submit.disabled=false;}
  });
  root.querySelectorAll("[data-order-tab]").forEach(button=>button.onclick=()=>{orderTab=button.dataset.orderTab;const active=orderTab==="active";$("[data-active-orders]").hidden=!active;$("[data-completed-orders]").hidden=active;root.querySelectorAll("[data-order-tab]").forEach(tab=>{const selected=tab.dataset.orderTab===orderTab;tab.classList.toggle("active",selected);tab.setAttribute("aria-selected",String(selected));});});
