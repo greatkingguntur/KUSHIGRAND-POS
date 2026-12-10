@@ -1,0 +1,66 @@
+/* Shared Funtastik branding for authenticated web workspaces. */
+:root { --funtastik-brand-logo: url("assets/funtastik-logo.png"); }
+
+/* Replace text-only workspace labels with the official Funtastik mark. */
+header .brand,
+header .brand-text,
+.dash-header .brand-text,
+.topbar .brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 190px;
+  min-width: 132px;
+  height: 56px;
+  max-width: 42vw;
+  overflow: hidden;
+  color: transparent !important;
+  font-size: 0 !important;
+  line-height: 0;
+  text-decoration: none;
+  background-image: var(--funtastik-brand-logo);
+  background-repeat: no-repeat;
+  background-position: left center;
+  background-size: contain;
+}
+
+/* Nested text labels must not cover the logo rendered by their parent. */
+header .brand > .brand-text {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  max-width: none;
+  background: none;
+}
+
+/* Hotel workspace headers use a property selector instead of .brand. */
+.hotel-topbar .property-select {
+  gap: 12px;
+}
+.hotel-topbar .hotel-logo {
+  width: 190px;
+  min-width: 132px;
+  height: 56px;
+  flex: 0 0 190px;
+  overflow: hidden;
+  color: transparent !important;
+  font-size: 0 !important;
+  background: var(--funtastik-brand-logo) left center / contain no-repeat;
+}
+.hotel-topbar .property-select [data-property-name] {
+  display: none;
+}
+@media (max-width: 560px) {
+  header .brand,
+  header .brand-text,
+  .dash-header .brand-text,
+  .topbar .brand {
+    width: 150px;
+    height: 46px;
+  }
+  .hotel-topbar .hotel-logo {
+    width: 150px;
+    height: 46px;
+    flex-basis: 150px;
+  }
+}
