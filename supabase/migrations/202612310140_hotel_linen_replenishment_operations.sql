@@ -5,17 +5,33 @@ begin;
 alter table public.hotel_linen_stock_movements
   add column if not exists room_id uuid,
   add column if not exists reference_type text;
-alter table public.hotel_linen_stock_movements
-  add constraint hotel_linen_movement_room_fk
-  foreign key (hotel_id,room_id) references public.hotel_rooms(hotel_id,id)
-  on delete restrict;
+do $constraint$
+begin
+  if not exists (select 1 from pg_constraint
+    where conname='hotel_linen_movement_room_fk'
+      and conrelid='public.hotel_linen_stock_movements'::regclass) then
+    alter table public.hotel_linen_stock_movements
+      add constraint hotel_linen_movement_room_fk
+      foreign key (hotel_id,room_id) references public.hotel_rooms(hotel_id,id)
+      on delete restrict;
+  end if;
+end;
+$constraint$;
 alter table public.hotel_housekeeping_supply_movements
   add column if not exists room_id uuid,
   add column if not exists reference_type text;
-alter table public.hotel_housekeeping_supply_movements
-  add constraint hotel_housekeeping_supply_movement_room_fk
-  foreign key (hotel_id,room_id) references public.hotel_rooms(hotel_id,id)
-  on delete restrict;
+do $constraint$
+begin
+  if not exists (select 1 from pg_constraint
+    where conname='hotel_housekeeping_supply_movement_room_fk'
+      and conrelid='public.hotel_housekeeping_supply_movements'::regclass) then
+    alter table public.hotel_housekeeping_supply_movements
+      add constraint hotel_housekeeping_supply_movement_room_fk
+      foreign key (hotel_id,room_id) references public.hotel_rooms(hotel_id,id)
+      on delete restrict;
+  end if;
+end;
+$constraint$;
 
 create index if not exists hotel_linen_room_movement_history_idx
   on public.hotel_linen_stock_movements(hotel_id,room_id,linen_item_id,created_at desc);
@@ -61,6 +77,8 @@ begin
 end;
 $guard$;
 drop trigger if exists hotel_linen_item_stock_guard on public.hotel_linen_items;
+drop trigger if exists hotel_linen_item_stock_guard_insert on public.hotel_linen_items;
+drop trigger if exists hotel_linen_item_stock_guard_update on public.hotel_linen_items;
 create trigger hotel_linen_item_stock_guard_insert
 before insert on public.hotel_linen_items
 for each row execute function public.hotel_guard_linen_item_stock();
@@ -383,10 +401,12 @@ revoke insert,update,delete on public.hotel_laundry_vendor_batches from authenti
 grant select on public.hotel_laundry_vendor_batches to authenticated;
 revoke all on public.hotel_laundry_vendor_batch_items from anon,public;
 grant select on public.hotel_laundry_vendor_batch_items to authenticated;
+drop policy if exists hotel_laundry_vendor_batch_items_member_read on public.hotel_laundry_vendor_batch_items;
 create policy hotel_laundry_vendor_batch_items_member_read on public.hotel_laundry_vendor_batch_items
   for select to authenticated using(public.is_hotel_member(hotel_id));
 revoke all on public.hotel_laundry_vendor_batch_events from anon,public;
 grant select on public.hotel_laundry_vendor_batch_events to authenticated;
+drop policy if exists hotel_laundry_vendor_batch_events_member_read on public.hotel_laundry_vendor_batch_events;
 create policy hotel_laundry_vendor_batch_events_member_read on public.hotel_laundry_vendor_batch_events
   for select to authenticated using(public.is_hotel_member(hotel_id));
 revoke all on function public.hotel_create_linen_vendor_batch(uuid,text,timestamptz,text,jsonb) from public,anon;
