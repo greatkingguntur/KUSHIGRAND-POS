@@ -116,7 +116,7 @@
  $("refreshPreview").addEventListener("click",()=>load().catch(e=>{notice.textContent=e.message}));
  $("showLegend").addEventListener("click",()=>{ $("statusLegend").scrollIntoView({behavior:"smooth",block:"center"});notice.textContent="Room status guide: green available, blue occupied, purple reserved, amber cleaning, red maintenance, grey blocked."});
  $("floorFilter").addEventListener("change",render);$("statusFilter").addEventListener("change",render);
- document.querySelectorAll("[data-action]").forEach(button=>button.addEventListener("click",()=>{const routes={"new-reservation":"hotel-reservations.html?action=new-reservation","check-in":"hotel-reservations.html?action=check-in","check-out":"hotel-reservations.html?action=check-out","find-room":"hotel-master-pos.html#roomsView","guest-search":"hotel-reservations.html?action=guest-search"};location.href=routes[button.dataset.action]}));
+ document.querySelectorAll("[data-action]").forEach(button=>button.addEventListener("click",()=>{const routes={"new-reservation":"hotel-reservations.html?action=new-reservation","check-in":"hotel-reservations.html?action=check-in","check-out":"hotel-reservations.html?action=check-out","find-room":"hotel-master-pos.html?view=rooms","guest-search":"hotel-reservations.html?action=guest-search"};location.href=routes[button.dataset.action]}));
  load().catch(e=>{notice.textContent="Dashboard could not load live data: "+e.message;});
 })();
 </script>
