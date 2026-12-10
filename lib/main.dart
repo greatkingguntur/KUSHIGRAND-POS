@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 // Flutter 3.50 deprecates the umbrella import; keep it until the stable
@@ -35,9 +33,6 @@ import 'services/lan_sync_transport.dart';
 import 'services/cloud_owner_auth_service.dart';
 
 const String posAppMode = String.fromEnvironment('POS_APP', defaultValue: 'main');
-
-const _savedLoginKey = 'funtastik.auth.saved_credentials.v1';
-const _secureStorage = FlutterSecureStorage();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -83,7 +78,6 @@ class AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
-  final auth = AuthRepository(AppDatabase.instance);
   final email = TextEditingController();
   final password = TextEditingController();
   // Keep pairing inputs owned by AuthGate while the dialog route is mounted.
@@ -323,7 +317,6 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         standaloneBilling: standaloneBilling,
         onSignOut: () async {
           await sb.Supabase.instance.client.auth.signOut();
-          await _secureStorage.delete(key: _savedLoginKey);
           if (mounted) {
             setState(() {
               session = null;
