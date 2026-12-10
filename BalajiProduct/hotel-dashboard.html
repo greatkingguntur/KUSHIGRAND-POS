@@ -21,9 +21,9 @@
   <a class="active" href="hotel-dashboard.html"><span class="nav-icon">▦</span>Dashboard</a>
   <a href="hotel-master-pos.html#roomsView"><span class="nav-icon">▤</span>Rooms</a>
   <a href="hotel-reservations.html"><span class="nav-icon">▣</span>Reservations</a>
-  <a href="hotel-reservations.html#checkin"><span class="nav-icon">↳</span>Check-in</a>
-  <a href="hotel-reservations.html#checkout"><span class="nav-icon">↗</span>Check-out</a>
-  <a href="hotel-reservations.html#guests"><span class="nav-icon">♙</span>Guests</a>
+  <a href="hotel-reservations.html?action=check-in"><span class="nav-icon">↳</span>Check-in</a>
+  <a href="hotel-reservations.html?action=check-out"><span class="nav-icon">↗</span>Check-out</a>
+  <a href="hotel-reservations.html?action=guest-search"><span class="nav-icon">♙</span>Guests</a>
   <a href="hotel-laundry.html"><span class="nav-icon">▧</span>Laundry</a>
   <a href="hotel-housekeeping.html"><span class="nav-icon">✦</span>Housekeeping</a>
   <a href="hotel-maintenance.html"><span class="nav-icon">⚒</span>Maintenance</a>
@@ -116,7 +116,7 @@
  $("refreshPreview").addEventListener("click",()=>load().catch(e=>{notice.textContent=e.message}));
  $("showLegend").addEventListener("click",()=>{ $("statusLegend").scrollIntoView({behavior:"smooth",block:"center"});notice.textContent="Room status guide: green available, blue occupied, purple reserved, amber cleaning, red maintenance, grey blocked."});
  $("floorFilter").addEventListener("change",render);$("statusFilter").addEventListener("change",render);
- document.querySelectorAll("[data-action]").forEach(button=>button.addEventListener("click",()=>{const routes={"new-reservation":"hotel-reservations.html","check-in":"hotel-reservations.html","check-out":"hotel-reservations.html","find-room":"hotel-master-pos.html#roomsView","guest-search":"hotel-reservations.html"};location.href=routes[button.dataset.action]}));
+ document.querySelectorAll("[data-action]").forEach(button=>button.addEventListener("click",()=>{const routes={"new-reservation":"hotel-reservations.html?action=new-reservation","check-in":"hotel-reservations.html?action=check-in","check-out":"hotel-reservations.html?action=check-out","find-room":"hotel-master-pos.html#roomsView","guest-search":"hotel-reservations.html?action=guest-search"};location.href=routes[button.dataset.action]}));
  load().catch(e=>{notice.textContent="Dashboard could not load live data: "+e.message;});
 })();
 </script>
