@@ -3,6 +3,12 @@ alter table public.web_pos_ingredients
  add column if not exists unit_cost_paise_per_unit numeric(12,4) not null default 0
  check(unit_cost_paise_per_unit>=0);
 
+-- Settings may have been created earlier by the printer-settings migration,
+-- so CREATE TABLE IF NOT EXISTS in the profile migration does not add this
+-- reporting dependency on an existing table.
+alter table public.web_pos_settings
+ add column if not exists timezone text not null default 'Asia/Kolkata';
+
 -- Only fully collected orders contribute to revenue/profit analytics.
 create or replace view public.web_pos_paid_orders_v with (security_invoker=true) as
 select o.restaurant_id,o.id order_id,o.order_number,o.created_at,o.completed_at,
