@@ -112,7 +112,7 @@ jobs:
       - name: Build Master POS APK
         run: |
           for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --dart-define=POS_APP=main; then
+            if flutter build apk --debug --dart-define=POS_APP=main --dart-define=SUPABASE_URL=https://fviuwzfjaajlcpmucoct.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB5; then
               cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-master-pos.apk
               exit 0
             fi
@@ -142,7 +142,7 @@ jobs:
       - name: Build Billing POS APK
         run: |
           for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --dart-define=POS_APP=billing; then
+            if flutter build apk --debug --dart-define=POS_APP=billing --dart-define=SUPABASE_URL=https://fviuwzfjaajlcpmucoct.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB5; then
               cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-billing-pos.apk
               exit 0
             fi
@@ -172,7 +172,7 @@ jobs:
       - name: Build Waiter POS APK
         run: |
           for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --dart-define=POS_APP=server; then
+            if flutter build apk --debug --dart-define=POS_APP=server --dart-define=SUPABASE_URL=https://fviuwzfjaajlcpmucoct.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB5; then
               cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-waiter-pos.apk
               exit 0
             fi
@@ -202,7 +202,7 @@ jobs:
       - name: Build Kitchen POS APK
         run: |
           for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --dart-define=POS_APP=kitchen; then
+            if flutter build apk --debug --dart-define=POS_APP=kitchen --dart-define=SUPABASE_URL=https://fviuwzfjaajlcpmucoct.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB5; then
               cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-kitchen-pos.apk
               exit 0
             fi
