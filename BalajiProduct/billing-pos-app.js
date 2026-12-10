@@ -3,7 +3,7 @@
 const root=document.querySelector('[data-pos-workspace="billing"]');if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((n||0)/100);
-let rid="",orders=[],selected=null,paymentMethods=[],menuItems=[],menuCategories=[],tables=[],cart=[],activeCategory="all",orderType="dine_in";
+let rid="",orders=[],selected=null,paymentMethods=[],menuItems=[],menuCategories=[],tables=[],cart=[],activeCategory="all",orderType="dine_in",printerSettings={receipt_paper_width:"80mm",auto_print_receipt:false,print_receipt_logo:true,printer_name:""};
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function msg(s,bad=false){const el=$("[data-billing-message]");el.textContent=s;el.dataset.error=bad?"true":"false";el.hidden=!s;}
 function activeItems(o){return (o.restaurant_order_items||[]).filter(x=>x.status!=="cancelled");}
@@ -40,6 +40,21 @@ function renderCart(){
  if($("[data-cart-total]"))$("[data-cart-total]").textContent=money(total);
  const place=$("[data-create-billing-order]");if(place)place.disabled=count===0||(orderType==="dine_in"&&!$("[data-billing-table]").value);
  const empty=$("[data-table-empty]");if(empty)empty.hidden=tables.length>0;
+}
+async function loadPrinterSettings(){
+ const {data,error}=await client.from("web_pos_settings").select("printer_name,receipt_paper_width,auto_print_receipt,print_receipt_logo").eq("restaurant_id",rid).maybeSingle();
+ if(error){console.warn("Printer settings unavailable; using browser defaults.",error);return;}
+ printerSettings={...printerSettings,...(data||{})};
+}
+function applyReceiptPrintSettings(){
+ const width=printerSettings.receipt_paper_width||"80mm";
+ let style=document.getElementById("funtastik-receipt-print-style");
+ if(!style){style=document.createElement("style");style.id="funtastik-receipt-print-style";document.head.appendChild(style);}
+ style.textContent=width==="a4"?"@page{size:A4;margin:12mm}#receipt{width:100%;max-width:100%;margin:0 auto}": "@page{size:"+width+" auto;margin:3mm}#receipt{width:"+width+";max-width:"+width+";margin:0 auto;padding:3mm;font-size:12px}";
+}
+function printReceipt(){
+ applyReceiptPrintSettings();
+ window.print();
 }
 async function loadMenu(){
  const [m,c,t]=await Promise.all([
@@ -108,13 +123,13 @@ async function init(){if(!client){msg("Account service unavailable.",true);retur
  root.querySelectorAll("[data-order-type]").forEach(b=>b.onclick=()=>{orderType=b.dataset.orderType;root.querySelectorAll("[data-order-type]").forEach(x=>x.classList.toggle("active",x===b));$("[data-table-picker]").hidden=orderType!=="dine_in";$("[data-payment-note]").textContent=orderType==="dine_in"?"Payment can be collected after the meal.":"Payment can be recorded at the restaurant.";renderCart();});
  $("[data-billing-table]").addEventListener("change",renderCart);
  root.querySelectorAll("[data-billing-tab]").forEach(b=>b.onclick=()=>{const cartMode=b.dataset.billingTab==="cart";$("[data-menu-browser]").hidden=cartMode;$("[data-billing-cart]").hidden=!cartMode;$("[data-existing-orders]").hidden=true;root.querySelectorAll("[data-billing-tab]").forEach(x=>x.classList.toggle("active",x===b));});
- await loadMenu();
+ await loadPrinterSettings();await loadMenu();
 window.addEventListener("funtastik:workspace-refresh",()=>refresh().catch(e=>msg(e.message||"Realtime refresh failed.",true)));
 $("[name=discount]").oninput=updateTotals;$("[name=tax_mode]").onchange=()=>{$("[name=tax_rate]").disabled=$("[name=tax_mode]").value==="none";updateTotals();};$("[name=tax_rate]").oninput=updateTotals;
 $("[data-add-payment]").onclick=()=>{paymentMethods.push({method:"upi",amount_paise:0});renderPayments();};
 $("[data-refresh-billing]").onclick=()=>refresh().then(()=>msg("Orders refreshed.")).catch(e=>msg(e.message,true));
-$("[data-checkout]").onclick=async()=>{if(!selected){msg("Select an order first.",true);return;}const t=taxAndTotal();if(t.total<=0||paymentMethods.length===0||paymentMethods.some(p=>!Number.isSafeInteger(p.amount_paise)||p.amount_paise<=0)||paymentMethods.reduce((n,p)=>n+p.amount_paise,0)!==t.total){msg("Allocate payment amounts that exactly match the bill total.",true);return;}const key=crypto.randomUUID();msg("Saving bill and payment modes…");const {data,error}=await client.rpc("complete_billing_checkout",{p_restaurant_id:rid,p_order_id:selected.id,p_discount_paise:t.discount,p_tax_mode:$("[name=tax_mode]").value,p_tax_rate:$("[name=tax_mode]").value==="none"?0:Number($("[name=tax_rate]").value),p_payments:paymentMethods.map(p=>({method:p.method,amount_paise:p.amount_paise})),p_idempotency_key:key});if(error){msg(error.message||"Checkout failed.",true);return;}const receipt={order:selected,totals:t,paymentMethods:paymentMethods.map(x=>({...x})),reference:key};renderReceipt(receipt);msg("Payment mode recorded and order completed.");await refresh();resetWorkspace();};
-$("[data-print-receipt]").onclick=()=>window.print();
+$("[data-checkout]").onclick=async()=>{if(!selected){msg("Select an order first.",true);return;}const t=taxAndTotal();if(t.total<=0||paymentMethods.length===0||paymentMethods.some(p=>!Number.isSafeInteger(p.amount_paise)||p.amount_paise<=0)||paymentMethods.reduce((n,p)=>n+p.amount_paise,0)!==t.total){msg("Allocate payment amounts that exactly match the bill total.",true);return;}const key=crypto.randomUUID();msg("Saving bill and payment modes…");const {data,error}=await client.rpc("complete_billing_checkout",{p_restaurant_id:rid,p_order_id:selected.id,p_discount_paise:t.discount,p_tax_mode:$("[name=tax_mode]").value,p_tax_rate:$("[name=tax_mode]").value==="none"?0:Number($("[name=tax_rate]").value),p_payments:paymentMethods.map(p=>({method:p.method,amount_paise:p.amount_paise})),p_idempotency_key:key});if(error){msg(error.message||"Checkout failed.",true);return;}const receipt={order:selected,totals:t,paymentMethods:paymentMethods.map(x=>({...x})),reference:key};renderReceipt(receipt);msg("Payment mode recorded and order completed.");if(printerSettings.auto_print_receipt)printReceipt();await refresh();resetWorkspace();};
+$("[data-print-receipt]").onclick=printReceipt;
 await refresh();}
 function renderReceipt(r){const el=$("[data-receipt]");el.hidden=false;el.innerHTML='<h2>Funtastik POS · Receipt</h2><p>Order #'+r.order.order_number+'</p><p>'+esc(r.order.dining_tables?.name||"Takeaway")+'</p><hr><p>Subtotal: '+money(r.totals.sub)+'</p><p>Discount: −'+money(r.totals.discount)+'</p><p>Tax: '+money(r.totals.tax)+'</p><h2>Total: '+money(r.totals.total)+'</h2><h3>Payments</h3>'+r.paymentMethods.map(p=>'<p>'+esc(p.method.toUpperCase())+': '+money(p.amount_paise)+'</p>').join("")+'<small>Checkout ref: '+esc(r.reference)+'</small>';}
 document.addEventListener("funtastik:workspace-ready",()=>init().catch(e=>msg(e.message||"Could not load billing workspace.",true)));if(root.dataset.restaurantId)init().catch(e=>msg(e.message||"Could not load billing workspace.",true));
