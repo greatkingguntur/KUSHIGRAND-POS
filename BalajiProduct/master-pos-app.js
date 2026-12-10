@@ -16,6 +16,7 @@ async function serviceError(error){
   if(response&&typeof response.clone==="function"){
    const body=await response.clone().json();
    detail=body?.message||body?.error_description||body?.error||body?.msg||detail;
+   if(body?.restaurant_status)detail+=" (restaurant status: "+body.restaurant_status+")";
    if(body?.hint)detail+=" · "+body.hint;
   }
  }catch(_){
