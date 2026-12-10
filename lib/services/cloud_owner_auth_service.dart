@@ -98,17 +98,30 @@ class CloudOwnerAuthService {
             'Funtastik Account')
         .toString();
     final permissions = _permissionsFrom(selected?['permissions'], role);
-    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
-    final db = await database.database;
-    await db.insert('users', {
-      'id': user.id,
-      'display_name': displayName,
-      'pin_hash': null,
-      'role': role,
-      'is_active': 1,
-      'created_at_utc_ms': now,
-      'updated_at_utc_ms': now,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    // The local SQLite role constraint intentionally remains compatible
+    // with legacy offline records. "server" is stored as cashier plus the
+    // dedicated server override; an account without a workspace is not added
+    // to the operational users table at all.
+    if (role != 'account') {
+      final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+      final db = await database.database;
+      await db.insert('users', {
+        'id': user.id,
+        'display_name': displayName,
+        'pin_hash': null,
+        'role': role == 'server' ? 'cashier' : role,
+        'is_active': 1,
+        'created_at_utc_ms': now,
+        'updated_at_utc_ms': now,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      if (role == 'server') {
+        await db.insert('staff_role_overrides', {
+          'user_id': user.id,
+          'role': 'server',
+          'updated_at_utc_ms': now,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    }
 
     return AuthSession(AuthenticatedUser(
       id: user.id,
