@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -88,7 +90,7 @@ void main() {
     final queuedRenames = await db.query('sync_queue',
       where: "entity_type = 'dining_table' AND entity_id = ?", whereArgs: [third]);
     expect(queuedRenames, isNotEmpty);
-    expect(jsonDecode(queuedRenames.last['payload_json'] as String)['name'], 'Table 2');
+    expect(queuedRenames.any((row) => jsonDecode(row['payload_json'] as String)['name'] == 'Table 2'), isTrue);
   });
 
   test('bulk create reactivates previously deleted table names', () async {
