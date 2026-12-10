@@ -21,6 +21,8 @@ create table if not exists public.hotel_laundry_folio_charges(
 alter table public.hotel_laundry_folio_charges enable row level security;
 revoke all on public.hotel_laundry_folio_charges from anon;
 grant select,insert,update on public.hotel_laundry_folio_charges to authenticated;
+drop policy if exists hotel_laundry_folio_member_read on public.hotel_laundry_folio_charges;
+drop policy if exists hotel_laundry_folio_admin_manage on public.hotel_laundry_folio_charges;
 create policy hotel_laundry_folio_member_read on public.hotel_laundry_folio_charges
  for select to authenticated using(public.is_hotel_member(hotel_id));
 create policy hotel_laundry_folio_admin_manage on public.hotel_laundry_folio_charges
