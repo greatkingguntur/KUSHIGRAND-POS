@@ -32,14 +32,15 @@ function renderWaiterFloorPlan(){
  const floor=$("[data-waiter-floor]").value;
  const rows=tables.filter(t=>!floor||(t.section||"Main")===floor).slice().sort(naturalTableSort);
  const canvasWidth=canvas.clientWidth||800;
+ const allUnplaced=rows.length>0&&rows.every(t=>Number(t.position_x||0)===0&&Number(t.position_y||0)===0);
  const shapes={round:{w:104,h:104},square:{w:104,h:104},rectangle:{w:150,h:76}};
  const positions=rows.map((t,i)=>{
   const shape=shapes[["round","square","rectangle"].includes(t.shape)?t.shape:"rectangle"];
   const storedX=Number(t.position_x),storedY=Number(t.position_y);
   // Legacy values between 0 and 1 were normalized fractions; convert once to pixel coordinates.
-  const legacy=storedX>=0&&storedX<=1&&storedY>=0&&storedY<=1&&(storedX!==0||storedY!==0);
-  const left=legacy?Math.round(storedX*Math.max(1,canvasWidth-shape.w)):Number.isFinite(storedX)&&storedX>=0?storedX:(24+(i%4)*174);
-  const top=legacy?Math.round(storedY*Math.max(1,canvas.clientHeight-shape.h)):Number.isFinite(storedY)&&storedY>=0?storedY:(24+Math.floor(i/4)*132);
+  const legacy=!allUnplaced&&storedX>=0&&storedX<=1&&storedY>=0&&storedY<=1&&(storedX!==0||storedY!==0);
+  const left=allUnplaced?(24+(i%4)*174):legacy?Math.round(storedX*Math.max(1,canvasWidth-shape.w)):Number.isFinite(storedX)&&storedX>=0?storedX:(24+(i%4)*174);
+  const top=allUnplaced?(24+Math.floor(i/4)*132):legacy?Math.round(storedY*Math.max(1,canvas.clientHeight-shape.h)):Number.isFinite(storedY)&&storedY>=0?storedY:(24+Math.floor(i/4)*132);
   return {t,shape,left,top};
  });
  canvas.innerHTML=positions.map(({t,shape,left,top})=>'<button type="button" class="waiter-floor-table '+shape+'" data-floor-table="'+t.id+'" style="left:'+left+'px;top:'+top+'px"><strong>'+esc(t.name)+'</strong><small>'+Number(t.capacity||0)+' seats</small><span>'+esc(t.status||"available")+'</span></button>').join("")||'<p class="muted" style="padding:18px">No tables configured for this floor.</p>';
