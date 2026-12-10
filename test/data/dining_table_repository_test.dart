@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -66,6 +68,29 @@ void main() {
     final active = await tables.getTables(actor: owner, );
     expect(active.where((row) => row['name'] == 'T03'), hasLength(1));
     expect(active.single['capacity'], 4);
+  });
+
+  test('soft deleting a standard table compacts active Table N names and syncs renames', () async {
+    final first = await tables.saveTable(actor: owner, name: 'Table 1', capacity: 2);
+    final second = await tables.saveTable(actor: owner, name: 'Table 2', capacity: 2);
+    final third = await tables.saveTable(actor: owner, name: 'Table 3', capacity: 2);
+    await tables.saveTable(actor: owner, name: 'VIP Room', capacity: 4);
+
+    await tables.deleteTable(actor: owner, tableId: second);
+
+    final active = await tables.getTables(actor: owner);
+    expect(active.map((row) => row['name']).toSet(), {'Table 1', 'Table 2', 'VIP Room'});
+    expect(active.firstWhere((row) => row['id'] == first)['name'], 'Table 1');
+    expect(active.firstWhere((row) => row['id'] == third)['name'], 'Table 2');
+
+    final db = await database.database;
+    final deleted = await db.query('dining_tables', where: 'id = ?', whereArgs: [second], limit: 1);
+    expect(deleted.single['is_active'], 0);
+    expect(deleted.single['name'], startsWith('__deleted_table__'));
+    final queuedRenames = await db.query('sync_queue',
+      where: "entity_type = 'dining_table' AND entity_id = ?", whereArgs: [third]);
+    expect(queuedRenames, isNotEmpty);
+    expect(queuedRenames.any((row) => jsonDecode(row['payload_json'] as String)['name'] == 'Table 2'), isTrue);
   });
 
   test('bulk create reactivates previously deleted table names', () async {

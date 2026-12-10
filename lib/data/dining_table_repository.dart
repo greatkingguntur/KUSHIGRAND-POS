@@ -325,10 +325,47 @@ class DiningTableRepository {
         ) LIMIT 1
       """, [tableId, tableId]);
       if (reserved.isNotEmpty) throw StateError('Cancel or complete the active reservation before deleting this table.');
-      await txn.update('dining_tables', {'is_active': 0}, where: 'id = ?', whereArgs: [tableId]);
+      final deleted = rows.single;
+      final deletedName = deleted['name'] as String;
+      final isStandardName = RegExp(r'^Table [0-9]+$').hasMatch(deletedName);
+      final storedDeletedName = isStandardName ? '__deleted_table__$tableId' : deletedName;
+      await txn.update('dining_tables', {
+        'is_active': 0,
+        'name': storedDeletedName,
+      }, where: 'id = ?', whereArgs: [tableId]);
       await _auditAndQueue(txn, actor, action: 'dining_table_deleted',
         entityType: 'dining_table', entityId: tableId,
-        payload: {'id': tableId, 'is_active': false}, key: 'dining-table-delete');
+        payload: {'id': tableId, 'name': storedDeletedName, 'is_active': false},
+        key: 'dining-table-delete');
+
+      if (isStandardName) {
+        final activeRows = await txn.query('dining_tables',
+          columns: ['id', 'name', 'sort_order'], where: 'is_active = 1');
+        final standardRows = activeRows.where((row) =>
+          RegExp(r'^Table [0-9]+$').hasMatch(row['name'] as String)).toList();
+        standardRows.sort((a, b) {
+          final aNumber = int.parse((a['name'] as String).substring(6));
+          final bNumber = int.parse((b['name'] as String).substring(6));
+          final byNumber = aNumber.compareTo(bNumber);
+          if (byNumber != 0) return byNumber;
+          final byOrder = (a['sort_order'] as int).compareTo(b['sort_order'] as int);
+          return byOrder != 0 ? byOrder : (a['id'] as String).compareTo(b['id'] as String);
+        });
+        for (final row in standardRows) {
+          final id = row['id'] as String;
+          await txn.update('dining_tables', {'name': '__table_sequence_tmp__$id'},
+            where: 'id = ?', whereArgs: [id]);
+        }
+        for (var index = 0; index < standardRows.length; index++) {
+          final id = standardRows[index]['id'] as String;
+          final name = 'Table ${index + 1}';
+          await txn.update('dining_tables', {'name': name}, where: 'id = ?', whereArgs: [id]);
+          await _auditAndQueue(txn, actor, action: 'dining_table_renumbered',
+            entityType: 'dining_table', entityId: id,
+            payload: {'id': id, 'name': name, 'is_active': true},
+            key: 'dining-table-renumber');
+        }
+      }
     });
   }
 
