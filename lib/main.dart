@@ -90,6 +90,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   AuthSession? session;
   StreamSubscription<sb.AuthState>? _cloudAuthSubscription;
   bool _completingCloudSignIn = false;
+  bool _googleOAuthPending = false;
 
   @override
   void initState() {
@@ -100,7 +101,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         // Google OAuth can complete before the browser/deep-link launch call
         // returns. Staff password sign-in is resolved by its submit handler.
         final provider = event.session!.user.appMetadata['provider']?.toString();
-        if (provider == 'google') {
+        if (_googleOAuthPending || provider == 'google') {
           _completeCloudSignIn(googleOwnerFlow: true);
         }
       }
@@ -117,7 +118,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         session == null &&
         sb.Supabase.instance.client.auth.currentUser != null) {
       final provider = sb.Supabase.instance.client.auth.currentUser?.appMetadata['provider']?.toString();
-      _completeCloudSignIn(googleOwnerFlow: provider == 'google');
+      _completeCloudSignIn(
+        googleOwnerFlow: _googleOAuthPending || provider == 'google',
+      );
     }
   }
 
@@ -140,19 +143,20 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       if (mounted) { setState(() { error = e.toString(); submitting = false; }); }
     } finally {
       _completingCloudSignIn = false;
+      _googleOAuthPending = false;
     }
   }
 
   Future<void> _signInWithGoogle() async {
     if (submitting) return;
     setState(() { submitting = true; error = null; });
+    _googleOAuthPending = true;
     try {
       await CloudOwnerAuthService.startGoogleSignIn();
-      // The auth-state listener may already be resolving the owner session.
-      if (mounted && !_completingCloudSignIn) {
-        setState(() { submitting = false; });
-      }
+      // OAuth launches an external browser and completes later through the
+      // deep-link callback. Keep the pending flag until the callback arrives.
     } catch (e) {
+      _googleOAuthPending = false;
       if (mounted) setState(() { submitting = false; error = e.toString(); });
     }
   }
