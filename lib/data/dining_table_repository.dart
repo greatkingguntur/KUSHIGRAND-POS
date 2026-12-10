@@ -327,16 +327,18 @@ class DiningTableRepository {
       if (reserved.isNotEmpty) throw StateError('Cancel or complete the active reservation before deleting this table.');
       final deleted = rows.single;
       final deletedName = deleted['name'] as String;
+      final isStandardName = RegExp(r'^Table [0-9]+$').hasMatch(deletedName);
+      final storedDeletedName = isStandardName ? '__deleted_table__$tableId' : deletedName;
       await txn.update('dining_tables', {
         'is_active': 0,
-        'name': '__deleted_table__$tableId',
+        'name': storedDeletedName,
       }, where: 'id = ?', whereArgs: [tableId]);
       await _auditAndQueue(txn, actor, action: 'dining_table_deleted',
         entityType: 'dining_table', entityId: tableId,
-        payload: {'id': tableId, 'name': '__deleted_table__$tableId', 'is_active': false},
+        payload: {'id': tableId, 'name': storedDeletedName, 'is_active': false},
         key: 'dining-table-delete');
 
-      if (RegExp(r'^Table [0-9]+$').hasMatch(deletedName)) {
+      if (isStandardName) {
         final activeRows = await txn.query('dining_tables',
           columns: ['id', 'name', 'sort_order'], where: 'is_active = 1');
         final standardRows = activeRows.where((row) =>
