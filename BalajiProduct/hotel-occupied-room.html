@@ -57,8 +57,8 @@
 <div style="overflow:auto"><table class="history"><thead><tr><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th></tr></thead><tbody id="totalBillPayments"><tr><td colspan="4" class="muted">Loading payments…</td></tr></tbody></table></div>
 </section>
 <section class="panel" id="whatsappBillPanel">
-<h2 style="margin:0 0 6px">Send bill on WhatsApp</h2>
-<p class="muted" style="margin:0 0 14px">Use the hotel's or staff member's own WhatsApp account. No WhatsApp Business account is required.</p>
+<h2 style="margin:0 0 6px">Send detailed bill on WhatsApp</h2>
+<p class="muted" style="margin:0 0 14px">Enter the hotel's WhatsApp Business number as sender and the guest's number as receiver.</p>
 <div style="display:grid;grid-template-columns:minmax(190px,1fr) minmax(180px,2fr);gap:12px;max-width:680px">
 <label style="display:grid;gap:6px;font-weight:700">Guest country
 <select id="billCountry" class="btn" style="text-align:left;background:#fff;color:#26364c"><option value="+91|IN|India" selected>🇮🇳 India (+91)</option><option value="+1|US|United States">🇺🇸 United States (+1)</option><option value="+44|GB|United Kingdom">🇬🇧 United Kingdom (+44)</option><option value="+971|AE|United Arab Emirates">🇦🇪 United Arab Emirates (+971)</option><option value="+61|AU|Australia">🇦🇺 Australia (+61)</option><option value="+1|CA|Canada">🇨🇦 Canada (+1)</option><option value="+65|SG|Singapore">🇸🇬 Singapore (+65)</option><option value="+60|MY|Malaysia">🇲🇾 Malaysia (+60)</option><option value="+966|SA|Saudi Arabia">🇸🇦 Saudi Arabia (+966)</option><option value="+974|QA|Qatar">🇶🇦 Qatar (+974)</option><option value="+968|OM|Oman">🇴🇲 Oman (+968)</option><option value="+965|KW|Kuwait">🇰🇼 Kuwait (+965)</option><option value="+973|BH|Bahrain">🇧🇭 Bahrain (+973)</option><option value="+49|DE|Germany">🇩🇪 Germany (+49)</option><option value="+33|FR|France">🇫🇷 France (+33)</option><option value="+81|JP|Japan">🇯🇵 Japan (+81)</option><option value="+27|ZA|South Africa">🇿🇦 South Africa (+27)</option><option value="+94|LK|Sri Lanka">🇱🇰 Sri Lanka (+94)</option><option value="+977|NP|Nepal">🇳🇵 Nepal (+977)</option><option value="+880|BD|Bangladesh">🇧🇩 Bangladesh (+880)</option></select></label>
@@ -66,11 +66,11 @@
 <input id="billMobile" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="Enter mobile number" maxlength="15" style="padding:11px;border:1px solid #cbd8e8;border-radius:9px;color:#26364c;font:inherit"></label>
 </div>
 <div class="actions" style="margin-top:14px;display:flex;gap:9px;flex-wrap:wrap">
-<button type="button" class="btn" id="saveBillMobile">Save guest mobile</button>
-<button type="button" class="btn primary" id="sendWhatsAppBill">Prepare WhatsApp bill</button>
+<button type="button" class="btn" id="saveBillMobile">Save customer mobile</button>
+<button type="button" class="btn primary" id="sendWhatsAppBill">Generate detailed bill & open WhatsApp</button>
 </div>
-<p id="whatsappBillStatus" class="muted" role="status" aria-live="polite" style="margin:10px 0 0">The bill PDF will be generated for download/share. WhatsApp opens with a prefilled message; attach the downloaded PDF in the chat.</p>
-<div class="notice" style="margin-top:12px">WhatsApp's standard share link cannot attach a PDF automatically. On supported phones, the PDF share sheet can be used; otherwise download the PDF and attach it in WhatsApp.</div>
+<p id="whatsappBillStatus" class="muted" role="status" aria-live="polite" style="margin:10px 0 0">A detailed itemized PDF downloads and WhatsApp opens with a matching detailed bill message.</p>
+<div class="notice" style="margin-top:12px">Standard WhatsApp links cannot select the sender account or attach PDFs automatically. Staff must be logged into the hotel's WhatsApp account to send from that number. Automatic sending from the configured sender requires the hotel's WhatsApp Business API.</div>
 </section>\n<section class="actions-grid">
 <article class="action"><h2>♙ Room Details</h2><p>Guest identity, room number, capacity, stay dates and reservation information.</p><a id="detailsLink" class="btn" href="hotel-reservations.html">View guest details</a></article>
 <article class="action"><h2>₹ Room Bills</h2><p>Itemized food, laundry and other room charges, payments and outstanding balance.</p><a id="billsLink" class="btn" href="hotel-room-bills.html">Open room bills</a></article>
@@ -221,6 +221,11 @@
    if(orders.error)throw orders.error;
    $("orderRows").innerHTML=(orders.data||[]).map(x=>"<tr><td>"+esc(x.description)+(x.source_id?" · "+esc(x.source_id.slice(0,8)):"")+"</td><td>"+esc(new Date(x.created_at).toLocaleString())+"</td><td>"+money(x.amount_paise)+"</td></tr>").join("")||'<tr><td colspan="3" class="muted">No food orders recorded for this stay.</td></tr>';
   }catch(error){$("orderRows").innerHTML='<tr><td colspan="3" class="muted">Order history unavailable: '+esc(error.message||"schema not ready")+'</td></tr>';}
+  // Hotel sender number is kept per property in this browser; it is a contact/sender label only.
+  const senderKey="funtastik_hotel_sender_"+hotel.id;
+  const onlyDigits=v=>String(v||"").replace(/\D/g,"");
+  try{const saved=localStorage.getItem(senderKey);if(saved){const d=onlyDigits(saved);const o=[...$("senderCountry").options].find(x=>d.startsWith(onlyDigits(x.value.split("|")[0])));if(o){$("senderCountry").value=o.value;$("senderMobile").value=d.slice(onlyDigits(o.value.split("|")[0]).length);}else $("senderMobile").value=d;}}catch(_){}
+  function senderNumber(){const dial=$("senderCountry").value.split("|")[0],mobile=onlyDigits($("senderMobile").value);if(mobile.length<6||mobile.length>15||mobile.startsWith(onlyDigits(dial)))throw Error("Enter a valid hotel sender mobile number without the country code.");return dial+mobile;}
   // WhatsApp bill sharing: ordinary WhatsApp accounts work without Business API credentials.
   const countryParts=()=>$("billCountry").value.split("|");
   const digitsOnly=value=>String(value||"").replace(/\\D/g,"");
@@ -245,36 +250,51 @@
    $("guestLine").textContent=guest.full_name+" · "+p.e164+(guest.email?" · "+guest.email:"")+capacityLabel;
    return p;
   }
-  async function createBillPdf(){
-   if(!window.jspdf?.jsPDF)throw Error("PDF generator did not load. Refresh the page and try again.");
-   const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4"}),left=14,right=196;
-   doc.setFont("helvetica","bold");doc.setFontSize(18);doc.text("Funtastik Hotel - Guest Bill",left,18);
-   doc.setFont("helvetica","normal");doc.setFontSize(10);
-   const lines=["Hotel: "+(hotel.display_name||"Funtastik Hotel"),"Guest: "+guest.full_name,"Room: "+room.room_number,"Reservation: "+(stay.reservation_number||stay.id.slice(0,8)),"Check-in: "+(stay.check_in_date||"—"),"Check-out: "+(stay.check_out_date||"—"),"Phone: "+(guest.phone||$("billMobile").value||"—")];
-   let y=27;for(const line of lines){doc.text(line,left,y);y+=6;}
-   y+=3;doc.setFont("helvetica","bold");doc.text("Charge details",left,y);y+=7;
-   const chargeLines=[...$("totalBillCharges").querySelectorAll("tr")].map(tr=>[...tr.children].map(td=>td.textContent.trim()));
-   doc.setFont("helvetica","bold");doc.text("Date",left,y);doc.text("Description",45,y);doc.text("Qty",150,y);doc.text("Amount",right,y,{align:"right"});y+=5;doc.setFont("helvetica","normal");
-   for(const row of chargeLines){if(row.length<4||y>270){if(y>270){doc.addPage();y=18;}continue;}const desc=doc.splitTextToSize(row[1],98);doc.text(row[0].slice(0,22),left,y);doc.text(desc,45,y);doc.text(row[2],150,y);doc.text(row[3],right,y,{align:"right"});y+=Math.max(6,desc.length*4.5);}
-   y+=5;if(y>265){doc.addPage();y=18;}doc.setFont("helvetica","bold");doc.text("Payments received",left,y);y+=7;doc.setFont("helvetica","bold");doc.text("Date",left,y);doc.text("Method",65,y);doc.text("Reference",112,y);doc.text("Amount",right,y,{align:"right"});y+=5;doc.setFont("helvetica","normal");
-   const paymentLines=[...$("totalBillPayments").querySelectorAll("tr")].map(tr=>[...tr.children].map(td=>td.textContent.trim()));
-   for(const row of paymentLines){if(row.length<4)continue;if(y>278){doc.addPage();y=18;}doc.text(row[0].slice(0,22),left,y);doc.text(row[1].slice(0,25),65,y);doc.text(row[2].slice(0,30),112,y);doc.text(row[3],right,y,{align:"right"});y+=6;}
-   y+=9;if(y>280){doc.addPage();y=18;}doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text("Total charges: "+$("totalCharges").textContent.replace("₹","INR "),left,y);y+=7;doc.text("Payments received: "+$("totalPaid").textContent.replace("₹","INR "),left,y);y+=7;doc.text("Balance due: "+$("totalDue").textContent.replace("₹","INR "),left,y);
+  const billChargeRows=()=>[...$("totalBillCharges").querySelectorAll("tr")].map(tr=>[...tr.children].map(td=>td.textContent.trim())).filter(r=>r.length>=4);
+  const billPaymentRows=()=>[...$("totalBillPayments").querySelectorAll("tr")].map(tr=>[...tr.children].map(td=>td.textContent.trim())).filter(r=>r.length>=4);
+  function billMessage(sender,receiver){
+   const charges=billChargeRows(),payments=billPaymentRows();
+   const lines=["*"+(hotel.display_name||"Funtastik Hotel")+" — DETAILED GUEST BILL*","Hotel Business Number: "+sender,"Customer: "+guest.full_name,"Customer Number: "+receiver,"Room: "+room.room_number,"Reservation: "+(stay.reservation_number||stay.id.slice(0,8)),"Check-in: "+(stay.check_in_date||"—")+" | Check-out: "+(stay.check_out_date||"—"),"","*ITEMIZED CHARGES*"];
+   charges.forEach((r,i)=>lines.push((i+1)+". "+r[1]+" | Qty "+r[2]+" | "+r[3]+" | "+r[0]));
+   if(!charges.length)lines.push("No itemized charges recorded.");
+   lines.push("","*PAYMENTS RECEIVED*");
+   payments.forEach((r,i)=>lines.push((i+1)+". "+r[1]+" | Ref "+r[2]+" | "+r[3]+" | "+r[0]));
+   if(!payments.length)lines.push("No payments received.");
+   lines.push("","*TOTAL CHARGES: "+$("totalCharges").textContent+"*","*TOTAL PAID: "+$("totalPaid").textContent+"*","*BALANCE DUE: "+$("totalDue").textContent+"*","Status: "+$("billStatus").textContent,"Detailed PDF receipt is downloaded separately.");
+   return lines.join("\n");
+  }
+  async function createBillPdf(sender,receiver){
+   if(!window.jspdf?.jsPDF)throw Error("PDF generator did not load. Refresh and try again.");
+   const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4"});let y=18;
+   const page=()=>{doc.addPage();y=18;};
+   const line=(t,size=9,bold=false)=>{doc.setFont("helvetica",bold?"bold":"normal");doc.setFontSize(size);const lines=doc.splitTextToSize(String(t??"—"),180);if(y+lines.length*5>282)page();doc.text(lines,14,y);y+=lines.length*5+2;};
+   const heading=t=>{if(y>275)page();doc.setFont("helvetica","bold");doc.setFontSize(12);doc.text(t,14,y);y+=8;};
+   line("DETAILED GUEST BILL / RECEIPT",16,true);line("Hotel: "+(hotel.display_name||"Funtastik Hotel"),11,true);
+   line("Hotel Business Number (sender): "+sender);line("Guest: "+guest.full_name);line("Customer Number (receiver): "+receiver);
+   line("Room: "+room.room_number+" | Reservation: "+(stay.reservation_number||stay.id.slice(0,8)));
+   line("Check-in: "+(stay.check_in_date||"—")+" | Check-out: "+(stay.check_out_date||"—"));line("Generated: "+new Date().toLocaleString("en-IN"));
+   heading("ITEMIZED CHARGES");const charges=billChargeRows();if(!charges.length)line("No itemized charges recorded.");
+   charges.forEach((r,i)=>line((i+1)+". "+r[1]+" | Qty: "+r[2]+" | Amount: "+r[3]+" | Date: "+r[0]));
+   heading("PAYMENT HISTORY");const payments=billPaymentRows();if(!payments.length)line("No payments received.");
+   payments.forEach((r,i)=>line((i+1)+". "+r[1]+" | Reference: "+r[2]+" | Amount: "+r[3]+" | Date: "+r[0]));
+   heading("BILL SUMMARY");line("Total charges: "+$("totalCharges").textContent,11,true);line("Payments received: "+$("totalPaid").textContent,11,true);line("Outstanding balance: "+$("totalDue").textContent,11,true);line("Payment status: "+$("billStatus").textContent);
+   line("Taxes and discounts appear in itemized charges only when recorded in the guest folio.");line("Thank you for staying with "+(hotel.display_name||"Funtastik Hotel")+".");
    return doc.output("blob");
   }
   async function prepareWhatsAppBill(){
-   const status=$("whatsappBillStatus");status.textContent="Preparing bill PDF…";
+   const status=$("whatsappBillStatus");status.textContent="Preparing detailed bill…";status.className="muted";
    const waWindow=window.open("about:blank","_blank");
    try{
-    const p=await persistBillPhone(),blob=await createBillPdf(),filename="Funtastik-Bill-Room-"+String(room.room_number).replace(/[^a-z0-9_-]/gi,"_")+".pdf";
-    const message="Hello "+guest.full_name+", your bill for Room "+room.room_number+" at "+(hotel.display_name||"Funtastik Hotel")+" is ready. Total: "+$("totalCharges").textContent+" | Paid: "+$("totalPaid").textContent+" | Balance due: "+$("totalDue").textContent+". Please find the bill PDF attached.";
-    const waUrl="https://wa.me/"+p.wa+"?text="+encodeURIComponent(message);
+    const sender=senderNumber(),receiver=await persistBillPhone();localStorage.setItem(senderKey,sender);
+    const blob=await createBillPdf(sender,receiver.e164),filename="Funtastik-Detailed-Bill-Room-"+String(room.room_number).replace(/[^a-z0-9_-]/gi,"_")+".pdf";
+    const message=billMessage(sender,receiver.e164),waUrl="https://wa.me/"+receiver.wa+"?text="+encodeURIComponent(message);
     const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-    if(waWindow)waWindow.location.href=waUrl;else status.textContent="Your browser blocked the WhatsApp tab. Allow pop-ups and try again.";
-    status.textContent="PDF downloaded and WhatsApp opened for "+p.e164+" with the message prefilled. Attach the downloaded PDF in that chat. Guest mobile saved.";
-   }catch(e){if(waWindow)waWindow.close();status.textContent=e.message||"Unable to prepare WhatsApp bill.";status.className="muted error";}
+    if(!waWindow)throw Error("Browser blocked the WhatsApp tab. Allow pop-ups and retry.");
+    waWindow.location.href=waUrl;
+    status.textContent="Detailed PDF downloaded and itemized WhatsApp message prepared for "+receiver.e164+". Attach the PDF in the chat. Hotel sender number: "+sender+".";
+   }catch(e){if(waWindow)waWindow.close();status.textContent=e.message||"Unable to prepare bill.";status.className="muted error";}
   }
-  $("saveBillMobile").addEventListener("click",async()=>{try{await persistBillPhone();$("whatsappBillStatus").textContent="Guest mobile number saved.";}catch(e){$("whatsappBillStatus").textContent=e.message;}});
+  $("saveBillMobile").addEventListener("click",async()=>{try{const receiver=await persistBillPhone(),sender=senderNumber();localStorage.setItem(senderKey,sender);$("whatsappBillStatus").textContent="Hotel sender "+sender+" and customer receiver "+receiver.e164+" are ready.";}catch(e){$("whatsappBillStatus").textContent=e.message;}});
   $("sendWhatsAppBill").addEventListener("click",prepareWhatsAppBill);
   const printBill=()=>window.print();
   $("printTotalBill").addEventListener("click",printBill);
