@@ -932,3 +932,9 @@ body:not(.public-home) :is(h1,h2,h3,h4,h5,h6,strong,b,label,th,td,li,summary) { 
 body:not(.public-home) :is(p,small,.muted,.hint,.description,.meta,.eyebrow,.helper,.timestamp,.empty,.subtle) { color:#596b82 !important; }
 body:not(.public-home) th { background:#edf3fc !important; }
 body:not(.public-home) tr:nth-child(even) td { background:#f8faff !important; }
+
+/* Staff and role-based POS logout control */
+.pos-signout{flex:0 0 auto;min-height:40px;padding:8px 14px;border:1px solid #e6b7bd!important;border-radius:9px;background:#fff0f1!important;color:#a43b48!important;font-weight:800;cursor:pointer;white-space:nowrap}
+.pos-signout:hover,.pos-signout:focus-visible{background:#ffe2e5!important;border-color:#d98b95!important}
+.pos-signout:disabled{opacity:.65;cursor:wait}
+@media(max-width:700px){body.restaurant-app header .pos-signout{font-size:12px;padding:7px 9px;min-height:36px}}
