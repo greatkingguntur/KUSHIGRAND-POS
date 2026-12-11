@@ -21,6 +21,7 @@ import 'pages/kitchen_page.dart';
 import 'pages/dining_tables_page.dart';
 import 'pages/orders_page.dart' show OrdersPage;
 import 'pages/sales_reports_page.dart';
+import 'pages/payroll_page.dart';
 import 'pages/inventory_page.dart';
 import 'pages/backup_management_page.dart';
 import 'pages/staff_management_page.dart';
@@ -645,6 +646,7 @@ class _PosShellState extends State<PosShell> {
       7 => InventoryPage(actor: widget.session),
       8 => SettingsHubPage(actor: widget.session, appRole: posAppMode),
       9 => BackupManagementPage(actor: widget.session),
+      10 => PayrollPage(actor: widget.session),
       _ => FeaturePlaceholder(title: destinations[index].label),
     };
   }
@@ -683,6 +685,7 @@ class _PosShellState extends State<PosShell> {
     NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Inventory'),
     NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
     NavigationDestination(icon: Icon(Icons.backup_outlined), selectedIcon: Icon(Icons.backup), label: 'Backups'),
+    NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Payroll'),
   ];
 
   @override
