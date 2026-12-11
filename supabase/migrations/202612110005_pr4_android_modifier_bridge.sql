@@ -44,6 +44,11 @@ create table if not exists public.android_menu_modifier_assignments (
 );
 
 
+revoke all on table public.android_menu_modifier_groups,
+  public.android_menu_modifier_options,
+  public.android_menu_modifier_assignments
+  from public, anon, authenticated;
+
 create or replace function public.apply_android_menu_customization(
   p_actor_user_id uuid, p_restaurant_id uuid, p_entity_id text,
   p_operation text, p_payload jsonb
