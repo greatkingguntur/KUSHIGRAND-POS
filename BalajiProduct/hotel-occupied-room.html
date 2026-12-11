@@ -62,22 +62,27 @@
   $("historyLink").href="hotel-food-ordering.html?room_id="+encodeURIComponent(room.id)+"#history";
   $("laundryLink").href="hotel-laundry.html?reservation_id="+encodeURIComponent(stay.id)+"&room_id="+encodeURIComponent(room.id)+"&guest_id="+encodeURIComponent(guest.id);
   $("checkoutLink").href="hotel-reservations.html?action=check-out&reservation_id="+encodeURIComponent(stay.id);
-  const folioResult=await db.from("hotel_guest_folios").select("id,status").eq("hotel_id",hotel.id).eq("reservation_id",stay.id).maybeSingle();
-  if(folioResult.error)throw folioResult.error;
-  let balance=0;
-  if(folioResult.data){
-   const [charges,payments]=await Promise.all([
-    db.from("hotel_guest_folio_charges").select("amount_paise").eq("folio_id",folioResult.data.id),
-    db.from("hotel_guest_folio_payments").select("amount_paise").eq("folio_id",folioResult.data.id)
-   ]);
-   if(charges.error)throw charges.error;if(payments.error)throw payments.error;
-   balance=(charges.data||[]).reduce((n,x)=>n+Number(x.amount_paise||0),0)-(payments.data||[]).reduce((n,x)=>n+Number(x.amount_paise||0),0);
-  }
-  $("balance").textContent=money(balance);
-  const orders=await db.from("hotel_guest_folio_food_charges").select("id,description,amount_paise,created_at,order_id").eq("hotel_id",hotel.id).eq("reservation_id",stay.id).order("created_at",{ascending:false}).limit(15);
-  if(orders.error)throw orders.error;
-  $("orderRows").innerHTML=(orders.data||[]).map(x=>"<tr><td>"+esc(x.description)+(x.order_id?" · "+esc(x.order_id.slice(0,8)):"")+"</td><td>"+esc(new Date(x.created_at).toLocaleString())+"</td><td>"+money(x.amount_paise)+"</td></tr>").join("")||'<tr><td colspan="3" class="muted">No food orders recorded for this stay.</td></tr>';
-  say("Room and guest details loaded from the active hotel reservation.");
+  let folioWarning="";
+  try{
+   const folioResult=await db.from("hotel_guest_folios").select("id,status").eq("hotel_id",hotel.id).eq("reservation_id",stay.id).maybeSingle();
+   if(folioResult.error)throw folioResult.error;
+   let balance=0;
+   if(folioResult.data){
+    const [charges,payments]=await Promise.all([
+     db.from("hotel_guest_folio_charges").select("amount_paise").eq("folio_id",folioResult.data.id),
+     db.from("hotel_guest_folio_payments").select("amount_paise").eq("folio_id",folioResult.data.id)
+    ]);
+    if(charges.error)throw charges.error;if(payments.error)throw payments.error;
+    balance=(charges.data||[]).reduce((n,x)=>n+Number(x.amount_paise||0),0)-(payments.data||[]).reduce((n,x)=>n+Number(x.amount_paise||0),0);
+   }
+   $("balance").textContent=money(balance);
+  }catch(error){$("balance").textContent="Unavailable";folioWarning=" Folio balance unavailable: "+(error.message||"billing schema is not ready")+". You can still open the room operations below.";}
+  try{
+   const orders=await db.from("hotel_guest_folio_food_charges").select("id,description,amount_paise,created_at,order_id").eq("hotel_id",hotel.id).eq("reservation_id",stay.id).order("created_at",{ascending:false}).limit(15);
+   if(orders.error)throw orders.error;
+   $("orderRows").innerHTML=(orders.data||[]).map(x=>"<tr><td>"+esc(x.description)+(x.order_id?" · "+esc(x.order_id.slice(0,8)):"")+"</td><td>"+esc(new Date(x.created_at).toLocaleString())+"</td><td>"+money(x.amount_paise)+"</td></tr>").join("")||'<tr><td colspan="3" class="muted">No food orders recorded for this stay.</td></tr>';
+  }catch(error){$("orderRows").innerHTML='<tr><td colspan="3" class="muted">Order history unavailable: '+esc(error.message||"schema not ready")+'</td></tr>';}
+  say("Room and guest details loaded from the active hotel reservation."+folioWarning);
  }catch(error){say(error.message||"Unable to load occupied room details.",true);$("orderRows").innerHTML='<tr><td colspan="3" class="muted">Order history unavailable.</td></tr>'}
 })();
 </script></body></html>
