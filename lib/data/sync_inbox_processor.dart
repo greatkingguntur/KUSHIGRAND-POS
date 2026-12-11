@@ -2014,7 +2014,7 @@ class SyncInboxProcessor {
 
     if (orderId is! String || orderId.isEmpty ||
         orderId != event['entity_id'] ||
-        !['completed', 'cancelled'].contains(status) ||
+        !['placed', 'preparing', 'ready', 'served', 'completed', 'cancelled'].contains(status) ||
         updatedAt is! int || updatedAt <= 0 ||
         payload.keys.any((key) =>
             !['id', 'status', 'updated_at_utc_ms'].contains(key))) {
@@ -2029,9 +2029,21 @@ class SyncInboxProcessor {
       if (current != 'served' || order['payment_status'] != 'paid') {
         throw StateError('An order can be completed only after it is served and fully paid.');
       }
-    } else if (current == 'served' || current == 'completed' ||
-        current == 'cancelled' || order['payment_status'] != 'unpaid') {
-      throw StateError('An order cannot be cancelled in its current state.');
+    } else if (status == 'cancelled') {
+      if (current == 'served' || current == 'completed' ||
+          current == 'cancelled' || order['payment_status'] != 'unpaid') {
+        throw StateError('An order cannot be cancelled in its current state.');
+      }
+    } else {
+      const progression = {
+        'placed': 0, 'preparing': 1, 'ready': 2, 'served': 3,
+      };
+      final currentRank = progression[current];
+      final nextRank = progression[status as String];
+      if (currentRank == null || nextRank == null || nextRank < currentRank ||
+          (nextRank > currentRank + 1 && current != 'placed')) {
+        throw StateError('Order cannot move from $current to $status.');
+      }
     }
 
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
