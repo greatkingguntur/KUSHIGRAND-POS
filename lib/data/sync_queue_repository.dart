@@ -20,6 +20,7 @@ class SyncQueueRepository {
     int leaseDurationMs = 30000,
     int maxAttempts = defaultMaxAttempts,
     int? nowUtcMs,
+    List<String> excludeEntityTypes = const [],
   }) async {
     if (limit < 1 || limit > 500) {
       throw ArgumentError.value(limit, 'limit', 'Must be between 1 and 500.');
@@ -44,11 +45,14 @@ class SyncQueueRepository {
         whereArgs: [maxAttempts],
       );
 
+      final exclusion = excludeEntityTypes.isEmpty
+          ? ''
+          : ' AND entity_type NOT IN (${List.filled(excludeEntityTypes.length, '?').join(', ')})';
       final rows = await txn.query(
         'sync_queue',
-        where: "(status = 'pending' AND (next_attempt_utc_ms IS NULL OR next_attempt_utc_ms <= ?)) "
-            "OR (status = 'in_progress' AND next_attempt_utc_ms <= ?)",
-        whereArgs: [now, now],
+        where: "((status = 'pending' AND (next_attempt_utc_ms IS NULL OR next_attempt_utc_ms <= ?)) "
+            "OR (status = 'in_progress' AND next_attempt_utc_ms <= ?))" + exclusion,
+        whereArgs: [now, now, ...excludeEntityTypes],
         orderBy: 'created_at_utc_ms ASC, id ASC',
         limit: limit,
       );
