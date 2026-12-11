@@ -1,5 +1,5 @@
 begin;
-select plan(26);
+select plan(27);
 select has_function('public','apply_sync_canonical_entity',array['uuid','uuid','text','text','text','jsonb'],'PR4 dispatcher replaces PR2 entry point');
 select ok(has_function_privilege('service_role','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'trusted backend can invoke dispatcher');
 select ok(not has_function_privilege('authenticated','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'authenticated clients cannot bypass trusted ingestion');
@@ -78,6 +78,14 @@ select ok(
  position('option_group_id' in pg_get_functiondef('public.emit_web_catalogue_change()'::regprocedure))>0
  and position('menu_item_id' in pg_get_functiondef('public.emit_web_catalogue_change()'::regprocedure))>0,
  'Web modifier feed events carry reversible parent source identities'
+);
+
+select ok(
+ to_regclass('public.android_menu_modifier_assignments') is not null
+ and position('android_menu_modifier_assignments' in pg_get_functiondef(
+   'public.apply_android_menu_customization(uuid,uuid,text,text,jsonb)'::regprocedure
+ ))>0,
+ 'shared Android modifier assignments retain independent per-menu-item state'
 );
 select * from finish();
 rollback;
