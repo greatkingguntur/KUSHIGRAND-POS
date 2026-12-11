@@ -56,9 +56,12 @@
   const properties=await db.from("hotel_properties").select("id,display_name").eq("restaurant_id",membership.restaurant_id).limit(1);
   if(properties.error)throw properties.error;if(!properties.data?.length)throw Error("No hotel property is configured.");
   const hotel=properties.data[0];
-  const roomResult=await db.from("hotel_rooms").select("id,room_number,room_name,capacity,operational_status,hotel_id").eq("hotel_id",hotel.id).eq("id",roomId).maybeSingle();
+  const roomResult=await db.from("hotel_rooms").select("id,room_number,room_name,room_type_id,operational_status,hotel_id").eq("hotel_id",hotel.id).eq("id",roomId).maybeSingle();
   if(roomResult.error)throw roomResult.error;if(!roomResult.data)throw Error("The selected room was not found in this hotel.");
   const room=roomResult.data;
+  const roomTypeResult=await db.from("hotel_room_types").select("id,max_adults,max_children,base_occupancy").eq("hotel_id",hotel.id).eq("id",room.room_type_id).maybeSingle();
+  if(roomTypeResult.error)throw roomTypeResult.error;
+  const roomType=roomTypeResult.data;
   if(room.operational_status!=="occupied")throw Error("This room is no longer occupied. Refresh the Hotel Dashboard.");
   const [reservationResult,guestResult]=await Promise.all([
    db.from("hotel_reservations").select("id,room_id,guest_id,reservation_number,status,check_in_date,check_out_date").eq("hotel_id",hotel.id).eq("room_id",room.id).eq("status","checked_in").order("check_in_date",{ascending:false}).limit(1),
@@ -68,7 +71,8 @@
   const stay=reservationResult.data?.[0];if(!stay)throw Error("No checked-in guest reservation is linked to this occupied room.");
   const guest=(guestResult.data||[]).find(x=>x.id===stay.guest_id);if(!guest)throw Error("The active reservation has no matching guest profile.");
   $("roomTitle").textContent="Room "+room.room_number+ (room.room_name?" · "+room.room_name:"");
-  $("guestLine").textContent=guest.full_name+(guest.phone?" · "+guest.phone:"")+(guest.email?" · "+guest.email:"");
+  const capacityLabel=roomType?" · Capacity: "+Number(roomType.base_occupancy||roomType.max_adults||0)+" guests (max "+Number(roomType.max_adults||0)+" adults + "+Number(roomType.max_children||0)+" children)":"";
+  $("guestLine").textContent=guest.full_name+(guest.phone?" · "+guest.phone:"")+(guest.email?" · "+guest.email:"")+capacityLabel;
   $("roomStatus").textContent="● Occupied";
   $("checkIn").textContent=stay.check_in_date||"—";$("checkOut").textContent=stay.check_out_date||"—";$("reservation").textContent=stay.reservation_number||stay.id.slice(0,8);
   const query="reservation_id="+encodeURIComponent(stay.id)+"&room_id="+encodeURIComponent(room.id);
