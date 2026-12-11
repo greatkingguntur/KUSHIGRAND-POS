@@ -196,7 +196,7 @@ grant execute on function public.bulk_generate_monthly_payroll(uuid[],date) to a
 
 -- Enforce the lock at the data layer as well as in the workflow UI/RPCs.
 create or replace function public.prevent_locked_payroll_mutation()
-returns trigger language plpgsql security definer set search_path='' as $
+returns trigger language plpgsql security definer set search_path='' as $$
 declare v_restaurant uuid; v_run uuid; v_state text;
 begin
  v_restaurant:=case when tg_op='DELETE' then old.restaurant_id else new.restaurant_id end;
@@ -209,7 +209,7 @@ begin
  if v_state='locked' then raise exception 'Payroll is locked; an authorized reopen is required before changes'; end if;
  if tg_op='DELETE' then return old; end if;
  return new;
-end $;
+end $$;
 create trigger payroll_runs_prevent_locked_mutation
  before update or delete on public.payroll_calculation_runs
  for each row execute function public.prevent_locked_payroll_mutation();
