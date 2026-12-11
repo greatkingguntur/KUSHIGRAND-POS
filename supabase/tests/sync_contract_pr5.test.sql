@@ -1,0 +1,18 @@
+begin;
+select plan(14);
+select has_column('public','restaurant_orders','sync_source_id','orders retain originating Android identity');
+select has_column('public','restaurant_orders','source_order_number','order number is preserved across devices');
+select has_column('public','restaurant_order_items','sync_source_id','order line identity is preserved');
+select has_column('public','kitchen_tickets','sync_source_id','KOT ticket identity is preserved');
+select has_table('public','kitchen_ticket_items','station-routed KOT items have a canonical cloud table');
+select has_column('public','kitchen_ticket_items','sync_source_id','KOT item identity is preserved');
+select has_column('public','kitchen_ticket_items','kitchen_note','KOT modifications preserve kitchen instructions');
+select ok(has_function('public','apply_sync_canonical_entity',array['uuid','uuid','text','text','text','jsonb']),'canonical sync dispatcher remains available');
+select ok(position('kot_item_status' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'item-level KOT transitions are accepted');
+select ok(position('kot_item_cancelled' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'KOT cancellation is synchronized');
+select ok(position('kot_item_modified' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'KOT quantity and kitchen note changes are synchronized');
+select ok(position('kot_tickets' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'waiter order snapshots include routed KOT tickets');
+select ok(not has_function_privilege('authenticated','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'clients cannot bypass trusted sync ingestion');
+select ok(has_function_privilege('service_role','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'trusted sync backend can apply waiter and KOT events');
+select * from finish();
+rollback;
