@@ -28,6 +28,9 @@ void main() {
       actor: owner, name: 'Tea', pricePaise: 10000,
       taxRateBasisPoints: 500, isVegetarian: true,
     );
+    // This suite verifies order-outbox lifecycle independently of PR4 menu
+    // catalogue events, which are intentionally queued by MenuRepository.
+    await (await database.database).delete('sync_queue');
     orders = OrderRepository(database);
     sync = SyncQueueRepository(database);
     await orders.createOrder(
