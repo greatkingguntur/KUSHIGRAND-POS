@@ -251,7 +251,8 @@ void main() {
 
   test('creates order, snapshots item pricing, and queues one KOT and sync event', () async {
     final created = await orders.createOrder(actor: owner, idempotencyKey: 'checkout-1',
-      orderType: 'takeaway', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)]);
+      orderType: 'takeaway', customerName: 'Test Guest', customerPhone: '9876543210',
+      notes: 'Less sugar', lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 2000)]);
     expect(created.reused, isFalse);
     expect(created.totalPaise, 21000);
     final db = await database.database;
@@ -275,6 +276,9 @@ void main() {
     expect(orderEvents, hasLength(1));
     final payload = jsonDecode(orderEvents.single['payload_json'] as String)
         as Map<String, dynamic>;
+    expect(payload['customer_name'], 'Test Guest');
+    expect(payload['customer_phone'], '9876543210');
+    expect(payload['notes'], 'Less sugar');
     final ticketSnapshots = payload['kot_tickets'] as List<dynamic>;
     expect(ticketSnapshots, hasLength(1));
     final ticket = ticketSnapshots.single as Map<String, dynamic>;
