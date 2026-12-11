@@ -459,3 +459,10 @@ body.restaurant-app :is(tr:nth-child(even) td) { background: #f8faff; }
 @media (max-width: 640px) {
   body.restaurant-app { background: #f4f7fc !important; }
 }
+
+/* Restaurant menu dietary markers: green leaf for veg; red food-specific symbols. */
+.restaurant-app .food-mark{display:inline-flex;align-items:center;justify-content:center;width:28px;min-width:28px;height:28px;margin-right:8px;font-size:19px;line-height:1;vertical-align:middle}
+.restaurant-app .food-mark.veg{color:#218b57!important;filter:saturate(1.15)}
+.restaurant-app .food-mark.nonveg{color:#d52f3e!important;filter:saturate(1.2)}
+.restaurant-app .menu-product .food-mark{width:32px;height:32px;font-size:22px}
+.restaurant-app .menu-result .food-mark{width:25px;height:25px;font-size:18px}
