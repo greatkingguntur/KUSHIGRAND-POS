@@ -22,5 +22,64 @@ header nav a:hover,header nav a:focus-visible{background:#263b55;border-color:va
 .more-menu{position:absolute;right:0;top:calc(100% + 8px);width:min(340px,calc(100vw - 28px));padding:8px;display:grid;gap:5px;background:#050505;border:1px solid #292929;border-radius:12px;box-shadow:0 16px 40px #0009;z-index:1000}
 .more-menu a{display:flex;align-items:center;padding:9px 10px;border-radius:7px;color:#f4f4f4;text-decoration:none;font-size:.92rem;font-weight:600}
 .more-menu a:hover,.more-menu a:focus-visible{background:#242424;color:#fff;outline:1px solid #555}
-</style><style id="funtastik-official-brand">header .brand,header .brand-text,.more-header .brand{display:inline-flex;align-items:center;width:190px;min-width:132px;height:56px;max-width:42vw;overflow:hidden;color:transparent!important;font-size:0!important;line-height:0;text-decoration:none;background:url("assets/funtastik-logo.png") left center/contain no-repeat}@media(max-width:560px){header .brand,header .brand-text,.more-header .brand{width:150px;height:46px}}</style><link rel="stylesheet" href="brand.css?v=20261211-logo-lockup-fix">
-</head><body class="restaurant-app"><header class="wrap"><a class="brand" href="index.html" aria-label="Funtastik POS home"><span class="brand-text">Funtastik POS</span></a><nav><a href="index.html">Home</a><a href="master-pos.html">Master</a><a href="billing-pos.html">Billing</a><a href="waiter-pos.html">Waiter</a><details class="more-nav"><summary>More <span aria-hidden="true">⌄</span></summary><div class="more-menu"><a href="more.html#settings">⚙ Settings</a><a href="more.html#restaurant-profile">▤ Restaurant Profile</a><a href="more.html#recipes">♧ Recipe &amp; Ingredient Management</a><a href="more.html#qr-ordering">▦ QR Table Ordering</a><a href="more.html#staff-attendance">◷ Staff Attendance &amp; Shift Management</a><a href="more.html#analytics-ai">♧ Advanced Analytics &amp; AI</a></div></details></nav></header><main class="wrap" data-pos-workspace="kitchen"><section class="card" data-workspace-access-message role="status" aria-live="polite" hidden>Checking your Funtastik POS access…</section><section data-workspace-content hidden><div class="card kitchen-top"><div><strong data-workspace-restaurant>Restaurant</strong><p style="margin:4px 0;color:var(--muted)"><span data-workspace-role></span> · <span data-workspace-plan></span> · <span data-kitchen-count>0</span> active tickets</p></div><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><select data-workspace-switch hidden aria-label="Switch restaurant"></select><label class="station-filter-label">Station <select data-kitchen-station-filter aria-label="Filter kitchen queue by station"><option value="">All stations</option></select></label><button type="button" data-kitchen-refresh>Refresh queue</button><a href="dashboard.html">Dashboard</a></div></div><section class="section"><div class="eyebrow">Live kitchen queue</div><h1 style="font-size:clamp(2rem,5vw,3.4rem)">Kitchen order tickets</h1><p class="lead">Start preparing each item and mark it ready when it leaves the kitchen. Updates are shared with waiter and billing workspaces.</p><p class="kitchen-message" data-kitchen-message role="status" aria-live="polite" hidden></p></section><section class="queue" data-kitchen-queue aria-live="polite"><div class="empty">Loading kitchen tickets…</div></section></section><a data-workspace-dashboard href="dashboard.html" class="btn" hidden style="margin:18px 0">Open dashboard</a></main><script src="supabase-config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="pos-workspace-guard.js" defer></script><script src="pos-realtime-sync.js" defer></script><script src="kitchen-pos-app.js" defer></script><footer class="wrap"><span>© 2026 Funtastik POS</span><a href="mailto:support@funtastikpos.co.in">support@funtastikpos.co.in</a><a href="privacy.html">Privacy</a></footer></body></html>
+</style><style id="funtastik-official-brand">header .brand,header .brand-text,.more-header .brand{display:inline-flex;align-items:center;width:190px;min-width:132px;height:56px;max-width:42vw;overflow:hidden;color:transparent!important;font-size:0!important;line-height:0;text-decoration:none;background:url("assets/funtastik-logo.png") left center/contain no-repeat}@media(max-width:560px){header .brand,header .brand-text,.more-header .brand{width:150px;height:46px}}</style><link rel="stylesheet" href="brand.css?v=20261211-single-line-menu">
+<style id="single-line-header-menu">
+/* Single-row workspace header with a compact three-line More menu trigger. */
+body.restaurant-app > header.wrap {
+ display:flex !important; flex-direction:row !important; flex-wrap:nowrap !important;
+ align-items:center !important; justify-content:space-between !important;
+ gap:clamp(8px,1.5vw,20px) !important; min-height:82px !important;
+ padding-top:10px !important; padding-bottom:10px !important;
+}
+body.restaurant-app > header.wrap > .brand {
+ flex:0 0 174px !important; width:174px !important; min-width:150px !important;
+ max-width:22vw !important; margin:0 !important;
+}
+body.restaurant-app > header.wrap > nav {
+ display:flex !important; flex:1 1 auto !important; min-width:0 !important;
+ width:auto !important; flex-wrap:nowrap !important; justify-content:flex-end !important;
+ align-items:center !important; gap:clamp(5px,1vw,14px) !important;
+ overflow:visible !important;
+}
+body.restaurant-app > header.wrap > nav > a {
+ flex:0 1 auto !important; min-width:0 !important; white-space:nowrap !important;
+ padding:10px clamp(7px,1.1vw,16px) !important;
+ font-size:clamp(11px,.95vw,14px) !important;
+}
+body.restaurant-app .more-nav {position:relative !important; flex:0 0 44px !important}
+body.restaurant-app .more-nav > summary {
+ width:42px !important; height:42px !important; min-height:42px !important;
+ padding:0 !important; display:flex !important; flex-direction:column !important;
+ align-items:center !important; justify-content:center !important; gap:4px !important;
+ border-radius:10px !important; font-size:0 !important; line-height:0 !important;
+ color:#fff !important; background:#ef737b !important; border:1px solid #e9636d !important;
+}
+body.restaurant-app .more-nav > summary::before,
+body.restaurant-app .more-nav > summary::after,
+body.restaurant-app .more-nav > summary span {
+ content:"" !important; display:block !important; width:19px !important; height:2px !important;
+ border-radius:2px !important; background:#fff !important; font-size:0 !important;
+}
+body.restaurant-app .more-nav > summary::-webkit-details-marker {display:none !important}
+body.restaurant-app .more-nav .more-menu {
+ top:calc(100% + 8px) !important; right:0 !important; z-index:9999 !important;
+ background:#fff !important; border:1px solid #e6d5d7 !important;
+ box-shadow:0 14px 36px rgba(40,30,35,.18) !important;
+}
+body.restaurant-app .more-nav .more-menu a {color:#34445a !important}
+body.restaurant-app .more-nav .more-menu a:hover {background:#fff0f1 !important;color:#bd3f4a !important}
+@media(max-width:700px) {
+ body.restaurant-app > header.wrap {min-height:68px !important;gap:6px !important}
+ body.restaurant-app > header.wrap > .brand {flex-basis:128px !important;width:128px !important;min-width:118px !important}
+ body.restaurant-app > header.wrap > nav {gap:3px !important}
+ body.restaurant-app > header.wrap > nav > a {padding:8px 5px !important;font-size:10px !important}
+ body.restaurant-app .more-nav {flex-basis:38px !important}
+ body.restaurant-app .more-nav > summary {width:36px !important;height:36px !important}
+}
+@media(max-width:420px) {
+ body.restaurant-app > header.wrap {gap:3px !important}
+ body.restaurant-app > header.wrap > .brand {flex-basis:100px !important;width:100px !important;min-width:94px !important}
+ body.restaurant-app > header.wrap > nav {gap:2px !important}
+ body.restaurant-app > header.wrap > nav > a {padding:7px 3px !important;font-size:9px !important}
+}
+</style></head><body class="restaurant-app"><header class="wrap"><a class="brand" href="index.html" aria-label="Funtastik POS home"><span class="brand-text">Funtastik POS</span></a><nav><a href="index.html">Home</a><a href="master-pos.html">Master</a><a href="billing-pos.html">Billing</a><a href="waiter-pos.html">Waiter</a><details class="more-nav"><summary aria-label="Open more menu" title="More menu"><span aria-hidden="true"></span></summary><div class="more-menu"><a href="more.html#settings">⚙ Settings</a><a href="more.html#restaurant-profile">▤ Restaurant Profile</a><a href="more.html#recipes">♧ Recipe &amp; Ingredient Management</a><a href="more.html#qr-ordering">▦ QR Table Ordering</a><a href="more.html#staff-attendance">◷ Staff Attendance &amp; Shift Management</a><a href="more.html#analytics-ai">♧ Advanced Analytics &amp; AI</a></div></details></nav></header><main class="wrap" data-pos-workspace="kitchen"><section class="card" data-workspace-access-message role="status" aria-live="polite" hidden>Checking your Funtastik POS access…</section><section data-workspace-content hidden><div class="card kitchen-top"><div><strong data-workspace-restaurant>Restaurant</strong><p style="margin:4px 0;color:var(--muted)"><span data-workspace-role></span> · <span data-workspace-plan></span> · <span data-kitchen-count>0</span> active tickets</p></div><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><select data-workspace-switch hidden aria-label="Switch restaurant"></select><label class="station-filter-label">Station <select data-kitchen-station-filter aria-label="Filter kitchen queue by station"><option value="">All stations</option></select></label><button type="button" data-kitchen-refresh>Refresh queue</button><a href="dashboard.html">Dashboard</a></div></div><section class="section"><div class="eyebrow">Live kitchen queue</div><h1 style="font-size:clamp(2rem,5vw,3.4rem)">Kitchen order tickets</h1><p class="lead">Start preparing each item and mark it ready when it leaves the kitchen. Updates are shared with waiter and billing workspaces.</p><p class="kitchen-message" data-kitchen-message role="status" aria-live="polite" hidden></p></section><section class="queue" data-kitchen-queue aria-live="polite"><div class="empty">Loading kitchen tickets…</div></section></section><a data-workspace-dashboard href="dashboard.html" class="btn" hidden style="margin:18px 0">Open dashboard</a></main><script src="supabase-config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="pos-workspace-guard.js" defer></script><script src="pos-realtime-sync.js" defer></script><script src="kitchen-pos-app.js" defer></script><footer class="wrap"><span>© 2026 Funtastik POS</span><a href="mailto:support@funtastikpos.co.in">support@funtastikpos.co.in</a><a href="privacy.html">Privacy</a></footer></body></html>
