@@ -60,8 +60,8 @@ create table if not exists public.payroll_attendance_records (
  created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
  foreign key(restaurant_id,employee_salary_profile_id)
   references public.payroll_employee_salary_profiles(restaurant_id,id) on delete cascade,
- foreign key(restaurant_id,source_attendance_id)
-  references public.web_pos_attendance(restaurant_id,id) on delete set null,
+ foreign key(source_attendance_id)
+  references public.web_pos_attendance(id) on delete set null,
  unique(restaurant_id,id),
  unique(restaurant_id,source_attendance_id),
  unique(restaurant_id,employee_salary_profile_id,attendance_date),
