@@ -1,5 +1,5 @@
 begin;
-select plan(16);
+select plan(20);
 select has_function('public','apply_sync_canonical_entity',array['uuid','uuid','text','text','text','jsonb'],'PR4 dispatcher replaces PR2 entry point');
 select ok(has_function_privilege('service_role','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'trusted backend can invoke dispatcher');
 select ok(not has_function_privilege('authenticated','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'authenticated clients cannot bypass trusted ingestion');
@@ -16,5 +16,28 @@ select ok(position('is_vegetarian' in pg_get_functiondef('public.apply_sync_cano
 select ok(position('catalog_source_id' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'catalogue provenance is retained');
 select ok(position('on conflict(restaurant_id,id) do update' in lower(pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure)))>0,'stable-ID upserts are idempotent');
 select ok(position('does not belong to this menu item' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'modifier options cannot cross menu-item boundaries');
+
+select ok(
+ exists(select 1 from information_schema.columns where table_schema='public' and table_name='menu_categories' and column_name='sync_source_id')
+ and exists(select 1 from information_schema.columns where table_schema='public' and table_name='menu_items' and column_name='sync_source_id'),
+ 'legacy Android menu IDs are retained as stable source identifiers'
+);
+select ok(
+ position('lpad(p_entity_id,32' in lower(pg_get_functiondef(
+  'public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure
+ )))>0,
+ 'legacy Android 29-character menu IDs map deterministically to UUIDs'
+);
+select ok(
+ exists(select 1 from pg_trigger where tgname='web_sync_menu_items' and not tgisinternal),
+ 'Web menu writes publish into the durable cloud change feed'
+);
+select ok(
+ position('app.sync_ingestion' in pg_get_functiondef(
+  'public.emit_web_catalogue_change()'::regprocedure
+ ))>0,
+ 'trusted sync ingestion suppresses duplicate trigger-generated feed events'
+);
+
 select * from finish();
 rollback;
