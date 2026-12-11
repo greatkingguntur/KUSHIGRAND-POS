@@ -1174,7 +1174,7 @@ class SyncInboxProcessor {
     final mode = payload['selection_mode'] ?? 'multiple';
     final min = payload['min_selections'] ?? 0;
     final max = payload['max_selections'] ?? 20;
-    final required = payload['is_required'] ?? false;
+    final isRequired = payload['is_required'] ?? false;
     final active = payload['is_active'] ?? true;
     final sort = payload['sort_order'] ?? 0;
     if (id is! String || id.isEmpty || id != event['entity_id'] ||
@@ -1183,7 +1183,7 @@ class SyncInboxProcessor {
         !['variant', 'addon'].contains(type) ||
         !['single', 'multiple'].contains(mode) ||
         min is! int || max is! int || min < 0 || max < 1 || max > 20 || min > max ||
-        (required is! bool) || (active is! bool) || sort is! int ||
+        (isRequired is! bool) || (active is! bool) || sort is! int ||
         (mode == 'single' && max != 1)) {
       throw const FormatException('Web menu option group payload is invalid.');
     }
