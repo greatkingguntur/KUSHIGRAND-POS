@@ -48,6 +48,11 @@ create table if not exists public.dining_table_sections (
   unique (restaurant_id, name)
 );
 
+-- The section table may already exist from an earlier rollout without this
+-- sync column. CREATE TABLE IF NOT EXISTS does not add columns to it.
+alter table public.dining_table_sections
+  add column if not exists sync_source_id text;
+
 alter table public.dining_tables
   add column if not exists section_id uuid,
   add column if not exists shape text not null default 'rectangle',
