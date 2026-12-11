@@ -22,7 +22,8 @@
 </style></head><body><main class="shell">
 <header class="top"><div class="brand">Funtastik · Occupied Room Management</div><a class="btn" href="hotel-dashboard.html">← Hotel Dashboard</a></header>
 <div id="notice" class="notice" role="status" aria-live="polite">Loading room and guest details…</div>
-<section class="panel"><div class="heading"><div><small>ACTIVE GUEST STAY</small><h1 id="roomTitle">Room</h1><div id="guestLine" class="muted">Loading guest details…</div></div><span id="roomStatus" class="btn">Occupied</span></div>
+<section class="panel"><div class="heading"><div><small>ACTIVE GUEST STAY</small><h1 id="roomTitle">Room</h1><div id="guestLine" class="muted">Loading guest details…</div>
+<div id="tariffLine" class="muted" style="margin:5px 0 0;font-weight:700;color:#34445a">Loading room tariff…</div></div><span id="roomStatus" class="btn">Occupied</span></div>
 <div class="summary"><div class="metric"><small>Check-in</small><b id="checkIn">—</b></div><div class="metric"><small>Expected check-out</small><b id="checkOut">—</b></div><div class="metric"><small>Reservation</small><b id="reservation">—</b></div><div class="metric"><small>Outstanding balance</small><b id="balance">—</b></div></div></section>
 <section class="actions-grid">
 <article class="action"><h2>♙ Room Details</h2><p>Guest identity, room number, capacity, stay dates and reservation information.</p><a id="detailsLink" class="btn" href="hotel-reservations.html">View guest details</a></article>
@@ -64,15 +65,36 @@
   const roomType=roomTypeResult.data;
   if(room.operational_status!=="occupied")throw Error("This room is no longer occupied. Refresh the Hotel Dashboard.");
   const [reservationResult,guestResult]=await Promise.all([
-   db.from("hotel_reservations").select("id,room_id,guest_id,reservation_number,status,check_in_date,check_out_date").eq("hotel_id",hotel.id).eq("room_id",room.id).eq("status","checked_in").order("check_in_date",{ascending:false}).limit(1),
+   db.from("hotel_reservations").select("id,room_id,guest_id,reservation_number,status,check_in_date,check_out_date,tariff_id,nightly_rate,rooms_count,total_amount").eq("hotel_id",hotel.id).eq("room_id",room.id).eq("status","checked_in").order("check_in_date",{ascending:false}).limit(1),
    db.from("hotel_guests").select("id,full_name,phone,email").eq("hotel_id",hotel.id)
   ]);
   if(reservationResult.error)throw reservationResult.error;if(guestResult.error)throw guestResult.error;
   const stay=reservationResult.data?.[0];if(!stay)throw Error("No checked-in guest reservation is linked to this occupied room.");
   const guest=(guestResult.data||[]).find(x=>x.id===stay.guest_id);if(!guest)throw Error("The active reservation has no matching guest profile.");
+  const rupees=n=>"₹"+Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+  let bookedTariff=null,availableTariffs=[];
+  if(stay.tariff_id){
+   const tariffResult=await db.from("hotel_tariffs").select("id,name,base_rate,rate_plan").eq("hotel_id",hotel.id).eq("id",stay.tariff_id).maybeSingle();
+   if(tariffResult.error)throw tariffResult.error;
+   bookedTariff=tariffResult.data;
+  }
+  if(!bookedTariff){
+   const availableResult=await db.from("hotel_tariffs").select("id,name,base_rate,rate_plan,valid_from,valid_to").eq("hotel_id",hotel.id).eq("room_type_id",room.room_type_id).eq("is_active",true);
+   if(availableResult.error)throw availableResult.error;
+   availableTariffs=(availableResult.data||[]).filter(t=>(!t.valid_from||t.valid_from<=stay.check_in_date)&&(!t.valid_to||t.valid_to>=stay.check_in_date));
+  }
   $("roomTitle").textContent="Room "+room.room_number+ (room.room_name?" · "+room.room_name:"");
   const capacityLabel=roomType?" · Capacity: "+Number(roomType.base_occupancy||roomType.max_adults||0)+" guests (max "+Number(roomType.max_adults||0)+" adults + "+Number(roomType.max_children||0)+" children)":"";
   $("guestLine").textContent=guest.full_name+(guest.phone?" · "+guest.phone:"")+(guest.email?" · "+guest.email:"")+capacityLabel;
+  if(bookedTariff){
+   $("tariffLine").textContent="Room tariff: "+bookedTariff.name+" · "+rupees(stay.nightly_rate||bookedTariff.base_rate)+" / night"+(Number(stay.rooms_count||1)>1?" · "+stay.rooms_count+" rooms":"");
+  }else if(Number(stay.nightly_rate||0)>0){
+   $("tariffLine").textContent="Room tariff: Manual / reservation rate · "+rupees(stay.nightly_rate)+" / night"+(availableTariffs.length?" · Configured tariff not attached to this reservation":"");
+  }else if(availableTariffs.length){
+   $("tariffLine").textContent="No tariff attached to this reservation. Available for this room type: "+availableTariffs.map(t=>t.name+" ("+rupees(t.base_rate)+"/night)").join(" · ");
+  }else{
+   $("tariffLine").textContent="No tariff assigned to this reservation or configured for this room type.";
+  }
   $("roomStatus").textContent="● Occupied";
   $("checkIn").textContent=stay.check_in_date||"—";$("checkOut").textContent=stay.check_out_date||"—";$("reservation").textContent=stay.reservation_number||stay.id.slice(0,8);
   const query="reservation_id="+encodeURIComponent(stay.id)+"&room_id="+encodeURIComponent(room.id);
@@ -99,9 +121,9 @@
    $("balance").textContent=money(balance);
   }catch(error){$("balance").textContent="Unavailable";folioWarning=" Folio balance unavailable: "+(error.message||"billing schema is not ready")+". You can still open the room operations below.";}
   try{
-   const orders=await db.from("hotel_guest_folio_food_charges").select("id,description,amount_paise,created_at,order_id").eq("hotel_id",hotel.id).eq("reservation_id",stay.id).order("created_at",{ascending:false}).limit(15);
+   const folioForOrders=await db.from("hotel_guest_folios").select("id").eq("hotel_id",hotel.id).eq("reservation_id",stay.id).maybeSingle();if(folioForOrders.error)throw folioForOrders.error;const orders=folioForOrders.data?await db.from("hotel_guest_folio_charges").select("id,description,amount_paise,created_at,source_id").eq("folio_id",folioForOrders.data.id).eq("source_type","food").order("created_at",{ascending:false}).limit(15):{data:[],error:null};
    if(orders.error)throw orders.error;
-   $("orderRows").innerHTML=(orders.data||[]).map(x=>"<tr><td>"+esc(x.description)+(x.order_id?" · "+esc(x.order_id.slice(0,8)):"")+"</td><td>"+esc(new Date(x.created_at).toLocaleString())+"</td><td>"+money(x.amount_paise)+"</td></tr>").join("")||'<tr><td colspan="3" class="muted">No food orders recorded for this stay.</td></tr>';
+   $("orderRows").innerHTML=(orders.data||[]).map(x=>"<tr><td>"+esc(x.description)+(x.source_id?" · "+esc(x.source_id.slice(0,8)):"")+"</td><td>"+esc(new Date(x.created_at).toLocaleString())+"</td><td>"+money(x.amount_paise)+"</td></tr>").join("")||'<tr><td colspan="3" class="muted">No food orders recorded for this stay.</td></tr>';
   }catch(error){$("orderRows").innerHTML='<tr><td colspan="3" class="muted">Order history unavailable: '+esc(error.message||"schema not ready")+'</td></tr>';}
   say("Room and guest details loaded from the active hotel reservation."+folioWarning);
  }catch(error){say(error.message||"Unable to load occupied room details.",true);$("orderRows").innerHTML='<tr><td colspan="3" class="muted">Order history unavailable.</td></tr>'}
