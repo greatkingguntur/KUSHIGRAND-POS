@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 25;
+  static const int schemaVersion = 26;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -196,6 +196,14 @@ class AppDatabase {
         }
         await _createPaymentRefundSchema(db);
       }
+    }
+
+    if (oldVersion < 26) {
+      // Web modifier groups are scoped to menu items, so duplicate names/types
+      // across different items are valid and must remain independently editable.
+      await db.execute('DROP INDEX IF EXISTS idx_modifier_groups_name_type');
+      await db.execute('''CREATE INDEX IF NOT EXISTS idx_modifier_groups_name_type
+        ON menu_modifier_groups(name COLLATE NOCASE, modifier_type)''');
     }
   }
 
@@ -610,7 +618,7 @@ class AppDatabase {
       created_at_utc_ms INTEGER NOT NULL,
       updated_at_utc_ms INTEGER NOT NULL
     )''');
-    await db.execute('CREATE UNIQUE INDEX idx_modifier_groups_name_type ON menu_modifier_groups(name COLLATE NOCASE, modifier_type)');
+    await db.execute('CREATE INDEX idx_modifier_groups_name_type ON menu_modifier_groups(name COLLATE NOCASE, modifier_type)');
     await db.execute('''CREATE TABLE menu_modifier_options (
       id TEXT PRIMARY KEY,
       group_id TEXT NOT NULL,
