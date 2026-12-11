@@ -193,4 +193,29 @@ grant execute on function public.reopen_payroll_run(uuid,text) to authenticated,
 grant execute on function public.generate_monthly_payroll(uuid,date) to authenticated,service_role;
 grant execute on function public.bulk_generate_monthly_payroll(uuid[],date) to authenticated,service_role;
 
+
+-- Enforce the lock at the data layer as well as in the workflow UI/RPCs.
+create or replace function public.prevent_locked_payroll_mutation()
+returns trigger language plpgsql security definer set search_path='' as $
+declare v_restaurant uuid; v_run uuid; v_state text;
+begin
+ v_restaurant:=case when tg_op='DELETE' then old.restaurant_id else new.restaurant_id end;
+ v_run:=case when tg_op='DELETE' then old.id else new.id end;
+ if tg_table_name='payroll_calculation_items' then
+  v_run:=case when tg_op='DELETE' then old.payroll_run_id else new.payroll_run_id end;
+ end if;
+ select workflow_status into v_state from public.payroll_processing_workflows
+  where restaurant_id=v_restaurant and payroll_run_id=v_run;
+ if v_state='locked' then raise exception 'Payroll is locked; an authorized reopen is required before changes'; end if;
+ if tg_op='DELETE' then return old; end if;
+ return new;
+end $;
+create trigger payroll_runs_prevent_locked_mutation
+ before update or delete on public.payroll_calculation_runs
+ for each row execute function public.prevent_locked_payroll_mutation();
+create trigger payroll_items_prevent_locked_mutation
+ before insert or update or delete on public.payroll_calculation_items
+ for each row execute function public.prevent_locked_payroll_mutation();
+revoke all on function public.prevent_locked_payroll_mutation() from public,anon,authenticated;
+
 commit;
