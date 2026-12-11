@@ -607,3 +607,38 @@ body:not(.public-home) .hotel-brand::after {
  body:not(.public-home) .hotel-brand::before {width:160px !important;height:49px !important;flex-basis:49px !important}
  body:not(.public-home) :is(header .brand, .dash-header .brand-text, .top .brand, .hotel-brand)::after {font-size:10px !important;line-height:14px !important}
 }
+
+
+/* Hotel sidebar: render the logo once only.
+   The brand pseudo-element owns the image; hide the legacy .hotel-logo span
+   whose background was causing a second copy to appear underneath. */
+body:not(.public-home) .hotel-sidebar .hotel-brand > .hotel-logo {
+  display: none !important;
+  background: none !important;
+}
+body:not(.public-home) .hotel-sidebar .hotel-brand::before {
+  content: "" !important;
+  display: block !important;
+  width: 190px !important;
+  height: 58px !important;
+  flex: 0 0 58px !important;
+  background: url("assets/funtastik-logo.png") center / contain no-repeat !important;
+}
+body:not(.public-home) .hotel-sidebar .hotel-brand::after {
+  content: "A Product of BALAJI since 1975" !important;
+  display: block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  color: #26364b !important;
+  font: 900 11px/15px Arial, Helvetica, sans-serif !important;
+  letter-spacing: .35px !important;
+  text-align: center !important;
+  text-shadow: 0 1px 0 rgba(255,255,255,.9) !important;
+}
+@media (max-width: 560px) {
+  body:not(.public-home) .hotel-sidebar .hotel-brand::before {
+    width: 160px !important;
+    height: 49px !important;
+    flex-basis: 49px !important;
+  }
+}
