@@ -818,3 +818,117 @@ body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth
 body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth-child(5n+4) { background:#f2edff !important; }
 body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth-child(5n+5) { background:#ffedf1 !important; }
 body:not(.public-home) :is(button,a,[role="button"],[role="tab"],.tab):focus-visible { outline:2px solid #82a9e6 !important; outline-offset:2px !important; }
+
+
+/* FINAL GLOBAL PASTEL THEME — applied after legacy workspace styles.
+   Covers More/settings navigation and all authenticated POS/Hotel surfaces. */
+body:not(.public-home) {
+  color-scheme: light !important;
+  background: #f5f7fc !important;
+  color: #26364c !important;
+}
+body.restaurant-app {
+  --bg:#f5f7fc !important;
+  --panel:#ffffff !important;
+  --text:#26364c !important;
+  --muted:#596b82 !important;
+  --accent:#3977d5 !important;
+  --line:#dce5f0 !important;
+  background:#f5f7fc !important;
+  color:#26364c !important;
+}
+body.restaurant-app .more-header {
+  background:rgba(255,255,255,.96) !important;
+  border-bottom:1px solid #dce5f0 !important;
+  box-shadow:0 2px 12px rgba(36,50,71,.05) !important;
+}
+body.restaurant-app .more-header nav a,
+body.restaurant-app .more-header nav a.dashboard-link {
+  color:#26364c !important;
+  background:#edf3fc !important;
+  background-image:none !important;
+  border:1px solid #d5e0ef !important;
+  box-shadow:0 2px 7px rgba(37,55,82,.055) !important;
+}
+body.restaurant-app .more-header nav a:nth-child(2n) { background:#e6f8f0 !important; border-color:#c8ead9 !important; }
+body.restaurant-app .more-header nav a:nth-child(3n) { background:#fff3e5 !important; border-color:#f1dfc7 !important; }
+body.restaurant-app .more-header nav a:hover,
+body.restaurant-app .more-header nav a:focus-visible {
+  color:#174f91 !important; background:#dceaff !important; border-color:#a9c5ef !important;
+}
+body.restaurant-app .more-tile-grid a {
+  color:#26364c !important;
+  background:#eaf2ff !important;
+  background-image:none !important;
+  border:1px solid #cbdcff !important;
+  box-shadow:0 3px 12px rgba(36,50,71,.05) !important;
+}
+body.restaurant-app .more-tile-grid a:nth-child(6n+2) { background:#e6f8f0 !important; border-color:#c4ead9 !important; }
+body.restaurant-app .more-tile-grid a:nth-child(6n+3) { background:#fff3e5 !important; border-color:#f2dfc8 !important; }
+body.restaurant-app .more-tile-grid a:nth-child(6n+4) { background:#f2edff !important; border-color:#ded3fa !important; }
+body.restaurant-app .more-tile-grid a:nth-child(6n+5) { background:#ffedf1 !important; border-color:#f2d0d8 !important; }
+body.restaurant-app .more-tile-grid a:nth-child(6n+6) { background:#e7f8fb !important; border-color:#c8eaf0 !important; }
+body.restaurant-app .more-tile-grid a :is(span,small) { color:#26364c !important; }
+body.restaurant-app .more-tile-grid a small { color:#596b82 !important; }
+body.restaurant-app .back-to-more,
+body.restaurant-app .module-toolbar a {
+  color:#26364c !important; background:#edf3fc !important; border:1px solid #d5e0ef !important;
+}
+body.restaurant-app .panel,
+body.restaurant-app .feature,
+body.restaurant-app .settings-card,
+body.restaurant-app .module-toolbar {
+  color:#26364c !important; background:#ffffff !important; border-color:#dce5f0 !important;
+}
+body.restaurant-app :is(input,select,textarea) {
+  color:#26364c !important; background:#ffffff !important; border-color:#cbd8e8 !important;
+}
+body.restaurant-app :is(button,.btn,input[type=button],input[type=submit]) {
+  color:#26364c !important; background:#edf3fc !important; border:1px solid #d5e0ef !important;
+}
+body.restaurant-app :is(button[type=submit],.primary,.btn.primary,[data-primary]) {
+  color:#ffffff !important; background:#3977d5 !important; border-color:#3977d5 !important;
+}
+body.restaurant-app :is(h1,h2,h3,h4,strong,b,label,th,td,a) { text-shadow:none !important; }
+body.restaurant-app :is(p,small,.muted,.hint,.description) { color:#596b82 !important; }
+body:not(.public-home) :is(.topbar,.top,.more-header,.hotel-topbar,.dash-header,header.top) {
+  color:#26364c !important; background:#ffffff !important; border-color:#dce5f0 !important;
+}
+body:not(.public-home) :is(.back-to-more,.dashboard-link,.more-header nav a,.top nav a,.topbar nav a) {
+  color:#26364c !important; background:#edf3fc !important; background-image:none !important;
+  border:1px solid #d5e0ef !important; box-shadow:0 2px 7px rgba(37,55,82,.055) !important;
+}
+body:not(.public-home) :is(.more-header nav a,.top nav a,.topbar nav a):hover {
+  color:#174f91 !important; background:#dceaff !important; border-color:#a9c5ef !important;
+}
+body:not(.public-home) :is(.more-tile-grid a,.workspace-tile,.module-card,.menu-tile) {
+  color:#26364c !important; background:#eaf2ff !important; background-image:none !important;
+  border-color:#cbdcff !important;
+}
+body:not(.public-home) :is(.panel,.card,.feature,.section-card,.form-panel,.table-panel,.settings-card,.content-card,.metric,.stat-card,.summary-card,.workspace-tile,.room-panel,.side-panel,.room-card,.ticket,.queue,.item,.menu-product,.order-card,.totals,.empty,.empty-state) {
+  color:#26364c !important; background-color:#ffffff !important; background-image:none !important;
+  border-color:#dce5f0 !important; text-shadow:none !important;
+}
+body:not(.public-home) :is(input,select,textarea) {
+  color:#26364c !important; background:#ffffff !important; border-color:#cbd8e8 !important;
+}
+body:not(.public-home) :is(button,.btn,.button,[role=button],[role=tab],.tab,input[type=button],input[type=submit]) {
+  color:#26364c !important; background:#edf3fc !important; background-image:none !important;
+  border:1px solid #d5e0ef !important; box-shadow:0 2px 7px rgba(37,55,82,.055) !important;
+}
+body:not(.public-home) :is(.primary,.btn.primary,.btn-primary,.button-primary,button[type=submit],input[type=submit]) {
+  color:#ffffff !important; background:#3977d5 !important; border-color:#3977d5 !important;
+}
+body:not(.public-home) :is(.danger,.btn.danger,.btn-danger) {
+  color:#9f3441 !important; background:#fff0f1 !important; border-color:#f0cbd0 !important;
+}
+body:not(.public-home) :is(.nav a,.tabs a,.tabs button,.hotel-nav a,.sidebar a,.side-nav a,.workspace-nav a) {
+  color:#26364c !important; background:#edf3fc !important; border-color:#d5e0ef !important;
+}
+body:not(.public-home) :is(.nav a.active,.tabs .active,.tab.active,.hotel-nav a.active,.sidebar a.active,[aria-current=page],[aria-selected=true]) {
+  color:#174f91 !important; background:#dceaff !important; border-color:#a9c5ef !important;
+}
+body:not(.public-home) :is(h1,h2,h3,h4,h5,h6,strong,b,label,th,td,li,summary) { color:#26364c !important; }
+body:not(.public-home) :is(p,small,.muted,.hint,.description,.meta,.eyebrow,.helper,.timestamp,.empty,.subtle) { color:#596b82 !important; }
+body:not(.public-home) th { background:#edf3fc !important; }
+body:not(.public-home) tr:nth-child(even) td { background:#f8faff !important; }
