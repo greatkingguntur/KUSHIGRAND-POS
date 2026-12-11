@@ -27,6 +27,12 @@ begin
    foreign key (restaurant_id,section_id) references public.dining_table_sections(restaurant_id,id) on delete restrict;
  end if;
 end $$;
+alter table public.dining_table_sections add column if not exists sync_source_id text;
+alter table public.dining_tables add column if not exists sync_source_id text;
+create unique index if not exists dining_table_sections_restaurant_sync_source_uidx
+ on public.dining_table_sections(restaurant_id,sync_source_id) where sync_source_id is not null;
+create unique index if not exists dining_tables_restaurant_sync_source_uidx
+ on public.dining_tables(restaurant_id,sync_source_id) where sync_source_id is not null;
 create index if not exists dining_tables_restaurant_section_active_idx on public.dining_tables(restaurant_id,section_id,status,sort_order);
 create or replace function public.apply_sync_canonical_entity(
  p_actor_user_id uuid,p_restaurant_id uuid,p_entity_type text,p_entity_id text,p_operation text,p_payload jsonb
@@ -74,7 +80,7 @@ begin
    if v_section_name is null and v_section_id is not null then
     select s.name into v_section_name from public.dining_table_sections s where s.restaurant_id=p_restaurant_id and s.id=v_section_id;
    end if;
-   update public.dining_tables set section_id=v_section_id,section=coalesce(v_section_name,section,'Main'),
+   update public.dining_tables set sync_source_id=p_entity_id,section_id=v_section_id,section=coalesce(v_section_name,section,'Main'),
     shape=v_shape,position_x=v_x,position_y=v_y,updated_at=now()
    where restaurant_id=p_restaurant_id and id=v_id;
   end if;
@@ -93,6 +99,8 @@ begin
   insert into public.dining_table_sections(id,restaurant_id,name,sort_order,is_active,updated_at)
   values(v_id,p_restaurant_id,v_name,v_sort_order,v_is_active,now())
   on conflict(restaurant_id,id) do update set name=excluded.name,sort_order=excluded.sort_order,is_active=excluded.is_active,updated_at=now();
+  update public.dining_table_sections set sync_source_id=p_entity_id
+   where restaurant_id=p_restaurant_id and id=v_id;
   return;
  end if;
 
@@ -178,6 +186,10 @@ begin
   select coalesce(c.sync_source_id,c.id::text) into v_category_source_id
    from public.menu_categories c where c.restaurant_id=v_restaurant_id and c.id=(v_row->>'category_id')::uuid;
   if v_category_source_id is not null then v_row:=jsonb_set(v_row,'{category_id}',to_jsonb(v_category_source_id),true); end if;
+ elsif TG_TABLE_NAME='dining_tables' and nullif(v_row->>'section_id','') is not null then
+  select coalesce(s.sync_source_id,s.id::text) into v_category_source_id
+   from public.dining_table_sections s where s.restaurant_id=v_restaurant_id and s.id=(v_row->>'section_id')::uuid;
+  if v_category_source_id is not null then v_row:=jsonb_set(v_row,'{section_id}',to_jsonb(v_category_source_id),true); end if;
  end if;
  v_row:=jsonb_set(v_row,'{id}',to_jsonb(v_entity_id),true);
  v_entity_type:=case TG_TABLE_NAME
