@@ -75,14 +75,19 @@ Deno.serve(async(req:Request)=>{
     .order("created_at",{ascending:false}).limit(100);
    if(error)throw new Error("history_orders_query_failed: "+error.message);
    const orderIds=(orders||[]).map((o:any)=>o.id);
-   const stayIds=[...new Set((orders||[]).map((o:any)=>o.hospitality_stay_id).filter(Boolean))];
-   const [{data:items,error:itemError},{data:tickets,error:ticketError},{data:stayRows,error:stayError}]=await Promise.all([
+   const [{data:items,error:itemError},{data:tickets,error:ticketError},{data:folioCharges,error:chargeError}]=await Promise.all([
     orderIds.length?admin.from("restaurant_order_items").select("id,order_id,item_name,quantity,status,special_instructions").eq("restaurant_id",restaurantId).in("order_id",orderIds):Promise.resolve({data:[],error:null}),
     orderIds.length?admin.from("kitchen_tickets").select("id,order_id,ticket_number,status,received_at,ready_at").eq("restaurant_id",restaurantId).in("order_id",orderIds):Promise.resolve({data:[],error:null}),
-    stayIds.length?admin.from("hospitality_guest_stays").select("id,room_id").eq("restaurant_id",restaurantId).in("id",stayIds):Promise.resolve({data:[],error:null})
+    orderIds.length?admin.from("hospitality_folio_charges").select("order_id,stay_id").eq("restaurant_id",restaurantId).in("order_id",orderIds):Promise.resolve({data:[],error:null})
    ]);
    if(itemError)throw new Error("history_items_query_failed: "+itemError.message);
    if(ticketError)throw new Error("history_kitchen_tickets_query_failed: "+ticketError.message);
+   if(chargeError)throw new Error("history_folio_charges_query_failed: "+chargeError.message);
+   // The folio charge is the durable link created with every room-service order.
+   // Use it as a fallback for older orders whose hospitality_stay_id/room_id is blank.
+   const chargeStayByOrder=new Map((folioCharges||[]).filter((x:any)=>x.order_id&&x.stay_id).map((x:any)=>[x.order_id,x.stay_id]));
+   const stayIds=[...new Set([...(orders||[]).map((o:any)=>o.hospitality_stay_id),...(orders||[]).map((o:any)=>chargeStayByOrder.get(o.id))].filter(Boolean))];
+   const {data:stayRows,error:stayError}=stayIds.length?await admin.from("hospitality_guest_stays").select("id,room_id").eq("restaurant_id",restaurantId).in("id",stayIds):{data:[],error:null};
    if(stayError)throw new Error("history_stays_query_failed: "+stayError.message);
    const roomIds=[...new Set([...(stayRows||[]).map((s:any)=>s.room_id),...(orders||[]).map((o:any)=>o.hospitality_room_id)].filter(Boolean))];
    const {data:rooms,error:roomError}=roomIds.length?await admin.from("hospitality_rooms").select("id,room_number").eq("restaurant_id",restaurantId).in("id",roomIds):{data:[],error:null};
@@ -92,7 +97,7 @@ Deno.serve(async(req:Request)=>{
    const itemMap=new Map<string,any[]>(),ticketMap=new Map<string,any[]>();
    for(const item of items||[]){const list=itemMap.get(item.order_id)||[];list.push(item);itemMap.set(item.order_id,list);}
    for(const ticket of tickets||[]){const list=ticketMap.get(ticket.order_id)||[];list.push(ticket);ticketMap.set(ticket.order_id,list);}
-   return json(200,{orders:(orders||[]).map((o:any)=>({...o,restaurant_order_items:itemMap.get(o.id)||[],kitchen_tickets:ticketMap.get(o.id)||[],room_number:roomMap.get(o.hospitality_room_id)||roomMap.get(stayMap.get(o.hospitality_stay_id))||null}))});
+   return json(200,{orders:(orders||[]).map((o:any)=>({...o,restaurant_order_items:itemMap.get(o.id)||[],kitchen_tickets:ticketMap.get(o.id)||[],room_number:roomMap.get(o.hospitality_room_id)||roomMap.get(stayMap.get(o.hospitality_stay_id||chargeStayByOrder.get(o.id)))||null}))});
   }
   if(action==="folio"){
    const stayId=String(body.stay_id||"");if(!uuid.test(stayId))return json(400,{error:"invalid_stay_id"});
