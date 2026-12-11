@@ -968,7 +968,15 @@ class LanSyncClient implements TerminalSyncClient {
     required SyncQueueRepository queue,
     int batchSize = 50,
   }) async {
-    final events = await queue.claimBatch(limit: batchSize);
+    // Catalogue entities are delivered by the authenticated snapshot endpoints
+    // below; sending their cloud outbox rows through the order/event LAN channel
+    // would duplicate the snapshot and apply incompatible event envelopes.
+    final events = await queue.claimBatch(
+      limit: batchSize,
+      excludeEntityTypes: const [
+        'menu_category', 'menu_item', 'menu_option_group', 'menu_item_option',
+      ],
+    );
     var sent = 0;
     var duplicates = 0;
     var failed = 0;

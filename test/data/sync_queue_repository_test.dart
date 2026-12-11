@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -28,6 +29,9 @@ void main() {
       actor: owner, name: 'Tea', pricePaise: 10000,
       taxRateBasisPoints: 500, isVegetarian: true,
     );
+    // This suite verifies order-outbox lifecycle independently of PR4 menu
+    // catalogue events, which are intentionally queued by MenuRepository.
+    await (await database.database).delete('sync_queue');
     orders = OrderRepository(database);
     sync = SyncQueueRepository(database);
     await orders.createOrder(
@@ -94,4 +98,27 @@ void main() {
     await expectLater(sync.claimBatch(limit: 0), throwsArgumentError);
     expect(await sync.acknowledge('not-a-real-event'), isFalse);
   });
+  test('claims menu items, modifier groups and options before assignments', () async {
+    final db = await database.database;
+    await db.delete('sync_queue');
+    final events = [
+      ('a-assignment', 'menu_customization', 'assignment', {'kind': 'assignment'}),
+      ('b-option', 'menu_customization', 'option', {'kind': 'option'}),
+      ('c-group', 'menu_customization', 'group', {'kind': 'group'}),
+      ('z-menu-item', 'menu_item', 'item', {'id': 'menu-item'}),
+    ];
+    for (final event in events) {
+      await db.insert('sync_queue', {
+        'id': event.$1, 'entity_type': event.$2, 'entity_id': event.$1,
+        'operation': 'upsert', 'payload_json': jsonEncode(event.$4),
+        'idempotency_key': 'key:${event.$1}', 'status': 'pending',
+        'attempt_count': 0, 'created_at_utc_ms': 5000,
+        'updated_at_utc_ms': 5000,
+      });
+    }
+    final batch = await sync.claimBatch(nowUtcMs: 10000);
+    expect(batch.map((row) => row['entity_id']),
+      ['z-menu-item', 'c-group', 'b-option', 'a-assignment']);
+  });
+
 }

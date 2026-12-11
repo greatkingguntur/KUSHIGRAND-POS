@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 25;
+  static const int schemaVersion = 26;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -195,6 +195,19 @@ class AppDatabase {
           await db.execute('ALTER TABLE payments ADD COLUMN provider_intent_id TEXT');
         }
         await _createPaymentRefundSchema(db);
+      }
+    }
+
+    if (oldVersion < 26) {
+      // Older database versions may not have created modifier tables yet.
+      // Only rebuild the optional index when its table is present.
+      final modifierTables = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'menu_modifier_groups'",
+      );
+      if (modifierTables.isNotEmpty) {
+        await db.execute('DROP INDEX IF EXISTS idx_modifier_groups_name_type');
+        await db.execute('''CREATE INDEX IF NOT EXISTS idx_modifier_groups_name_type
+          ON menu_modifier_groups(name COLLATE NOCASE, modifier_type)''');
       }
     }
   }
@@ -610,7 +623,7 @@ class AppDatabase {
       created_at_utc_ms INTEGER NOT NULL,
       updated_at_utc_ms INTEGER NOT NULL
     )''');
-    await db.execute('CREATE UNIQUE INDEX idx_modifier_groups_name_type ON menu_modifier_groups(name COLLATE NOCASE, modifier_type)');
+    await db.execute('CREATE INDEX idx_modifier_groups_name_type ON menu_modifier_groups(name COLLATE NOCASE, modifier_type)');
     await db.execute('''CREATE TABLE menu_modifier_options (
       id TEXT PRIMARY KEY,
       group_id TEXT NOT NULL,
@@ -1142,7 +1155,7 @@ class AppDatabase {
       is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
       created_at_utc_ms INTEGER NOT NULL, updated_at_utc_ms INTEGER NOT NULL
     )''',
-    'CREATE UNIQUE INDEX idx_modifier_groups_name_type ON menu_modifier_groups(name COLLATE NOCASE, modifier_type)',
+    'CREATE INDEX idx_modifier_groups_name_type ON menu_modifier_groups(name COLLATE NOCASE, modifier_type)',
     '''CREATE TABLE menu_modifier_options (
       id TEXT PRIMARY KEY, group_id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE,
       price_delta_paise INTEGER NOT NULL DEFAULT 0 CHECK (price_delta_paise >= 0),

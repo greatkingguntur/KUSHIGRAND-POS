@@ -117,6 +117,11 @@ void main() {
       actor: terminalOwner, idempotencyKey: 'lan-test-order',
       orderType: 'takeaway',
       lines: [OrderLineInput(menuItemId: itemId, quantityMilli: 1000)]);
+    // This suite exercises the LAN order transport, not catalogue snapshot
+    // delivery. PR4 now queues the menu/profile writes above as separate
+    // catalogue events, so keep the single order event as the fixture payload.
+    final terminalHandle = await terminalDb.database;
+    await terminalHandle.delete('sync_queue', where: 'entity_type <> ?', whereArgs: ['order']);
     final tlsIdentity = await MasterTlsIdentity.generateEphemeral();
     certificateFingerprint = tlsIdentity.fingerprint;
     server = LanSyncServer(inbox, tlsIdentity: tlsIdentity,
@@ -680,7 +685,7 @@ void main() {
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     await db.insert('sync_queue', {
       'id': 'unsupported-event-row',
-      'entity_type': 'menu_item',
+      'entity_type': 'unsupported_entity',
       'entity_id': 'menu-unknown',
       'operation': 'upsert',
       'payload_json': '{"id":"menu-unknown"}',

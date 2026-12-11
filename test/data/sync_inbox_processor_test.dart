@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -110,6 +111,57 @@ void main() {
     final rows = await (await database.database).query('sync_inbox',
       where: 'idempotency_key = ?', whereArgs: ['$source:cloud:1']);
     expect(rows.single['status'], 'rejected');
+  });
+
+  test('applies cloud menu categories and items with stable IDs', () async {
+    const categoryId = '11111111111141118111111111111111';
+    const itemId = '22222222222242228222222222222222';
+    await receive(
+      type: 'menu_category', id: categoryId, key: 'menu-category:cloud:1',
+      payload: {'id': categoryId, 'name': 'Hot Drinks', 'sort_order': 2, 'is_active': true},
+      receivedAt: 1000,
+    );
+    await receive(
+      type: 'menu_item', id: itemId, key: 'menu-item:cloud:2',
+      payload: {
+        'id': itemId, 'category_id': categoryId, 'name': 'Masala Tea',
+        'description': 'Tea with spices', 'sku': 'TEA-PR4', 'price_paise': 15000,
+        'tax_rate_basis_points': 500, 'is_vegetarian': true,
+        'is_available': true, 'sort_order': 3, 'needs_review': false,
+      },
+      receivedAt: 1001,
+    );
+
+    final result = await processor.processReceived();
+    expect(result.processed, 2);
+    expect(result.rejected, 0);
+    final db = await database.database;
+    expect((await db.query('categories', where: 'id = ?', whereArgs: [categoryId])).single['name'], 'Hot Drinks');
+    final item = (await db.query('menu_items', where: 'id = ?', whereArgs: [itemId])).single;
+    expect(item['category_id'], categoryId);
+    expect(item['price_paise'], 15000);
+    expect(item['tax_rate_basis_points'], 500);
+    expect(item['is_vegetarian'], 1);
+  });
+
+  test('queues Android menu category and item writes for cloud sync', () async {
+    final menu = MenuRepository(database);
+    final categoryId = await menu.saveCategory(actor: owner, name: 'Desserts', sortOrder: 4);
+    final itemId = await menu.saveMenuItem(
+      actor: owner, categoryId: categoryId, name: 'Gulab Jamun',
+      sku: 'DESSERT-01', pricePaise: 25000, taxRateBasisPoints: 500,
+      isVegetarian: true,
+    );
+    final db = await database.database;
+    final queued = await db.query('sync_queue', orderBy: 'created_at_utc_ms, id');
+    expect(queued.map((row) => row['entity_type']), containsAll(['menu_category', 'menu_item']));
+    final itemEvent = queued.firstWhere((row) => row['entity_type'] == 'menu_item');
+    final payload = jsonDecode(itemEvent['payload_json'] as String) as Map<String, dynamic>;
+    expect(payload['id'], itemId);
+    expect(payload['category_id'], categoryId);
+    expect(payload['tax_rate_basis_points'], 500);
+    expect(categoryId, hasLength(32));
+    expect(itemId, hasLength(32));
   });
 
   test('applies safe cloud delete events as catalogue tombstones', () async {
@@ -1553,6 +1605,115 @@ void main() {
     expect(split.rejected, 0);
     db = await database.database;
     expect(await db.query('dining_table_groups', where: 'id = ?', whereArgs: ['group-1']), isEmpty);
+  });
+
+  test('applies Web modifier groups and options to the Android legacy catalogue', () async {
+    final itemId = await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Masala Dosa', sku: 'DOSA-PR4', pricePaise: 18000,
+    );
+    const groupId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const optionId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    await inbox.receiveCloud(
+      sourceDeviceId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      sequenceId: 101, entityType: 'menu_option_group', entityId: groupId,
+      operation: 'upsert',
+      payload: {
+        'id': groupId, 'menu_item_id': itemId, 'name': 'Choose size',
+        'option_type': 'variant', 'selection_mode': 'single',
+        'is_required': true, 'min_selections': 1, 'max_selections': 1,
+        'sort_order': 0, 'is_active': true,
+      },
+    );
+    await inbox.receiveCloud(
+      sourceDeviceId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      sequenceId: 102, entityType: 'menu_item_option', entityId: optionId,
+      operation: 'upsert',
+      payload: {
+        'id': optionId, 'menu_item_id': itemId,
+        'option_group_id': groupId, 'name': 'Large',
+        'option_type': 'variant', 'price_delta_paise': 4000,
+        'sort_order': 0, 'is_active': true,
+      },
+    );
+    final applied = await processor.processReceived();
+    expect(applied.processed, 2);
+    expect(applied.rejected, 0);
+    final db = await database.database;
+    expect((await db.query('menu_modifier_groups',
+      where: 'id = ?', whereArgs: [groupId])).single['selection_min'], 1);
+    expect((await db.query('menu_item_modifier_groups',
+      where: 'menu_item_id = ? AND group_id = ?',
+      whereArgs: [itemId, groupId])), hasLength(1));
+    final option = (await db.query('menu_modifier_options',
+      where: 'id = ?', whereArgs: [optionId])).single;
+    expect(option['price_delta_paise'], 4000);
+    expect(option['group_id'], groupId);
+  });
+
+  test('defers Web modifier options until their menu item and group exist', () async {
+    const source = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const itemId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const groupId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    const optionId = '99999999-9999-4999-8999-999999999999';
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 201,
+      entityType: 'menu_item_option', entityId: optionId, operation: 'upsert',
+      payload: {'id': optionId, 'menu_item_id': itemId,
+        'option_group_id': groupId, 'name': 'Extra cheese',
+        'option_type': 'addon', 'price_delta_paise': 2500,
+        'is_active': true, 'sort_order': 0});
+    var result = await processor.processReceived();
+    expect(result.processed, 0);
+    expect(result.rejected, 0);
+    final db = await database.database;
+    await db.insert('menu_items', {
+      'id': itemId, 'name': 'Pizza', 'sku': 'PIZZA-PR4',
+      'price_paise': 10000, 'tax_rate_basis_points': 0,
+      'is_vegetarian': 1, 'is_available': 1, 'sort_order': 0,
+      'created_at_utc_ms': 1000, 'updated_at_utc_ms': 1000,
+    });
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 202,
+      entityType: 'menu_option_group', entityId: groupId, operation: 'upsert',
+      payload: {'id': groupId, 'menu_item_id': itemId, 'name': 'Extras',
+        'option_type': 'addon', 'selection_mode': 'multiple',
+        'is_required': false, 'min_selections': 0, 'max_selections': 5,
+        'is_active': true, 'sort_order': 0});
+    result = await processor.processReceived();
+    expect(result.processed, 2);
+    expect(result.rejected, 0);
+    expect((await db.query('menu_modifier_options',
+      where: 'id = ?', whereArgs: [optionId])), hasLength(1));
+  });
+
+  test('keeps same-named Web modifier groups separate across menu items', () async {
+    final firstItem = await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Burger', sku: 'BURGER-PR4', pricePaise: 15000,
+    );
+    final secondItem = await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Pizza', sku: 'PIZZA-PR4-DUP', pricePaise: 20000,
+    );
+    const firstGroup = '12121212-1212-4121-8121-121212121212';
+    const secondGroup = '34343434-3434-4343-8343-343434343434';
+    const source = '56565656-5656-4565-8565-565656565656';
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 301,
+      entityType: 'menu_option_group', entityId: firstGroup, operation: 'upsert',
+      payload: {'id': firstGroup, 'menu_item_id': firstItem, 'name': 'Extras',
+        'option_type': 'addon', 'selection_mode': 'multiple',
+        'is_required': false, 'min_selections': 0, 'max_selections': 5,
+        'is_active': true, 'sort_order': 0});
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 302,
+      entityType: 'menu_option_group', entityId: secondGroup, operation: 'upsert',
+      payload: {'id': secondGroup, 'menu_item_id': secondItem, 'name': 'Extras',
+        'option_type': 'addon', 'selection_mode': 'multiple',
+        'is_required': false, 'min_selections': 0, 'max_selections': 5,
+        'is_active': true, 'sort_order': 0});
+    final result = await processor.processReceived();
+    expect(result.processed, 2);
+    expect(result.rejected, 0);
+    final db = await database.database;
+    expect(await db.query('menu_modifier_groups',
+      where: "name = 'Extras' AND modifier_type = 'addon'"), hasLength(2));
+    expect(await db.query('menu_item_modifier_groups',
+      where: 'group_id IN (?, ?)', whereArgs: [firstGroup, secondGroup]), hasLength(2));
   });
 
 }

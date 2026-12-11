@@ -3,29 +3,7 @@ name: Web POS CI
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - "web/pos/**"
-      - "lib/main.dart"
-      - "lib/data/auth_repository.dart"
-      - "lib/services/cloud_owner_auth_service.dart"
-      - "lib/services/cloud_pos_device_enrollment_service.dart"
-      - "lib/services/cloud_restaurant_membership.dart"
-      - "test/services/cloud_restaurant_membership_test.dart"
-      - "docs/sync/PR3_DEVICE_ENROLLMENT_AUTH.md"
-      - "docs/sync/**"
-      - "supabase/migrations/202612310061_hospitality_folio_charge_posting.sql"
-      - "supabase/tests/hospitality_folio_charge_posting.test.sql"
-      - "BalajiProduct/hotel-housekeeping-operations.html"
-      - "BalajiProduct/hotel-laundry.html"
-      - "BalajiProduct/hotel-linen.html"
-      - "BalajiProduct/hotel-laundry-vendors.html"
-      - "BalajiProduct/hotel-master-pos.html"
-      - "BalajiProduct/hotel-dashboard.html"
-      - "supabase/migrations/202612310120_hotel_lost_found_management.sql"
-      - "supabase/migrations/202612310140_hotel_linen_replenishment_operations.sql"
-      - "supabase/tests/hotel_pr6d_lost_found_management_test.sql"
-      - "supabase/tests/hotel_pr6e_linen_replenishment_test.sql"
-      - ".github/workflows/web-pos-ci.yml"
+    branches: [main]
 
   push:
     branches: [main]

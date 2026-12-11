@@ -52,7 +52,7 @@ class MenuRepository {
 
   static String _newId() {
     final random = Random.secure();
-    final time = DateTime.now().microsecondsSinceEpoch.toRadixString(16);
+    final time = DateTime.now().microsecondsSinceEpoch.toRadixString(16).padLeft(16, '0');
     final suffix = List.generate(16, (_) => random.nextInt(16).toRadixString(16)).join();
     return '$time$suffix';
   }
@@ -80,6 +80,28 @@ class MenuRepository {
       'entity_type': entityType, 'entity_id': entityId,
       'details_json': jsonEncode(details), 'created_at_utc_ms': now,
     });
+  }
+
+  Future<void> _enqueueSync(Transaction txn, {
+    required String entityType,
+    required String entityId,
+    required String operation,
+    required Map<String, Object?> payload,
+    required String key,
+    required int now,
+  }) async {
+    await txn.insert('sync_queue', {
+      'id': _newId(),
+      'entity_type': entityType,
+      'entity_id': entityId,
+      'operation': operation,
+      'payload_json': jsonEncode(payload),
+      'idempotency_key': '$key:$entityId:$now:${_newId()}',
+      'status': 'pending',
+      'attempt_count': 0,
+      'created_at_utc_ms': now,
+      'updated_at_utc_ms': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
   }
 
   Future<void> _authorizeMenuRead(Transaction txn, AuthSession actor) async {
@@ -163,6 +185,9 @@ class MenuRepository {
       }
       await _audit(txn, actor, id == null ? 'category_created' : 'category_updated',
         'category', categoryId, {'name': cleanName, 'sort_order': sortOrder, 'is_active': isActive}, now);
+      await _enqueueSync(txn, entityType: 'menu_category', entityId: categoryId,
+        operation: 'upsert', key: 'menu-category', now: now,
+        payload: {'id': categoryId, 'name': cleanName, 'sort_order': sortOrder, 'is_active': isActive});
     });
     return categoryId;
   }
@@ -177,6 +202,10 @@ class MenuRepository {
       if (changed == 0) throw StateError('Category no longer exists.');
       await _audit(txn, actor, active ? 'category_activated' : 'category_deactivated',
         'category', id, {'is_active': active}, now);
+      final category = (await txn.query('categories', where: 'id = ?', whereArgs: [id], limit: 1)).single;
+      await _enqueueSync(txn, entityType: 'menu_category', entityId: id,
+        operation: 'upsert', key: 'menu-category', now: now,
+        payload: {'id': id, 'name': category['name'], 'sort_order': category['sort_order'], 'is_active': active});
     });
   }
 
@@ -236,6 +265,12 @@ class MenuRepository {
       await _audit(txn, actor, id == null ? 'menu_item_created' : 'menu_item_updated',
         'menu_item', itemId, {'name': cleanName, 'sku': cleanSku, 'price_paise': pricePaise,
           'tax_rate_basis_points': taxRateBasisPoints, 'price_or_tax_changed': priceChanged}, now);
+      await _enqueueSync(txn, entityType: 'menu_item', entityId: itemId,
+        operation: 'upsert', key: 'menu-item', now: now,
+        payload: {'id': itemId, 'category_id': categoryId, 'name': cleanName,
+          'description': description?.trim(), 'sku': cleanSku, 'price_paise': pricePaise,
+          'tax_rate_basis_points': taxRateBasisPoints, 'is_vegetarian': isVegetarian,
+          'is_available': isAvailable, 'sort_order': sortOrder});
     });
     return itemId;
   }
@@ -252,6 +287,8 @@ class MenuRepository {
       await txn.delete('menu_items', where: 'id = ?', whereArgs: [id]);
       await _audit(txn, actor, 'menu_item_deleted', 'menu_item', id,
         {'name': rows.single['name']}, now);
+      await _enqueueSync(txn, entityType: 'menu_item', entityId: id,
+        operation: 'delete', key: 'menu-item-delete', now: now, payload: {'id': id});
     });
   }
 
@@ -266,6 +303,13 @@ class MenuRepository {
       if (changed == 0) throw StateError('Menu item no longer exists.');
       await _audit(txn, actor, available ? 'menu_item_enabled' : 'menu_item_disabled',
         'menu_item', id, {'is_available': available}, now);
+      final item = (await txn.query('menu_items', where: 'id = ?', whereArgs: [id], limit: 1)).single;
+      await _enqueueSync(txn, entityType: 'menu_item', entityId: id,
+        operation: 'upsert', key: 'menu-item', now: now,
+        payload: {'id': id, 'category_id': item['category_id'], 'name': item['name'],
+          'description': item['description'], 'sku': item['sku'], 'price_paise': item['price_paise'],
+          'tax_rate_basis_points': item['tax_rate_basis_points'], 'is_vegetarian': item['is_vegetarian'] == 1,
+          'is_available': available, 'sort_order': item['sort_order']});
     });
   }
 
@@ -286,6 +330,14 @@ class MenuRepository {
       if (changed == 0) throw StateError('Item is not awaiting review.');
       await _audit(txn, actor, 'menu_item_approved', 'menu_item', id,
         {'price_paise': pricePaise, 'tax_rate_basis_points': taxRateBasisPoints}, now);
+      final item = (await txn.query('menu_items', where: 'id = ?', whereArgs: [id], limit: 1)).single;
+      await _enqueueSync(txn, entityType: 'menu_item', entityId: id,
+        operation: 'upsert', key: 'menu-item', now: now,
+        payload: {'id': id, 'category_id': item['category_id'], 'name': item['name'],
+          'description': item['description'], 'sku': item['sku'], 'price_paise': pricePaise,
+          'tax_rate_basis_points': taxRateBasisPoints, 'is_vegetarian': item['is_vegetarian'] == 1,
+          'is_available': item['is_available'] == 1, 'sort_order': item['sort_order'],
+          'needs_review': false});
     });
   }
 }

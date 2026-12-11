@@ -83,6 +83,12 @@ class SyncInboxProcessor {
               throw const FormatException('Unsupported cloud command. No command handler is registered.');
             } else if (event['operation'] == 'upsert') {
               switch (event['entity_type']) {
+              case 'menu_category':
+                await _applyMenuCategory(txn, event, decoded);
+                break;
+              case 'menu_item':
+                await _applyMenuItem(txn, event, decoded);
+                break;
               case 'dining_table_section':
                 await _applyDiningTableSection(txn, event, decoded);
                 break;
@@ -126,6 +132,12 @@ class SyncInboxProcessor {
                 break;
               case 'ingredient_movement':
                 await _applyIngredientMovement(txn, event, decoded);
+                break;
+              case 'menu_option_group':
+                await _applyMenuOptionGroup(txn, event, decoded);
+                break;
+              case 'menu_item_option':
+                await _applyMenuItemOption(txn, event, decoded);
                 break;
               case 'menu_customization':
                 await _applyMenuCustomization(txn, event, decoded);
@@ -181,6 +193,105 @@ class SyncInboxProcessor {
       if (!madeProgress) break;
     }
     return InboxProcessResult(processed: processed, rejected: rejected);
+  }
+
+  Future<void> _applyMenuCategory(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final id = payload['id'];
+    final name = payload['name'];
+    final sortOrder = payload['sort_order'] ?? 0;
+    final active = payload['is_active'] ?? true;
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        name is! String || name.trim().isEmpty || name.length > 80 ||
+        sortOrder is! int || active is! bool) {
+      throw const FormatException('Menu category sync payload is invalid.');
+    }
+    final duplicate = await txn.query('categories', columns: ['id'],
+      where: 'name = ? COLLATE NOCASE AND id != ?',
+      whereArgs: [name.trim(), id], limit: 1);
+    if (duplicate.isNotEmpty) {
+      throw StateError('Menu category name conflicts with a different local category ID.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final existing = await txn.query('categories', where: 'id = ?', whereArgs: [id], limit: 1);
+    final values = <String, Object?>{
+      'name': name.trim(), 'sort_order': sortOrder,
+      'is_active': active ? 1 : 0, 'updated_at_utc_ms': now,
+    };
+    if (existing.isEmpty) {
+      await txn.insert('categories', {
+        'id': id, ...values, 'created_at_utc_ms': now,
+      });
+    } else {
+      await txn.update('categories', values, where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
+  Future<void> _applyMenuItem(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final id = payload['id'];
+    final name = payload['name'];
+    final price = payload['price_paise'];
+    final tax = payload['tax_rate_basis_points'] ?? 0;
+    final sortOrder = payload['sort_order'] ?? 0;
+    final available = payload['is_available'] ?? true;
+    final vegetarian = payload['is_vegetarian'] ?? false;
+    final categoryId = payload['category_id'];
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        name is! String || name.trim().isEmpty || name.length > 120 ||
+        price is! int || price < 0 || price > 100000000 ||
+        tax is! int || tax < 0 || tax > 10000 ||
+        sortOrder is! int || available is! bool || vegetarian is! bool ||
+        (categoryId != null && categoryId is! String)) {
+      throw const FormatException('Menu item sync payload is invalid.');
+    }
+    if (categoryId is String) {
+      final category = await txn.query('categories', columns: ['id'],
+        where: 'id = ?', whereArgs: [categoryId], limit: 1);
+      if (category.isEmpty) {
+        throw const SyncDependencyPending('Waiting for the menu category before applying its menu item.');
+      }
+    }
+    final sku = payload['sku'];
+    final description = payload['description'];
+    if (sku != null && (sku is! String || sku.trim().isEmpty || sku.length > 64)) {
+      throw const FormatException('Menu item SKU is invalid.');
+    }
+    if (description != null && description is! String) {
+      throw const FormatException('Menu item description is invalid.');
+    }
+    if (sku is String) {
+      final duplicateSku = await txn.query('menu_items', columns: ['id'],
+        where: 'UPPER(sku) = ? AND id != ?', whereArgs: [sku.trim().toUpperCase(), id], limit: 1);
+      if (duplicateSku.isNotEmpty) {
+        throw StateError('Menu item SKU conflicts with a different local menu item ID.');
+      }
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final existing = await txn.query('menu_items', where: 'id = ?', whereArgs: [id], limit: 1);
+    final values = <String, Object?>{
+      'category_id': categoryId,
+      'name': name.trim(),
+      'description': description,
+      'sku': sku is String ? sku.trim().toUpperCase() : null,
+      'price_paise': price,
+      'tax_rate_basis_points': tax,
+      'is_vegetarian': vegetarian ? 1 : 0,
+      'is_available': available ? 1 : 0,
+      'sort_order': sortOrder,
+      'needs_review': payload['needs_review'] == true ? 1 : 0,
+      'updated_at_utc_ms': now,
+    };
+    if (existing.isEmpty) {
+      await txn.insert('menu_items', {
+        'id': id, ...values, 'created_at_utc_ms': now,
+        'source_page': payload['source_page'],
+      });
+    } else {
+      await txn.update('menu_items', values, where: 'id = ?', whereArgs: [id]);
+    }
   }
 
   Future<void> _applyDiningTableSection(Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload) async {
@@ -1043,6 +1154,145 @@ class SyncInboxProcessor {
     });
   }
 
+
+  int _modifierTimestamp(dynamic value, int fallback) {
+    if (value is int && value > 0) return value;
+    if (value is String) {
+      final parsed = DateTime.tryParse(value);
+      if (parsed != null) return parsed.toUtc().millisecondsSinceEpoch;
+    }
+    return fallback;
+  }
+
+  Future<void> _applyMenuOptionGroup(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final id = payload['id'] ?? event['entity_id'];
+    final itemId = payload['menu_item_id'];
+    final name = payload['name'];
+    final type = payload['option_type'];
+    final mode = payload['selection_mode'] ?? 'multiple';
+    final min = payload['min_selections'] ?? 0;
+    final max = payload['max_selections'] ?? 20;
+    final isRequired = payload['is_required'] ?? false;
+    final active = payload['is_active'] ?? true;
+    final sort = payload['sort_order'] ?? 0;
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        itemId is! String || itemId.isEmpty ||
+        name is! String || name.trim().isEmpty || name.length > 80 ||
+        !['variant', 'addon'].contains(type) ||
+        !['single', 'multiple'].contains(mode) ||
+        min is! int || max is! int || min < 0 || max < 1 || max > 20 || min > max ||
+        (isRequired is! bool) || (active is! bool) || sort is! int ||
+        (mode == 'single' && max != 1)) {
+      throw const FormatException('Web menu option group payload is invalid.');
+    }
+    final menuRows = await txn.query('menu_items', columns: ['id'],
+      where: 'id = ?', whereArgs: [itemId], limit: 1);
+    if (menuRows.isEmpty) {
+      throw const SyncDependencyPending('Waiting for the menu item before applying its modifier group.');
+    }
+    final menuItemId = menuRows.single['id'] as String;
+    final existing = await txn.query('menu_modifier_groups',
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    if (existing.isNotEmpty && existing.single['id'] != id) {
+      throw StateError('Modifier group identity conflicts with an existing local group.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final created = _modifierTimestamp(payload['created_at'], now);
+    final updated = _modifierTimestamp(payload['updated_at'], now);
+    final selectionMax = max;
+    if (existing.isEmpty) {
+      await txn.insert('menu_modifier_groups', {
+        'id': id, 'name': name.trim(), 'modifier_type': type,
+        'selection_min': min, 'selection_max': selectionMax,
+        'is_active': active ? 1 : 0,
+        'created_at_utc_ms': created, 'updated_at_utc_ms': updated,
+      });
+    } else {
+      if (existing.single['modifier_type'] != type) {
+        throw StateError('Modifier group type cannot change across synchronized clients.');
+      }
+      await txn.update('menu_modifier_groups', {
+        'name': name.trim(), 'selection_min': min, 'selection_max': selectionMax,
+        'is_active': active ? 1 : 0, 'updated_at_utc_ms': updated,
+      }, where: 'id = ?', whereArgs: [id]);
+    }
+    await txn.insert('menu_item_modifier_groups', {
+      'menu_item_id': menuItemId, 'group_id': id, 'sort_order': sort,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> _applyMenuItemOption(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final id = payload['id'] ?? event['entity_id'];
+    final itemId = payload['menu_item_id'];
+    final groupId = payload['option_group_id'];
+    final name = payload['name'];
+    final type = payload['option_type'];
+    final price = payload['price_delta_paise'];
+    final active = payload['is_active'] ?? true;
+    final sort = payload['sort_order'] ?? 0;
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        itemId is! String || itemId.isEmpty || groupId is! String || groupId.isEmpty ||
+        name is! String || name.trim().isEmpty || name.length > 80 ||
+        !['variant', 'addon'].contains(type) ||
+        price is! int || price < 0 || price > 100000000 ||
+        active is! bool || sort is! int) {
+      throw const FormatException('Web menu item option payload is invalid.');
+    }
+    final menuRows = await txn.query('menu_items', columns: ['id'],
+      where: 'id = ?', whereArgs: [itemId], limit: 1);
+    if (menuRows.isEmpty) {
+      throw const SyncDependencyPending('Waiting for the menu item before applying its modifier option.');
+    }
+    final menuItemId = menuRows.single['id'] as String;
+    final groups = await txn.query('menu_modifier_groups',
+      where: 'id = ?', whereArgs: [groupId], limit: 1);
+    if (groups.isEmpty) {
+      throw const SyncDependencyPending('Waiting for the modifier group before applying its option.');
+    }
+    final assignments = await txn.query('menu_item_modifier_groups',
+      where: 'menu_item_id = ? AND group_id = ?',
+      whereArgs: [menuItemId, groupId], limit: 1);
+    if (assignments.isEmpty) {
+      await txn.insert('menu_item_modifier_groups', {
+        'menu_item_id': menuItemId, 'group_id': groupId, 'sort_order': 0,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+    if (groups.single['modifier_type'] != type) {
+      throw StateError('Modifier option type does not match its group.');
+    }
+    final existing = await txn.query('menu_modifier_options',
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final created = _modifierTimestamp(payload['created_at'], now);
+    final updated = _modifierTimestamp(payload['updated_at'], now);
+    if (existing.isEmpty) {
+      final duplicate = await txn.query('menu_modifier_options', columns: ['id'],
+        where: 'group_id = ? AND name = ? COLLATE NOCASE AND id != ?',
+        whereArgs: [groupId, name.trim(), id], limit: 1);
+      if (duplicate.isNotEmpty) {
+        throw StateError('Modifier option name conflicts with another option in this group.');
+      }
+      await txn.insert('menu_modifier_options', {
+        'id': id, 'group_id': groupId, 'name': name.trim(),
+        'price_delta_paise': price, 'is_available': active ? 1 : 0,
+        'sort_order': sort, 'created_at_utc_ms': created,
+        'updated_at_utc_ms': updated,
+      });
+    } else {
+      if (existing.single['group_id'] != groupId) {
+        throw StateError('Modifier option cannot move between groups during synchronization.');
+      }
+      await txn.update('menu_modifier_options', {
+        'name': name.trim(), 'price_delta_paise': price,
+        'is_available': active ? 1 : 0, 'sort_order': sort,
+        'updated_at_utc_ms': updated,
+      }, where: 'id = ?', whereArgs: [id]);
+    }
+  }
 
   Future<void> _applyMenuCustomization(
     Transaction txn,
@@ -2116,6 +2366,39 @@ class SyncInboxProcessor {
     }
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     switch (event['entity_type']) {
+      case 'menu_category':
+        await txn.update('categories', {'is_active': 0, 'updated_at_utc_ms': now},
+          where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'menu_item':
+        await txn.update('menu_items', {'is_available': 0, 'updated_at_utc_ms': now},
+          where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'menu_option_group':
+        final menuItemId = payload['menu_item_id'];
+        if (menuItemId is String && menuItemId.isNotEmpty) {
+          await txn.delete('menu_item_modifier_groups',
+            where: 'menu_item_id = ? AND group_id = ?',
+            whereArgs: [menuItemId, entityId]);
+          final remaining = await txn.query('menu_item_modifier_groups',
+            columns: ['menu_item_id'], where: 'group_id = ?',
+            whereArgs: [entityId], limit: 1);
+          if (remaining.isEmpty) {
+            await txn.update('menu_modifier_groups', {
+              'is_active': 0, 'updated_at_utc_ms': now,
+            }, where: 'id = ?', whereArgs: [entityId]);
+          }
+        } else {
+          await txn.update('menu_modifier_groups', {
+            'is_active': 0, 'updated_at_utc_ms': now,
+          }, where: 'id = ?', whereArgs: [entityId]);
+        }
+        break;
+      case 'menu_item_option':
+        await txn.update('menu_modifier_options', {
+          'is_available': 0, 'updated_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [entityId]);
+        break;
       case 'dining_table_section':
         await txn.update('dining_table_sections', {
           'is_active': 0, 'updated_at_utc_ms': now,
@@ -2134,11 +2417,6 @@ class SyncInboxProcessor {
       case 'supplier':
         await txn.update('suppliers', {
           'is_active': 0, 'updated_at_utc_ms': now,
-        }, where: 'id = ?', whereArgs: [entityId]);
-        break;
-      case 'menu_item':
-        await txn.update('menu_items', {
-          'is_available': 0, 'updated_at_utc_ms': now,
         }, where: 'id = ?', whereArgs: [entityId]);
         break;
       case 'menu_item_kitchen_station':
