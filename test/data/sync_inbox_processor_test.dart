@@ -1684,4 +1684,36 @@ void main() {
       where: 'id = ?', whereArgs: [optionId])), hasLength(1));
   });
 
+  test('keeps same-named Web modifier groups separate across menu items', () async {
+    final firstItem = await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Burger', sku: 'BURGER-PR4', pricePaise: 15000,
+    );
+    final secondItem = await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Pizza', sku: 'PIZZA-PR4-DUP', pricePaise: 20000,
+    );
+    const firstGroup = '12121212-1212-4121-8121-121212121212';
+    const secondGroup = '34343434-3434-4343-8343-343434343434';
+    const source = '56565656-5656-4565-8565-565656565656';
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 301,
+      entityType: 'menu_option_group', entityId: firstGroup, operation: 'upsert',
+      payload: {'id': firstGroup, 'menu_item_id': firstItem, 'name': 'Extras',
+        'option_type': 'addon', 'selection_mode': 'multiple',
+        'is_required': false, 'min_selections': 0, 'max_selections': 5,
+        'is_active': true, 'sort_order': 0});
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 302,
+      entityType: 'menu_option_group', entityId: secondGroup, operation: 'upsert',
+      payload: {'id': secondGroup, 'menu_item_id': secondItem, 'name': 'Extras',
+        'option_type': 'addon', 'selection_mode': 'multiple',
+        'is_required': false, 'min_selections': 0, 'max_selections': 5,
+        'is_active': true, 'sort_order': 0});
+    final result = await processor.processReceived();
+    expect(result.processed, 2);
+    expect(result.rejected, 0);
+    final db = await database.database;
+    expect(await db.query('menu_modifier_groups',
+      where: "name = 'Extras' AND modifier_type = 'addon'"), hasLength(2));
+    expect(await db.query('menu_item_modifier_groups',
+      where: 'group_id IN (?, ?)', whereArgs: [firstGroup, secondGroup]), hasLength(2));
+  });
+
 }
