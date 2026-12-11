@@ -41,9 +41,8 @@ select ok(exists(select 1 from pg_indexes where schemaname='public' and indexnam
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='restaurant_split_bills_order_idx'),'Split bills can be queried by order');
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='restaurant_credit_notes_order_idx'),'Credit notes can be queried by order');
 select ok(
-  position('v_service' in regexp_replace(pg_get_functiondef('public.complete_billing_checkout(uuid,uuid,integer,text,numeric,jsonb,text)'::regprocedure),'[[:space:]]','','g'))>0
-  and position('service_charge_paise' in regexp_replace(pg_get_functiondef('public.complete_billing_checkout(uuid,uuid,integer,text,numeric,jsonb,text)'::regprocedure),'[[:space:]]','','g'))>0
-  and position('v_taxable+v_tax' in regexp_replace(pg_get_functiondef('public.complete_billing_checkout(uuid,uuid,integer,text,numeric,jsonb,text)'::regprocedure),'[[:space:]]','','g'))>0,
+  (select prosrc ~* 'v_total\\s*:=\\s*\\(\\s*v_taxable\\s*\\+\\s*v_tax\\s*\\+\\s*v_service\\s*\\)::integer'
+   from pg_proc where oid='public.complete_billing_checkout(uuid,uuid,integer,text,numeric,jsonb,text)'::regprocedure),
   'Checkout total includes the service charge');
 
 select * from finish();
