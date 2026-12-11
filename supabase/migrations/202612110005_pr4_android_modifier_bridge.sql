@@ -33,6 +33,16 @@ create table if not exists public.android_menu_modifier_options (
   updated_at_utc_ms bigint not null,
   primary key (restaurant_id, source_option_id)
 );
+create table if not exists public.android_menu_modifier_assignments (
+  restaurant_id uuid not null references public.restaurants(id) on delete restrict,
+  menu_sku text not null,
+  source_group_id text not null,
+  is_assigned boolean not null,
+  sort_order integer not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (restaurant_id, menu_sku, source_group_id)
+);
+
 
 create or replace function public.apply_android_menu_customization(
   p_actor_user_id uuid, p_restaurant_id uuid, p_entity_id text,
@@ -103,7 +113,11 @@ begin
       max_selections=(p_payload->>'selection_max')::integer,
       is_active=coalesce((p_payload->>'is_active')::integer,1)=1,
       updated_at=v_now
-     where g.restaurant_id=p_restaurant_id and g.sync_source_id=v_group_id;
+     where g.restaurant_id=p_restaurant_id and g.sync_source_id=v_group_id
+       and exists(select 1 from public.android_menu_modifier_assignments a
+         join public.menu_items i on i.restaurant_id=a.restaurant_id and upper(i.sku)=a.menu_sku
+        where a.restaurant_id=g.restaurant_id and a.source_group_id=v_group_id
+          and a.is_assigned and i.id=g.menu_item_id);
     return;
   elsif v_kind='option' then
     v_option_id:=p_payload->>'id'; v_group_id:=p_payload->>'group_id';
@@ -131,6 +145,10 @@ begin
     for v_group_uuid in
       select id from public.menu_option_groups
        where restaurant_id=p_restaurant_id and sync_source_id=v_group_id
+         and exists(select 1 from public.android_menu_modifier_assignments a
+           join public.menu_items i on i.restaurant_id=a.restaurant_id and upper(i.sku)=a.menu_sku
+          where a.restaurant_id=public.menu_option_groups.restaurant_id
+            and a.source_group_id=v_group_id and a.is_assigned and i.id=public.menu_option_groups.menu_item_id)
     loop
       v_option_uuid := md5('android-option:'||v_option_id||':'||v_group_uuid::text)::uuid;
       insert into public.menu_item_options(
@@ -169,6 +187,13 @@ begin
     select * into v_group from public.android_menu_modifier_groups
       where restaurant_id=p_restaurant_id and source_group_id=v_group_id;
     if not found then raise exception 'Modifier group must synchronize before assignment' using errcode='23503'; end if;
+    insert into public.android_menu_modifier_assignments(
+      restaurant_id,menu_sku,source_group_id,is_assigned,sort_order,updated_at
+    ) values (
+      p_restaurant_id,v_sku,v_group_id,(p_payload->>'assigned')::boolean,
+      coalesce((p_payload->>'sort_order')::integer,0),v_now
+    ) on conflict (restaurant_id,menu_sku,source_group_id) do update set
+      is_assigned=excluded.is_assigned,sort_order=excluded.sort_order,updated_at=excluded.updated_at;
     v_group_uuid:=md5('android-group:'||v_group_id||':'||v_item_id::text)::uuid;
     if (p_payload->>'assigned')::boolean then
       insert into public.menu_option_groups(
