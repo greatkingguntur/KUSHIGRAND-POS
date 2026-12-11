@@ -84,7 +84,38 @@ header nav a:hover,header nav a:focus-visible{background:#263b55;border-color:va
 .more-menu{position:absolute;right:0;top:calc(100% + 8px);width:min(340px,calc(100vw - 28px));padding:8px;display:grid;gap:5px;background:#050505;border:1px solid #292929;border-radius:12px;box-shadow:0 16px 40px #0009;z-index:1000}
 .more-menu a{display:flex;align-items:center;padding:9px 10px;border-radius:7px;color:#f4f4f4;text-decoration:none;font-size:.92rem;font-weight:600}
 .more-menu a:hover,.more-menu a:focus-visible{background:#242424;color:#fff;outline:1px solid #555}
-</style><style id="funtastik-official-brand">header .brand,header .brand-text,.more-header .brand{display:inline-flex;align-items:center;width:190px;min-width:132px;height:56px;max-width:42vw;overflow:hidden;color:transparent!important;font-size:0!important;line-height:0;text-decoration:none;background:url("assets/funtastik-logo.png") left center/contain no-repeat}@media(max-width:560px){header .brand,header .brand-text,.more-header .brand{width:150px;height:46px}}</style><link rel="stylesheet" href="brand.css?v=20261211-tagline-contrast">
+</style><style id="funtastik-official-brand">header .brand,header .brand-text,.more-header .brand{display:inline-flex;align-items:center;width:190px;min-width:132px;height:56px;max-width:42vw;overflow:hidden;color:transparent!important;font-size:0!important;line-height:0;text-decoration:none;background:url("assets/funtastik-logo.png") left center/contain no-repeat}@media(max-width:560px){header .brand,header .brand-text,.more-header .brand{width:150px;height:46px}}
+/* Master POS: replace legacy dark palette with the Funtastik light pastel theme. */
+:root{color-scheme:light!important;--bg:#f5f7fc!important;--panel:#fff!important;--text:#26364c!important;--muted:#596b82!important;--accent:#3977d5!important;--line:#dce5f0!important}
+body{background:#f5f7fc!important;color:#26364c!important}
+.master-appbar{background:rgba(255,255,255,.97)!important;border-color:#dce5f0!important;backdrop-filter:blur(14px)}
+.master-appbar nav a{color:#34445a!important}
+.master-appbar nav a:hover,.master-appbar nav a:focus-visible{background:#e4efff!important;color:#244f8c!important;border-color:#b9d0f1!important}
+.master-appbar nav a[aria-current=page]{background:#dceaff!important;color:#174f91!important;border-color:#a9c5ef!important}
+.master-bottom-nav{background:#fff!important;border-color:#dce5f0!important;box-shadow:0 -8px 24px rgba(38,54,76,.08)!important}
+.master-bottom-nav a{color:#596b82!important}
+.master-bottom-nav a[aria-current=page]{background:#dceaff!important;color:#174f91!important}
+body :is(.card,.master-operations-grid>.card,.admin-grid>.card,.service-order,.service-table,.service-stat,.master-row,.menu-admin-search,.service-views){background:#fff!important;background-image:none!important;color:#26364c!important;border-color:#dce5f0!important;box-shadow:0 3px 12px rgba(38,54,76,.055)!important}
+body :is(h1,h2,h3,h4,h5,h6,p,span,strong,b,label,small,td,th,li,a,button,.muted,.eyebrow,.lead){color:#26364c!important;font-weight:750!important;font-style:italic!important;text-shadow:none!important}
+body :is(.muted,small,.lead,.service-table p,.service-order p,.service-stat span){color:#596b82!important}
+body :is(input,select,textarea,.menu-admin-search input,.service-filters select,.service-filters input){background:#fff!important;color:#26364c!important;border:1px solid #cbd8e8!important}
+body button,body .service-tabs button{background:#edf3fc!important;color:#26364c!important;border:1px solid #d3dfef!important}
+body button:hover,body button:focus-visible,body .service-tabs button:hover{background:#e4efff!important;color:#244f8c!important;border-color:#b9d0f1!important}
+body .service-tabs button.active{background:#dceaff!important;color:#174f91!important;border-color:#a9c5ef!important}
+body .service-stat:nth-child(4n+1),body .service-table:nth-child(5n+1){background:#eaf2ff!important}
+body .service-stat:nth-child(4n+2),body .service-table:nth-child(5n+2){background:#e6f8f0!important}
+body .service-stat:nth-child(4n+3),body .service-table:nth-child(5n+3){background:#fff3e5!important}
+body .service-stat:nth-child(4n+4),body .service-table:nth-child(5n+4){background:#f2edff!important}
+body .service-table.available{background:#e6f8f0!important;border-color:#bfe8d1!important}
+body .service-table.occupied{background:#fff3e5!important;border-color:#f0d8b7!important}
+body .service-table.reserved{background:#eaf2ff!important;border-color:#c6d9f6!important}
+body .service-table h3,body .service-table p{color:#26364c!important}
+body .more-menu{background:#fff!important;border-color:#dce5f0!important;box-shadow:0 14px 36px rgba(38,54,76,.16)!important}
+body .more-menu a{background:#f0f4fa!important;color:#26364c!important}
+body .more-menu a:hover,body .more-menu a:focus-visible{background:#e4efff!important;color:#244f8c!important}
+body [data-message][data-error=true],body [data-master-message][data-error=true]{background:#fff0f1!important;color:#963946!important;border-color:#edc5cb!important}
+body :is(a,button,[role=button]):focus-visible{outline:2px solid #82a9e6!important;outline-offset:2px!important}
+</style><link rel="stylesheet" href="brand.css?v=20261211-master-light-pastel">
 </head><body class="restaurant-app">
 <header class="master-appbar"><div class="wrap"><a class="brand" href="index.html"><span class="brand-text">🍴 Funtastik POS™</span></a><nav><a href="dashboard.html">Dashboard</a><a href="billing-pos.html">Billing</a><a href="waiter-pos.html">Waiter</a><a href="kitchen-pos.html">Kitchen</a></nav></div></header>
 <main class="wrap master-content" data-pos-workspace="master"><section class="card" data-workspace-access-message role="status" aria-live="polite" hidden>Checking your Funtastik POS access…</section><section data-workspace-content hidden>
