@@ -4,7 +4,9 @@ This PR extends the merged PR1 sync contract and PR2 transactional ingestion eng
 
 ## Canonical entities
 
-- Existing menu categories and menu items, plus GST basis points, vegetarian flag, catalogue source ID/page and review state.
+- Android menu category and item changes now enter the durable outbox; cloud changes apply into the local catalogue. Existing menu categories and items retain stable IDs, GST basis points, vegetarian flag, catalogue source ID/page and review state.
+- Web POS direct catalogue/setup writes publish durable feed events through database triggers. Trusted sync ingestion marks its transaction so the trigger does not emit a duplicate event.
+- Legacy 29-character Android menu IDs are deterministically mapped to UUID primary keys and retained in sync_source_id; Web-origin changes map back to those source IDs so Android updates the existing row rather than creating a duplicate.
 - Menu option groups and menu item options for variants, add-ons, selection rules, prices, availability and ordering.
 - Dining table floors/sections.
 - Dining tables with section relationship, shape and normalized floor-plan coordinates.
