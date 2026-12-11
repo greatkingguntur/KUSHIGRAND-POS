@@ -157,3 +157,159 @@ body:not(.public-home) .purple { color:#7851bd !important; }
 body:not(.public-home) .amber { color:#a86a12 !important; }
 body:not(.public-home) .red { color:#bd3e4d !important; }
 body:not(.public-home) footer { color:#68778d !important; }
+
+
+/* Light-theme contrast correction for Hotel POS controls and dashboard panels. */
+body:not(.public-home) button,
+body:not(.public-home) input[type="button"],
+body:not(.public-home) input[type="submit"],
+body:not(.public-home) .btn,
+body:not(.public-home) [role="tab"],
+body:not(.public-home) .tab,
+body:not(.public-home) .tabs button,
+body:not(.public-home) .hotel-tabs button,
+body:not(.public-home) .hotel-actions button {
+  background: #edf3fc !important;
+  background-image: none !important;
+  color: #26364c !important;
+  border: 1px solid #d8e2f0 !important;
+  box-shadow: 0 2px 7px rgba(36,50,71,.06) !important;
+}
+body:not(.public-home) button:hover,
+body:not(.public-home) .btn:hover,
+body:not(.public-home) [role="tab"]:hover,
+body:not(.public-home) .tab:hover,
+body:not(.public-home) .tabs button:hover,
+body:not(.public-home) .hotel-tabs button:hover,
+body:not(.public-home) .hotel-actions button:hover {
+  background: #e3edfc !important;
+  color: #204f91 !important;
+}
+body:not(.public-home) button:disabled,
+body:not(.public-home) .btn:disabled {
+  background: #eef1f6 !important;
+  color: #8793a3 !important;
+  opacity: 1 !important;
+}
+body:not(.public-home) :is(button.primary, .btn.primary, .btn-primary, .button-primary, [role="tab"][aria-selected="true"], .tab.active, .tabs button.active, .hotel-tabs button.active) {
+  background: #3977d5 !important;
+  background-image: none !important;
+  color: #ffffff !important;
+  border-color: #3977d5 !important;
+}
+body:not(.public-home) :is(.hotel-card,.hotel-widget,.hotel-stat-card,.hotel-summary-card,.hotel-insight-card,.hotel-empty-card,.hotel-panel,.hotel-metric,.hotel-kpi,.hotel-dashboard-card,.hotel-activity-card) {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #26364c !important;
+  border: 1px solid #e1e7f0 !important;
+  box-shadow: 0 3px 16px rgba(36,50,71,.055) !important;
+}
+body:not(.public-home) :is(.hotel-card,.hotel-widget,.hotel-stat-card,.hotel-summary-card,.hotel-insight-card,.hotel-empty-card,.hotel-panel,.hotel-metric,.hotel-kpi,.hotel-dashboard-card,.hotel-activity-card) :is(h1,h2,h3,h4,h5,h6,p,span,strong,small,label,div) {
+  color: #26364c !important;
+}
+body:not(.public-home) :is(.hotel-card,.hotel-widget,.hotel-stat-card,.hotel-summary-card,.hotel-insight-card,.hotel-empty-card,.hotel-panel,.hotel-metric,.hotel-kpi,.hotel-dashboard-card,.hotel-activity-card) :is(.muted,.hint,small) {
+  color: #68778d !important;
+}
+
+
+/* Hotel dashboard uses page-local dark component rules; override those explicitly. */
+body:not(.public-home) .hotel-sidebar,
+body:not(.public-home) .hotel-side-foot {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #35445a !important;
+  border-color: #e1e7f0 !important;
+}
+body:not(.public-home) .hotel-brand strong,
+body:not(.public-home) .property-select strong,
+body:not(.public-home) .page-heading h1,
+body:not(.public-home) .room-panel-head h2,
+body:not(.public-home) .side-panel h3,
+body:not(.public-home) .floor-title {
+  color: #243247 !important;
+}
+body:not(.public-home) .hotel-brand small,
+body:not(.public-home) .property-select small,
+body:not(.public-home) .page-heading p,
+body:not(.public-home) .hotel-side-foot,
+body:not(.public-home) .notice,
+body:not(.public-home) .metric-top,
+body:not(.public-home) .metric small,
+body:not(.public-home) .room-type,
+body:not(.public-home) .room-meta,
+body:not(.public-home) .legend {
+  color: #68778d !important;
+}
+body:not(.public-home) .hotel-nav a {
+  color: #35445a !important;
+  background: #ffffff !important;
+  border-color: #e7ecf3 !important;
+}
+body:not(.public-home) .hotel-nav a.active {
+  color: #2459a8 !important;
+  background: #e8f0ff !important;
+  border-color: #c8d9fa !important;
+}
+body:not(.public-home) .hotel-nav a:hover {
+  color: #2459a8 !important;
+  background: #f0f5ff !important;
+}
+body:not(.public-home) .pill,
+body:not(.public-home) .room-filters select {
+  color: #35445a !important;
+  background: #f7f9fc !important;
+  border-color: #dfe6ef !important;
+}
+body:not(.public-home) .metric,
+body:not(.public-home) .room-panel,
+body:not(.public-home) .side-panel {
+  color: #243247 !important;
+  background: #ffffff !important;
+  background-image: none !important;
+  border: 1px solid #e1e7f0 !important;
+  box-shadow: 0 3px 16px rgba(36,50,71,.055) !important;
+}
+body:not(.public-home) .metric strong,
+body:not(.public-home) .room-number,
+body:not(.public-home) .side-row,
+body:not(.public-home) .side-row b {
+  color: #243247 !important;
+}
+body:not(.public-home) .room-card,
+body:not(.public-home) .room-card.available,
+body:not(.public-home) .room-card.occupied,
+body:not(.public-home) .room-card.reserved,
+body:not(.public-home) .room-card.cleaning,
+body:not(.public-home) .room-card.maintenance,
+body:not(.public-home) .room-card.blocked {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #243247 !important;
+  border-color: #e1e7f0 !important;
+  box-shadow: 0 2px 8px rgba(36,50,71,.045) !important;
+}
+body:not(.public-home) .room-card.available { --room-color: #24a77b !important; }
+body:not(.public-home) .room-card.occupied { --room-color: #3977d5 !important; }
+body:not(.public-home) .room-card.reserved { --room-color: #9064cb !important; }
+body:not(.public-home) .room-card.cleaning { --room-color: #c18a2b !important; }
+body:not(.public-home) .room-card.maintenance { --room-color: #c24d5c !important; }
+body:not(.public-home) .room-card.blocked { --room-color: #788596 !important; }
+body:not(.public-home) .room-card .room-state { color: var(--room-color) !important; }
+body:not(.public-home) .room-card .room-guest { color: #526278 !important; }
+body:not(.public-home) .empty-note {
+  color: #586980 !important;
+  background: #f7f9fc !important;
+  border-color: #dfe6ef !important;
+}
+body:not(.public-home) #hotelNotice {
+  color: #586980 !important;
+  background: #f7f9fc !important;
+  border-color: #dfe6ef !important;
+}
+body:not(.public-home) .side-row {
+  border-color: #e8edf4 !important;
+}
+body:not(.public-home) .metric-icon {
+  background: #eef4ff !important;
+  border-color: #dce8fa !important;
+}
