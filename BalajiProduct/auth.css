@@ -401,3 +401,82 @@ body:not(.public-home) .shell > .brand::after {
  letter-spacing:.35px !important; opacity:1 !important; visibility:visible !important;
  text-shadow:0 1px 2px rgba(0,0,0,.65) !important; white-space:nowrap !important;
 }
+
+
+/* Funtastik global readable pastel skin — final high-specificity overrides.
+   Authenticated screens only; public-home branding is left untouched. */
+body:not(.public-home),
+body:not(.public-home) :is(main,section,article,aside,nav,header,footer,.shell,.layout,.content,.workspace,.panel,.card,.metric,.nav,.sidebar,.hotel-sidebar,.hotel-nav,.room-card,.room-panel,.side-panel,.modal,.modal-content) {
+  background-color: #f5f7fc !important;
+  color: #26364c !important;
+}
+body:not(.public-home) :is(.panel,.card,.metric,.nav,.sidebar,.hotel-sidebar,.hotel-nav,.room-card,.room-panel,.side-panel,.modal,.modal-content,.dropdown-menu,.tab-panel) {
+  background-image: none !important;
+  border-color: #dce5f0 !important;
+}
+body:not(.public-home) :is(h1,h2,h3,h4,h5,h6,p,span,strong,b,label,small,td,th,li,legend,summary,a,button,.btn,.tab,[role="tab"],.nav-item,.menu-item) {
+  color: #26364c !important;
+  font-weight: 750 !important;
+  font-style: italic !important;
+  text-shadow: none !important;
+}
+body:not(.public-home) :is(small,.muted,.hint,.description,.meta,.eyebrow,.helper,.timestamp,.empty,.subtle) {
+  color: #596b82 !important;
+}
+body:not(.public-home) :is(input,select,textarea) {
+  background: #ffffff !important;
+  color: #26364c !important;
+  border: 1px solid #cbd8e8 !important;
+  font-weight: 650 !important;
+  font-style: italic !important;
+}
+body:not(.public-home) :is(input,textarea)::placeholder { color:#7d8ba0 !important; opacity:1 !important; }
+body:not(.public-home) :is(button,.btn,.button,[role="button"],[role="tab"],.tab,input[type="button"],input[type="submit"],.nav a,.nav button,.hotel-nav a,.sidebar a,.side-nav a,.workspace-nav a,.tabs a,.tabs button) {
+  background: #edf3fc !important;
+  background-image: none !important;
+  color: #26364c !important;
+  border: 1px solid #d3dfef !important;
+  box-shadow: 0 2px 7px rgba(37,55,82,.055) !important;
+  font-weight: 800 !important;
+  font-style: italic !important;
+}
+body:not(.public-home) :is(button,.btn,.button,[role="button"],[role="tab"],.tab,input[type="button"],input[type="submit"],.nav a,.nav button,.hotel-nav a,.sidebar a,.side-nav a,.workspace-nav a,.tabs a,.tabs button):hover {
+  background: #e4efff !important;
+  background-image: none !important;
+  color: #244f8c !important;
+  border-color: #b9d0f1 !important;
+}
+body:not(.public-home) :is(.nav a.active,.nav button.active,.hotel-nav a.active,.sidebar a.active,.side-nav a.active,.workspace-nav a.active,.tabs .active,.tab.active,[aria-current="page"],[aria-selected="true"],.active) {
+  background: #dceaff !important;
+  background-image: none !important;
+  color: #174f91 !important;
+  border-color: #a9c5ef !important;
+}
+body:not(.public-home) :is(.nav a.active,.nav button.active,.hotel-nav a.active,.sidebar a.active,.side-nav a.active,.workspace-nav a.active,.tabs .active,.tab.active,[aria-current="page"],[aria-selected="true"],.active):hover {
+  background: #e7f0ff !important;
+  color: #174f91 !important;
+}
+body:not(.public-home) :is(.btn.primary,.primary,.btn-primary,.button-primary,button[type="submit"]) {
+  background: #3977d5 !important;
+  color: #ffffff !important;
+  border-color: #3977d5 !important;
+}
+body:not(.public-home) :is(.btn.primary,.primary,.btn-primary,.button-primary,button[type="submit"]):hover {
+  background: #dceaff !important;
+  color: #174f91 !important;
+  border-color: #a9c5ef !important;
+}
+body:not(.public-home) :is(.danger,.btn.danger,.btn-danger) {
+  background: #fff0f1 !important;
+  color: #9f3441 !important;
+  border-color: #f0cbd0 !important;
+}
+body:not(.public-home) :is(table,th,td) { color:#26364c !important; border-color:#dfe7f1 !important; }
+body:not(.public-home) th { background:#edf3fc !important; }
+body:not(.public-home) tr:nth-child(even) td { background:#f8faff !important; }
+body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth-child(5n+1) { background:#eaf2ff !important; }
+body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth-child(5n+2) { background:#e6f8f0 !important; }
+body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth-child(5n+3) { background:#fff3e5 !important; }
+body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth-child(5n+4) { background:#f2edff !important; }
+body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth-child(5n+5) { background:#ffedf1 !important; }
+body:not(.public-home) :is(button,a,[role="button"],[role="tab"],.tab):focus-visible { outline:2px solid #82a9e6 !important; outline-offset:2px !important; }
