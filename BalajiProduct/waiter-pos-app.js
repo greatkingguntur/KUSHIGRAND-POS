@@ -100,10 +100,11 @@ function renderTablePicker(){
  if(!root.dataset.tableMenuDismissBound){root.dataset.tableMenuDismissBound="true";document.addEventListener("click",event=>{if(!event.target.closest(".waiter-table-actions"))root.querySelectorAll(".waiter-table-actions[open]").forEach(details=>details.open=false);});window.addEventListener("resize",()=>root.querySelectorAll(".waiter-table-actions[open]").forEach(positionTableMenu));window.addEventListener("scroll",()=>root.querySelectorAll(".waiter-table-actions[open]").forEach(positionTableMenu),true);}
  $("[data-waiter-table-grid]").querySelectorAll("[data-table-status]").forEach(button=>button.onclick=async()=>{button.disabled=true;const {error}=await client.from("dining_tables").update({operational_status:button.dataset.tableStatus,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("id",button.dataset.tableId);if(error){msg(error.message||"Could not update table status.",true);button.disabled=false;return;}msg("Table status updated.");await refresh();});
 }
+function foodBadge(item){const n=String(item.name||"").toLowerCase();if(item.is_vegetarian!==false)return '<span class="food-mark veg" title="Vegetarian" aria-label="Vegetarian">🌿</span>';if(/prawn|shrimp/.test(n))return '<span class="food-mark nonveg" title="Prawns" aria-label="Prawns">🦐</span>';if(/fish|fillet|surmai|rohu|pomfret|tilapia|salmon|tuna/.test(n))return '<span class="food-mark nonveg" title="Fish" aria-label="Fish">🐟</span>';if(/chicken/.test(n))return '<span class="food-mark nonveg" title="Chicken" aria-label="Chicken">🍗</span>';return '<span class="food-mark nonveg" title="Non-vegetarian" aria-label="Non-vegetarian">🍖</span>';}
 function renderMenu(){
  const q=$("[data-menu-search]").value.trim().toLocaleLowerCase();
  const filtered=menu.filter(x=>!q||x.name.toLocaleLowerCase().includes(q));
- $("[data-menu-results]").innerHTML=filtered.map(x=>'<button type="button" class="menu-result" data-menu-add="'+x.id+'"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+'</small></span><b aria-hidden="true">＋</b></button>').join("")||'<p class="muted">No menu items match your search.</p>';
+ $("[data-menu-results]").innerHTML=filtered.map(x=>'<button type="button" class="menu-result" data-menu-add="'+x.id+'"><span>'+foodBadge(x)+' <strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+'</small></span><b aria-hidden="true">＋</b></button>').join("")||'<p class="muted">No menu items match your search.</p>';
  $("[data-menu-results]").querySelectorAll("[data-menu-add]").forEach(b=>b.onclick=()=>addMenuItem(b.dataset.menuAdd));
 }
 function renderOptionChoices(){const id=selectedMenuId,list=options.filter(x=>x.menu_item_id===id);$("[data-option-select]").innerHTML=groups.filter(g=>g.menu_item_id===id).map(g=>{const children=list.filter(o=>o.option_group_id===g.id);return children.length?'<optgroup label="'+esc(g.name)+(g.is_required?' · required':'')+'">'+children.map(x=>'<option value="'+x.id+'">'+esc(x.name)+' ('+(x.price_delta_paise>=0?'+':'')+money(x.price_delta_paise)+')</option>').join("")+'</optgroup>':'';}).join("");}
@@ -128,7 +129,7 @@ function renderCart(){
 async function refresh(){
  const [t,m,o,k,g]=await Promise.all([
  client.from("dining_tables").select("id,name,section,capacity,status,operational_status,shape,position_x,position_y,merge_group_id").eq("restaurant_id",rid).order("section").order("sort_order"),
- client.from("menu_items").select("id,name,price_paise,category_id").eq("restaurant_id",rid).eq("is_available",true).order("sort_order"),
+ client.from("menu_items").select("id,name,price_paise,category_id,is_vegetarian").eq("restaurant_id",rid).eq("is_available",true).order("sort_order"),
  client.from("restaurant_orders").select("id,order_number,status,table_id,total_paise,created_at,dining_tables(name)").eq("restaurant_id",rid).in("status",["submitted","accepted","preparing","ready","served","completed","cancelled","voided"]).order("created_at",{ascending:false}).limit(60),
  client.from("menu_item_options").select("id,menu_item_id,option_group_id,option_type,name,price_delta_paise").eq("restaurant_id",rid).eq("is_active",true).order("sort_order"),
  client.from("menu_option_groups").select("id,menu_item_id,name,selection_mode,is_required,min_selections,max_selections").eq("restaurant_id",rid).eq("is_active",true).order("sort_order")
