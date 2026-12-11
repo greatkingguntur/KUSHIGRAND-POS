@@ -92,7 +92,9 @@ class CloudOwnerAuthService {
     final eligible = memberships.where((membership) {
       if (requiredRole != null && membership.role != requiredRole) return false;
       if (googleOwnerFlow &&
-          membership.role != 'owner' && membership.role != 'manager') return false;
+          membership.role != 'owner' && membership.role != 'manager') {
+        return false;
+      }
       return true;
     }).toList(growable: false);
 
