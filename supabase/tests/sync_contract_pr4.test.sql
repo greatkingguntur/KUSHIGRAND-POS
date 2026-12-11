@@ -1,5 +1,5 @@
 begin;
-select plan(20);
+select plan(22);
 select has_function('public','apply_sync_canonical_entity',array['uuid','uuid','text','text','text','jsonb'],'PR4 dispatcher replaces PR2 entry point');
 select ok(has_function_privilege('service_role','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'trusted backend can invoke dispatcher');
 select ok(not has_function_privilege('authenticated','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'authenticated clients cannot bypass trusted ingestion');
@@ -37,6 +37,17 @@ select ok(
   'public.emit_web_catalogue_change()'::regprocedure
  ))>0,
  'trusted sync ingestion suppresses duplicate trigger-generated feed events'
+);
+
+
+select ok(
+ exists(select 1 from information_schema.columns where table_schema='public' and table_name='dining_tables' and column_name='sync_source_id')
+ and exists(select 1 from information_schema.columns where table_schema='public' and table_name='dining_table_sections' and column_name='sync_source_id'),
+ 'Android floor and table IDs are retained for stable Web-originated updates'
+);
+select ok(
+ position('section_id' in pg_get_functiondef('public.emit_web_catalogue_change()'::regprocedure))>0,
+ 'Web floor-plan changes map section references back to Android source IDs'
 );
 
 select * from finish();
