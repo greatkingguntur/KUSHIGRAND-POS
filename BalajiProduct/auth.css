@@ -157,3 +157,56 @@ body:not(.public-home) .purple { color:#7851bd !important; }
 body:not(.public-home) .amber { color:#a86a12 !important; }
 body:not(.public-home) .red { color:#bd3e4d !important; }
 body:not(.public-home) footer { color:#68778d !important; }
+
+
+/* Light-theme contrast correction for Hotel POS controls and dashboard panels. */
+body:not(.public-home) button,
+body:not(.public-home) input[type="button"],
+body:not(.public-home) input[type="submit"],
+body:not(.public-home) .btn,
+body:not(.public-home) [role="tab"],
+body:not(.public-home) .tab,
+body:not(.public-home) .tabs button,
+body:not(.public-home) .hotel-tabs button,
+body:not(.public-home) .hotel-actions button {
+  background: #edf3fc !important;
+  background-image: none !important;
+  color: #26364c !important;
+  border: 1px solid #d8e2f0 !important;
+  box-shadow: 0 2px 7px rgba(36,50,71,.06) !important;
+}
+body:not(.public-home) button:hover,
+body:not(.public-home) .btn:hover,
+body:not(.public-home) [role="tab"]:hover,
+body:not(.public-home) .tab:hover,
+body:not(.public-home) .tabs button:hover,
+body:not(.public-home) .hotel-tabs button:hover,
+body:not(.public-home) .hotel-actions button:hover {
+  background: #e3edfc !important;
+  color: #204f91 !important;
+}
+body:not(.public-home) button:disabled,
+body:not(.public-home) .btn:disabled {
+  background: #eef1f6 !important;
+  color: #8793a3 !important;
+  opacity: 1 !important;
+}
+body:not(.public-home) :is(button.primary, .btn.primary, .btn-primary, .button-primary, [role="tab"][aria-selected="true"], .tab.active, .tabs button.active, .hotel-tabs button.active) {
+  background: #3977d5 !important;
+  background-image: none !important;
+  color: #ffffff !important;
+  border-color: #3977d5 !important;
+}
+body:not(.public-home) :is(.hotel-card,.hotel-widget,.hotel-stat-card,.hotel-summary-card,.hotel-insight-card,.hotel-empty-card,.hotel-panel,.hotel-metric,.hotel-kpi,.hotel-dashboard-card,.hotel-activity-card) {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #26364c !important;
+  border: 1px solid #e1e7f0 !important;
+  box-shadow: 0 3px 16px rgba(36,50,71,.055) !important;
+}
+body:not(.public-home) :is(.hotel-card,.hotel-widget,.hotel-stat-card,.hotel-summary-card,.hotel-insight-card,.hotel-empty-card,.hotel-panel,.hotel-metric,.hotel-kpi,.hotel-dashboard-card,.hotel-activity-card) :is(h1,h2,h3,h4,h5,h6,p,span,strong,small,label,div) {
+  color: #26364c !important;
+}
+body:not(.public-home) :is(.hotel-card,.hotel-widget,.hotel-stat-card,.hotel-summary-card,.hotel-insight-card,.hotel-empty-card,.hotel-panel,.hotel-metric,.hotel-kpi,.hotel-dashboard-card,.hotel-activity-card) :is(.muted,.hint,small) {
+  color: #68778d !important;
+}
