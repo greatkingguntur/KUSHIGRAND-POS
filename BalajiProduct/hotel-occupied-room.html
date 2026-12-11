@@ -184,7 +184,6 @@
      billTotal+=Math.round(accommodationRupees*100);
     }
    }
-   }
    const billBalance=billTotal-billPaid;
    $("balance").textContent=money(billBalance);
    $("billGuestLine").textContent="Room "+room.room_number+" · "+guest.full_name+" · Reservation "+(stay.reservation_number||stay.id.slice(0,8))+" · Check-in "+(stay.check_in_date||"—")+" · Check-out "+(stay.check_out_date||"—");
