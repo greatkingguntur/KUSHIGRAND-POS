@@ -70,7 +70,7 @@ Deno.serve(async(req:Request)=>{
   }
   if(action==="history"){
    const {data:orders,error}=await admin.from("restaurant_orders")
-    .select("id,order_number,status,created_at,total_paise,notes,hospitality_stay_id")
+    .select("id,order_number,status,created_at,total_paise,notes,hospitality_stay_id,hospitality_room_id")
     .eq("restaurant_id",restaurantId).eq("source","room_service")
     .order("created_at",{ascending:false}).limit(100);
    if(error)throw new Error("history_orders_query_failed: "+error.message);
@@ -84,7 +84,7 @@ Deno.serve(async(req:Request)=>{
    if(itemError)throw new Error("history_items_query_failed: "+itemError.message);
    if(ticketError)throw new Error("history_kitchen_tickets_query_failed: "+ticketError.message);
    if(stayError)throw new Error("history_stays_query_failed: "+stayError.message);
-   const roomIds=[...new Set((stayRows||[]).map((s:any)=>s.room_id).filter(Boolean))];
+   const roomIds=[...new Set([...(stayRows||[]).map((s:any)=>s.room_id),...(orders||[]).map((o:any)=>o.hospitality_room_id)].filter(Boolean))];
    const {data:rooms,error:roomError}=roomIds.length?await admin.from("hospitality_rooms").select("id,room_number").eq("restaurant_id",restaurantId).in("id",roomIds):{data:[],error:null};
    if(roomError)throw new Error("history_rooms_query_failed: "+roomError.message);
    const stayMap=new Map((stayRows||[]).map((s:any)=>[s.id,s.room_id]));
@@ -92,7 +92,7 @@ Deno.serve(async(req:Request)=>{
    const itemMap=new Map<string,any[]>(),ticketMap=new Map<string,any[]>();
    for(const item of items||[]){const list=itemMap.get(item.order_id)||[];list.push(item);itemMap.set(item.order_id,list);}
    for(const ticket of tickets||[]){const list=ticketMap.get(ticket.order_id)||[];list.push(ticket);ticketMap.set(ticket.order_id,list);}
-   return json(200,{orders:(orders||[]).map((o:any)=>({...o,restaurant_order_items:itemMap.get(o.id)||[],kitchen_tickets:ticketMap.get(o.id)||[],room_number:roomMap.get(stayMap.get(o.hospitality_stay_id))||null}))});
+   return json(200,{orders:(orders||[]).map((o:any)=>({...o,restaurant_order_items:itemMap.get(o.id)||[],kitchen_tickets:ticketMap.get(o.id)||[],room_number:roomMap.get(o.hospitality_room_id)||roomMap.get(stayMap.get(o.hospitality_stay_id))||null}))});
   }
   if(action==="folio"){
    const stayId=String(body.stay_id||"");if(!uuid.test(stayId))return json(400,{error:"invalid_stay_id"});
