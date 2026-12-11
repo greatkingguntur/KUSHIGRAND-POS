@@ -24,9 +24,24 @@ Deno.serve(async(req:Request)=>{
  if(!membership||!["owner","manager","server"].includes(membership.role))return json(403,{error:"room_service_access_required"});
  try{
   if(action==="rooms"){
-   const {data,error}=await admin.from("hospitality_guest_stays").select("id,room_id,primary_guest_id,actual_check_in_at,expected_check_out_at,hospitality_rooms!inner(id,room_number,room_name),hospitality_guests!inner(id,full_name,mobile_number)").eq("restaurant_id",restaurantId).eq("status","active").order("actual_check_in_at",{ascending:true}).limit(300);
-   if(error)throw error;
-   return json(200,{stays:(data||[]).map((s:any)=>({...s,room:Array.isArray(s.hospitality_rooms)?s.hospitality_rooms[0]:s.hospitality_rooms,guest:Array.isArray(s.hospitality_guests)?s.hospitality_guests[0]:s.hospitality_guests}))});
+   // Query the stay table first, then resolve room and guest records explicitly.
+   // This avoids fragile PostgREST embedded-relationship joins across composite tenant FKs.
+   const {data:stays,error}=await admin.from("hospitality_guest_stays")
+    .select("id,room_id,primary_guest_id,actual_check_in_at,expected_check_out_at")
+    .eq("restaurant_id",restaurantId).eq("status","active")
+    .order("actual_check_in_at",{ascending:true}).limit(300);
+   if(error)throw new Error("rooms_stays_query_failed: "+error.message);
+   const roomIds=[...new Set((stays||[]).map((s:any)=>s.room_id).filter(Boolean))];
+   const guestIds=[...new Set((stays||[]).map((s:any)=>s.primary_guest_id).filter(Boolean))];
+   const [{data:rooms,error:roomError},{data:guests,error:guestError}]=await Promise.all([
+    roomIds.length?admin.from("hospitality_rooms").select("id,room_number,room_name").eq("restaurant_id",restaurantId).in("id",roomIds):Promise.resolve({data:[],error:null}),
+    guestIds.length?admin.from("hospitality_guests").select("id,full_name,mobile_number").eq("restaurant_id",restaurantId).in("id",guestIds):Promise.resolve({data:[],error:null})
+   ]);
+   if(roomError)throw new Error("rooms_lookup_failed: "+roomError.message);
+   if(guestError)throw new Error("guests_lookup_failed: "+guestError.message);
+   const roomMap=new Map((rooms||[]).map((r:any)=>[r.id,r]));
+   const guestMap=new Map((guests||[]).map((g:any)=>[g.id,g]));
+   return json(200,{stays:(stays||[]).map((s:any)=>({...s,room:roomMap.get(s.room_id)||null,guest:guestMap.get(s.primary_guest_id)||null}))});
   }
   if(action==="menu"){
    const {data:items,error}=await admin.from("menu_items").select("id,name,price_paise,category_id,is_available,sort_order").eq("restaurant_id",restaurantId).eq("is_available",true).order("sort_order").limit(1000);
@@ -55,16 +70,29 @@ Deno.serve(async(req:Request)=>{
   }
   if(action==="history"){
    const {data:orders,error}=await admin.from("restaurant_orders")
-    .select("id,order_number,status,created_at,total_paise,notes,hospitality_stay_id,restaurant_order_items(id,item_name,quantity,status,special_instructions),kitchen_tickets(id,ticket_number,status,received_at,ready_at)")
+    .select("id,order_number,status,created_at,total_paise,notes,hospitality_stay_id")
     .eq("restaurant_id",restaurantId).eq("source","room_service")
     .order("created_at",{ascending:false}).limit(100);
-   if(error)throw error;
-   const stays=[...new Set((orders||[]).map((o:any)=>o.hospitality_stay_id).filter(Boolean))];
-   const {data:stayRows,error:stayError}=stays.length?await admin.from("hospitality_guest_stays")
-    .select("id,room_id,hospitality_rooms!inner(room_number)").eq("restaurant_id",restaurantId).in("id",stays):{data:[],error:null};
-   if(stayError)throw stayError;
-   const roomMap=new Map((stayRows||[]).map((s:any)=>[s.id,Array.isArray(s.hospitality_rooms)?s.hospitality_rooms[0]?.room_number:s.hospitality_rooms?.room_number]));
-   return json(200,{orders:(orders||[]).map((o:any)=>({...o,room_number:roomMap.get(o.hospitality_stay_id)||null}))});
+   if(error)throw new Error("history_orders_query_failed: "+error.message);
+   const orderIds=(orders||[]).map((o:any)=>o.id);
+   const stayIds=[...new Set((orders||[]).map((o:any)=>o.hospitality_stay_id).filter(Boolean))];
+   const [{data:items,error:itemError},{data:tickets,error:ticketError},{data:stayRows,error:stayError}]=await Promise.all([
+    orderIds.length?admin.from("restaurant_order_items").select("id,order_id,item_name,quantity,status,special_instructions").eq("restaurant_id",restaurantId).in("order_id",orderIds):Promise.resolve({data:[],error:null}),
+    orderIds.length?admin.from("kitchen_tickets").select("id,order_id,ticket_number,status,received_at,ready_at").eq("restaurant_id",restaurantId).in("order_id",orderIds):Promise.resolve({data:[],error:null}),
+    stayIds.length?admin.from("hospitality_guest_stays").select("id,room_id").eq("restaurant_id",restaurantId).in("id",stayIds):Promise.resolve({data:[],error:null})
+   ]);
+   if(itemError)throw new Error("history_items_query_failed: "+itemError.message);
+   if(ticketError)throw new Error("history_kitchen_tickets_query_failed: "+ticketError.message);
+   if(stayError)throw new Error("history_stays_query_failed: "+stayError.message);
+   const roomIds=[...new Set((stayRows||[]).map((s:any)=>s.room_id).filter(Boolean))];
+   const {data:rooms,error:roomError}=roomIds.length?await admin.from("hospitality_rooms").select("id,room_number").eq("restaurant_id",restaurantId).in("id",roomIds):{data:[],error:null};
+   if(roomError)throw new Error("history_rooms_query_failed: "+roomError.message);
+   const stayMap=new Map((stayRows||[]).map((s:any)=>[s.id,s.room_id]));
+   const roomMap=new Map((rooms||[]).map((r:any)=>[r.id,r.room_number]));
+   const itemMap=new Map<string,any[]>(),ticketMap=new Map<string,any[]>();
+   for(const item of items||[]){const list=itemMap.get(item.order_id)||[];list.push(item);itemMap.set(item.order_id,list);}
+   for(const ticket of tickets||[]){const list=ticketMap.get(ticket.order_id)||[];list.push(ticket);ticketMap.set(ticket.order_id,list);}
+   return json(200,{orders:(orders||[]).map((o:any)=>({...o,restaurant_order_items:itemMap.get(o.id)||[],kitchen_tickets:ticketMap.get(o.id)||[],room_number:roomMap.get(stayMap.get(o.hospitality_stay_id))||null}))});
   }
   if(action==="folio"){
    const stayId=String(body.stay_id||"");if(!uuid.test(stayId))return json(400,{error:"invalid_stay_id"});
@@ -76,5 +104,11 @@ Deno.serve(async(req:Request)=>{
    return json(200,{folio,charges:charges||[]});
   }
   return json(400,{error:"unsupported_action"});
- }catch(error){console.error("hospitality-room-service",error);return json(500,{error:"room_service_request_failed"});}
+ }catch(error){
+  const detail=error instanceof Error?error.message:"unknown_error";
+  console.error("hospitality-room-service",detail);
+  // Return a safe, operation-specific diagnostic; never include SQL, credentials or request payloads.
+  const code=detail.split(":")[0].replace(/[^a-z0-9_]/gi,"").slice(0,80)||"room_service_request_failed";
+  return json(500,{error:code});
+ }
 });
