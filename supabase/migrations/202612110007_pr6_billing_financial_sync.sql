@@ -128,6 +128,7 @@ create table if not exists public.restaurant_credit_notes (
   issued_at timestamptz not null default now(),
   unique (restaurant_id,id),
   unique (restaurant_id,idempotency_key),
+  unique (restaurant_id,billing_refund_id),
   unique (restaurant_id,credit_note_number),
   foreign key (restaurant_id,order_id) references public.restaurant_orders(restaurant_id,id) on delete restrict,
   foreign key (restaurant_id,payment_transaction_id) references public.payment_transactions(restaurant_id,id) on delete restrict,
@@ -296,6 +297,12 @@ begin
   values(p_restaurant_id,v_payment_id,(p_payload->>'amount_paise')::integer,
    left(coalesce(p_payload->>'reason',''),300),v_key,p_actor_user_id)
   on conflict (restaurant_id,idempotency_key) do nothing;
+  if not exists(select 1 from public.billing_refunds where restaurant_id=p_restaurant_id
+    and idempotency_key=v_key and payment_transaction_id=v_payment_id
+    and amount_paise=(p_payload->>'amount_paise')::integer
+    and reason=left(coalesce(p_payload->>'reason',''),300)) then
+   raise exception 'Refund idempotency key was reused with different details' using errcode='23505';
+  end if;
   select coalesce(sum(amount_paise),0)::integer into v_amount from public.billing_refunds
    where restaurant_id=p_restaurant_id and payment_transaction_id=v_payment_id;
   if v_amount>v_payment.amount_paise then raise exception 'Refunds exceed captured payment' using errcode='22003'; end if;
