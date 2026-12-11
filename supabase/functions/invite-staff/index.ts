@@ -88,28 +88,20 @@ Deno.serve(async (request: Request) => {
     if (error) return json(500, { error: "invitation_list_failed" });
     return json(200, { invitations: data ?? [] });
   }
-  if (body.action === "revoke") {
+  if (body.action === "delete") {
     const invitationId = body.invitation_id;
     if (typeof invitationId !== "string") return json(400, { error: "invalid_invitation_id" });
-    const { data, error } = await admin.from("restaurant_staff_invitations")
-      .update({ status: "revoked", updated_at: new Date().toISOString() })
-      .eq("id", invitationId).eq("restaurant_id", restaurantId).eq("status", "pending")
-      .select("id").maybeSingle();
-    if (error) return json(500, { error: "invitation_revoke_failed" });
-    if (!data) return json(409, { error: "invitation_not_pending" });
-    await admin.from("audit_events").insert({
-      restaurant_id: restaurantId, actor_user_id: auth.user.id,
-      action: "staff_invitation_revoked", entity_type: "restaurant_staff_invitation",
-      entity_id: invitationId, details: {},
+    const { data: invitation, error: lookupError } = await admin.from("restaurant_staff_invitations")
+      .select("id,status").eq("id", invitationId).eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (lookupError) return json(500, { error: "invitation_lookup_failed" });
+    if (!invitation) return json(404, { error: "invitation_not_found" });
+    if (invitation.status !== "pending") return json(409, { error: "only_pending_invitations_can_be_removed" });
+    const { data: deleted, error } = await admin.rpc("hard_delete_staff_invitation", {
+      p_restaurant_id: restaurantId, p_invitation_id: invitationId,
     });
-    return json(200, { revoked: true });
-  }
-
-    const { data, error } = await admin.from("restaurant_staff_invitations")
-      .select("id,email,role,status,expires_at,created_at").eq("restaurant_id", restaurantId)
-      .order("created_at", { ascending: false }).limit(50);
-    if (error) return json(500, { error: "invitation_list_failed" });
-    return json(200, { invitations: data ?? [] });
+    if (error || deleted !== true) return json(500, { error: "invitation_permanent_delete_failed" });
+    return json(200, { deleted: true, history_deleted: true });
   }
   if (!emailPattern.test(email) || email.length > 254 || typeof role !== "string" || !roles.has(role) ||
       !permissions || typeof permissions !== "object" || Array.isArray(permissions)) {
