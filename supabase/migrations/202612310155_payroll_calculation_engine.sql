@@ -104,7 +104,8 @@ begin
   from public.payroll_attendance_records a where a.restaurant_id=p_restaurant_id and a.employee_salary_profile_id=v_profile.id
    and a.attendance_date between p_period_start and p_period_end;
   if v_profile.salary_basis='monthly' then
-   v_basic:=round((v_profile.basic_salary/v_days)*(v_days-v_unpaid),v_settings.currency_rounding_scale);
+   -- Keep contractual monthly basic intact; unpaid absence is deducted once below.
+   v_basic:=round(v_profile.basic_salary,v_settings.currency_rounding_scale);
    v_hourly_rate:=v_profile.basic_salary/(v_days*v_settings.standard_work_minutes/60.0);
   elsif v_profile.salary_basis='daily' then
    v_basic:=round(v_profile.basic_salary*v_present,v_settings.currency_rounding_scale);
