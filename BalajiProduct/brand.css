@@ -269,3 +269,82 @@ body:not(.public-home) .hotel-app .btn:not(.primary):nth-child(6n+4) { backgroun
 body:not(.public-home) .hotel-app .btn:not(.primary):nth-child(6n+5) { background:#ffe9ef !important; border-color:#f0cbd6 !important; }
 body:not(.public-home) .hotel-app .btn.primary { background:#3977d5 !important; color:#ffffff !important; border-color:#2866c4 !important; }
 body:not(.public-home) .hotel-app :is(.metric-icon, .avatar) { font-weight:900 !important; }
+
+
+/* Hotel Room Dashboard cards: final room information layout */
+.hotel-app .room-grid .room-card {
+  position:relative !important;
+  display:block !important;
+  min-height:112px !important;
+  padding:12px 13px !important;
+  text-align:left !important;
+  text-decoration:none !important;
+  color:#26364c !important;
+}
+.hotel-app .room-grid .room-card,
+.hotel-app .room-grid .room-card * {
+  text-decoration:none !important;
+}
+.hotel-app .room-grid .room-card .room-number {
+  position:absolute !important;
+  top:12px !important;
+  left:14px !important;
+  right:auto !important;
+  margin:0 !important;
+  font-size:20px !important;
+  line-height:1.2 !important;
+  font-weight:850 !important;
+}
+.hotel-app .room-grid .room-card .room-type {
+  position:absolute !important;
+  top:14px !important;
+  right:13px !important;
+  left:auto !important;
+  max-width:46% !important;
+  margin:0 !important;
+  text-align:right !important;
+  font-size:11px !important;
+  line-height:1.25 !important;
+  font-weight:750 !important;
+}
+.hotel-app .room-grid .room-card .room-state {
+  position:absolute !important;
+  top:50% !important;
+  left:50% !important;
+  right:auto !important;
+  bottom:auto !important;
+  width:calc(100% - 26px) !important;
+  transform:translate(-50%,-50%) !important;
+  margin:0 !important;
+  text-align:center !important;
+  white-space:normal !important;
+  font-size:clamp(16px,1.6vw,20px) !important;
+  line-height:1.2 !important;
+  font-weight:900 !important;
+  text-transform:capitalize !important;
+}
+.hotel-app .room-grid .room-card.available .room-state {color:#239b78 !important}
+.hotel-app .room-grid .room-card.occupied .room-state {color:#3977d5 !important}
+.hotel-app .room-grid .room-card.reserved .room-state {color:#9365c5 !important}
+.hotel-app .room-grid .room-card.cleaning .room-state {color:#b78324 !important}
+.hotel-app .room-grid .room-card.maintenance .room-state {color:#d65c70 !important}
+.hotel-app .room-grid .room-card.blocked .room-state {color:#68778b !important}
+.hotel-app .room-grid .room-card .room-meta {
+  position:absolute !important;
+  right:13px !important;
+  bottom:10px !important;
+  left:auto !important;
+  top:auto !important;
+  margin:0 !important;
+  max-width:65% !important;
+  text-align:right !important;
+  font-size:11px !important;
+  line-height:1.2 !important;
+  font-weight:750 !important;
+  color:#52647b !important;
+  text-transform:capitalize !important;
+}
+@media(max-width:560px) {
+  .hotel-app .room-grid .room-card {min-height:108px !important}
+  .hotel-app .room-grid .room-card .room-state {font-size:16px !important}
+}
