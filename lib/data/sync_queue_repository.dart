@@ -53,7 +53,16 @@ class SyncQueueRepository {
         where: "((status = 'pending' AND (next_attempt_utc_ms IS NULL OR next_attempt_utc_ms <= ?)) "
             "OR (status = 'in_progress' AND next_attempt_utc_ms <= ?))$exclusion",
         whereArgs: [now, now, ...excludeEntityTypes],
-        orderBy: 'created_at_utc_ms ASC, id ASC',
+        orderBy: '''
+          CASE
+            WHEN entity_type = 'menu_item' THEN 0
+            WHEN entity_type = 'menu_customization' AND json_extract(payload_json, '$.kind') = 'group' THEN 1
+            WHEN entity_type = 'menu_customization' AND json_extract(payload_json, '$.kind') = 'option' THEN 2
+            WHEN entity_type = 'menu_customization' AND json_extract(payload_json, '$.kind') = 'assignment' THEN 3
+            ELSE 4
+          END,
+          created_at_utc_ms ASC, id ASC
+        ''',
         limit: limit,
       );
       final claimed = <Map<String, Object?>>[];
