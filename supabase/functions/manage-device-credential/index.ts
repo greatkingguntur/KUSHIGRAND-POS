@@ -39,7 +39,7 @@ Deno.serve(async (request: Request) => {
   const body = parsed.value as Record<string, unknown>;
   const restaurantId = body.restaurant_id, deviceId = body.device_id, action = body.action;
   if (typeof restaurantId !== "string" || typeof deviceId !== "string" ||
-      !["issue", "rotate", "revoke"].includes(String(action))) return reply(400, { error: "invalid_request" });
+      !["list", "issue", "rotate", "revoke", "delete"].includes(String(action))) return reply(400, { error: "invalid_request" });
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: membership, error: membershipError } = await admin.from("restaurant_memberships")
@@ -48,9 +48,35 @@ Deno.serve(async (request: Request) => {
   if (membershipError || !membership || !["owner", "manager"].includes(membership.role))
     return reply(403, { error: "owner_or_manager_required" });
 
+  if (action === "list") {
+    const { data, error } = await admin.from("pos_devices")
+      .select("id,display_name,app_role,platform,status,last_seen_at,created_at")
+      .eq("restaurant_id", restaurantId).order("created_at", { ascending: false }).limit(100);
+    if (error) return reply(500, { error: "device_list_failed" });
+    return reply(200, { devices: data ?? [] });
+  }
+
   const { data: device, error: deviceError } = await admin.from("pos_devices")
     .select("id,status").eq("id", deviceId).eq("restaurant_id", restaurantId).maybeSingle();
   if (deviceError || !device) return reply(404, { error: "device_not_found" });
+
+  if (action === "delete") {
+    if (device.status === "revoked") return reply(200, { deleted: true, already_revoked: true });
+    const { error: credentialError } = await admin.rpc("revoke_pos_device_credential", {
+      p_restaurant_id: restaurantId, p_device_id: deviceId
+    });
+    if (credentialError) return reply(500, { error: "device_credential_revoke_failed" });
+    const { error: updateError } = await admin.from("pos_devices")
+      .update({ status: "revoked", updated_at: new Date().toISOString() })
+      .eq("id", deviceId).eq("restaurant_id", restaurantId).neq("status", "revoked");
+    if (updateError) return reply(500, { error: "device_deactivation_failed" });
+    await admin.from("audit_events").insert({
+      restaurant_id: restaurantId, actor_user_id: authData.user.id, device_id: deviceId,
+      action: "pos_device_revoked", entity_type: "pos_device", entity_id: deviceId,
+      details: { previous_status: device.status }
+    });
+    return reply(200, { deleted: true, status: "revoked" });
+  }
 
   if (action === "revoke") {
     const { data, error } = await admin.rpc("revoke_pos_device_credential", { p_restaurant_id: restaurantId, p_device_id: deviceId });
