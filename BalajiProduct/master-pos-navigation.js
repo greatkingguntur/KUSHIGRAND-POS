@@ -38,7 +38,8 @@ shell.append(sidebar,detail);
 const overview=operations.querySelector(".master-overview");
 const lead=operations.querySelector(".lead");
 (lead||overview||operations).after(shell);
-const entries=new Map();let activeId=null;let sequence=0;\nconst empty=document.createElement("div");empty.className="master-workspace-empty";empty.textContent="Select a module tile on the left to open its workspace here.";detail.append(empty);
+const entries=new Map();let activeId=null;let sequence=0;
+const empty=document.createElement("div");empty.className="master-workspace-empty";empty.textContent="Select a module tile on the left to open its workspace here.";detail.append(empty);
 const icons=["📂","🍽️","🧾","🪑","👥","🖥️","🏨","📊"];
 function addPanel(panel,label,icon){
  if(!panel||entries.has(panel))return;
@@ -60,7 +61,9 @@ function addPanel(panel,label,icon){
 function select(panel){
  const entry=entries.get(panel);if(!entry)return;
  activeId=entry.id;
- for(const [p,e] of entries){const active=p===panel;e.wrapper.hidden=!active;e.button.setAttribute("aria-current",String(active));}\n empty.hidden=true;\n const room=root.querySelector("#hospitalityRoomServiceWorkspace");if(room)room.hidden=!(panel.dataset.roomServiceTile==="true");
+ for(const [p,e] of entries){const active=p===panel;e.wrapper.hidden=!active;e.button.setAttribute("aria-current",String(active));}
+ empty.hidden=true;
+ const room=root.querySelector("#hospitalityRoomServiceWorkspace");if(room)room.hidden=!(panel.dataset.roomServiceTile==="true");
 }
 function labelFor(panel){
  const heading=panel.querySelector(":scope > h2,:scope > h3")||panel.querySelector("h2,h3");
