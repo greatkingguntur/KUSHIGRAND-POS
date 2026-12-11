@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import '../data/auth_repository.dart';
 import '../services/cloud_owner_onboarding_service.dart';
@@ -21,8 +22,6 @@ class CloudTerminalSetupPage extends StatefulWidget {
 }
 
 class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
-  final _email = TextEditingController();
-  final _password = TextEditingController();
   final _restaurant = TextEditingController();
   final _deviceName = TextEditingController();
   final _store = CloudTerminalSecureStore();
@@ -66,35 +65,45 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
     _restore();
   }
 
+  CloudOwnerSession? _currentGoogleSession() {
+    final session = sb.Supabase.instance.client.auth.currentSession;
+    final user = sb.Supabase.instance.client.auth.currentUser;
+    if (session == null || user == null || user.email == null ||
+        session.refreshToken == null || session.refreshToken!.isEmpty) {
+      return null;
+    }
+    return CloudOwnerSession(
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken!,
+      userId: user.id,
+      email: user.email!,
+      expiresAt: null,
+    );
+  }
+
   Future<void> _restore() async {
     if (!_configured || !_canManage) {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
+      if (mounted) setState(() => _loading = false);
       return;
     }
     try {
-      final saved = await _store.readOwnerCredentials();
-      if (saved != null) {
-        final api = _ownerApi();
-        try {
-          final session = await api.refreshSession(saved.refreshToken);
-          await _store.saveOwnerCredentials(
-            refreshToken: session.refreshToken, userId: session.userId, email: session.email);
-          await _loadRestaurants(session);
-        } finally { api.close(); }
-      }
+      final session = _currentGoogleSession();
+      if (session != null) await _loadRestaurants(session);
       final device = await _store.readDeviceCredential();
       final blockReason = await _store.readDeviceCredentialBlockReason();
       if (mounted) {
         setState(() {
+          _session = session;
           _device = device;
           _deviceBlockReason = blockReason;
           _loading = false;
         });
       }
+      if (session == null && mounted) {
+        setState(() => _error = 'Your Google session is unavailable. Sign out of Funtastik and sign in again with Google.');
+      }
     } catch (e) {
-      if (mounted) setState(() { _error = 'Could not restore cloud session. Sign in again. $e'; _loading = false; });
+      if (mounted) setState(() { _error = 'Could not load your Google account workspace. $e'; _loading = false; });
     }
   }
 
@@ -106,35 +115,16 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
       setState(() {
         _session = session;
         _restaurants = rows;
+        final preferredId = widget.actor.restaurantId;
         if (_restaurantId == null || !rows.any((r) => r.id == _restaurantId)) {
-          _restaurantId = rows.isEmpty ? null : rows.first.id;
+          _restaurantId = rows.any((r) => r.id == preferredId)
+              ? preferredId
+              : (rows.isEmpty ? null : rows.first.id);
         }
       });
     } finally { api.close(); }
   }
 
-  Future<void> _signIn() async {
-    setState(() { _busy = true; _error = null; _message = null; });
-    final api = _ownerApi();
-    try {
-      final session = await api.signIn(email: _email.text, password: _password.text);
-      await _store.saveOwnerCredentials(
-        refreshToken: session.refreshToken, userId: session.userId, email: session.email);
-      await _loadRestaurants(session);
-      if (mounted) {
-        setState(() => _message = 'Cloud owner account connected.');
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _error = e.toString());
-      }
-    } finally {
-      api.close();
-      if (mounted) {
-        setState(() => _busy = false);
-      }
-    }
-  }
 
   Future<void> _createRestaurant() async {
     final session = _session;
@@ -227,6 +217,7 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
         rethrow;
       }
       final saved = await _store.readDeviceCredential();
+      await CloudSyncRuntime.instance.syncNow();
       if (mounted) {
         setState(() {
           _device = saved;
@@ -242,15 +233,6 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
     }
   }
 
-  Future<void> _signOut() async {
-    await _store.clearOwnerCredentials();
-    if (mounted) {
-      setState(() {
-        _session = null; _restaurants = const []; _restaurantId = null;
-        _message = 'Cloud owner session signed out. Terminal credential retained.';
-      });
-    }
-  }
 
   Future<void> _retryCloudAccess() async {
     await _store.clearDeviceCredentialBlock();
@@ -275,7 +257,7 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
 
   @override
   void dispose() {
-    _email.dispose(); _password.dispose(); _restaurant.dispose(); _deviceName.dispose();
+    _restaurant.dispose(); _deviceName.dispose();
     super.dispose();
   }
 
@@ -294,19 +276,14 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
               padding: EdgeInsets.all(16),
               child: Text('Cloud setup is not configured in this build. Rebuild with SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY dart-defines.')))
           else if (_session == null) ...[
-            TextField(controller: _email, keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: 'Cloud owner email')),
-            TextField(controller: _password, obscureText: true,
-              decoration: const InputDecoration(labelText: 'Cloud account password')),
-            const SizedBox(height: 12),
-            FilledButton(onPressed: _busy ? null : _signIn,
-              child: Text(_busy ? 'Connecting…' : 'Connect cloud account')),
+            const Card(child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Cloud POS uses the Google account already signed in to Funtastik. No separate cloud password is required. Return to the sign-in screen and sign in with Google, then reopen Cloud POS setup.'))),
           ] else ...[
             Card(child: ListTile(
               leading: const Icon(Icons.cloud_done_outlined),
               title: Text(_session!.email),
-              subtitle: const Text('Cloud owner connected'),
-              trailing: TextButton(onPressed: _signOut, child: const Text('Sign out')))),
+              subtitle: const Text('Using your signed-in Google account'))),
             if (_restaurants.isEmpty) ...[
               const Text('No cloud restaurant is linked to this account.'),
               TextField(controller: _restaurant, decoration: const InputDecoration(labelText: 'Restaurant name')),
