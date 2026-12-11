@@ -337,6 +337,8 @@ begin
      where restaurant_id=p_restaurant_id and id=v_ticket_id;
     update public.restaurant_orders o
        set status=case
+         when exists(select 1 from public.kitchen_tickets t where t.restaurant_id=p_restaurant_id and t.order_id=v_order_id)
+          and not exists(select 1 from public.kitchen_tickets t where t.restaurant_id=p_restaurant_id and t.order_id=v_order_id and t.status<>'cancelled') then 'cancelled'
          when not exists(select 1 from public.kitchen_tickets t where t.restaurant_id=p_restaurant_id and t.order_id=v_order_id and t.status not in ('served','cancelled')) then 'served'
          when not exists(select 1 from public.kitchen_tickets t where t.restaurant_id=p_restaurant_id and t.order_id=v_order_id and t.status not in ('ready','served','cancelled')) then 'ready'
          when exists(select 1 from public.kitchen_tickets t where t.restaurant_id=p_restaurant_id and t.order_id=v_order_id and t.status='preparing') then 'preparing'
