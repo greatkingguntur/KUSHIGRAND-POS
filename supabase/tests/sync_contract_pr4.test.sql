@@ -1,5 +1,5 @@
 begin;
-select plan(22);
+select plan(26);
 select has_function('public','apply_sync_canonical_entity',array['uuid','uuid','text','text','text','jsonb'],'PR4 dispatcher replaces PR2 entry point');
 select ok(has_function_privilege('service_role','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'trusted backend can invoke dispatcher');
 select ok(not has_function_privilege('authenticated','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'authenticated clients cannot bypass trusted ingestion');
@@ -58,5 +58,26 @@ select ok(
  'Web floor-plan changes map section references back to Android source IDs'
 );
 
+
+select ok(
+ exists(select 1 from information_schema.columns where table_schema='public' and table_name='menu_option_groups' and column_name='sync_source_id')
+ and exists(select 1 from information_schema.columns where table_schema='public' and table_name='menu_item_options' and column_name='sync_source_id'),
+ 'Web modifier records retain Android source IDs for reverse synchronization'
+);
+select ok(
+ position('menu_customization' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0
+ and position('apply_android_menu_customization' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,
+ 'Android legacy group, option and assignment events enter the canonical writer'
+);
+select ok(
+ position('android_menu_modifier_groups' in pg_get_functiondef('public.apply_android_menu_customization(uuid,uuid,text,text,jsonb)'::regprocedure))>0
+ and position('android_menu_modifier_options' in pg_get_functiondef('public.apply_android_menu_customization(uuid,uuid,text,text,jsonb)'::regprocedure))>0,
+ 'Android modifier source records are retained and projected into per-item Web groups'
+);
+select ok(
+ position('option_group_id' in pg_get_functiondef('public.emit_web_catalogue_change()'::regprocedure))>0
+ and position('menu_item_id' in pg_get_functiondef('public.emit_web_catalogue_change()'::regprocedure))>0,
+ 'Web modifier feed events carry reversible parent source identities'
+);
 select * from finish();
 rollback;
