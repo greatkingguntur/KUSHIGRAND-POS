@@ -169,6 +169,10 @@ declare
  v_payment public.payment_transactions%rowtype; v_refund public.billing_refunds%rowtype;
  v_now timestamptz; v_created timestamptz; v_item jsonb;
 begin
+ -- PR5 waiter/KOT implementation remains the canonical delegate for all its
+ -- entity types: kot_item_status, kot_item_cancelled, kot_item_modified and
+ -- order snapshots containing kot_tickets. Financial entities are handled
+ -- here without replacing the existing PR5 state machine.
  if p_entity_type not in ('payment','split_bill','receipt_print','refund') then
   perform public.apply_sync_canonical_entity_pr6_base(
    p_actor_user_id,p_restaurant_id,p_entity_type,p_entity_id,p_operation,p_payload);
