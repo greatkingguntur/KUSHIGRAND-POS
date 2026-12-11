@@ -31,10 +31,7 @@ create table if not exists public.android_menu_modifier_options (
   sort_order integer not null default 0,
   created_at_utc_ms bigint not null,
   updated_at_utc_ms bigint not null,
-  primary key (restaurant_id, source_option_id),
-  foreign key (restaurant_id, source_group_id)
-    references public.android_menu_modifier_groups(restaurant_id, source_group_id)
-    on delete restrict
+  primary key (restaurant_id, source_option_id)
 );
 
 create or replace function public.apply_android_menu_customization(
@@ -115,10 +112,6 @@ begin
        or char_length(trim(p_payload->>'name'))>80
        or coalesce((p_payload->>'price_delta_paise')::integer,-1) not between 0 and 100000000 then
       raise exception 'Invalid Android modifier option payload' using errcode='22023';
-    end if;
-    if not exists(select 1 from public.android_menu_modifier_groups
-      where restaurant_id=p_restaurant_id and source_group_id=v_group_id) then
-      raise exception 'Android modifier group must arrive before its options' using errcode='23503';
     end if;
     insert into public.android_menu_modifier_options(
       restaurant_id,source_option_id,source_group_id,name,price_delta_paise,is_available,
