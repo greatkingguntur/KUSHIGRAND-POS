@@ -53,3 +53,9 @@ verify_jwt = false
 
 [functions.hospitality-kitchen-context]
 verify_jwt = false
+
+[functions.hospitality-room-service]
+verify_jwt = false
+
+[functions.hospitality-folio-transfer]
+verify_jwt = false
