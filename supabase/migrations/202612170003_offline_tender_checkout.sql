@@ -11,7 +11,7 @@ declare
  v_user uuid:=auth.uid(); v_order public.restaurant_orders%rowtype;
  v_subtotal bigint; v_discount integer; v_tax integer; v_total integer;
  v_paid bigint:=0; v_payment record; v_method text; v_amount integer; v_key text;
- v_taxable bigint;
+ v_taxable bigint; v_service integer;
 begin
  if v_user is null then raise exception 'Authentication required' using errcode='28000'; end if;
  if not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Billing access required' using errcode='42501'; end if;
@@ -30,7 +30,9 @@ begin
  if p_discount_paise is null or p_discount_paise<0 or p_discount_paise>v_subtotal then raise exception 'Invalid discount amount' using errcode='22023'; end if;
  if p_tax_mode not in ('none','cgst_sgst','igst') or p_tax_rate is null or p_tax_rate<0 or p_tax_rate>100 or (p_tax_mode='none' and p_tax_rate<>0) then raise exception 'Invalid tax configuration' using errcode='22023'; end if;
  v_discount:=p_discount_paise; v_taxable:=v_subtotal-v_discount;
- v_tax:=round(v_taxable*p_tax_rate/100.0)::integer; v_total:=(v_taxable+v_tax)::integer;
+ v_tax:=round(v_taxable*p_tax_rate/100.0)::integer;
+ v_service:=coalesce(v_order.service_charge_paise,0);
+ v_total:=(v_taxable+v_tax+v_service)::integer;
  if p_payments is null or jsonb_typeof(p_payments)<>'array' or jsonb_array_length(p_payments) not between 1 and 10 then raise exception 'Add one or more payment methods' using errcode='22023'; end if;
  for v_payment in select value from jsonb_array_elements(p_payments) loop
    v_method:=v_payment.value->>'method';
@@ -57,7 +59,7 @@ begin
    where id=v_order.table_id and restaurant_id=p_restaurant_id
      and not exists(select 1 from public.restaurant_orders o where o.restaurant_id=p_restaurant_id and o.table_id=v_order.table_id and o.id<>p_order_id and o.status not in ('completed','cancelled','voided'));
  end if;
- return jsonb_build_object('order_id',p_order_id,'status','completed','subtotal_paise',v_subtotal,'discount_paise',v_discount,'tax_paise',v_tax,'tax_mode',p_tax_mode,'tax_rate',p_tax_rate,'total_paise',v_total,'paid_paise',v_paid,'idempotent',false);
+ return jsonb_build_object('order_id',p_order_id,'status','completed','subtotal_paise',v_subtotal,'discount_paise',v_discount,'tax_paise',v_tax,'service_charge_paise',v_service,'tax_mode',p_tax_mode,'tax_rate',p_tax_rate,'total_paise',v_total,'paid_paise',v_paid,'idempotent',false);
 end; $$;
 revoke all on function public.complete_billing_checkout(uuid,uuid,integer,text,numeric,jsonb,text) from public,anon;
 grant execute on function public.complete_billing_checkout(uuid,uuid,integer,text,numeric,jsonb,text) to authenticated;
