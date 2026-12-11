@@ -52,7 +52,7 @@ Deno.serve(async (request: Request) => {
     const { data, error } = await admin.from("pos_devices")
       .select("id,display_name,app_role,platform,status,last_seen_at,created_at")
       .eq("restaurant_id", restaurantId).order("created_at", { ascending: false }).limit(100);
-    if (error) return reply(500, { error: "device_list_failed" });
+    if (error) { console.error("manage-device-credential list query failed", { code: error.code, message: error.message, details: error.details, hint: error.hint, restaurant_id: restaurantId }); return reply(500, { error: "device_list_failed", database_error: { code: error.code || null, message: error.message || "Unknown database error", details: error.details || null, hint: error.hint || null } }); }
     return reply(200, { devices: data ?? [] });
   }
 
