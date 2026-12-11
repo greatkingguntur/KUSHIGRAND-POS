@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(31);
+select plan(33);
 
 select has_table('public','restaurant_split_bills','Restaurant split bills are stored in the cloud');
 select has_table('public','restaurant_split_bill_items','Split bill item allocations are stored');
@@ -8,6 +8,7 @@ select has_table('public','restaurant_receipt_prints','Receipt print history is 
 select has_table('public','restaurant_cash_drawer_sessions','Restaurant cash drawer sessions exist');
 select has_table('public','restaurant_cash_drawer_movements','Restaurant cash movements exist');
 select has_table('public','restaurant_credit_notes','Restaurant credit notes exist');
+select has_column('public','payment_transactions','split_bill_id','Payments link to split bills');
 
 select has_function('public','apply_sync_canonical_entity',array['uuid','uuid','text','text','text','jsonb'],'Canonical sync writer accepts financial event types');
 select has_function('public','complete_billing_checkout',array['uuid','uuid','integer','text','numeric','jsonb','text'],'Checkout RPC remains available with service-charge-aware total');
@@ -39,6 +40,7 @@ select ok(has_function_privilege('authenticated','public.issue_restaurant_credit
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='restaurant_cash_drawer_one_open_per_restaurant'),'Only one open restaurant drawer per tenant');
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='restaurant_split_bills_order_idx'),'Split bills can be queried by order');
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='restaurant_credit_notes_order_idx'),'Credit notes can be queried by order');
+select ok(position('v_taxable+v_tax+v_service' in pg_get_functiondef('public.complete_billing_checkout(uuid,uuid,integer,text,numeric,jsonb,text)'::regprocedure))>0,'Checkout total includes the service charge');
 
 select * from finish();
 rollback;
