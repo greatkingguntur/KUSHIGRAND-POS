@@ -1,0 +1,21 @@
+-- PR5 payroll processing and approval workflow contract tests.
+begin;
+select plan(16);
+select has_table('public','payroll_processing_workflows','processing workflow table exists');
+select has_table('public','payroll_processing_history','processing history table exists');
+select ok(to_regclass('public.payroll_employee_salary_breakdown') is not null,'employee salary breakdown view exists');
+select ok(to_regprocedure('public.generate_monthly_payroll(uuid,date)') is not null,'monthly generation function exists');
+select ok(to_regprocedure('public.bulk_generate_monthly_payroll(uuid[],date)') is not null,'bulk generation function exists');
+select ok(to_regprocedure('public.submit_payroll_for_approval(uuid)') is not null,'submission function exists');
+select ok(to_regprocedure('public.review_payroll_run(uuid,boolean,text)') is not null,'review and approval function exists');
+select ok(to_regprocedure('public.lock_payroll_run(uuid)') is not null,'locking function exists');
+select ok(to_regprocedure('public.reopen_payroll_run(uuid,text)') is not null,'authorized reopening function exists');
+select ok((select relrowsecurity from pg_class where oid='public.payroll_processing_workflows'::regclass),'workflow RLS enabled');
+select ok((select relrowsecurity from pg_class where oid='public.payroll_processing_history'::regclass),'history RLS enabled');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='payroll_processing_workflows' and policyname='payroll_processing_workflows_read'),'workflow read policy exists');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='payroll_processing_history' and policyname='payroll_processing_history_read'),'history read policy exists');
+select ok(exists(select 1 from pg_constraint where conrelid='public.payroll_processing_workflows'::regclass and contype='c' and pg_get_constraintdef(oid) ilike '%locked%reopened%'),'workflow lifecycle is constrained');
+select ok(exists(select 1 from pg_constraint where conrelid='public.payroll_processing_history'::regclass and contype='f'),'history is tenant linked');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='payroll_processing_history_run_time'),'processing history is indexed');
+select * from finish();
+rollback;
