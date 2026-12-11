@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - "BalajiProduct/**"
+      - "supabase/migrations/202612310151_remove_ambiguous_hotel_food_order_rpc.sql"
       - "lib/main.dart"
       - "lib/data/auth_repository.dart"
       - "lib/services/cloud_owner_auth_service.dart"
