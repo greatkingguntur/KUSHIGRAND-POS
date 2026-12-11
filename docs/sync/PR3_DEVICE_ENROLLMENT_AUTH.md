@@ -26,3 +26,5 @@
 The app entry flow must present the eligible workspace list and pass the
 selected `restaurant_id` into session resolution. This PR adds the tested
 selection contract; the UI integration is tracked as the next PR3 slice.
+
+<!-- Main-branch CI refresh: auth, public pages, and Web POS verification. -->
