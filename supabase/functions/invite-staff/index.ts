@@ -88,6 +88,29 @@ Deno.serve(async (request: Request) => {
     if (error) return json(500, { error: "invitation_list_failed" });
     return json(200, { invitations: data ?? [] });
   }
+  if (body.action === "revoke") {
+    const invitationId = body.invitation_id;
+    if (typeof invitationId !== "string") return json(400, { error: "invalid_invitation_id" });
+    const { data, error } = await admin.from("restaurant_staff_invitations")
+      .update({ status: "revoked", updated_at: new Date().toISOString() })
+      .eq("id", invitationId).eq("restaurant_id", restaurantId).eq("status", "pending")
+      .select("id").maybeSingle();
+    if (error) return json(500, { error: "invitation_revoke_failed" });
+    if (!data) return json(409, { error: "invitation_not_pending" });
+    await admin.from("audit_events").insert({
+      restaurant_id: restaurantId, actor_user_id: auth.user.id,
+      action: "staff_invitation_revoked", entity_type: "restaurant_staff_invitation",
+      entity_id: invitationId, details: {},
+    });
+    return json(200, { revoked: true });
+  }
+
+    const { data, error } = await admin.from("restaurant_staff_invitations")
+      .select("id,email,role,status,expires_at,created_at").eq("restaurant_id", restaurantId)
+      .order("created_at", { ascending: false }).limit(50);
+    if (error) return json(500, { error: "invitation_list_failed" });
+    return json(200, { invitations: data ?? [] });
+  }
   if (!emailPattern.test(email) || email.length > 254 || typeof role !== "string" || !roles.has(role) ||
       !permissions || typeof permissions !== "object" || Array.isArray(permissions)) {
     return json(400, { error: "invalid_invitation_details" });
