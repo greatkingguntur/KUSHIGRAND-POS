@@ -76,6 +76,17 @@ create table if not exists public.kitchen_ticket_items (
   foreign key(restaurant_id,order_item_id)
     references public.restaurant_order_items(restaurant_id,id) on delete restrict
 );
+-- Backfill pre-PR5 Web KOT rows without changing historical order snapshots.
+insert into public.kitchen_ticket_items(
+  restaurant_id,sync_source_id,kitchen_ticket_id,order_item_id,quantity,status,updated_at
+)
+select kt.restaurant_id,md5('web-kot-item:'||oi.id::text),kt.id,oi.id,oi.quantity,
+  case oi.status when 'pending' then 'queued' else oi.status end,oi.updated_at
+from public.kitchen_tickets kt
+join public.restaurant_order_items oi
+  on oi.restaurant_id=kt.restaurant_id and oi.order_id=kt.order_id
+on conflict(restaurant_id,sync_source_id) do nothing;
+
 create index if not exists kitchen_ticket_items_ticket_idx
   on public.kitchen_ticket_items(restaurant_id,kitchen_ticket_id,status);
 
@@ -559,6 +570,9 @@ begin
     where ki.restaurant_id=new.restaurant_id and ki.order_item_id=new.id
   loop
     v_status:=case new.status when 'pending' then 'queued' else new.status end;
+    update public.kitchen_ticket_items
+       set status=v_status,updated_at=new.updated_at
+     where restaurant_id=new.restaurant_id and order_item_id=new.id;
     v_kind:=case when v_status='cancelled' then 'kot_item_cancelled' else 'kot_item_status' end;
     v_id:=v_ticket.sync_source_id;
     insert into public.cloud_change_events(
