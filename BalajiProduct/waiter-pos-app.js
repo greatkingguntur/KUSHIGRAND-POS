@@ -74,10 +74,13 @@ function renderWaiterFloorPlan(){
    if(!moved)return;
    const left=Math.max(0,Math.min(canvas.clientWidth-button.offsetWidth,parseFloat(button.style.left)||0));
    const top=Math.max(0,Math.min(canvas.clientHeight-button.offsetHeight,parseFloat(button.style.top)||0));
-   const {error}=await client.from("dining_tables").update({position_x:left,position_y:top,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("id",button.dataset.floorTable);
+   const {data:saved,error}=await client.from("dining_tables").update({position_x:left,position_y:top,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("id",button.dataset.floorTable).select("id,position_x,position_y").maybeSingle();
    if(error){msg(error.message||"Could not save table position.",true);await refresh();return;}
+   // Supabase UPDATE can return no error but affect zero rows when RLS filters the row.
+   // Never report success or keep the optimistic position unless the database confirms the update.
+   if(!saved){msg("Table position was not saved. Check your owner/manager access and dining-table update permission.",true);await refresh();return;}
    const table=tables.find(x=>x.id===button.dataset.floorTable);
-   if(table){table.position_x=left;table.position_y=top;}
+   if(table){table.position_x=saved.position_x;table.position_y=saved.position_y;}
    msg((table?.name||"Table")+" position saved.");
   };
   button.onpointerup=finishDrag;
