@@ -155,3 +155,64 @@ header .brand > .brand-text::after { content: none; }
     line-height: 12px;
   }
 }
+
+
+/* Funtastik Hotel POS: final light-control overrides.
+   brand.css is loaded after each Hotel page's inline theme, so these rules
+   intentionally win over the legacy dark component declarations. */
+body:not(.public-home) .hotel-app :is(button, .btn, input[type="button"], input[type="submit"], [role="button"], [role="tab"]) {
+  color: #26364c !important;
+  background: #edf3fc !important;
+  background-image: none !important;
+  border: 1px solid #d8e2f0 !important;
+  box-shadow: 0 2px 7px rgba(36,50,71,.06) !important;
+  text-shadow: none !important;
+  opacity: 1 !important;
+}
+body:not(.public-home) .hotel-app :is(button, .btn, [role="button"], [role="tab"]):hover {
+  color: #204f91 !important;
+  background: #e3edfc !important;
+}
+body:not(.public-home) .hotel-app :is(button.primary, .btn.primary, .btn-primary, [role="tab"][aria-selected="true"], [role="tab"].active) {
+  color: #ffffff !important;
+  background: #3977d5 !important;
+  background-image: none !important;
+  border-color: #3977d5 !important;
+}
+body:not(.public-home) .hotel-app :is(button:disabled, .btn:disabled) {
+  color: #7c899a !important;
+  background: #eef1f6 !important;
+}
+body:not(.public-home) .hotel-app :is(.hotel-sidebar, .hotel-side-foot, .metric, .room-panel, .side-panel, .room-card, .empty-note, #hotelNotice) {
+  color: #26364c !important;
+  background: #ffffff !important;
+  background-image: none !important;
+  border-color: #e1e7f0 !important;
+  text-shadow: none !important;
+}
+body:not(.public-home) .hotel-app :is(.hotel-brand strong, .property-select strong, .page-heading h1, .room-panel-head h2, .side-panel h3, .floor-title, .metric strong, .room-number, .side-row, .side-row b) {
+  color: #26364c !important;
+}
+body:not(.public-home) .hotel-app :is(.hotel-brand small, .property-select small, .page-heading p, .hotel-side-foot, .metric-top, .metric small, .room-type, .room-meta, .legend, .notice, .empty-note) {
+  color: #68778d !important;
+}
+body:not(.public-home) .hotel-app .hotel-nav a {
+  color: #35445a !important;
+  background: #ffffff !important;
+  border-color: #e7ecf3 !important;
+}
+body:not(.public-home) .hotel-app .hotel-nav a.active {
+  color: #2459a8 !important;
+  background: #e8f0ff !important;
+  border-color: #c8d9fa !important;
+}
+body:not(.public-home) .hotel-app .hotel-nav a:hover {
+  color: #2459a8 !important;
+  background: #f0f5ff !important;
+}
+body:not(.public-home) .hotel-app .room-card .room-state {
+  color: var(--room-color) !important;
+}
+body:not(.public-home) .hotel-app .room-card .room-guest {
+  color: #526278 !important;
+}
