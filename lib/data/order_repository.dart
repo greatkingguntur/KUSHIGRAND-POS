@@ -588,7 +588,9 @@ class OrderRepository {
       }
       final payload = jsonEncode({
         'id': orderId, 'order_number': orderNumber, 'order_type': orderType,
-        'table_id': tableId, 'subtotal_paise': subtotal, 'discount_paise': discountPaise,
+        'table_id': tableId, 'customer_name': customerName?.trim(),
+        'customer_phone': customerPhone?.trim(), 'notes': notes?.trim(),
+        'subtotal_paise': subtotal, 'discount_paise': discountPaise,
         'service_charge_paise': serviceChargePaise, 'tax_paise': adjustedTax,
         'cgst_paise': cgst, 'sgst_paise': sgst, 'igst_paise': igst,
         'gst_rate_basis_points': gstRate, 'gst_treatment': gstTreatment,
