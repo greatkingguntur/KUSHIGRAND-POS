@@ -33,6 +33,12 @@
         <p class="notice" data-message hidden role="status" aria-live="polite"></p>
         <button type="submit">Send invitation</button>
       </form>
+      <section class="panel" data-staff-management aria-labelledby="staff-management-title">
+        <h2 id="staff-management-title">Current staff</h2>
+        <p class="intro">Deactivate staff temporarily or permanently remove their access to this restaurant. Their Google account and historical records are retained.</p>
+        <p class="notice" data-staff-list-message hidden role="status" aria-live="polite"></p>
+        <div data-staff-list><p class="hint">Select a restaurant to load staff.</p></div>
+      </section>
       <p class="back"><a href="setup-restaurant.html">Back to restaurant setup</a> · <a href="login.html">Log out and sign in</a></p>
     </section>
     <footer><a href="mailto:support@funtastikpos.co.in">support@funtastikpos.co.in</a></footer>
@@ -40,5 +46,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
   <script src="staff-invitations.js"></script>
+  <script src="staff-membership-management.js"></script>
 </body>
 </html>
