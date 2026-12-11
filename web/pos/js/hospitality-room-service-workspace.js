@@ -6,10 +6,11 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 export async function mountHospitalityRoomServiceEntry({client,restaurant}){
  if(!client||!uuid.test(String(restaurant?.id||"")))throw new Error("Room Service requires an authenticated restaurant.");
  if(!["owner","manager"].includes(restaurant.role))return()=>{};
- const master=document.querySelector("#masterWorkspace"),grid=master?.querySelector(".workspace-grid");
- if(!grid)throw new Error("Master POS workspace is unavailable.");
- const tile=node("div",undefined,"workspace"),open=node("button","Open Room Service","secondary");open.type="button";open.style.width="100%";tile.append(node("strong","Hospitality · Room Service"),node("span","Send room orders to Kitchen POS and post charges to guest folios."),open);grid.append(tile);
- const section=node("section");section.id="hospitalityRoomServiceWorkspace";section.className="card hidden";
+ const master=document.querySelector('[data-pos-workspace="master"]'),content=master?.querySelector("[data-workspace-content]"),grid=master?.querySelector(".master-operations-grid");
+ if(!master||!content||!grid)throw new Error("Master POS workspace layout is unavailable.");
+ const hero=master.querySelector(".hero"),features=master.querySelector('.grid[aria-label="Master POS features"]');
+ const tile=node("article",undefined,"card"),open=node("button","Open Room Service","btn");open.type="button";open.style.width="100%";tile.append(node("h2","Hospitality · Room Service"),node("p","Create room orders, send KOTs to Kitchen POS and post charges to guest folios."),open);grid.append(tile);
+ const section=node("section");section.id="hospitalityRoomServiceWorkspace";section.className="card";section.hidden=true;section.style.marginTop="22px";master.append(section);
  const header=node("div",undefined,"row between"),heading=node("div");heading.append(node("div","HOSPITALITY MANAGEMENT","eyebrow"),node("h1",restaurant.name+" · Room Service"),node("p","Select an occupied room, build an order from the existing menu and send a KOT to the kitchen."));const back=node("button","Back to Master POS","secondary");back.type="button";header.append(heading,back);section.append(header);
  const notice=node("div","Loading active stays and menu…","notice");notice.setAttribute("aria-live","polite");section.append(notice);
  const setNotice=(s,c="notice")=>{notice.className=c;notice.textContent=s;};
@@ -33,8 +34,9 @@ export async function mountHospitalityRoomServiceEntry({client,restaurant}){
  transferButton.addEventListener("click",async()=>{if(state.busy)return;const orderId=orderIdInput.value.trim();if(!uuid.test(orderId)){setNotice("Enter a valid restaurant order ID.","error");return;}if(!folioSelect.value){setNotice("Select an active guest stay first.","error");return;}state.busy=true;transferButton.disabled=true;try{await transfer(orderId,folioSelect.value);orderIdInput.value="";await loadFolio();setNotice("Restaurant order successfully posted to the selected guest folio.","success");}catch(e){setNotice(e.message||"Unable to transfer restaurant order.","error");}finally{state.busy=false;transferButton.disabled=false;}});
  form.addEventListener("submit",async e=>{e.preventDefault();if(state.busy)return;if(!stay.value){setNotice("Select an occupied room with an active stay.","error");return;}const items=state.items.filter(x=>Number(x._qty?.value)>0).map(x=>({menu_item_id:x.id,quantity:Number(x._qty.value),option_ids:(x._optionInputs||[]).filter(c=>c.checked).map(c=>c.value),special_instructions:x._instruction?.value||""}));if(!items.length){setNotice("Add at least one menu item.","error");return;}if(items.some(x=>!Number.isInteger(x.quantity)||x.quantity<1||x.quantity>100)){setNotice("Item quantities must be between 1 and 100.","error");return;}state.busy=true;submit.disabled=true;try{const result=await invoke("create",{stay_id:stay.value,items,notes:notes.value});for(const x of state.items){x._qty.value="0";if(x._instruction)x._instruction.value="";for(const c of x._optionInputs||[])c.checked=false;}notes.value="";await loadFolio();await loadHistory();setNotice("Room-service order sent to Kitchen POS. Order ID: "+result.order_id,"success");}catch(err){setNotice(err.message||"Unable to submit room-service order.","error");}finally{state.busy=false;submit.disabled=false;}});
  historyRefresh.addEventListener("click",()=>{void loadHistory().catch(err=>setNotice(err.message||"Unable to refresh order history.","error"));});
- const showRoomService=()=>{master.classList.add("hidden");section.classList.remove("hidden");void load();};
+ const showRoomService=()=>{content.hidden=true;if(hero)hero.hidden=true;if(features)features.hidden=true;section.hidden=false;void load();};
+ const hideRoomService=()=>{section.hidden=true;content.hidden=false;if(hero)hero.hidden=false;if(features)features.hidden=false;};
  open.addEventListener("click",showRoomService);
- if(requestedRoomNumber)showRoomService();back.addEventListener("click",()=>{section.classList.add("hidden");master.classList.remove("hidden");});
+ if(requestedRoomNumber)showRoomService();back.addEventListener("click",hideRoomService);
  return()=>{state.disposed=true;tile.remove();section.remove();};
 }
