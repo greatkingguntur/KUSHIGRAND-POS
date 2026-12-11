@@ -1203,12 +1203,6 @@ class SyncInboxProcessor {
     final updated = _modifierTimestamp(payload['updated_at'], now);
     final selectionMax = max;
     if (existing.isEmpty) {
-      final duplicate = await txn.query('menu_modifier_groups', columns: ['id'],
-        where: 'name = ? COLLATE NOCASE AND modifier_type = ? AND id != ?',
-        whereArgs: [name.trim(), type, id], limit: 1);
-      if (duplicate.isNotEmpty) {
-        throw StateError('Modifier group name conflicts with an existing local group.');
-      }
       await txn.insert('menu_modifier_groups', {
         'id': id, 'name': name.trim(), 'modifier_type': type,
         'selection_min': min, 'selection_max': selectionMax,
