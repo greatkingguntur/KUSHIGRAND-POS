@@ -205,10 +205,10 @@ create trigger payroll_sync_web_pos_attendance
 -- SECURITY DEFINER lookup avoids the employee-profile RLS policy blocking self-service checks.
 create or replace function public.is_own_payroll_profile(p_restaurant_id uuid,p_profile_id uuid)
 returns boolean language sql stable security definer set search_path=''
-as $
+as $payroll$
  select exists(select 1 from public.payroll_employee_salary_profiles p
   where p.restaurant_id=p_restaurant_id and p.id=p_profile_id and p.auth_user_id=(select auth.uid()));
-$;
+$payroll$;
 revoke all on function public.is_own_payroll_profile(uuid,uuid) from public,anon;
 grant execute on function public.is_own_payroll_profile(uuid,uuid) to authenticated,service_role;
 
