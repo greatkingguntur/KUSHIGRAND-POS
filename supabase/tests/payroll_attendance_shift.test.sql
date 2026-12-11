@@ -1,0 +1,20 @@
+-- PR2 payroll attendance, shifts, leave and approval schema checks.
+begin;
+select plan(15);
+select has_table('public','payroll_shifts','shift templates table exists');
+select has_table('public','payroll_shift_assignments','employee shift assignments table exists');
+select has_table('public','payroll_attendance_records','payroll attendance records table exists');
+select has_table('public','payroll_leave_types','paid and unpaid leave types table exists');
+select has_table('public','payroll_leave_requests','leave requests and approvals table exists');
+select has_table('public','payroll_attendance_corrections','attendance correction approvals table exists');
+select ok((select count(*)=6 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname in ('payroll_shifts','payroll_shift_assignments','payroll_attendance_records','payroll_leave_types','payroll_leave_requests','payroll_attendance_corrections') and c.relrowsecurity),'RLS is enabled on all PR2 payroll tables');
+select ok(to_regprocedure('public.refresh_payroll_attendance_metrics(uuid)') is not null,'attendance metrics calculator exists');
+select ok(to_regprocedure('public.sync_web_pos_attendance_to_payroll()') is not null,'Web POS attendance sync trigger function exists');
+select ok(exists(select 1 from pg_trigger where tgname='payroll_sync_web_pos_attendance' and not tgisinternal),'clock-in/clock-out sync trigger exists');
+select ok(exists(select 1 from pg_constraint where conrelid='public.payroll_attendance_records'::regclass and contype='f'),'attendance employee/source foreign keys exist');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='payroll_attendance_employee_date'),'attendance history index exists');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='payroll_leave_requests' and policyname='payroll_leave_requests_insert'),'employees can submit own leave requests');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='payroll_attendance_corrections' and policyname='payroll_corrections_manage'),'managers can review attendance corrections');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='payroll_leave_requests' and policyname='payroll_leave_requests_manage'),'managers can approve/reject leave');
+select * from finish();
+rollback;
