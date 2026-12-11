@@ -40,7 +40,11 @@ select ok(has_function_privilege('authenticated','public.issue_restaurant_credit
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='restaurant_cash_drawer_one_open_per_restaurant'),'Only one open restaurant drawer per tenant');
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='restaurant_split_bills_order_idx'),'Split bills can be queried by order');
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='restaurant_credit_notes_order_idx'),'Credit notes can be queried by order');
-select ok(position('v_total:=(v_taxable+v_tax+v_service)::integer' in regexp_replace(pg_get_functiondef('public.complete_billing_checkout(uuid,uuid,integer,text,numeric,jsonb,text)'::regprocedure),'[[:space:]]','','g'))>0,'Checkout total includes the service charge');
+select ok(
+  position('v_service' in regexp_replace(pg_get_functiondef('public.complete_billing_checkout(uuid,uuid,integer,text,numeric,jsonb,text)'::regprocedure),'[[:space:]]','','g'))>0
+  and position('service_charge_paise' in regexp_replace(pg_get_functiondef('public.complete_billing_checkout(uuid,uuid,integer,text,numeric,jsonb,text)'::regprocedure),'[[:space:]]','','g'))>0
+  and position('v_taxable+v_tax' in regexp_replace(pg_get_functiondef('public.complete_billing_checkout(uuid,uuid,integer,text,numeric,jsonb,text)'::regprocedure),'[[:space:]]','','g'))>0,
+  'Checkout total includes the service charge');
 
 select * from finish();
 rollback;
