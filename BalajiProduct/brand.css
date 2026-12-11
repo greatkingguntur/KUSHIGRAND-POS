@@ -348,3 +348,114 @@ body:not(.public-home) .hotel-app :is(.metric-icon, .avatar) { font-weight:900 !
   .hotel-app .room-grid .room-card {min-height:108px !important}
   .hotel-app .room-grid .room-card .room-state {font-size:16px !important}
 }
+
+
+/* Funtastik Restaurant POS: align authenticated restaurant workspaces with
+   the Hotel POS light palette without changing their application structure. */
+body.restaurant-app {
+  color-scheme: light !important;
+  --bg: #f4f7fc;
+  --panel: #ffffff;
+  --text: #26364c;
+  --muted: #68778d;
+  --accent: #3977d5;
+  --line: #dfe6f0;
+  background: #f4f7fc !important;
+  color: #26364c !important;
+}
+body.restaurant-app :is(main, .wrap, .dashboard-shell, .workspace, .content, .page) {
+  color: #26364c;
+}
+body.restaurant-app :is(header, footer, nav, .topbar, .dash-header) {
+  color: #26364c !important;
+  border-color: #dfe6f0 !important;
+}
+body.restaurant-app :is(a, nav a, footer a) {
+  color: #326fc5;
+}
+body.restaurant-app :is(.panel, .card, .workspace-tile, .metric, .section,
+  .order-card, .line, .payment-row, .ticket, .queue, .totals, .settings-card,
+  .module-card, .summary-card, .table-card, .order-panel, .menu-panel,
+  .empty, .empty-state, .notice, [class*="card"], [class*="panel"]) {
+  color: #26364c !important;
+  background: #ffffff !important;
+  background-image: none !important;
+  border-color: #e1e7f0 !important;
+  box-shadow: 0 3px 12px rgba(36,50,71,.055) !important;
+  text-shadow: none !important;
+}
+body.restaurant-app :is(h1,h2,h3,h4,h5,strong,b,label,.title,.heading,.metric-value) {
+  color: #26364c !important;
+}
+body.restaurant-app :is(p,small,.muted,.lead,.eyebrow,.description,.hint,.subtle,
+  .metric-label,.helper,.meta,.timestamp) {
+  color: #68778d !important;
+}
+body.restaurant-app :is(button, .btn, input[type="button"], input[type="submit"],
+  [role="button"], [role="tab"], select) {
+  color: #26364c !important;
+  background: #edf3fc !important;
+  background-image: none !important;
+  border: 1px solid #d8e2f0 !important;
+  box-shadow: 0 2px 7px rgba(36,50,71,.06) !important;
+  text-shadow: none !important;
+}
+body.restaurant-app :is(button, .btn, [role="button"], [role="tab"]):hover {
+  color: #2459a8 !important;
+  background: #e3edfc !important;
+}
+body.restaurant-app :is(button.primary, .btn.primary, .btn-primary,
+  button[type="submit"], input[type="submit"], [role="tab"][aria-selected="true"],
+  [role="tab"].active, .active > .btn) {
+  color: #ffffff !important;
+  background: #3977d5 !important;
+  border-color: #3977d5 !important;
+}
+body.restaurant-app :is(input:not([type="checkbox"]):not([type="radio"]),
+  textarea, select) {
+  color: #26364c !important;
+  background: #ffffff !important;
+  border-color: #d5deea !important;
+  accent-color: #3977d5;
+}
+body.restaurant-app input::placeholder,
+body.restaurant-app textarea::placeholder {
+  color: #8a97a9 !important;
+}
+body.restaurant-app :is(button:disabled, .btn:disabled) {
+  color: #8995a5 !important;
+  background: #eef1f6 !important;
+  border-color: #e0e5ed !important;
+}
+body.restaurant-app :is(.selected, .active, [aria-selected="true"]) {
+  border-color: #a9c5f2;
+}
+body.restaurant-app :is(.order-card.selected, .table-card.selected,
+  .workspace-tile:focus-visible) {
+  background: #e8f0ff !important;
+  border-color: #9bbcf0 !important;
+}
+body.restaurant-app :is(.status, .badge, .pill, [class*="status-"]) {
+  text-shadow: none !important;
+}
+body.restaurant-app :is(.success, .ready, .available, .paid, .completed) {
+  color: #21845f;
+}
+body.restaurant-app :is(.warning, .pending, .preparing) {
+  color: #a66a16;
+}
+body.restaurant-app :is(.danger, .cancelled, .error, .overdue) {
+  color: #c34f61;
+}
+body.restaurant-app :is(.order-card, .line, .payment-row) {
+  background: #f8faff !important;
+}
+body.restaurant-app :is(table, th, td) {
+  color: #34445a;
+  border-color: #e1e7f0 !important;
+}
+body.restaurant-app :is(th) { background: #edf3fc !important; }
+body.restaurant-app :is(tr:nth-child(even) td) { background: #f8faff; }
+@media (max-width: 640px) {
+  body.restaurant-app { background: #f4f7fc !important; }
+}
