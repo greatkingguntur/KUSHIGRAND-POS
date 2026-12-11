@@ -90,6 +90,16 @@ on conflict(restaurant_id,sync_source_id) do nothing;
 create index if not exists kitchen_ticket_items_ticket_idx
   on public.kitchen_ticket_items(restaurant_id,kitchen_ticket_id,status);
 
+do $pr5pub$
+begin
+  if exists(select 1 from pg_publication where pubname='supabase_realtime')
+     and not exists(select 1 from pg_publication_tables
+       where pubname='supabase_realtime' and schemaname='public' and tablename='kitchen_ticket_items') then
+    alter publication supabase_realtime add table public.kitchen_ticket_items;
+  end if;
+end
+$pr5pub$;
+
 alter table public.kitchen_ticket_items enable row level security;
 revoke all on public.kitchen_ticket_items from anon;
 grant select,insert,update,delete on public.kitchen_ticket_items to authenticated;
