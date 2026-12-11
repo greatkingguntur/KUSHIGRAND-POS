@@ -210,3 +210,106 @@ body:not(.public-home) :is(.hotel-card,.hotel-widget,.hotel-stat-card,.hotel-sum
 body:not(.public-home) :is(.hotel-card,.hotel-widget,.hotel-stat-card,.hotel-summary-card,.hotel-insight-card,.hotel-empty-card,.hotel-panel,.hotel-metric,.hotel-kpi,.hotel-dashboard-card,.hotel-activity-card) :is(.muted,.hint,small) {
   color: #68778d !important;
 }
+
+
+/* Hotel dashboard uses page-local dark component rules; override those explicitly. */
+body:not(.public-home) .hotel-sidebar,
+body:not(.public-home) .hotel-side-foot {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #35445a !important;
+  border-color: #e1e7f0 !important;
+}
+body:not(.public-home) .hotel-brand strong,
+body:not(.public-home) .property-select strong,
+body:not(.public-home) .page-heading h1,
+body:not(.public-home) .room-panel-head h2,
+body:not(.public-home) .side-panel h3,
+body:not(.public-home) .floor-title {
+  color: #243247 !important;
+}
+body:not(.public-home) .hotel-brand small,
+body:not(.public-home) .property-select small,
+body:not(.public-home) .page-heading p,
+body:not(.public-home) .hotel-side-foot,
+body:not(.public-home) .notice,
+body:not(.public-home) .metric-top,
+body:not(.public-home) .metric small,
+body:not(.public-home) .room-type,
+body:not(.public-home) .room-meta,
+body:not(.public-home) .legend {
+  color: #68778d !important;
+}
+body:not(.public-home) .hotel-nav a {
+  color: #35445a !important;
+  background: #ffffff !important;
+  border-color: #e7ecf3 !important;
+}
+body:not(.public-home) .hotel-nav a.active {
+  color: #2459a8 !important;
+  background: #e8f0ff !important;
+  border-color: #c8d9fa !important;
+}
+body:not(.public-home) .hotel-nav a:hover {
+  color: #2459a8 !important;
+  background: #f0f5ff !important;
+}
+body:not(.public-home) .pill,
+body:not(.public-home) .room-filters select {
+  color: #35445a !important;
+  background: #f7f9fc !important;
+  border-color: #dfe6ef !important;
+}
+body:not(.public-home) .metric,
+body:not(.public-home) .room-panel,
+body:not(.public-home) .side-panel {
+  color: #243247 !important;
+  background: #ffffff !important;
+  background-image: none !important;
+  border: 1px solid #e1e7f0 !important;
+  box-shadow: 0 3px 16px rgba(36,50,71,.055) !important;
+}
+body:not(.public-home) .metric strong,
+body:not(.public-home) .room-number,
+body:not(.public-home) .side-row,
+body:not(.public-home) .side-row b {
+  color: #243247 !important;
+}
+body:not(.public-home) .room-card,
+body:not(.public-home) .room-card.available,
+body:not(.public-home) .room-card.occupied,
+body:not(.public-home) .room-card.reserved,
+body:not(.public-home) .room-card.cleaning,
+body:not(.public-home) .room-card.maintenance,
+body:not(.public-home) .room-card.blocked {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #243247 !important;
+  border-color: #e1e7f0 !important;
+  box-shadow: 0 2px 8px rgba(36,50,71,.045) !important;
+}
+body:not(.public-home) .room-card.available { --room-color: #24a77b !important; }
+body:not(.public-home) .room-card.occupied { --room-color: #3977d5 !important; }
+body:not(.public-home) .room-card.reserved { --room-color: #9064cb !important; }
+body:not(.public-home) .room-card.cleaning { --room-color: #c18a2b !important; }
+body:not(.public-home) .room-card.maintenance { --room-color: #c24d5c !important; }
+body:not(.public-home) .room-card.blocked { --room-color: #788596 !important; }
+body:not(.public-home) .room-card .room-state { color: var(--room-color) !important; }
+body:not(.public-home) .room-card .room-guest { color: #526278 !important; }
+body:not(.public-home) .empty-note {
+  color: #586980 !important;
+  background: #f7f9fc !important;
+  border-color: #dfe6ef !important;
+}
+body:not(.public-home) #hotelNotice {
+  color: #586980 !important;
+  background: #f7f9fc !important;
+  border-color: #dfe6ef !important;
+}
+body:not(.public-home) .side-row {
+  border-color: #e8edf4 !important;
+}
+body:not(.public-home) .metric-icon {
+  background: #eef4ff !important;
+  border-color: #dce8fa !important;
+}
