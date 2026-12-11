@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "BalajiProduct/**"
+      - "lib/services/cloud_restaurant_membership.dart"
+      - "test/services/cloud_restaurant_membership_test.dart"
+      - "docs/sync/PR3_DEVICE_ENROLLMENT_AUTH.md"
       - ".github/workflows/website-auth-payment-e2e.yml"
   push:
     branches: [main]
