@@ -2249,11 +2249,6 @@ class SyncInboxProcessor {
           'is_active': 0, 'updated_at_utc_ms': now,
         }, where: 'id = ?', whereArgs: [entityId]);
         break;
-      case 'menu_item':
-        await txn.update('menu_items', {
-          'is_available': 0, 'updated_at_utc_ms': now,
-        }, where: 'id = ?', whereArgs: [entityId]);
-        break;
       case 'menu_item_kitchen_station':
         await txn.delete('menu_item_kitchen_stations',
           where: 'menu_item_id = ?', whereArgs: [entityId]);
