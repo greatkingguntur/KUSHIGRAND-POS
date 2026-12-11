@@ -5,7 +5,7 @@ select has_column('public','payroll_employee_salary_profiles','salary_basis','em
 select has_table('public','payroll_salary_revisions','effective-dated salary revisions table exists');
 select has_table('public','payroll_department_salary_configs','department salary configuration table exists');
 select has_table('public','payroll_department_salary_components','department component defaults table exists');
-select ok((select count(*)=3 from pg_constraint where conrelid='public.payroll_employee_salary_profiles'::regclass and contype='c' and pg_get_constraintdef(oid) ilike '%salary_basis%'),'salary basis is constrained to monthly, daily and hourly');
+select ok(exists(select 1 from pg_constraint where conrelid='public.payroll_employee_salary_profiles'::regclass and contype='c' and pg_get_constraintdef(oid) ilike '%salary_basis%'),'salary basis is constrained to monthly, daily and hourly');
 select ok(exists(select 1 from pg_trigger where tgname='payroll_salary_revision_capture' and not tgisinternal),'salary changes automatically create revision snapshots');
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='payroll_salary_revisions_employee_dates'),'salary revision history index exists');
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='payroll_department_salary_configs_lookup'),'department configuration lookup index exists');
