@@ -32,7 +32,7 @@ select ok(
 );
 select ok(
  position('lpad(p_entity_id,32,''0'')' in regexp_replace(lower(pg_get_functiondef(
-  'public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure
+  'public.apply_sync_canonical_entity_pr4_base(uuid,uuid,text,text,text,jsonb)'::regprocedure
  )), '\s+', '', 'g'))>0,
  'legacy Android 29-character menu IDs map deterministically to UUIDs'
 );
