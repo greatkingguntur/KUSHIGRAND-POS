@@ -202,6 +202,16 @@ create trigger payroll_sync_web_pos_attendance
  after insert or update of clock_in,clock_out,clock_in_note,clock_out_note
  on public.web_pos_attendance for each row execute function public.sync_web_pos_attendance_to_payroll();
 
+-- SECURITY DEFINER lookup avoids the employee-profile RLS policy blocking self-service checks.
+create or replace function public.is_own_payroll_profile(p_restaurant_id uuid,p_profile_id uuid)
+returns boolean language sql stable security definer set search_path=''
+as $
+ select exists(select 1 from public.payroll_employee_salary_profiles p
+  where p.restaurant_id=p_restaurant_id and p.id=p_profile_id and p.auth_user_id=(select auth.uid()));
+$;
+revoke all on function public.is_own_payroll_profile(uuid,uuid) from public,anon;
+grant execute on function public.is_own_payroll_profile(uuid,uuid) to authenticated,service_role;
+
 -- Employees can request leave/corrections for their own linked profile; only payroll managers approve.
 alter table public.payroll_shifts enable row level security;
 alter table public.payroll_shift_assignments enable row level security;
@@ -216,22 +226,22 @@ create policy payroll_shift_assignments_read on public.payroll_shift_assignments
 create policy payroll_shift_assignments_manage on public.payroll_shift_assignments for all to authenticated using(public.can_manage_payroll(restaurant_id)) with check(public.can_manage_payroll(restaurant_id) and created_by=(select auth.uid()));
 
 create policy payroll_attendance_read on public.payroll_attendance_records for select to authenticated
- using(public.can_manage_payroll(restaurant_id) or exists(select 1 from public.payroll_employee_salary_profiles p where p.restaurant_id=payroll_attendance_records.restaurant_id and p.id=payroll_attendance_records.employee_salary_profile_id and p.auth_user_id=(select auth.uid())));
+ using(public.can_manage_payroll(restaurant_id) or public.is_own_payroll_profile(restaurant_id,employee_salary_profile_id));
 create policy payroll_attendance_manage on public.payroll_attendance_records for all to authenticated
  using(public.can_manage_payroll(restaurant_id)) with check(public.can_manage_payroll(restaurant_id));
 
 create policy payroll_leave_types_read on public.payroll_leave_types for select to authenticated using(public.can_manage_payroll(restaurant_id));
 create policy payroll_leave_types_manage on public.payroll_leave_types for all to authenticated using(public.can_manage_payroll(restaurant_id)) with check(public.can_manage_payroll(restaurant_id) and created_by=(select auth.uid()));
 create policy payroll_leave_requests_read on public.payroll_leave_requests for select to authenticated
- using(public.can_manage_payroll(restaurant_id) or exists(select 1 from public.payroll_employee_salary_profiles p where p.restaurant_id=payroll_leave_requests.restaurant_id and p.id=payroll_leave_requests.employee_salary_profile_id and p.auth_user_id=(select auth.uid())));
+ using(public.can_manage_payroll(restaurant_id) or public.is_own_payroll_profile(restaurant_id,employee_salary_profile_id));
 create policy payroll_leave_requests_insert on public.payroll_leave_requests for insert to authenticated
  with check(status='pending' and requested_by=(select auth.uid()) and exists(select 1 from public.payroll_employee_salary_profiles p where p.restaurant_id=payroll_leave_requests.restaurant_id and p.id=payroll_leave_requests.employee_salary_profile_id and p.auth_user_id=(select auth.uid())) and exists(select 1 from public.payroll_leave_types t where t.restaurant_id=payroll_leave_requests.restaurant_id and t.id=payroll_leave_requests.leave_type_id and t.is_active and t.is_paid=payroll_leave_requests.is_paid));
 create policy payroll_leave_requests_manage on public.payroll_leave_requests for update to authenticated
  using(public.can_manage_payroll(restaurant_id)) with check(public.can_manage_payroll(restaurant_id) and reviewed_by=(select auth.uid()) and reviewed_at is not null and status in ('approved','rejected'));
 create policy payroll_corrections_read on public.payroll_attendance_corrections for select to authenticated
- using(public.can_manage_payroll(restaurant_id) or exists(select 1 from public.payroll_attendance_records a join public.payroll_employee_salary_profiles p on p.restaurant_id=a.restaurant_id and p.id=a.employee_salary_profile_id where a.restaurant_id=payroll_attendance_corrections.restaurant_id and a.id=payroll_attendance_corrections.attendance_record_id and p.auth_user_id=(select auth.uid())));
+ using(public.can_manage_payroll(restaurant_id) or exists(select 1 from public.payroll_attendance_records a where a.restaurant_id=payroll_attendance_corrections.restaurant_id and a.id=payroll_attendance_corrections.attendance_record_id and public.is_own_payroll_profile(a.restaurant_id,a.employee_salary_profile_id)));
 create policy payroll_corrections_insert on public.payroll_attendance_corrections for insert to authenticated
- with check(status='pending' and requested_by=(select auth.uid()) and exists(select 1 from public.payroll_attendance_records a join public.payroll_employee_salary_profiles p on p.restaurant_id=a.restaurant_id and p.id=a.employee_salary_profile_id where a.restaurant_id=payroll_attendance_corrections.restaurant_id and a.id=payroll_attendance_corrections.attendance_record_id and p.auth_user_id=(select auth.uid())));
+ with check(status='pending' and requested_by=(select auth.uid()) and exists(select 1 from public.payroll_attendance_records a where a.restaurant_id=payroll_attendance_corrections.restaurant_id and a.id=payroll_attendance_corrections.attendance_record_id and public.is_own_payroll_profile(a.restaurant_id,a.employee_salary_profile_id)));
 create policy payroll_corrections_manage on public.payroll_attendance_corrections for update to authenticated
  using(public.can_manage_payroll(restaurant_id)) with check(public.can_manage_payroll(restaurant_id) and reviewed_by=(select auth.uid()) and reviewed_at is not null and status in ('approved','rejected'));
 
