@@ -51,7 +51,7 @@ class SyncQueueRepository {
       final rows = await txn.query(
         'sync_queue',
         where: "((status = 'pending' AND (next_attempt_utc_ms IS NULL OR next_attempt_utc_ms <= ?)) "
-            "OR (status = 'in_progress' AND next_attempt_utc_ms <= ?))" + exclusion,
+            "OR (status = 'in_progress' AND next_attempt_utc_ms <= ?))$exclusion",
         whereArgs: [now, now, ...excludeEntityTypes],
         orderBy: 'created_at_utc_ms ASC, id ASC',
         limit: limit,
