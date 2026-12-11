@@ -27,7 +27,18 @@ export async function mountHospitalityRoomServiceEntry({client,restaurant}){
  const state={stays:[],items:[],disposed:false,busy:false};
  const requestedRoomNumber=new URLSearchParams(location.search).get("room_service_room");
  menuArea.className="room-service-menu-tiles";
- menuArea.style.display="grid";menuArea.style.gridTemplateColumns="repeat(auto-fill,minmax(170px,1fr))";menuArea.style.gap="10px";menuArea.style.alignItems="stretch";
+ menuArea.style.display="grid";
+ menuArea.style.gridTemplateColumns="repeat(auto-fill,minmax(170px,1fr))";
+ menuArea.style.gridAutoRows="minmax(132px,auto)";
+ menuArea.style.gap="10px";
+ menuArea.style.alignItems="stretch";
+ menuArea.style.alignContent="start";
+ // Keep approximately five compact menu rows visible; additional items scroll inside this panel.
+ menuArea.style.maxHeight="710px";
+ menuArea.style.overflowY="auto";
+ menuArea.style.overflowX="hidden";
+ menuArea.style.padding="2px 8px 8px 2px";
+ menuArea.style.scrollbarGutter="stable";
  const renderMenu=()=>{menuArea.replaceChildren();for(const item of state.items){const card=node("article",undefined,"room-service-menu-tile");card.dataset.searchText=[item.name,...(item.options||[]).map(option=>option.name)].join(" ").toLowerCase();card.style.cssText="min-width:0;padding:10px;border:1px solid var(--border,#d9e0ea);border-radius:10px;background:var(--surface,#fff);display:flex;flex-direction:column;gap:7px;box-shadow:0 1px 3px rgba(20,35,55,.06)";
  const title=node("strong",item.name);title.style.cssText="font-size:13px;line-height:1.25;overflow-wrap:anywhere";
  const price=node("div",money(item.price_paise),"muted");price.style.fontSize="12px";
