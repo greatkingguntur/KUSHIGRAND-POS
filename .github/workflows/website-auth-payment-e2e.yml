@@ -38,3 +38,4 @@ jobs:
         run: npm run test:e2e
 
 # Explicit main-branch CI refresh trigger; no workflow behavior changed.
+# Manual main verification refresh: harmless workflow-file-only commit.
