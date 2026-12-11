@@ -2086,6 +2086,7 @@ class SyncInboxProcessor {
     final orderId = payload['id'];
     final orderNumber = payload['order_number'];
     final orderType = payload['order_type'];
+    final sourceTableId = payload['table_id'];
     final subtotal = payload['subtotal_paise'];
     final discount = payload['discount_paise'] ?? 0;
     final serviceCharge = payload['service_charge_paise'] ?? 0;
@@ -2098,6 +2099,7 @@ class SyncInboxProcessor {
         orderId != event['entity_id'] ||
         orderNumber is! String || orderNumber.isEmpty ||
         !['dine_in', 'takeaway', 'delivery'].contains(orderType) ||
+        (sourceTableId != null && (sourceTableId is! String || sourceTableId.isEmpty)) ||
         subtotal is! int || subtotal < 0 ||
         discount is! int || discount < 0 || discount > subtotal ||
         serviceCharge is! int || serviceCharge < 0 ||
@@ -2249,12 +2251,17 @@ class SyncInboxProcessor {
     }
 
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final localTable = sourceTableId is String
+        ? await txn.query('dining_tables', columns: ['id'],
+            where: 'id = ?', whereArgs: [sourceTableId], limit: 1)
+        : <Map<String, Object?>>[];
     await txn.insert('orders', {
       'id': orderId,
       'order_number': orderNumber,
       'order_type': orderType,
-      // Table IDs are also local to a device; don't attach an unrelated master table.
-      'table_id': null,
+      // Preserve a table assignment only when the same stable table identity
+      // exists locally; never attach an unrelated table by name or position.
+      'table_id': localTable.isEmpty ? null : sourceTableId,
       'customer_name': null,
       'customer_phone': null,
       'status': 'placed',
