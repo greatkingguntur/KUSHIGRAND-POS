@@ -2200,7 +2200,6 @@ class SyncInboxProcessor {
       final sameOrder = row['id'] == orderId &&
           row['order_number'] == orderNumber &&
           row['order_type'] == orderType &&
-          row['table_id'] == (sourceTableId is String ? sourceTableId : null) &&
           row['customer_name'] == customerName &&
           row['customer_phone'] == customerPhone &&
           row['notes'] == orderNotes &&
