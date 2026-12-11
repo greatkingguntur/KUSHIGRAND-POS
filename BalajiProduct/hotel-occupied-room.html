@@ -152,6 +152,39 @@
     billTotal=chargeRows.reduce((n,x)=>n+Number(x.amount_paise||0),0);
     billPaid=paymentRows.reduce((n,x)=>n+Number(x.amount_paise||0),0);
    }
+   // Include the booked accommodation amount in the on-screen/printed bill.
+   // Do not add it twice if the folio already contains a room tariff charge.
+   const hasAccommodationCharge=chargeRows.some(x=>{
+    const source=String(x.source_type||"").toLowerCase();
+    const description=String(x.description||"").toLowerCase();
+    return ["room_tariff","accommodation","reservation_tariff","nightly_rate"].includes(source)
+      || /room tariff|accommodation charge|nightly room charge|nightly rate/.test(description);
+   });
+   if(!hasAccommodationCharge){
+    const start=Date.parse((stay.check_in_date||"")+"T00:00:00Z");
+    const end=Date.parse((stay.check_out_date||"")+"T00:00:00Z");
+    const nights=Number.isFinite(start)&&Number.isFinite(end)&&end>start?Math.round((end-start)/86400000):1;
+    const roomsCount=Math.max(1,Number(stay.rooms_count||1));
+    const nightlyRate=Number(stay.nightly_rate||bookedTariff?.base_rate||0);
+    const reservationAmount=Number(stay.total_amount||0);
+    const accommodationRupees=roomsCount===1&&reservationAmount>0
+      ? reservationAmount
+      : nightlyRate*nights;
+    if(accommodationRupees>0){
+     const tariffName=bookedTariff?.name||"Room tariff";
+     const tariffDescription=tariffName+" · "+nights+" night(s) × "+rupees(nightlyRate)+"/night";
+     chargeRows.unshift({
+      id:"reservation-room-tariff",
+      source_type:"room_tariff",
+      description:tariffDescription,
+      quantity:nights,
+      amount_paise:Math.round(accommodationRupees*100),
+      created_at:(stay.check_in_date||new Date().toISOString().slice(0,10))+"T00:00:00"
+     });
+     billTotal+=Math.round(accommodationRupees*100);
+    }
+   }
+   }
    const billBalance=billTotal-billPaid;
    $("balance").textContent=money(billBalance);
    $("billGuestLine").textContent="Room "+room.room_number+" · "+guest.full_name+" · Reservation "+(stay.reservation_number||stay.id.slice(0,8))+" · Check-in "+(stay.check_in_date||"—")+" · Check-out "+(stay.check_out_date||"—");
