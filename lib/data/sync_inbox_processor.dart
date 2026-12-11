@@ -133,6 +133,12 @@ class SyncInboxProcessor {
               case 'ingredient_movement':
                 await _applyIngredientMovement(txn, event, decoded);
                 break;
+              case 'menu_option_group':
+                await _applyMenuOptionGroup(txn, event, decoded);
+                break;
+              case 'menu_item_option':
+                await _applyMenuItemOption(txn, event, decoded);
+                break;
               case 'menu_customization':
                 await _applyMenuCustomization(txn, event, decoded);
                 break;
@@ -1148,6 +1154,151 @@ class SyncInboxProcessor {
     });
   }
 
+
+  int _modifierTimestamp(dynamic value, int fallback) {
+    if (value is int && value > 0) return value;
+    if (value is String) {
+      final parsed = DateTime.tryParse(value);
+      if (parsed != null) return parsed.toUtc().millisecondsSinceEpoch;
+    }
+    return fallback;
+  }
+
+  Future<void> _applyMenuOptionGroup(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final id = payload['id'] ?? event['entity_id'];
+    final itemId = payload['menu_item_id'];
+    final name = payload['name'];
+    final type = payload['option_type'];
+    final mode = payload['selection_mode'] ?? 'multiple';
+    final min = payload['min_selections'] ?? 0;
+    final max = payload['max_selections'] ?? 20;
+    final required = payload['is_required'] ?? false;
+    final active = payload['is_active'] ?? true;
+    final sort = payload['sort_order'] ?? 0;
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        itemId is! String || itemId.isEmpty ||
+        name is! String || name.trim().isEmpty || name.length > 80 ||
+        !['variant', 'addon'].contains(type) ||
+        !['single', 'multiple'].contains(mode) ||
+        min is! int || max is! int || min < 0 || max < 1 || max > 20 || min > max ||
+        (required is! bool) || (active is! bool) || sort is! int ||
+        (mode == 'single' && max != 1)) {
+      throw const FormatException('Web menu option group payload is invalid.');
+    }
+    final menuRows = await txn.query('menu_items', columns: ['id'],
+      where: 'id = ?', whereArgs: [itemId], limit: 1);
+    if (menuRows.isEmpty) {
+      throw const SyncDependencyPending('Waiting for the menu item before applying its modifier group.');
+    }
+    final menuItemId = menuRows.single['id'] as String;
+    final existing = await txn.query('menu_modifier_groups',
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    if (existing.isNotEmpty && existing.single['id'] != id) {
+      throw StateError('Modifier group identity conflicts with an existing local group.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final created = _modifierTimestamp(payload['created_at'], now);
+    final updated = _modifierTimestamp(payload['updated_at'], now);
+    final selectionMax = max;
+    if (existing.isEmpty) {
+      final duplicate = await txn.query('menu_modifier_groups', columns: ['id'],
+        where: 'name = ? COLLATE NOCASE AND modifier_type = ? AND id != ?',
+        whereArgs: [name.trim(), type, id], limit: 1);
+      if (duplicate.isNotEmpty) {
+        throw StateError('Modifier group name conflicts with an existing local group.');
+      }
+      await txn.insert('menu_modifier_groups', {
+        'id': id, 'name': name.trim(), 'modifier_type': type,
+        'selection_min': min, 'selection_max': selectionMax,
+        'is_active': active ? 1 : 0,
+        'created_at_utc_ms': created, 'updated_at_utc_ms': updated,
+      });
+    } else {
+      if (existing.single['modifier_type'] != type) {
+        throw StateError('Modifier group type cannot change across synchronized clients.');
+      }
+      await txn.update('menu_modifier_groups', {
+        'name': name.trim(), 'selection_min': min, 'selection_max': selectionMax,
+        'is_active': active ? 1 : 0, 'updated_at_utc_ms': updated,
+      }, where: 'id = ?', whereArgs: [id]);
+    }
+    await txn.insert('menu_item_modifier_groups', {
+      'menu_item_id': menuItemId, 'group_id': id, 'sort_order': sort,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> _applyMenuItemOption(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final id = payload['id'] ?? event['entity_id'];
+    final itemId = payload['menu_item_id'];
+    final groupId = payload['option_group_id'];
+    final name = payload['name'];
+    final type = payload['option_type'];
+    final price = payload['price_delta_paise'];
+    final active = payload['is_active'] ?? true;
+    final sort = payload['sort_order'] ?? 0;
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        itemId is! String || itemId.isEmpty || groupId is! String || groupId.isEmpty ||
+        name is! String || name.trim().isEmpty || name.length > 80 ||
+        !['variant', 'addon'].contains(type) ||
+        price is! int || price < 0 || price > 100000000 ||
+        active is! bool || sort is! int) {
+      throw const FormatException('Web menu item option payload is invalid.');
+    }
+    final menuRows = await txn.query('menu_items', columns: ['id'],
+      where: 'id = ?', whereArgs: [itemId], limit: 1);
+    if (menuRows.isEmpty) {
+      throw const SyncDependencyPending('Waiting for the menu item before applying its modifier option.');
+    }
+    final menuItemId = menuRows.single['id'] as String;
+    final groups = await txn.query('menu_modifier_groups',
+      where: 'id = ?', whereArgs: [groupId], limit: 1);
+    if (groups.isEmpty) {
+      throw const SyncDependencyPending('Waiting for the modifier group before applying its option.');
+    }
+    final assignments = await txn.query('menu_item_modifier_groups',
+      where: 'menu_item_id = ? AND group_id = ?',
+      whereArgs: [menuItemId, groupId], limit: 1);
+    if (assignments.isEmpty) {
+      await txn.insert('menu_item_modifier_groups', {
+        'menu_item_id': menuItemId, 'group_id': groupId, 'sort_order': 0,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+    if (groups.single['modifier_type'] != type) {
+      throw StateError('Modifier option type does not match its group.');
+    }
+    final existing = await txn.query('menu_modifier_options',
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final created = _modifierTimestamp(payload['created_at'], now);
+    final updated = _modifierTimestamp(payload['updated_at'], now);
+    if (existing.isEmpty) {
+      final duplicate = await txn.query('menu_modifier_options', columns: ['id'],
+        where: 'group_id = ? AND name = ? COLLATE NOCASE AND id != ?',
+        whereArgs: [groupId, name.trim(), id], limit: 1);
+      if (duplicate.isNotEmpty) {
+        throw StateError('Modifier option name conflicts with another option in this group.');
+      }
+      await txn.insert('menu_modifier_options', {
+        'id': id, 'group_id': groupId, 'name': name.trim(),
+        'price_delta_paise': price, 'is_available': active ? 1 : 0,
+        'sort_order': sort, 'created_at_utc_ms': created,
+        'updated_at_utc_ms': updated,
+      });
+    } else {
+      if (existing.single['group_id'] != groupId) {
+        throw StateError('Modifier option cannot move between groups during synchronization.');
+      }
+      await txn.update('menu_modifier_options', {
+        'name': name.trim(), 'price_delta_paise': price,
+        'is_available': active ? 1 : 0, 'sort_order': sort,
+        'updated_at_utc_ms': updated,
+      }, where: 'id = ?', whereArgs: [id]);
+    }
+  }
 
   Future<void> _applyMenuCustomization(
     Transaction txn,
@@ -2228,6 +2379,16 @@ class SyncInboxProcessor {
       case 'menu_item':
         await txn.update('menu_items', {'is_available': 0, 'updated_at_utc_ms': now},
           where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'menu_option_group':
+        await txn.update('menu_modifier_groups', {
+          'is_active': 0, 'updated_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'menu_item_option':
+        await txn.update('menu_modifier_options', {
+          'is_available': 0, 'updated_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [entityId]);
         break;
       case 'dining_table_section':
         await txn.update('dining_table_sections', {
