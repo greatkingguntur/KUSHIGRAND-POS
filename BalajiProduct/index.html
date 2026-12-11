@@ -53,6 +53,13 @@ header .navrow > nav {flex:1 1 auto; min-width:0; justify-content:flex-end; flex
  header .navrow > .navrow > nav,header .navrow > nav {width:100%;justify-content:flex-start}
 }
 
+
+/* Public website: high-contrast ownership tagline beneath every Funtastik logo. */
+header .navrow > .brand::after, footer .footrow > .brand::after {
+ color:#26364b !important; font:900 11px/14px Arial,Helvetica,sans-serif !important;
+ letter-spacing:.35px !important; text-shadow:0 1px 0 #fff !important;
+ opacity:1 !important; visibility:visible !important;
+}
 </style>
 <link rel="stylesheet" href="responsive-13-inch.css">
 </head>
