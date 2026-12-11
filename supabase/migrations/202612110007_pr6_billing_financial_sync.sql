@@ -26,6 +26,15 @@ create table if not exists public.restaurant_split_bills (
 );
 create index if not exists restaurant_split_bills_order_idx
  on public.restaurant_split_bills(restaurant_id,order_id,created_at);
+do $ begin
+ if not exists(select 1 from pg_constraint where conname='payment_transactions_split_bill_fk'
+   and conrelid='public.payment_transactions'::regclass) then
+  alter table public.payment_transactions add constraint payment_transactions_split_bill_fk
+   foreign key (restaurant_id,split_bill_id)
+   references public.restaurant_split_bills(restaurant_id,id) on delete restrict;
+ end if;
+end $;
+
 
 create table if not exists public.restaurant_split_bill_items (
   id uuid primary key,
@@ -569,7 +578,7 @@ begin
     return jsonb_build_object('status','duplicate','receipt_id',v_existing.id,
       'change_id',v_existing.response->'change_id','sequence_id',v_existing.response->'sequence_id');
   end if;
-  perform public.apply_sync_canonical_entity(p_actor_user_id,p_restaurant_id,p_entity_id::uuid::text,
+  perform public.apply_sync_canonical_entity(p_actor_user_id,p_restaurant_id,p_entity_type,
     p_entity_id,p_operation,p_payload);
   insert into public.cloud_change_events(restaurant_id,source_device_id,entity_type,entity_id,operation,schema_version,payload)
   values(p_restaurant_id,p_device_id,p_entity_type,p_entity_id,p_operation,p_schema_version,p_payload)
