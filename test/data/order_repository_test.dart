@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -262,9 +263,27 @@ void main() {
     final snapshots = await orders.getOrderItems(created.id, actor: owner);
     expect(snapshots.single['item_name_snapshot'], 'Tea');
     expect(snapshots.single['unit_price_paise'], 10000);
-    expect((await db.query('kot_tickets')).length, 1);
-    expect((await db.query('kot_items')).length, 1);
-    expect((await db.query('sync_queue', where: 'entity_type = ?', whereArgs: ['order'])).length, 1);
+    final kotTickets = await db.query('kot_tickets');
+    final kotItems = await db.query('kot_items');
+    expect(kotTickets, hasLength(1));
+    expect(kotItems, hasLength(1));
+    final orderEvents = await db.query(
+      'sync_queue',
+      where: 'entity_type = ?',
+      whereArgs: ['order'],
+    );
+    expect(orderEvents, hasLength(1));
+    final payload = jsonDecode(orderEvents.single['payload_json'] as String)
+        as Map<String, dynamic>;
+    final ticketSnapshots = payload['kot_tickets'] as List<dynamic>;
+    expect(ticketSnapshots, hasLength(1));
+    final ticket = ticketSnapshots.single as Map<String, dynamic>;
+    expect(ticket['id'], kotTickets.single['id']);
+    expect(ticket['station_name'], 'Main Kitchen');
+    final ticketItemSnapshots = ticket['items'] as List<dynamic>;
+    expect(ticketItemSnapshots, hasLength(1));
+    expect(ticketItemSnapshots.single['id'], kotItems.single['id']);
+    expect(ticketItemSnapshots.single['order_item_id'], snapshots.single['id']);
   });
 
   test('order reads require active viewOrders access and hide financial amounts', () async {
