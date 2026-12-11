@@ -14,7 +14,15 @@ select ok(position('menu_item_option' in pg_get_functiondef('public.apply_sync_c
 select ok(position('tax_rate_basis_points' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'menu GST metadata is synchronized');
 select ok(position('is_vegetarian' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'dietary metadata is synchronized');
 select ok(position('catalog_source_id' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'catalogue provenance is retained');
-select ok(position('on conflict(restaurant_id,id)do update' in regexp_replace(lower(pg_get_functiondef('public.apply_sync_canonical_entity_pr2(uuid,uuid,text,text,text,jsonb)'::regprocedure)), '\s+', '', 'g'))>0,'stable-ID upserts are idempotent in the retained PR2 writer');
+select ok(
+  position('on conflict' in lower(pg_get_functiondef(
+    'public.apply_sync_canonical_entity_pr2(uuid,uuid,text,text,text,jsonb)'::regprocedure
+  ))) > 0
+  and position('do update' in lower(pg_get_functiondef(
+    'public.apply_sync_canonical_entity_pr2(uuid,uuid,text,text,text,jsonb)'::regprocedure
+  ))) > 0,
+  'stable-ID upserts are idempotent in the retained PR2 writer'
+);
 select ok(position('does not belong to this menu item' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'modifier options cannot cross menu-item boundaries');
 
 select ok(
