@@ -83,6 +83,12 @@ class SyncInboxProcessor {
               throw const FormatException('Unsupported cloud command. No command handler is registered.');
             } else if (event['operation'] == 'upsert') {
               switch (event['entity_type']) {
+              case 'menu_category':
+                await _applyMenuCategory(txn, event, decoded);
+                break;
+              case 'menu_item':
+                await _applyMenuItem(txn, event, decoded);
+                break;
               case 'dining_table_section':
                 await _applyDiningTableSection(txn, event, decoded);
                 break;
@@ -181,6 +187,105 @@ class SyncInboxProcessor {
       if (!madeProgress) break;
     }
     return InboxProcessResult(processed: processed, rejected: rejected);
+  }
+
+  Future<void> _applyMenuCategory(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final id = payload['id'];
+    final name = payload['name'];
+    final sortOrder = payload['sort_order'] ?? 0;
+    final active = payload['is_active'] ?? true;
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        name is! String || name.trim().isEmpty || name.length > 80 ||
+        sortOrder is! int || active is! bool) {
+      throw const FormatException('Menu category sync payload is invalid.');
+    }
+    final duplicate = await txn.query('categories', columns: ['id'],
+      where: 'name = ? COLLATE NOCASE AND id != ?',
+      whereArgs: [name.trim(), id], limit: 1);
+    if (duplicate.isNotEmpty) {
+      throw StateError('Menu category name conflicts with a different local category ID.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final existing = await txn.query('categories', where: 'id = ?', whereArgs: [id], limit: 1);
+    final values = <String, Object?>{
+      'name': name.trim(), 'sort_order': sortOrder,
+      'is_active': active ? 1 : 0, 'updated_at_utc_ms': now,
+    };
+    if (existing.isEmpty) {
+      await txn.insert('categories', {
+        'id': id, ...values, 'created_at_utc_ms': now,
+      });
+    } else {
+      await txn.update('categories', values, where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
+  Future<void> _applyMenuItem(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final id = payload['id'];
+    final name = payload['name'];
+    final price = payload['price_paise'];
+    final tax = payload['tax_rate_basis_points'] ?? 0;
+    final sortOrder = payload['sort_order'] ?? 0;
+    final available = payload['is_available'] ?? true;
+    final vegetarian = payload['is_vegetarian'] ?? false;
+    final categoryId = payload['category_id'];
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        name is! String || name.trim().isEmpty || name.length > 120 ||
+        price is! int || price < 0 || price > 100000000 ||
+        tax is! int || tax < 0 || tax > 10000 ||
+        sortOrder is! int || available is! bool || vegetarian is! bool ||
+        (categoryId != null && categoryId is! String)) {
+      throw const FormatException('Menu item sync payload is invalid.');
+    }
+    if (categoryId is String) {
+      final category = await txn.query('categories', columns: ['id'],
+        where: 'id = ? AND is_active = 1', whereArgs: [categoryId], limit: 1);
+      if (category.isEmpty) {
+        throw const SyncDependencyPending('Waiting for the menu category before applying its menu item.');
+      }
+    }
+    final sku = payload['sku'];
+    final description = payload['description'];
+    if (sku != null && (sku is! String || sku.trim().isEmpty || sku.length > 64)) {
+      throw const FormatException('Menu item SKU is invalid.');
+    }
+    if (description != null && description is! String) {
+      throw const FormatException('Menu item description is invalid.');
+    }
+    if (sku is String) {
+      final duplicateSku = await txn.query('menu_items', columns: ['id'],
+        where: 'UPPER(sku) = ? AND id != ?', whereArgs: [sku.trim().toUpperCase(), id], limit: 1);
+      if (duplicateSku.isNotEmpty) {
+        throw StateError('Menu item SKU conflicts with a different local menu item ID.');
+      }
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final existing = await txn.query('menu_items', where: 'id = ?', whereArgs: [id], limit: 1);
+    final values = <String, Object?>{
+      'category_id': categoryId,
+      'name': name.trim(),
+      'description': description,
+      'sku': sku is String ? sku.trim().toUpperCase() : null,
+      'price_paise': price,
+      'tax_rate_basis_points': tax,
+      'is_vegetarian': vegetarian ? 1 : 0,
+      'is_available': available ? 1 : 0,
+      'sort_order': sortOrder,
+      'needs_review': payload['needs_review'] == true ? 1 : 0,
+      'updated_at_utc_ms': now,
+    };
+    if (existing.isEmpty) {
+      await txn.insert('menu_items', {
+        'id': id, ...values, 'created_at_utc_ms': now,
+        'source_page': payload['source_page'],
+      });
+    } else {
+      await txn.update('menu_items', values, where: 'id = ?', whereArgs: [id]);
+    }
   }
 
   Future<void> _applyDiningTableSection(Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload) async {
@@ -2116,6 +2221,14 @@ class SyncInboxProcessor {
     }
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     switch (event['entity_type']) {
+      case 'menu_category':
+        await txn.update('categories', {'is_active': 0, 'updated_at_utc_ms': now},
+          where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'menu_item':
+        await txn.update('menu_items', {'is_available': 0, 'updated_at_utc_ms': now},
+          where: 'id = ?', whereArgs: [entityId]);
+        break;
       case 'dining_table_section':
         await txn.update('dining_table_sections', {
           'is_active': 0, 'updated_at_utc_ms': now,
