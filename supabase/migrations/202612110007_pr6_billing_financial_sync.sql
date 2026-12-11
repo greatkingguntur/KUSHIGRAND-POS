@@ -160,7 +160,7 @@ language plpgsql security definer set search_path=''
 as $$
 declare
  v_role text; v_id uuid; v_order_id uuid; v_bill_id uuid; v_item_id uuid;
- v_method text; v_amount bigint; v_key text; v_existing uuid;
+ v_method text; v_amount bigint; v_key text; v_existing uuid; v_payment_id uuid;
  v_payment public.payment_transactions%rowtype; v_refund public.billing_refunds%rowtype;
  v_now timestamptz; v_created timestamptz; v_item jsonb;
 begin
@@ -410,9 +410,19 @@ begin
  if not exists(select 1 from public.restaurant_cash_drawer_sessions where restaurant_id=p_restaurant_id and id=p_session_id and status='open' for update) then
   raise exception 'An open cash drawer session is required' using errcode='55000';
  end if;
+ select id into v_id from public.restaurant_cash_drawer_movements
+  where restaurant_id=p_restaurant_id and idempotency_key=p_idempotency_key;
+ if v_id is not null then
+  if not exists(select 1 from public.restaurant_cash_drawer_movements
+   where restaurant_id=p_restaurant_id and id=v_id and session_id=p_session_id
+    and movement_type=p_movement_type and amount_paise=p_amount_paise
+    and reason=trim(p_reason) and reference is not distinct from nullif(left(p_reference,120),'')) then
+   raise exception 'Cash movement idempotency key was reused with different details' using errcode='23505';
+  end if;
+  return v_id;
+ end if;
  insert into public.restaurant_cash_drawer_movements(restaurant_id,session_id,movement_type,amount_paise,reason,reference,idempotency_key,created_by)
  values(p_restaurant_id,p_session_id,p_movement_type,p_amount_paise,trim(p_reason),nullif(left(p_reference,120),''),p_idempotency_key,v_user)
- on conflict (restaurant_id,idempotency_key) do update set idempotency_key=excluded.idempotency_key
  returning id into v_id;
  return v_id;
 end; $$;
