@@ -68,7 +68,8 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
   CloudOwnerSession? _currentGoogleSession() {
     final session = sb.Supabase.instance.client.auth.currentSession;
     final user = sb.Supabase.instance.client.auth.currentUser;
-    if (session == null || user == null || user.email == null) return null;
+    if (session == null || user == null || user.email == null ||
+        session.refreshToken.isEmpty) return null;
     return CloudOwnerSession(
       accessToken: session.accessToken,
       refreshToken: session.refreshToken,
