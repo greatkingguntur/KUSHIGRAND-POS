@@ -134,18 +134,6 @@ begin
       source_group_id=excluded.source_group_id,name=excluded.name,
       price_delta_paise=excluded.price_delta_paise,is_available=excluded.is_available,
       sort_order=excluded.sort_order,updated_at_utc_ms=excluded.updated_at_utc_ms;
-    for v_group in select * from public.android_menu_modifier_groups
-      where restaurant_id=p_restaurant_id and source_group_id=v_group_id and is_active
-    loop
-      for v_item_id in select id from public.menu_items
-        where restaurant_id=p_restaurant_id
-          and exists(select 1 from public.menu_item_options o
-            where o.restaurant_id=p_restaurant_id and o.option_group_id is not null
-              and o.sync_source_id=v_group.source_group_id)
-      loop
-        null;
-      end loop;
-    end loop;
     -- Reconcile every existing per-item projection of this shared Android group.
     for v_group_uuid in
       select id from public.menu_option_groups
@@ -258,7 +246,7 @@ begin
     if v_source_id is null then raise exception 'Modifier menu item is required' using errcode='22023'; end if;
     select id into v_item_id from public.menu_items
      where restaurant_id=p_restaurant_id and
-       (sync_source_id=v_source_id or id::text=v_source_id or id::text=lpad(v_source_id,32,'0'));
+       (sync_source_id=v_source_id or id::text=v_source_id or replace(id::text,'-','')=lower(v_source_id));
     if v_item_id is null then
       raise exception 'Modifier menu item does not exist in this restaurant' using errcode='23503';
     end if;
@@ -352,7 +340,7 @@ begin
     if tg_table_name='menu_item_options' and nullif(v_row->>'option_group_id','') is not null then
       select coalesce(g.sync_source_id,g.id::text) into v_parent_id
         from public.menu_option_groups g where g.restaurant_id=v_restaurant_id
-         and g.id=(to_jsonb(new)->>'option_group_id')::uuid;
+         and g.id=(v_row->>'option_group_id')::uuid;
       if v_parent_id is not null then v_row:=jsonb_set(v_row,'{option_group_id}',to_jsonb(v_parent_id),true); end if;
     end if;
   elsif tg_table_name='dining_tables' and nullif(v_row->>'section_id','') is not null then
