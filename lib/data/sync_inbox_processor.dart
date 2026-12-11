@@ -2087,6 +2087,9 @@ class SyncInboxProcessor {
     final orderNumber = payload['order_number'];
     final orderType = payload['order_type'];
     final sourceTableId = payload['table_id'];
+    final customerName = payload['customer_name'];
+    final customerPhone = payload['customer_phone'];
+    final orderNotes = payload['notes'];
     final subtotal = payload['subtotal_paise'];
     final discount = payload['discount_paise'] ?? 0;
     final serviceCharge = payload['service_charge_paise'] ?? 0;
@@ -2100,6 +2103,9 @@ class SyncInboxProcessor {
         orderNumber is! String || orderNumber.isEmpty ||
         !['dine_in', 'takeaway', 'delivery'].contains(orderType) ||
         (sourceTableId != null && (sourceTableId is! String || sourceTableId.isEmpty)) ||
+        (customerName != null && customerName is! String) ||
+        (customerPhone != null && customerPhone is! String) ||
+        (orderNotes != null && orderNotes is! String) ||
         subtotal is! int || subtotal < 0 ||
         discount is! int || discount < 0 || discount > subtotal ||
         serviceCharge is! int || serviceCharge < 0 ||
@@ -2194,6 +2200,10 @@ class SyncInboxProcessor {
       final sameOrder = row['id'] == orderId &&
           row['order_number'] == orderNumber &&
           row['order_type'] == orderType &&
+          row['table_id'] == (sourceTableId is String ? sourceTableId : null) &&
+          row['customer_name'] == customerName &&
+          row['customer_phone'] == customerPhone &&
+          row['notes'] == orderNotes &&
           row['subtotal_paise'] == subtotal &&
           row['discount_paise'] == discount &&
           row['service_charge_paise'] == serviceCharge &&
@@ -2262,8 +2272,8 @@ class SyncInboxProcessor {
       // Preserve a table assignment only when the same stable table identity
       // exists locally; never attach an unrelated table by name or position.
       'table_id': localTable.isEmpty ? null : sourceTableId,
-      'customer_name': null,
-      'customer_phone': null,
+      'customer_name': customerName,
+      'customer_phone': customerPhone,
       'status': 'placed',
       'payment_status': 'unpaid',
       'subtotal_paise': subtotal,
@@ -2271,7 +2281,7 @@ class SyncInboxProcessor {
       'service_charge_paise': serviceCharge,
       'tax_paise': tax,
       'total_paise': total,
-      'notes': null,
+      'notes': orderNotes,
       'idempotency_key': 'sync:$sourceDeviceId:$orderId',
       'device_id': sourceDeviceId,
       'created_by_user_id': null,
