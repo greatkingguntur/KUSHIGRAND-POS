@@ -48,3 +48,112 @@ body:not(.public-home) header .hotel-brand strong {
   body:not(.public-home) .dash-header .brand-text,
   body:not(.public-home) .top .brand { width:150px; height:46px; }
 }
+
+
+/* -------------------------------------------------------------------------
+   Funtastik authenticated workspace: global light theme.
+   Applies to every page that loads auth.css; public landing page is excluded.
+   ------------------------------------------------------------------------- */
+body:not(.public-home) {
+  color-scheme: light !important;
+  --bg: #f5f7fc !important;
+  --panel: #ffffff !important;
+  --text: #243247 !important;
+  --muted: #68778d !important;
+  --accent: #3977d5 !important;
+  --line: #e1e7f0 !important;
+  --hotel-bg: #f5f7fc !important;
+  --hotel-side: #ffffff !important;
+  --hotel-panel: #ffffff !important;
+  --hotel-panel2: #f2f6ff !important;
+  --hotel-line: #e1e7f0 !important;
+  --hotel-text: #243247 !important;
+  --hotel-muted: #68778d !important;
+  background: #f5f7fc !important;
+  color: #243247 !important;
+}
+body:not(.public-home) :is(h1,h2,h3,h4,h5,h6,p,span,strong,b,label,small,td,th,li,legend,summary,dt,dd) {
+  color: #243247;
+}
+body:not(.public-home) :is(p,small,.muted,.hint,.intro,.restaurant-name,.section-heading p,.page-heading p,.hotel-side-foot,.hotel-brand small,.property-select small,.metric-top,.metric small,.empty,.chart-empty,.calendar-empty) {
+  color: #68778d !important;
+}
+body:not(.public-home) :is(.hotel-app,.hotel-main,.dashboard-shell,.shell,.content,.main-content,.page-content,.workspace,.workspace-content,.layout,.app-main) {
+  background: #f5f7fc !important;
+  color: #243247 !important;
+}
+body:not(.public-home) :is(.hotel-sidebar,.sidebar,.side-nav,.sidenav,.nav,.hotel-nav,.workspace-nav) {
+  background: #ffffff !important;
+  color: #243247 !important;
+  border-color: #e1e7f0 !important;
+  box-shadow: 0 3px 16px rgba(36,50,71,.045);
+}
+body:not(.public-home) :is(.panel,.metric,.card,.stat-card,.room-panel,.room-card,.tile,.workspace-tile,.hotel-side-foot,.table-panel,.form-panel,.section-card,.content-card,.analytics-card,.chart-card,.calendar-card,.modal-content,.dialog-content,.dropdown-menu) {
+  background: #ffffff !important;
+  color: #243247 !important;
+  border-color: #e1e7f0 !important;
+  box-shadow: 0 3px 16px rgba(36,50,71,.045);
+}
+body:not(.public-home) :is(header,.topbar,.dash-header,.hotel-topbar,.top,.page-header,.toolbar,.section-heading,.room-panel-head) {
+  color: #243247 !important;
+}
+body:not(.public-home) :is(.hotel-nav a,.nav a,.nav button,.sidebar a,.side-nav a,.workspace-nav a,.tab,.tabs button,.tabs .tab,.workspace-tile) {
+  color: #35445a !important;
+  border-color: #e1e7f0 !important;
+}
+body:not(.public-home) :is(.hotel-nav a.active,.nav button.active,.tab.active,.tabs .tab.active,[aria-current="page"]) {
+  background: #e8f0ff !important;
+  color: #2459a8 !important;
+  border-color: #c8d9fa !important;
+}
+body:not(.public-home) :is(.hotel-nav a:hover,.nav button:hover,.tab:hover,.tabs .tab:hover,.sidebar a:hover,.side-nav a:hover) {
+  background: #f0f5ff !important;
+  color: #2459a8 !important;
+}
+body:not(.public-home) :is(button,.btn,.button,input[type="submit"],input[type="button"]) {
+  color: #26364c;
+}
+body:not(.public-home) :is(input,select,textarea) {
+  color: #26364c !important;
+  background: #ffffff !important;
+  border-color: #d7e0ec !important;
+}
+body:not(.public-home) input::placeholder,
+body:not(.public-home) textarea::placeholder { color: #8a97a9 !important; }
+body:not(.public-home) :is(table,th,td) { color: #26364c; border-color: #e5eaf1 !important; }
+body:not(.public-home) :is(th) { background: #f4f7fb !important; color: #586980 !important; }
+body:not(.public-home) :is(.hotel-nav a.active,.nav button.active,.tab.active,.tabs .tab.active) {
+  box-shadow: inset 3px 0 0 #4d83df;
+}
+/* Pastel, colourful navigation accents without sacrificing contrast. */
+body:not(.public-home) .workspace-grid > :nth-child(5n+1) { background: #eef4ff !important; border-color: #d7e5ff !important; }
+body:not(.public-home) .workspace-grid > :nth-child(5n+2) { background: #edfaf5 !important; border-color: #d3f0e3 !important; }
+body:not(.public-home) .workspace-grid > :nth-child(5n+3) { background: #fff5e9 !important; border-color: #f7e4c9 !important; }
+body:not(.public-home) .workspace-grid > :nth-child(5n+4) { background: #f5efff !important; border-color: #e6d9ff !important; }
+body:not(.public-home) .workspace-grid > :nth-child(5n+5) { background: #fff0f2 !important; border-color: #f5d9df !important; }
+body:not(.public-home) :is(.hotel-nav a:nth-child(5n+1),.nav button:nth-child(5n+1)) { --nav-tint:#edf4ff; }
+body:not(.public-home) :is(.hotel-nav a:nth-child(5n+2),.nav button:nth-child(5n+2)) { --nav-tint:#edfaf5; }
+body:not(.public-home) :is(.hotel-nav a:nth-child(5n+3),.nav button:nth-child(5n+3)) { --nav-tint:#fff5e9; }
+body:not(.public-home) :is(.hotel-nav a:nth-child(5n+4),.nav button:nth-child(5n+4)) { --nav-tint:#f5efff; }
+body:not(.public-home) :is(.hotel-nav a:nth-child(5n+5),.nav button:nth-child(5n+5)) { --nav-tint:#fff0f2; }
+body:not(.public-home) :is(.hotel-nav a,.nav button):not(.active):hover { background:var(--nav-tint,#f0f5ff) !important; }
+body:not(.public-home) :is(.metric-icon,.tile-icon) { background:#eef4ff !important; border-radius:10px; }
+body:not(.public-home) .sales-split .metric { background:#f0f7ff !important; }
+body:not(.public-home) :is(.calendar-day,.room-filters select,.pill,.notice,.dash-message) {
+  background: #f7f9fc !important;
+  color: #35445a !important;
+  border-color: #e1e7f0 !important;
+}
+body:not(.public-home) :is(.btn.primary,.primary,button.primary) {
+  background: linear-gradient(120deg,#4d83df,#3670c9) !important;
+  border-color: #3977d5 !important;
+  color: #ffffff !important;
+}
+body:not(.public-home) :is(.btn.danger,.danger) { color:#a83242 !important; background:#fff0f1 !important; border-color:#f3cbd0 !important; }
+body:not(.public-home) a { color: #326cc2; }
+body:not(.public-home) :is(.online-dot,.green) { color:#16845f !important; }
+body:not(.public-home) .blue { color:#326cc2 !important; }
+body:not(.public-home) .purple { color:#7851bd !important; }
+body:not(.public-home) .amber { color:#a86a12 !important; }
+body:not(.public-home) .red { color:#bd3e4d !important; }
+body:not(.public-home) footer { color:#68778d !important; }
