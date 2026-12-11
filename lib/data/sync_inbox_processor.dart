@@ -2381,9 +2381,24 @@ class SyncInboxProcessor {
           where: 'id = ?', whereArgs: [entityId]);
         break;
       case 'menu_option_group':
-        await txn.update('menu_modifier_groups', {
-          'is_active': 0, 'updated_at_utc_ms': now,
-        }, where: 'id = ?', whereArgs: [entityId]);
+        final menuItemId = payload['menu_item_id'];
+        if (menuItemId is String && menuItemId.isNotEmpty) {
+          await txn.delete('menu_item_modifier_groups',
+            where: 'menu_item_id = ? AND group_id = ?',
+            whereArgs: [menuItemId, entityId]);
+          final remaining = await txn.query('menu_item_modifier_groups',
+            columns: ['menu_item_id'], where: 'group_id = ?',
+            whereArgs: [entityId], limit: 1);
+          if (remaining.isEmpty) {
+            await txn.update('menu_modifier_groups', {
+              'is_active': 0, 'updated_at_utc_ms': now,
+            }, where: 'id = ?', whereArgs: [entityId]);
+          }
+        } else {
+          await txn.update('menu_modifier_groups', {
+            'is_active': 0, 'updated_at_utc_ms': now,
+          }, where: 'id = ?', whereArgs: [entityId]);
+        }
         break;
       case 'menu_item_option':
         await txn.update('menu_modifier_options', {
