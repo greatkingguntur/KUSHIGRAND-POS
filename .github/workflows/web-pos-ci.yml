@@ -12,25 +12,6 @@ on:
       - "lib/services/cloud_restaurant_membership.dart"
       - "test/services/cloud_restaurant_membership_test.dart"
       - "docs/sync/PR3_DEVICE_ENROLLMENT_AUTH.md"
-      - "lib/main.dart"
-      - "lib/data/auth_repository.dart"
-      - "lib/services/cloud_owner_auth_service.dart"
-      - "lib/services/cloud_pos_device_enrollment_service.dart"
-      - "test/services/cloud_restaurant_membership_test.dart"
-      - "lib/services/cloud_restaurant_membership.dart"
-      - "lib/main.dart"
-      - "lib/data/auth_repository.dart"
-      - "lib/services/cloud_owner_auth_service.dart"
-      - "lib/services/cloud_pos_device_enrollment_service.dart"
-      - "lib/services/cloud_restaurant_membership.dart"
-      - "test/services/cloud_restaurant_membership_test.dart"
-      - "docs/sync/PR3_DEVICE_ENROLLMENT_AUTH.md"
-      - "lib/main.dart"
-      - "lib/data/auth_repository.dart"
-      - "lib/services/cloud_owner_auth_service.dart"
-      - "lib/services/cloud_pos_device_enrollment_service.dart"
-      - "test/services/cloud_restaurant_membership_test.dart"
-      - "test/services/cloud_restaurant_membership_test.dart"
       - "docs/sync/**"
       - "supabase/migrations/202612310061_hospitality_folio_charge_posting.sql"
       - "supabase/tests/hospitality_folio_charge_posting.test.sql"
@@ -45,6 +26,7 @@ on:
       - "supabase/tests/hotel_pr6d_lost_found_management_test.sql"
       - "supabase/tests/hotel_pr6e_linen_replenishment_test.sql"
       - ".github/workflows/web-pos-ci.yml"
+
   push:
     branches: [main]
     paths:
@@ -59,6 +41,14 @@ on:
       - "supabase/tests/hotel_pr6e_linen_replenishment_test.sql"
       - ".github/workflows/web-pos-ci.yml"
 
+
+      - "lib/main.dart"
+      - "lib/data/auth_repository.dart"
+      - "lib/services/cloud_owner_auth_service.dart"
+      - "lib/services/cloud_pos_device_enrollment_service.dart"
+      - "lib/services/cloud_restaurant_membership.dart"
+      - "test/services/cloud_restaurant_membership_test.dart"
+      - "docs/sync/PR3_DEVICE_ENROLLMENT_AUTH.md"
 permissions:
   contents: read
 
