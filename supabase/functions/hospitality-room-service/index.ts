@@ -105,10 +105,20 @@ Deno.serve(async(req:Request)=>{
   }
   return json(400,{error:"unsupported_action"});
  }catch(error){
-  const detail=error instanceof Error?error.message:"unknown_error";
-  console.error("hospitality-room-service",detail);
-  // Return a safe, operation-specific diagnostic; never include SQL, credentials or request payloads.
-  const code=detail.split(":")[0].replace(/[^a-z0-9_]/gi,"").slice(0,80)||"room_service_request_failed";
+  // Supabase PostgREST errors are plain objects, not always Error instances.
+  // Preserve their message so failures never collapse into the misleading "unknown_error".
+  const record=error&&typeof error==="object"?error as Record<string,unknown>:{};
+  const raw=error instanceof Error?error.message:
+   (typeof record.message==="string"?record.message:
+    typeof record.details==="string"?record.details:
+    typeof record.hint==="string"?record.hint:
+    typeof record.code==="string"?record.code:
+    typeof error==="string"?error:"unclassified_error");
+  const detail=String(raw||"unclassified_error");
+  console.error("hospitality-room-service",action,detail);
+  // Expose only a stable diagnostic code; never return SQL, credentials or request payloads.
+  const prefix=detail.split(":")[0].replace(/[^a-z0-9_]/gi,"").slice(0,80);
+  const code=prefix||(`${action||"room_service"}_request_failed`);
   return json(500,{error:code});
  }
 });
