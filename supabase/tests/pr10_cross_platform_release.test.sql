@@ -1,6 +1,6 @@
 -- PR10 release gate: tenant isolation, payroll idempotency and trusted sync boundaries.
 begin;
-select plan(11);
+select plan(12);
 
 select has_table('public','payroll_calculation_runs','payroll runs exist');
 select has_table('public','payroll_calculation_items','payroll calculation items exist');
