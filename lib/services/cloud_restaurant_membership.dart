@@ -14,7 +14,9 @@ class CloudRestaurantMembership {
 
   factory CloudRestaurantMembership.fromJson(Map<String, dynamic> json) {
     final id = json['restaurant_id'] ?? json['id'];
-    final name = json['restaurant_name'] ?? json['name'];
+    final restaurant = json['restaurants'];
+    final nestedName = restaurant is Map ? restaurant['name'] : null;
+    final name = json['restaurant_name'] ?? nestedName ?? json['name'];
     final role = json['role'];
     if (id is! String || id.trim().isEmpty ||
         name is! String || name.trim().isEmpty ||
