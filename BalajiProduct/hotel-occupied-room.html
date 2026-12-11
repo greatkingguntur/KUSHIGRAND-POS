@@ -259,24 +259,20 @@
    y+=5;if(y>265){doc.addPage();y=18;}doc.setFont("helvetica","bold");doc.text("Payments received",left,y);y+=7;doc.setFont("helvetica","bold");doc.text("Date",left,y);doc.text("Method",65,y);doc.text("Reference",112,y);doc.text("Amount",right,y,{align:"right"});y+=5;doc.setFont("helvetica","normal");
    const paymentLines=[...$("totalBillPayments").querySelectorAll("tr")].map(tr=>[...tr.children].map(td=>td.textContent.trim()));
    for(const row of paymentLines){if(row.length<4)continue;if(y>278){doc.addPage();y=18;}doc.text(row[0].slice(0,22),left,y);doc.text(row[1].slice(0,25),65,y);doc.text(row[2].slice(0,30),112,y);doc.text(row[3],right,y,{align:"right"});y+=6;}
-   y+=9;if(y>280){doc.addPage();y=18;}doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text("Total charges: "+$("totalCharges").textContent,left,y);y+=7;doc.text("Payments received: "+$("totalPaid").textContent,left,y);y+=7;doc.text("Balance due: "+$("totalDue").textContent,left,y);
+   y+=9;if(y>280){doc.addPage();y=18;}doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text("Total charges: "+$("totalCharges").textContent.replace("₹","INR "),left,y);y+=7;doc.text("Payments received: "+$("totalPaid").textContent.replace("₹","INR "),left,y);y+=7;doc.text("Balance due: "+$("totalDue").textContent.replace("₹","INR "),left,y);
    return doc.output("blob");
   }
   async function prepareWhatsAppBill(){
    const status=$("whatsappBillStatus");status.textContent="Preparing bill PDF…";
+   const waWindow=window.open("about:blank","_blank");
    try{
-    const p=await persistBillPhone(),blob=await createBillPdf(),filename="Funtastik-Bill-Room-"+String(room.room_number).replace(/[^a-z0-9_-]/gi,"_")+".pdf",file=new File([blob],filename,{type:"application/pdf"});
+    const p=await persistBillPhone(),blob=await createBillPdf(),filename="Funtastik-Bill-Room-"+String(room.room_number).replace(/[^a-z0-9_-]/gi,"_")+".pdf";
     const message="Hello "+guest.full_name+", your bill for Room "+room.room_number+" at "+(hotel.display_name||"Funtastik Hotel")+" is ready. Total: "+$("totalCharges").textContent+" | Paid: "+$("totalPaid").textContent+" | Balance due: "+$("totalDue").textContent+". Please find the bill PDF attached.";
     const waUrl="https://wa.me/"+p.wa+"?text="+encodeURIComponent(message);
-    if(navigator.share&&navigator.canShare?.({files:[file]})){
-     await navigator.share({files:[file],title:"Guest bill",text:message});
-     status.textContent="PDF share sheet opened. Choose WhatsApp and select the guest chat. The mobile number has been saved to the guest profile.";
-    }else{
-     const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-     window.open(waUrl,"_blank","noopener,noreferrer");
-     status.textContent="PDF downloaded and WhatsApp opened with the message. Open the guest chat and attach the downloaded PDF. Guest mobile saved.";
-    }
-   }catch(e){status.textContent=e.message||"Unable to prepare WhatsApp bill.";status.className="muted error";}
+    const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    if(waWindow)waWindow.location.href=waUrl;else status.textContent="Your browser blocked the WhatsApp tab. Allow pop-ups and try again.";
+    status.textContent="PDF downloaded and WhatsApp opened for "+p.e164+" with the message prefilled. Attach the downloaded PDF in that chat. Guest mobile saved.";
+   }catch(e){if(waWindow)waWindow.close();status.textContent=e.message||"Unable to prepare WhatsApp bill.";status.className="muted error";}
   }
   $("saveBillMobile").addEventListener("click",async()=>{try{await persistBillPhone();$("whatsappBillStatus").textContent="Guest mobile number saved.";}catch(e){$("whatsappBillStatus").textContent=e.message;}});
   $("sendWhatsAppBill").addEventListener("click",prepareWhatsAppBill);
