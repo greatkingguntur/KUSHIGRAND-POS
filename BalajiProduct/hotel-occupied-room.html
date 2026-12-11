@@ -18,7 +18,7 @@
 </section>
 <section class="panel" style="margin-top:16px"><h2>Recent food orders</h2><div style="overflow:auto"><table class="history"><thead><tr><th>Order / Item</th><th>Date</th><th>Amount</th></tr></thead><tbody id="orderRows"><tr><td colspan="3" class="muted">Loading order history…</td></tr></tbody></table></div></section>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script>
+<script src="supabase-config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (async function(){
  const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),roomId=params.get("room_id");
@@ -27,7 +27,8 @@
  const say=(s,bad=false)=>{$("notice").textContent=s;$("notice").className="notice"+(bad?" error":"")};
  try{
   if(!roomId)throw Error("No room was selected. Return to the Hotel Dashboard and select an occupied room.");
-  const db=window.supabaseClient||window.supabase;
+  const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{};
+  const db=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
   if(!db)throw Error("Supabase configuration is unavailable.");
   const session=await db.auth.getSession();if(session.error)throw session.error;if(!session.data.session){location.replace("login.html");return}
   const user=session.data.session.user;
