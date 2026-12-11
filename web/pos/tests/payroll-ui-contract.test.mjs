@@ -14,7 +14,9 @@ test("Payroll workspace uses existing secure payroll data contracts",()=>{
  for(const name of ["payroll_expenditure_report","payroll_department_salary_report","payroll_payment_status_report","payroll_monthly_annual_summary"])assert.ok(html.includes(`value="${name}"`),`missing report view ${name}`);
  for(const rpc of ["generate_monthly_payroll","validate_payroll_run","submit_payroll_for_approval","review_payroll_run","lock_payroll_run","record_payroll_salary_payment"])assert.ok(js.includes(rpc),`missing RPC ${rpc}`);
 });
-test("Dashboard links the Payroll Management workspace",async()=>{
+test("Payroll Management is available inside More, not on the main dashboard",async()=>{
  const dashboard=await readFile(path.join(root,"BalajiProduct/dashboard.html"),"utf8");
- assert.match(dashboard,/href="payroll\.html"/);
+ const more=await readFile(path.join(root,"BalajiProduct/more.html"),"utf8");
+ assert.doesNotMatch(dashboard,/href="payroll\.html"/);
+ assert.match(more,/<a href="payroll\.html">💼<span>Payroll Management<\/span>/);
 });
