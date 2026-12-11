@@ -1,5 +1,5 @@
 begin;
-select plan(20);
+select plan(21);
 select has_table('public','payroll_employee_advances','advances table exists');
 select has_table('public','payroll_employee_loans','loans table exists');
 select has_table('public','payroll_finance_repayment_schedules','repayment schedules exist');
