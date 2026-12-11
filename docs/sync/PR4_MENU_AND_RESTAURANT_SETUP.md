@@ -19,9 +19,13 @@ This PR extends the merged PR1 sync contract and PR2 transactional ingestion eng
 - Table section references are tenant-scoped. Modifier options must belong to the selected menu item and active option group.
 - Deletes are reversible soft deletes for sections, groups and options. Existing rows and historical order snapshots are not truncated or rewritten.
 
-## Compatibility boundary
+## Modifier compatibility
 
-The Web POS uses menu_option_groups and menu_item_options. Android's legacy menu_customization event uses a different local modifier-group shape (group, option and assignment kinds). That adapter still needs to be connected before claiming full Android↔Web modifier parity; this PR does not falsely mark those legacy events as accepted by the cloud dispatcher.
+- Android legacy `menu_customization` group and option events are accepted by the trusted canonical dispatcher and retained in restaurant-scoped source tables. Assignment events resolve the shared menu SKU and project the group/options into a Web option group for each assigned menu item.
+- Stable deterministic IDs are used for each per-item projection, while Android group/option IDs are retained in `sync_source_id`. Updates to a shared Android group or option reconcile every existing per-item Web projection.
+- Web `menu_option_group` and `menu_item_option` events are translated back into Android's legacy group, option and item-assignment tables. Parent menu-item and option-group references are mapped through source IDs, not guessed from display names.
+- Parent dependencies are deferred by the Android inbox processor and retried when the menu item or group arrives. Replays are idempotent; modifier changes do not rewrite historical order snapshots.
+- Soft deletes deactivate the corresponding catalogue records. Unassigning an Android group deactivates only that menu item's projection, preserving other assignments of the shared group.
 
 ## CI policy
 
