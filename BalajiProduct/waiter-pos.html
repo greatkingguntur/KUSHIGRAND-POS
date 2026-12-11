@@ -30,6 +30,11 @@ header nav a:hover,header nav a:focus-visible{background:#263b55;border-color:va
 .waiter-order-tabs button span{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:99px;background:#31445e;color:var(--text);font-size:.8rem}
 .waiter-current-cart{margin-top:2px;border-color:#53647b;box-shadow:0 12px 28px #0003}
 .waiter-orders-panel [data-active-orders],.waiter-orders-panel [data-completed-orders]{min-height:72px}
+/* Limit each Waiter Orders queue to a compact ten-row viewport; scroll older rows independently. */
+.waiter-orders-panel [data-active-orders],.waiter-orders-panel [data-completed-orders]{max-height:720px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;padding-right:6px;}
+.waiter-orders-panel [data-active-orders] .waiter-order,.waiter-orders-panel [data-completed-orders] .waiter-order{min-height:68px;}
+.waiter-orders-panel [data-active-orders]::-webkit-scrollbar,.waiter-orders-panel [data-completed-orders]::-webkit-scrollbar{width:8px;}
+.waiter-orders-panel [data-active-orders]::-webkit-scrollbar-thumb,.waiter-orders-panel [data-completed-orders]::-webkit-scrollbar-thumb{background:#53647b;border-radius:8px;}
 .waiter-order-status{display:inline-block;padding:3px 9px;border:1px solid var(--line);border-radius:99px;color:var(--muted);font-size:.78rem;text-transform:capitalize}
 .waiter-order-status.served,.waiter-order-status.completed{border-color:#397d58;color:#8be0a8}
 .waiter-order-sidebar{display:grid;gap:18px;min-width:0;align-content:start}.waiter-order-sidebar>.card{min-width:0}@media(min-width:901px){.waiter-grid{grid-template-columns:minmax(0,1fr) minmax(360px,1fr);align-items:start}.waiter-order-sidebar{grid-column:2;grid-row:1}.waiter-grid>article.card{grid-column:1;grid-row:1}}
