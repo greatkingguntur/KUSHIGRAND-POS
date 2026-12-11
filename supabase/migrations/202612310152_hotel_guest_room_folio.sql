@@ -95,6 +95,31 @@ create trigger hotel_food_charge_to_guest_folio
  after insert on public.hotel_guest_folio_food_charges
  for each row execute function public.sync_hotel_food_charge_to_guest_folio();
 
+-- Mirror posted laundry charges into the same guest room bill.
+create or replace function public.sync_hotel_laundry_charge_to_guest_folio()
+returns trigger language plpgsql security definer set search_path=public,pg_temp
+as $
+declare v_folio uuid; v_room uuid; v_amount bigint;
+begin
+ if new.posting_status<>'posted' then return new; end if;
+ select room_id into v_room from public.hotel_reservations
+  where id=new.reservation_id and hotel_id=new.hotel_id;
+ if v_room is null then raise exception 'Laundry folio reservation room not found'; end if;
+ v_amount:=round(new.amount*100)::bigint;
+ insert into public.hotel_guest_folios(hotel_id,reservation_id,room_id,guest_id)
+ values(new.hotel_id,new.reservation_id,v_room,new.guest_id)
+ on conflict(hotel_id,reservation_id) do update set updated_at=now()
+ returning id into v_folio;
+ insert into public.hotel_guest_folio_charges(folio_id,source_type,source_id,description,quantity,unit_amount_paise,amount_paise,created_at)
+ values(v_folio,'laundry',new.id,'Laundry service',1,v_amount,v_amount,new.posted_at)
+ on conflict(folio_id,source_type,source_id) do nothing;
+ return new;
+end $;
+drop trigger if exists hotel_laundry_charge_to_guest_folio on public.hotel_laundry_folio_charges;
+create trigger hotel_laundry_charge_to_guest_folio
+ after insert or update of posting_status on public.hotel_laundry_folio_charges
+ for each row execute function public.sync_hotel_laundry_charge_to_guest_folio();
+
 create or replace function public.record_hotel_guest_folio_payment(
  p_folio_id uuid,p_amount_paise bigint,p_payment_method text,p_reference text default null,p_notes text default null
 ) returns uuid
