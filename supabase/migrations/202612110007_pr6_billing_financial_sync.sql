@@ -432,6 +432,7 @@ begin
   or p_idempotency_key is null or char_length(p_idempotency_key) not between 8 and 160 then
   raise exception 'Invalid cash movement' using errcode='22023';
  end if;
+ perform pg_advisory_xact_lock(hashtextextended(p_restaurant_id::text||':'||p_idempotency_key,0));
  if not exists(select 1 from public.restaurant_cash_drawer_sessions where restaurant_id=p_restaurant_id and id=p_session_id and status='open' for update) then
   raise exception 'An open cash drawer session is required' using errcode='55000';
  end if;
