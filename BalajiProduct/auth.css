@@ -480,3 +480,58 @@ body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth
 body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth-child(5n+4) { background:#f2edff !important; }
 body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth-child(5n+5) { background:#ffedf1 !important; }
 body:not(.public-home) :is(button,a,[role="button"],[role="tab"],.tab):focus-visible { outline:2px solid #82a9e6 !important; outline-offset:2px !important; }
+
+
+/* Funtastik account pages use the same light pastel workspace palette. */
+:root {
+  color-scheme: light !important;
+  --bg:#f5f7fc !important;
+  --panel:#ffffff !important;
+  --text:#26364c !important;
+  --muted:#596b82 !important;
+  --accent:#3977d5 !important;
+  --line:#dce5f0 !important;
+}
+body {
+  background:#f5f7fc !important;
+  color:#26364c !important;
+}
+.panel,.purchase-enquiry,.setup-success {
+  background:#ffffff !important;
+  color:#26364c !important;
+  border-color:#dce5f0 !important;
+  box-shadow:0 8px 28px rgba(36,50,71,.07) !important;
+}
+h1,h2,h3,label,.brand-fallback { color:#26364c !important; }
+.intro,.hint,.switch,.back,footer,.purchase-enquiry>p,.setup-success p { color:#596b82 !important; }
+input,select,textarea {
+  background:#ffffff !important;
+  color:#26364c !important;
+  border:1px solid #cbd8e8 !important;
+}
+button {
+  background:#3977d5 !important;
+  color:#ffffff !important;
+  border:1px solid #3977d5 !important;
+}
+button.quiet,.quiet {
+  background:transparent !important;
+  color:#3977d5 !important;
+  border-color:transparent !important;
+}
+.notice {
+  background:#f3f7fd !important;
+  color:#34445a !important;
+  border-color:#dce5f0 !important;
+}
+.notice[data-kind=success],.setup-success {
+  background:#e6f8f0 !important;
+  color:#176c50 !important;
+  border-color:#c4ead9 !important;
+}
+.notice[data-kind=error] {
+  background:#fff0f1 !important;
+  color:#9f3441 !important;
+  border-color:#f0cbd0 !important;
+}
+a { color:#326fc5 !important; }
