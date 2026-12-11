@@ -174,8 +174,16 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     // Do not register a second Master terminal on every login. A stored
     // credential is the stable installation identity; owners can re-enroll
     // explicitly if the server has revoked it.
-    if (await store.readDeviceCredential() != null) {
+    final existingDeviceCredential = await store.readDeviceCredential();
+    if (existingDeviceCredential != null &&
+        existingDeviceCredential.restaurantId == actor.restaurantId) {
       return;
+    }
+    // This installation has one active terminal credential slot. When the
+    // owner switches to another selected workspace, clear the previous
+    // tenant's credential before enrolling against the newly selected tenant.
+    if (existingDeviceCredential != null) {
+      await store.clearDeviceCredential();
     }
 
     final authSession = sb.Supabase.instance.client.auth.currentSession;
