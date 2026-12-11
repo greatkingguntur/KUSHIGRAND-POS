@@ -48,7 +48,9 @@ create table if not exists public.payroll_department_salary_configs (
  foreign key(restaurant_id,salary_structure_id)
   references public.payroll_salary_structures(restaurant_id,id) on delete restrict,
  check(effective_to is null or effective_to>=effective_from),
- unique(restaurant_id,department,effective_from)
+ unique(restaurant_id,department,effective_from),
+ -- Required target key for tenant-scoped composite foreign keys.
+ unique(restaurant_id,id)
 );
 create index if not exists payroll_department_salary_configs_lookup
  on public.payroll_department_salary_configs(restaurant_id,department,effective_from desc)
