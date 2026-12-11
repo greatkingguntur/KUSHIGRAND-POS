@@ -269,14 +269,31 @@ begin
     if v_status not in ('queued','preparing','ready','served','cancelled') then
       raise exception 'Invalid KOT ticket status' using errcode='22023';
     end if;
+    select id,order_id into v_ticket_id,v_order_id from public.kitchen_tickets
+     where restaurant_id=p_restaurant_id
+       and (id::text=p_entity_id or sync_source_id=p_entity_id)
+     for update;
+    if not found then raise exception 'KOT ticket not found for this restaurant' using errcode='P0002'; end if;
     update public.kitchen_tickets
        set status=case v_status when 'queued' then 'new' else v_status end,
            updated_at=now(),
            started_at=case when v_status='preparing' then coalesce(started_at,now()) else started_at end,
            ready_at=case when v_status='ready' then coalesce(ready_at,now()) else ready_at end
-     where restaurant_id=p_restaurant_id
-       and (id::text=p_entity_id or sync_source_id=p_entity_id);
-    if not found then raise exception 'KOT ticket not found for this restaurant' using errcode='P0002'; end if;
+     where restaurant_id=p_restaurant_id and id=v_ticket_id;
+    v_item_status := case v_status when 'queued' then 'pending' else v_status end;
+    update public.kitchen_ticket_items set status=v_status,updated_at=now()
+     where restaurant_id=p_restaurant_id and kitchen_ticket_id=v_ticket_id;
+    update public.restaurant_order_items oi set status=v_item_status,updated_at=now()
+     where oi.restaurant_id=p_restaurant_id and exists(
+       select 1 from public.kitchen_ticket_items ki
+        where ki.restaurant_id=p_restaurant_id and ki.kitchen_ticket_id=v_ticket_id
+          and ki.order_item_id=oi.id);
+    update public.restaurant_orders o set status=case
+       when not exists(select 1 from public.kitchen_tickets t where t.restaurant_id=p_restaurant_id and t.order_id=v_order_id and t.status not in ('served','cancelled')) then 'served'
+       when not exists(select 1 from public.kitchen_tickets t where t.restaurant_id=p_restaurant_id and t.order_id=v_order_id and t.status not in ('ready','served','cancelled')) then 'ready'
+       when exists(select 1 from public.kitchen_tickets t where t.restaurant_id=p_restaurant_id and t.order_id=v_order_id and t.status='preparing') then 'preparing'
+       else 'submitted' end,updated_at=now()
+     where o.restaurant_id=p_restaurant_id and o.id=v_order_id;
     return;
   end if;
 
@@ -309,6 +326,8 @@ begin
     end if;
     update public.kitchen_tickets kt
        set status=case
+         when exists(select 1 from public.kitchen_ticket_items i where i.restaurant_id=p_restaurant_id and i.kitchen_ticket_id=v_ticket_id)
+          and not exists(select 1 from public.kitchen_ticket_items i where i.restaurant_id=p_restaurant_id and i.kitchen_ticket_id=v_ticket_id and i.status not in ('served','cancelled')) then 'served'
          when not exists(select 1 from public.kitchen_ticket_items i where i.restaurant_id=p_restaurant_id and i.kitchen_ticket_id=v_ticket_id and i.status not in ('ready','served','cancelled')) then 'ready'
          when exists(select 1 from public.kitchen_ticket_items i where i.restaurant_id=p_restaurant_id and i.kitchen_ticket_id=v_ticket_id and i.status='preparing') then 'preparing'
          else 'new' end,
@@ -318,9 +337,10 @@ begin
      where restaurant_id=p_restaurant_id and id=v_ticket_id;
     update public.restaurant_orders o
        set status=case
+         when not exists(select 1 from public.kitchen_tickets t where t.restaurant_id=p_restaurant_id and t.order_id=v_order_id and t.status not in ('served','cancelled')) then 'served'
          when not exists(select 1 from public.kitchen_tickets t where t.restaurant_id=p_restaurant_id and t.order_id=v_order_id and t.status not in ('ready','served','cancelled')) then 'ready'
          when exists(select 1 from public.kitchen_tickets t where t.restaurant_id=p_restaurant_id and t.order_id=v_order_id and t.status='preparing') then 'preparing'
-         else o.status end,
+         else 'submitted' end,
          updated_at=now()
      where o.restaurant_id=p_restaurant_id and o.id=v_order_id;
     return;
