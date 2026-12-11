@@ -109,14 +109,16 @@ Deno.serve(async(req:Request)=>{
     .order("created_at",{ascending:false}).limit(100);
    if(error)throw new Error("history_orders_query_failed: "+error.message);
    const orderIds=(orders||[]).map((o:any)=>o.id);
-   const [{data:items,error:itemError},{data:tickets,error:ticketError},{data:folioCharges,error:chargeError}]=await Promise.all([
+   const [{data:items,error:itemError},{data:tickets,error:ticketError},{data:folioCharges,error:chargeError},{data:hotelCharges,error:hotelChargeError}]=await Promise.all([
     orderIds.length?admin.from("restaurant_order_items").select("id,order_id,item_name,quantity,status,special_instructions").eq("restaurant_id",restaurantId).in("order_id",orderIds):Promise.resolve({data:[],error:null}),
     orderIds.length?admin.from("kitchen_tickets").select("id,order_id,ticket_number,status,received_at,ready_at").eq("restaurant_id",restaurantId).in("order_id",orderIds):Promise.resolve({data:[],error:null}),
-    orderIds.length?admin.from("hospitality_folio_charges").select("order_id,stay_id").eq("restaurant_id",restaurantId).in("order_id",orderIds):Promise.resolve({data:[],error:null})
+    orderIds.length?admin.from("hospitality_folio_charges").select("order_id,stay_id").eq("restaurant_id",restaurantId).in("order_id",orderIds):Promise.resolve({data:[],error:null}),
+    orderIds.length?admin.from("hotel_guest_folio_food_charges").select("order_id,reservation_id,room_id,hotel_id").eq("restaurant_id",restaurantId).in("order_id",orderIds):Promise.resolve({data:[],error:null})
    ]);
    if(itemError)throw new Error("history_items_query_failed: "+itemError.message);
    if(ticketError)throw new Error("history_kitchen_tickets_query_failed: "+ticketError.message);
    if(chargeError)throw new Error("history_folio_charges_query_failed: "+chargeError.message);
+   if(hotelChargeError)throw new Error("history_hotel_folio_charges_query_failed: "+hotelChargeError.message);
    // The folio charge is the durable link created with every room-service order.
    // Use it as a fallback for older orders whose hospitality_stay_id/room_id is blank.
    const chargeStayByOrder=new Map((folioCharges||[]).filter((x:any)=>x.order_id&&x.stay_id).map((x:any)=>[x.order_id,x.stay_id]));
@@ -128,10 +130,15 @@ Deno.serve(async(req:Request)=>{
    if(roomError)throw new Error("history_rooms_query_failed: "+roomError.message);
    const stayMap=new Map((stayRows||[]).map((s:any)=>[s.id,s.room_id]));
    const roomMap=new Map((rooms||[]).map((r:any)=>[r.id,r.room_number]));
+   const hotelRoomIds=[...new Set((hotelCharges||[]).map((c:any)=>c.room_id).filter(Boolean))];
+   const {data:hotelRooms,error:hotelRoomsError}=hotelRoomIds.length?await admin.from("hotel_rooms").select("id,room_number").in("id",hotelRoomIds):{data:[],error:null};
+   if(hotelRoomsError)throw new Error("history_hotel_rooms_query_failed: "+hotelRoomsError.message);
+   const hotelRoomMap=new Map((hotelRooms||[]).map((r:any)=>[r.id,r.room_number]));
+   const hotelRoomByOrder=new Map((hotelCharges||[]).map((c:any)=>[c.order_id,hotelRoomMap.get(c.room_id)||null]));
    const itemMap=new Map<string,any[]>(),ticketMap=new Map<string,any[]>();
    for(const item of items||[]){const list=itemMap.get(item.order_id)||[];list.push(item);itemMap.set(item.order_id,list);}
    for(const ticket of tickets||[]){const list=ticketMap.get(ticket.order_id)||[];list.push(ticket);ticketMap.set(ticket.order_id,list);}
-   return json(200,{orders:(orders||[]).map((o:any)=>({...o,restaurant_order_items:itemMap.get(o.id)||[],kitchen_tickets:ticketMap.get(o.id)||[],room_number:roomMap.get(o.hospitality_room_id)||roomMap.get(stayMap.get(o.hospitality_stay_id||chargeStayByOrder.get(o.id)))||null}))});
+   return json(200,{orders:(orders||[]).map((o:any)=>({...o,restaurant_order_items:itemMap.get(o.id)||[],kitchen_tickets:ticketMap.get(o.id)||[],room_number:roomMap.get(o.hospitality_room_id)||roomMap.get(stayMap.get(o.hospitality_stay_id||chargeStayByOrder.get(o.id)))||hotelRoomByOrder.get(o.id)||null}))});
   }
   if(action==="folio"){
    const stayId=String(body.stay_id||"");if(!uuid.test(stayId))return json(400,{error:"invalid_stay_id"});
