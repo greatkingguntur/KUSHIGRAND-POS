@@ -1,6 +1,6 @@
 const TABLES = Object.freeze([
   "menu_categories", "menu_items", "menu_item_options", "dining_tables",
-  "restaurant_orders", "restaurant_order_items", "kitchen_tickets", "payment_transactions",
+  "restaurant_orders", "restaurant_order_items", "kitchen_tickets", "kitchen_ticket_items", "payment_transactions",
 ]);
 const RESTAURANT_ID_PATTERN=/^[A-Za-z0-9_-]{1,128}$/;
 export function subscribeRestaurantChanges(client, restaurantId, onChange, tables = TABLES) {

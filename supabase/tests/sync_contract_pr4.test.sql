@@ -9,8 +9,8 @@ select ok(exists(select 1 from pg_constraint where conrelid='public.dining_table
 select ok(position('position_x' in pg_get_functiondef('public.apply_sync_canonical_entity_pr4_base(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'floor-plan coordinates are synchronized');
 select ok(position('shape' in pg_get_functiondef('public.apply_sync_canonical_entity_pr4_base(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'round, square and rectangle shapes are synchronized');
 select ok(position('dining_table_section' in pg_get_functiondef('public.apply_sync_canonical_entity_pr4_base(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'floors and sections are supported');
-select ok(position('menu_option_group' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'variant and add-on groups are supported');
-select ok(position('menu_item_option' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'variant and add-on options are supported');
+select ok(position('menu_option_group' in pg_get_functiondef('public.apply_sync_canonical_entity_pr5_base(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'variant and add-on groups are supported');
+select ok(position('menu_item_option' in pg_get_functiondef('public.apply_sync_canonical_entity_pr5_base(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'variant and add-on options are supported');
 select ok(position('tax_rate_basis_points' in pg_get_functiondef('public.apply_sync_canonical_entity_pr4_base(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'menu GST metadata is synchronized');
 select ok(position('is_vegetarian' in pg_get_functiondef('public.apply_sync_canonical_entity_pr4_base(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'dietary metadata is synchronized');
 select ok(position('catalog_source_id' in pg_get_functiondef('public.apply_sync_canonical_entity_pr4_base(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'catalogue provenance is retained');
@@ -65,8 +65,8 @@ select ok(
  'Web modifier records retain Android source IDs for reverse synchronization'
 );
 select ok(
- position('menu_customization' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0
- and position('apply_android_menu_customization' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,
+ position('menu_customization' in pg_get_functiondef('public.apply_sync_canonical_entity_pr5_base(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0
+ and position('apply_android_menu_customization' in pg_get_functiondef('public.apply_sync_canonical_entity_pr5_base(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,
  'Android legacy group, option and assignment events enter the canonical writer'
 );
 select ok(

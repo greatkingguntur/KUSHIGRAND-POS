@@ -548,13 +548,53 @@ class OrderRepository {
           'created_at_utc_ms': now,
         });
       }
+      // Include the exact local KOT identities in the parent order event.
+      // The cloud uses these source IDs so later item/ticket status events
+      // update the same records instead of creating parallel tickets.
+      final kotTicketRows = await txn.query(
+        'kot_tickets',
+        where: 'order_id = ?',
+        whereArgs: [orderId],
+        orderBy: 'created_at_utc_ms ASC, id ASC',
+      );
+      final kotTicketSnapshots = <Map<String, Object?>>[];
+      for (final ticket in kotTicketRows) {
+        final ticketItems = await txn.query(
+          'kot_items',
+          where: 'kot_ticket_id = ?',
+          whereArgs: [ticket['id']],
+          orderBy: 'id ASC',
+        );
+        final stationRows = await txn.query(
+          'kitchen_stations',
+          columns: ['name'],
+          where: 'id = ?',
+          whereArgs: [ticket['station_id']],
+          limit: 1,
+        );
+        kotTicketSnapshots.add({
+          'id': ticket['id'],
+          'ticket_number': ticket['ticket_number'],
+          'station_id': ticket['station_id'],
+          'station_name': stationRows.isEmpty ? 'Main Kitchen' : stationRows.single['name'],
+          'status': ticket['status'],
+          'items': ticketItems.map((item) => {
+            'id': item['id'],
+            'order_item_id': item['order_item_id'],
+            'quantity_milli': item['quantity_milli'],
+            'status': item['status'],
+          }).toList(),
+        });
+      }
       final payload = jsonEncode({
         'id': orderId, 'order_number': orderNumber, 'order_type': orderType,
-        'table_id': tableId, 'subtotal_paise': subtotal, 'discount_paise': discountPaise,
+        'table_id': tableId, 'customer_name': customerName?.trim(),
+        'customer_phone': customerPhone?.trim(), 'notes': notes?.trim(),
+        'subtotal_paise': subtotal, 'discount_paise': discountPaise,
         'service_charge_paise': serviceChargePaise, 'tax_paise': adjustedTax,
         'cgst_paise': cgst, 'sgst_paise': sgst, 'igst_paise': igst,
         'gst_rate_basis_points': gstRate, 'gst_treatment': gstTreatment,
-        'gst_tax_mode': taxMode, 'total_paise': total, 'created_at_utc_ms': now, 'items': snapshots.map((item) => {...item, 'modifiers': modifierSnapshots[item['id']] ?? const []}).toList(),
+        'gst_tax_mode': taxMode, 'total_paise': total, 'created_at_utc_ms': now, 'items': snapshots.map((item) => {...item, 'modifiers': modifierSnapshots[item['id']] ?? const []}).toList(), 'kot_tickets': kotTicketSnapshots,
       });
       await txn.insert('sync_queue', {
         'id': _id(), 'entity_type': 'order', 'entity_id': orderId, 'operation': 'upsert',

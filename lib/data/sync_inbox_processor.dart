@@ -2014,7 +2014,7 @@ class SyncInboxProcessor {
 
     if (orderId is! String || orderId.isEmpty ||
         orderId != event['entity_id'] ||
-        !['completed', 'cancelled'].contains(status) ||
+        !['placed', 'preparing', 'ready', 'served', 'completed', 'cancelled'].contains(status) ||
         updatedAt is! int || updatedAt <= 0 ||
         payload.keys.any((key) =>
             !['id', 'status', 'updated_at_utc_ms'].contains(key))) {
@@ -2029,9 +2029,21 @@ class SyncInboxProcessor {
       if (current != 'served' || order['payment_status'] != 'paid') {
         throw StateError('An order can be completed only after it is served and fully paid.');
       }
-    } else if (current == 'served' || current == 'completed' ||
-        current == 'cancelled' || order['payment_status'] != 'unpaid') {
-      throw StateError('An order cannot be cancelled in its current state.');
+    } else if (status == 'cancelled') {
+      if (current == 'served' || current == 'completed' ||
+          current == 'cancelled' || order['payment_status'] != 'unpaid') {
+        throw StateError('An order cannot be cancelled in its current state.');
+      }
+    } else {
+      const progression = {
+        'placed': 0, 'preparing': 1, 'ready': 2, 'served': 3,
+      };
+      final currentRank = progression[current];
+      final nextRank = progression[status as String];
+      if (currentRank == null || nextRank == null || nextRank < currentRank ||
+          (nextRank > currentRank + 1 && current != 'placed')) {
+        throw StateError('Order cannot move from $current to $status.');
+      }
     }
 
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
@@ -2074,6 +2086,10 @@ class SyncInboxProcessor {
     final orderId = payload['id'];
     final orderNumber = payload['order_number'];
     final orderType = payload['order_type'];
+    final sourceTableId = payload['table_id'];
+    final customerName = payload['customer_name'];
+    final customerPhone = payload['customer_phone'];
+    final orderNotes = payload['notes'];
     final subtotal = payload['subtotal_paise'];
     final discount = payload['discount_paise'] ?? 0;
     final serviceCharge = payload['service_charge_paise'] ?? 0;
@@ -2086,6 +2102,10 @@ class SyncInboxProcessor {
         orderId != event['entity_id'] ||
         orderNumber is! String || orderNumber.isEmpty ||
         !['dine_in', 'takeaway', 'delivery'].contains(orderType) ||
+        (sourceTableId != null && (sourceTableId is! String || sourceTableId.isEmpty)) ||
+        (customerName != null && customerName is! String) ||
+        (customerPhone != null && customerPhone is! String) ||
+        (orderNotes != null && orderNotes is! String) ||
         subtotal is! int || subtotal < 0 ||
         discount is! int || discount < 0 || discount > subtotal ||
         serviceCharge is! int || serviceCharge < 0 ||
@@ -2180,6 +2200,9 @@ class SyncInboxProcessor {
       final sameOrder = row['id'] == orderId &&
           row['order_number'] == orderNumber &&
           row['order_type'] == orderType &&
+          row['customer_name'] == customerName &&
+          row['customer_phone'] == customerPhone &&
+          row['notes'] == orderNotes &&
           row['subtotal_paise'] == subtotal &&
           row['discount_paise'] == discount &&
           row['service_charge_paise'] == serviceCharge &&
@@ -2237,14 +2260,19 @@ class SyncInboxProcessor {
     }
 
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final localTable = sourceTableId is String
+        ? await txn.query('dining_tables', columns: ['id'],
+            where: 'id = ?', whereArgs: [sourceTableId], limit: 1)
+        : <Map<String, Object?>>[];
     await txn.insert('orders', {
       'id': orderId,
       'order_number': orderNumber,
       'order_type': orderType,
-      // Table IDs are also local to a device; don't attach an unrelated master table.
-      'table_id': null,
-      'customer_name': null,
-      'customer_phone': null,
+      // Preserve a table assignment only when the same stable table identity
+      // exists locally; never attach an unrelated table by name or position.
+      'table_id': localTable.isEmpty ? null : sourceTableId,
+      'customer_name': customerName,
+      'customer_phone': customerPhone,
       'status': 'placed',
       'payment_status': 'unpaid',
       'subtotal_paise': subtotal,
@@ -2252,7 +2280,7 @@ class SyncInboxProcessor {
       'service_charge_paise': serviceCharge,
       'tax_paise': tax,
       'total_paise': total,
-      'notes': null,
+      'notes': orderNotes,
       'idempotency_key': 'sync:$sourceDeviceId:$orderId',
       'device_id': sourceDeviceId,
       'created_by_user_id': null,

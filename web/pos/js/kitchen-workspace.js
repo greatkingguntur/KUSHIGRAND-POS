@@ -13,7 +13,7 @@ export async function mountKitchenWorkspace({client,restaurant}){
  const move=async(item,status)=>{if(!beginKitchenItemUpdate(pendingItems,item.id))return;try{setMessage("Updating "+item.item_name+"…");const {error}=await client.rpc("update_kitchen_item_status",{p_restaurant_id:restaurant.id,p_order_item_id:item.id,p_status:status});if(error)throw error;setMessage("Kitchen item updated.","success");await load();}catch(e){setMessage(e.message||"Unable to update kitchen item.","error");}finally{pendingItems.delete(item.id);}};
  const load=async()=>{
   try{
-   const {data,error}=await client.from("kitchen_tickets").select("id,ticket_number,status,station,received_at,started_at,ready_at,restaurant_orders!inner(id,order_number,status,table_id,notes,source,hospitality_room_id,hospitality_stay_id,web_pos_hall_booking_id,restaurant_order_items(id,item_name,quantity,unit_price_paise,special_instructions,status))").eq("restaurant_id",restaurant.id).not("status","in","(ready,served,cancelled)").order("received_at",{ascending:true}).limit(100);
+   const {data,error}=await client.from("kitchen_tickets").select("id,ticket_number,status,station,received_at,started_at,ready_at,restaurant_orders!inner(id,order_number,status,table_id,notes,source,hospitality_room_id,hospitality_stay_id,web_pos_hall_booking_id,restaurant_order_items(id,item_name,quantity,unit_price_paise,special_instructions,status),kitchen_ticket_items(id,order_item_id,quantity,status,kitchen_note))").eq("restaurant_id",restaurant.id).not("status","in","(ready,served,cancelled)").order("received_at",{ascending:true}).limit(100);
    if(error)throw error;queue.replaceChildren();
    const orderIds=(data||[]).map(t=>{const o=Array.isArray(t.restaurant_orders)?t.restaurant_orders[0]:t.restaurant_orders;return o?.id;}).filter(Boolean);
    let contextMap=new Map();
@@ -27,14 +27,21 @@ export async function mountKitchenWorkspace({client,restaurant}){
     card.append(node("div",reference,"tag"));
     card.append(node("div","Station: "+ticket.station+" · Received "+new Date(ticket.received_at).toLocaleTimeString(),"muted"));
     if(order.notes)card.append(node("p","Order notes: "+order.notes));
+    const routedItems=new Map((ticket.kitchen_ticket_items||[]).map(kot=>[kot.order_item_id,kot]));
     for(const item of order.restaurant_order_items||[]){
-     const row=node("div",undefined,"restaurant");const details=node("div");details.append(node("strong",item.quantity+" × "+item.item_name),node("div",item.status+(item.special_instructions?" · "+item.special_instructions:""),"muted"));row.append(details);
+     const kotItem=routedItems.get(item.id);
+     // Once routed KOT rows exist, show only the lines assigned to this station.
+     if(routedItems.size&&!kotItem)continue;
+     const itemStatus=kotItem?(kotItem.status==="queued"?"pending":kotItem.status):item.status;
+     const itemQuantity=Number(kotItem?.quantity??item.quantity);
+     const kitchenNote=kotItem?.kitchen_note||item.special_instructions;
+     const row=node("div",undefined,"restaurant");const details=node("div");details.append(node("strong",itemQuantity+" × "+item.item_name),node("div",itemStatus+(kitchenNote?" · "+kitchenNote:""),"muted"));row.append(details);
      const controls=node("div",undefined,"row");
-     if(item.status==="pending")controls.append(button("Start",()=>move(item,"preparing")));
-     if(item.status==="preparing")controls.append(button("Mark ready",()=>move(item,"ready")));
-     if(["pending","preparing"].includes(item.status))controls.append(button("Cancel item",()=>move(item,"cancelled")));
-     if(item.status==="ready")controls.append(node("span","Ready","tag"));
-     if(item.status==="cancelled")controls.append(node("span","Cancelled","tag"));
+     if(itemStatus==="pending")controls.append(button("Start",()=>move(item,"preparing")));
+     if(itemStatus==="preparing")controls.append(button("Mark ready",()=>move(item,"ready")));
+     if(["pending","preparing"].includes(itemStatus))controls.append(button("Cancel item",()=>move(item,"cancelled")));
+     if(itemStatus==="ready")controls.append(node("span","Ready","tag"));
+     if(itemStatus==="cancelled")controls.append(node("span","Cancelled","tag"));
      row.append(controls);card.append(row);
     }
     queue.append(card);
@@ -45,6 +52,6 @@ export async function mountKitchenWorkspace({client,restaurant}){
  };
  function button(label,handler){const b=node("button",label,"secondary");b.type="button";b.addEventListener("click",handler);return b;}
  refresh.addEventListener("click",load);
- const unsubscribe=subscribeRestaurantChanges(client,restaurant.id,c=>{if(["kitchen_tickets","restaurant_orders","restaurant_order_items"].includes(c.table))void load();},["kitchen_tickets","restaurant_orders","restaurant_order_items"]);
+ const unsubscribe=subscribeRestaurantChanges(client,restaurant.id,c=>{if(["kitchen_tickets","restaurant_orders","restaurant_order_items","kitchen_ticket_items"].includes(c.table))void load();},["kitchen_tickets","restaurant_orders","restaurant_order_items","kitchen_ticket_items"]);
  await load();return()=>{unsubscribe();root.remove();};
 }
