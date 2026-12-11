@@ -1,19 +1,34 @@
 -- PR1 payroll schema and security smoke checks.
 begin;
-do $$
-declare v_table text;
-begin
- foreach v_table in array array['payroll_salary_structures','payroll_salary_components',
- 'payroll_employee_salary_profiles','payroll_employee_salary_components','payroll_audit_history'] loop
-  if to_regclass('public.'||v_table) is null then raise exception 'Missing payroll table: %',v_table; end if;
-  if not exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
-    where n.nspname='public' and c.relname=v_table and c.relrowsecurity) then
-    raise exception 'RLS is not enabled on %',v_table;
-  end if;
- end loop;
- if to_regprocedure('public.can_manage_payroll(uuid)') is null then raise exception 'Missing payroll permission helper'; end if;
- if not exists(select 1 from pg_trigger where tgname='payroll_salary_profiles_audit' and not tgisinternal) then
-  raise exception 'Missing salary profile audit trigger';
- end if;
-end $$;
+
+select plan(8);
+
+select has_table('public', 'payroll_salary_structures', 'salary structures table exists');
+select has_table('public', 'payroll_salary_components', 'salary components table exists');
+select has_table('public', 'payroll_employee_salary_profiles', 'employee salary profiles table exists');
+select has_table('public', 'payroll_employee_salary_components', 'employee salary component assignments table exists');
+select has_table('public', 'payroll_audit_history', 'payroll audit history table exists');
+
+select ok(
+  (select count(*) = 5 from pg_class c
+   join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public'
+     and c.relname in ('payroll_salary_structures','payroll_salary_components',
+       'payroll_employee_salary_profiles','payroll_employee_salary_components','payroll_audit_history')
+     and c.relrowsecurity),
+  'RLS is enabled on every payroll table'
+);
+
+select ok(
+  to_regprocedure('public.can_manage_payroll(uuid)') is not null,
+  'payroll permission helper exists'
+);
+
+select ok(
+  exists(select 1 from pg_trigger
+         where tgname = 'payroll_salary_profiles_audit' and not tgisinternal),
+  'salary profile audit trigger exists'
+);
+
+select * from finish();
 rollback;
