@@ -466,3 +466,7 @@ body.restaurant-app :is(tr:nth-child(even) td) { background: #f8faff; }
 .restaurant-app .food-mark.nonveg{color:#d52f3e!important;filter:saturate(1.2)}
 .restaurant-app .menu-product .food-mark{width:32px;height:32px;font-size:22px}
 .restaurant-app .menu-result .food-mark{width:25px;height:25px;font-size:18px}
+
+/* Force native emoji glyphs for non-veg dishes into the same red accent. */
+.restaurant-app .food-mark.nonveg{filter:grayscale(1) sepia(1) saturate(8) hue-rotate(315deg)!important}
+.restaurant-app .food-mark.veg{filter:grayscale(.15) sepia(.35) saturate(1.6) hue-rotate(75deg)!important}
