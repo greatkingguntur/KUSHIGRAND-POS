@@ -61,21 +61,11 @@ Deno.serve(async (request: Request) => {
   if (deviceError || !device) return reply(404, { error: "device_not_found" });
 
   if (action === "delete") {
-    if (device.status === "revoked") return reply(200, { deleted: true, already_revoked: true });
-    const { error: credentialError } = await admin.rpc("revoke_pos_device_credential", {
-      p_restaurant_id: restaurantId, p_device_id: deviceId
+    const { data: deleted, error: deleteError } = await admin.rpc("hard_delete_pos_device", {
+      p_restaurant_id: restaurantId, p_device_id: deviceId,
     });
-    if (credentialError) return reply(500, { error: "device_credential_revoke_failed" });
-    const { error: updateError } = await admin.from("pos_devices")
-      .update({ status: "revoked", updated_at: new Date().toISOString() })
-      .eq("id", deviceId).eq("restaurant_id", restaurantId).neq("status", "revoked");
-    if (updateError) return reply(500, { error: "device_deactivation_failed" });
-    await admin.from("audit_events").insert({
-      restaurant_id: restaurantId, actor_user_id: authData.user.id, device_id: deviceId,
-      action: "pos_device_revoked", entity_type: "pos_device", entity_id: deviceId,
-      details: { previous_status: device.status }
-    });
-    return reply(200, { deleted: true, status: "revoked" });
+    if (deleteError || deleted !== true) return reply(500, { error: "device_permanent_delete_failed" });
+    return reply(200, { deleted: true, history_deleted: true });
   }
 
   if (action === "revoke") {
