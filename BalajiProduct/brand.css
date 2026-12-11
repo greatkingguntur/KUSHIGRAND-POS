@@ -642,3 +642,100 @@ body:not(.public-home) .hotel-sidebar .hotel-brand::after {
     flex-basis: 49px !important;
   }
 }
+
+
+/* Site-wide authenticated workspace contrast and pastel interaction system.
+   Public marketing pages are intentionally excluded. */
+body:not(.public-home) {
+  color-scheme: light !important;
+  background: #f5f7fc !important;
+  color: #26364c !important;
+}
+body:not(.public-home) :is(h1,h2,h3,h4,h5,h6,p,span,strong,b,label,small,td,th,li,legend,summary,dt,dd,a,div) {
+  text-shadow: none !important;
+}
+body:not(.public-home) :is(h1,h2,h3,h4,h5,h6,strong,b,label,td,th,li,legend,summary,dt,dd) {
+  color: #26364c !important;
+}
+body:not(.public-home) :is(p,small,.muted,.hint,.intro,.description,.eyebrow,.helper,.meta,.timestamp,.subtle,.empty,.empty-state,.field-help) {
+  color: #596b82 !important;
+}
+body:not(.public-home) :is(main,.shell,.layout,.content,.workspace,.workspace-content,.main-content,.page-content,.app-main,.hotel-app,.hotel-main) {
+  background-color: #f5f7fc !important;
+  color: #26364c !important;
+}
+body:not(.public-home) :is(.panel,.card,.metric,.stat-card,.room-card,.room-panel,.side-panel,.section-card,.content-card,.form-panel,.table-panel,.modal-content,.dialog-content,.dropdown-menu,.nav,.sidebar,.hotel-sidebar,.hotel-nav) {
+  color: #26364c !important;
+  border-color: #dfe7f1 !important;
+}
+body:not(.public-home) :is(input,select,textarea) {
+  color: #26364c !important;
+  background: #ffffff !important;
+  border-color: #cfdbea !important;
+}
+body:not(.public-home) :is(input,textarea)::placeholder { color:#8492a5 !important; opacity:1 !important; }
+body:not(.public-home) :is(button,.btn,.button,[role="button"],[role="tab"],.tab,input[type="button"],input[type="submit"]) {
+  color: #26364c !important;
+  background: #edf3fc !important;
+  background-image: none !important;
+  border-color: #d5e0ef !important;
+  text-shadow: none !important;
+}
+body:not(.public-home) :is(button,.btn,.button,[role="button"],[role="tab"],.tab,input[type="button"],input[type="submit"]):is(:hover,:focus-visible) {
+  color: #244f8c !important;
+  background: #e4efff !important;
+  background-image: none !important;
+  border-color: #bcd1f2 !important;
+  outline-color: #8eb2e9 !important;
+}
+body:not(.public-home) :is(.nav a,.nav button,.hotel-nav a,.sidebar a,.side-nav a,.workspace-nav a,.tabs a,.tabs button) {
+  color: #34445a !important;
+  background: #f0f4fa !important;
+  border-color: #dfe7f1 !important;
+}
+body:not(.public-home) :is(.nav a,.nav button,.hotel-nav a,.sidebar a,.side-nav a,.workspace-nav a,.tabs a,.tabs button):is(:hover,:focus-visible) {
+  color: #244f8c !important;
+  background: #e4efff !important;
+  border-color: #bfd3f2 !important;
+}
+body:not(.public-home) :is(.nav a.active,.nav button.active,.hotel-nav a.active,.tabs .active,.tab.active,[aria-current="page"],[aria-selected="true"]) {
+  color: #174f91 !important;
+  background: #dceaff !important;
+  border-color: #a9c5ef !important;
+}
+body:not(.public-home) :is(.btn.primary,.primary,.btn-primary,.button-primary,button[type="submit"]) {
+  color: #ffffff !important;
+  background: #3977d5 !important;
+  border-color: #3977d5 !important;
+}
+body:not(.public-home) :is(.btn.primary,.primary,.btn-primary,.button-primary,button[type="submit"]):is(:hover,:focus-visible) {
+  color: #ffffff !important;
+  background: #2f68bd !important;
+  border-color: #2f68bd !important;
+}
+body:not(.public-home) :is(.danger,.btn.danger,.btn-danger) {
+  color: #9f3441 !important;
+  background: #fff0f1 !important;
+  border-color: #f0cbd0 !important;
+}
+body:not(.public-home) :is(.danger,.btn.danger,.btn-danger):is(:hover,:focus-visible) {
+  color: #842b37 !important;
+  background: #ffe4e7 !important;
+  border-color: #eab8bf !important;
+}
+body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth-child(5n+1) { background:#eaf2ff !important; }
+body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth-child(5n+2) { background:#e6f8f0 !important; }
+body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth-child(5n+3) { background:#fff3e5 !important; }
+body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth-child(5n+4) { background:#f2edff !important; }
+body:not(.public-home) :is(.metric,.stat-card,.summary-card,.workspace-tile):nth-child(5n+5) { background:#ffedf1 !important; }
+body:not(.public-home) :is(table,th,td) { color:#26364c !important; border-color:#e1e7f0 !important; }
+body:not(.public-home) th { background:#edf3fc !important; }
+body:not(.public-home) tr:nth-child(even) td { background:#f8faff; }
+body:not(.public-home) :is(.pill,.badge,.status,.notice,.alert,.empty-state) {
+  color:#34445a !important;
+  border-color:#dce5f1 !important;
+}
+body:not(.public-home) :is(button,a,[role="button"],[role="tab"],.tab):focus-visible {
+  outline:2px solid #82a9e6 !important;
+  outline-offset:2px !important;
+}
