@@ -63,7 +63,7 @@ jobs:
       - name: Set up Supabase CLI
         uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
         with:
-          version: latest
+          version: 2.67.1
 
       - name: Link production project
         if: inputs.deploy_migrations
