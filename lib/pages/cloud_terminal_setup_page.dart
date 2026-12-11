@@ -214,6 +214,7 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
         rethrow;
       }
       final saved = await _store.readDeviceCredential();
+      await CloudSyncRuntime.instance.syncNow();
       if (mounted) {
         setState(() {
           _device = saved;
@@ -229,15 +230,6 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
     }
   }
 
-  Future<void> _signOut() async {
-    // Keep the primary Google session intact; this screen does not own auth.
-    if (mounted) {
-      setState(() {
-        _session = null; _restaurants = const []; _restaurantId = null;
-        _message = 'Cloud owner session signed out. Terminal credential retained.';
-      });
-    }
-  }
 
   Future<void> _retryCloudAccess() async {
     await _store.clearDeviceCredentialBlock();
