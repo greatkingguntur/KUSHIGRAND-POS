@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - "web/pos/**"
+      - "supabase/migrations/202612310151_remove_ambiguous_hotel_food_order_rpc.sql"
       - "BalajiProduct/hotel-housekeeping-operations.html"
       - "BalajiProduct/hotel-laundry.html"
       - "BalajiProduct/hotel-linen.html"
