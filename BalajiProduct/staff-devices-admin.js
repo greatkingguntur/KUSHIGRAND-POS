@@ -40,7 +40,7 @@
       '<tr data-invitation-row="' + esc(row.id) + '">' +
       '<td>' + esc(row.email) + '</td><td>' + esc(row.role) + '</td><td>' + esc(row.status) + '</td>' +
       '<td>' + esc(formatDate(row.expires_at)) + '</td><td>' +
-      (row.status === "pending" ? '<button type="button" data-revoke-invitation="' + esc(row.id) + '" aria-label="Remove invitation" title="Revoke invitation" style="padding:5px 10px;background:#a52828;color:white">X</button>' : "—") +
+      (row.status === "pending" ? '<button type="button" data-delete-invitation="' + esc(row.id) + '" aria-label="Permanently delete invitation" title="Permanently delete invitation and history" style="padding:5px 10px;background:#a52828;color:white">X</button>' : "—") +
       '</td></tr>').join("") : '<tr><td colspan="5">No staff invitations found.</td></tr>';
   }
   async function loadTerminals() {
@@ -52,7 +52,7 @@
       '<td>' + esc(device.display_name) + '</td><td>' + esc(device.app_role) + '</td>' +
       '<td>' + esc(device.platform) + '</td><td>' + esc(device.status) + '</td>' +
       '<td>' + esc(formatDate(device.last_seen_at)) + '</td><td>' +
-      (device.status !== "revoked" ? '<button type="button" data-revoke-terminal="' + esc(device.id) + '" aria-label="Delete terminal" title="Revoke and remove terminal" style="padding:5px 10px;background:#a52828;color:white">−</button>' : "—") +
+      (device.status !== "revoked" ? '<button type="button" data-delete-terminal="' + esc(device.id) + '" aria-label="Permanently delete terminal" title="Permanently delete terminal and history" style="padding:5px 10px;background:#a52828;color:white">−</button>' : "—") +
       '</td></tr>').join("") : '<tr><td colspan="6">No registered terminals found.</td></tr>';
   }
   async function refresh() {
@@ -95,30 +95,30 @@
     finally { button.disabled = false; }
   });
   invitationList.addEventListener("click", async event => {
-    const button = event.target.closest("[data-revoke-invitation]");
+    const button = event.target.closest("[data-delete-invitation]");
     if (!button || !restaurantId) return;
     const row = button.closest("tr");
     const email = row?.cells[0]?.textContent || "this invitation";
-    if (!window.confirm("Revoke the pending invitation for " + email + "? The invite link will no longer be accepted.")) return;
+    if (!window.confirm("PERMANENTLY DELETE the pending invitation for " + email + "? Its invitation record and related audit history will be deleted. This cannot be undone.")) return;
     button.disabled = true;
     try {
-      await invoke("invite-staff", { action: "revoke", invitation_id: button.dataset.revokeInvitation });
-      say("Invitation revoked.", "success");
+      await invoke("invite-staff", { action: "delete", invitation_id: button.dataset.deleteInvitation });
+      say("Invitation and its history permanently deleted.", "success");
       await loadInvitations();
-    } catch (error) { say("Could not revoke invitation: " + (error.message || "Unknown error"), "error"); button.disabled = false; }
+    } catch (error) { say("Could not permanently delete invitation: " + (error.message || "Unknown error"), "error"); button.disabled = false; }
   });
   terminalList.addEventListener("click", async event => {
-    const button = event.target.closest("[data-revoke-terminal]");
+    const button = event.target.closest("[data-delete-terminal]");
     if (!button || !restaurantId) return;
     const row = button.closest("tr");
     const name = row?.cells[0]?.textContent || "this terminal";
-    if (!window.confirm("Revoke and remove " + name + "? Its cloud credential will stop working immediately. Historical audit records will be retained.")) return;
+    if (!window.confirm("PERMANENTLY DELETE " + name + "? The terminal, cloud credentials, sync receipts, audit records and related device history will be deleted. This cannot be undone.")) return;
     button.disabled = true;
     try {
-      await invoke("manage-device-credential", { action: "delete", device_id: button.dataset.revokeTerminal });
-      say("Terminal revoked and removed from active devices.", "success");
+      await invoke("manage-device-credential", { action: "delete", device_id: button.dataset.deleteTerminal });
+      say("Terminal and its associated history permanently deleted.", "success");
       await loadTerminals();
-    } catch (error) { say("Could not remove terminal: " + (error.message || "Unknown error"), "error"); button.disabled = false; }
+    } catch (error) { say("Could not permanently delete terminal: " + (error.message || "Unknown error"), "error"); button.disabled = false; }
   });
   $('[data-more-device-refresh]').addEventListener("click", refresh);
   initialize().catch(error => say(error.message || "Unable to initialize staff management.", "error"));
