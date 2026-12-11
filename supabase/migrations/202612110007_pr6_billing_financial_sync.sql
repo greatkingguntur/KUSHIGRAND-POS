@@ -26,14 +26,9 @@ create table if not exists public.restaurant_split_bills (
 );
 create index if not exists restaurant_split_bills_order_idx
  on public.restaurant_split_bills(restaurant_id,order_id,created_at);
-do $ begin
- if not exists(select 1 from pg_constraint where conname='payment_transactions_split_bill_fk'
-   and conrelid='public.payment_transactions'::regclass) then
-  alter table public.payment_transactions add constraint payment_transactions_split_bill_fk
-   foreign key (restaurant_id,split_bill_id)
-   references public.restaurant_split_bills(restaurant_id,id) on delete restrict;
- end if;
-end $;
+alter table public.payment_transactions add constraint payment_transactions_split_bill_fk
+ foreign key (restaurant_id,split_bill_id)
+ references public.restaurant_split_bills(restaurant_id,id) on delete restrict;
 
 
 create table if not exists public.restaurant_split_bill_items (
