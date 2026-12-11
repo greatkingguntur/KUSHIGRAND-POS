@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(17);
 select has_column('public','restaurant_orders','sync_source_id','orders retain originating Android identity');
 select has_column('public','restaurant_orders','source_order_number','order number is preserved across devices');
 select has_column('public','restaurant_order_items','sync_source_id','order line identity is preserved');
@@ -14,5 +14,8 @@ select ok(position('kot_item_modified' in pg_get_functiondef('public.apply_sync_
 select ok(position('kot_tickets' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'waiter order snapshots include routed KOT tickets');
 select ok(not has_function_privilege('authenticated','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'clients cannot bypass trusted sync ingestion');
 select ok(has_function_privilege('service_role','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'trusted sync backend can apply waiter and KOT events');
+select ok(exists(select 1 from pg_trigger where tgname='web_sync_waiter_order_change' and not tgisinternal),'Web waiter orders publish a complete snapshot after commit');
+select ok(exists(select 1 from pg_trigger where tgname='web_seed_kot_ticket_items' and not tgisinternal),'Web kitchen tickets receive canonical per-item KOT records');
+select ok(exists(select 1 from pg_trigger where tgname='web_sync_kot_item_status' and not tgisinternal),'Web kitchen item status changes publish to the shared cloud feed');
 select * from finish();
 rollback;
