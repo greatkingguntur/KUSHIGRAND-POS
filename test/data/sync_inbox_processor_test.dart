@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -110,6 +111,57 @@ void main() {
     final rows = await (await database.database).query('sync_inbox',
       where: 'idempotency_key = ?', whereArgs: ['$source:cloud:1']);
     expect(rows.single['status'], 'rejected');
+  });
+
+  test('applies cloud menu categories and items with stable IDs', () async {
+    const categoryId = '11111111111141118111111111111111';
+    const itemId = '22222222222242228222222222222222';
+    await receive(
+      type: 'menu_category', id: categoryId, key: 'menu-category:cloud:1',
+      payload: {'id': categoryId, 'name': 'Hot Drinks', 'sort_order': 2, 'is_active': true},
+      receivedAt: 1000,
+    );
+    await receive(
+      type: 'menu_item', id: itemId, key: 'menu-item:cloud:2',
+      payload: {
+        'id': itemId, 'category_id': categoryId, 'name': 'Masala Tea',
+        'description': 'Tea with spices', 'sku': 'TEA-PR4', 'price_paise': 15000,
+        'tax_rate_basis_points': 500, 'is_vegetarian': true,
+        'is_available': true, 'sort_order': 3, 'needs_review': false,
+      },
+      receivedAt: 1001,
+    );
+
+    final result = await processor.processReceived();
+    expect(result.processed, 2);
+    expect(result.rejected, 0);
+    final db = await database.database;
+    expect((await db.query('categories', where: 'id = ?', whereArgs: [categoryId])).single['name'], 'Hot Drinks');
+    final item = (await db.query('menu_items', where: 'id = ?', whereArgs: [itemId])).single;
+    expect(item['category_id'], categoryId);
+    expect(item['price_paise'], 15000);
+    expect(item['tax_rate_basis_points'], 500);
+    expect(item['is_vegetarian'], 1);
+  });
+
+  test('queues Android menu category and item writes for cloud sync', () async {
+    final menu = MenuRepository(database);
+    final categoryId = await menu.saveCategory(actor: owner, name: 'Desserts', sortOrder: 4);
+    final itemId = await menu.saveMenuItem(
+      actor: owner, categoryId: categoryId, name: 'Gulab Jamun',
+      sku: 'DESSERT-01', pricePaise: 25000, taxRateBasisPoints: 500,
+      isVegetarian: true,
+    );
+    final db = await database.database;
+    final queued = await db.query('sync_queue', orderBy: 'created_at_utc_ms, id');
+    expect(queued.map((row) => row['entity_type']), containsAll(['menu_category', 'menu_item']));
+    final itemEvent = queued.firstWhere((row) => row['entity_type'] == 'menu_item');
+    final payload = jsonDecode(itemEvent['payload_json'] as String) as Map<String, dynamic>;
+    expect(payload['id'], itemId);
+    expect(payload['category_id'], categoryId);
+    expect(payload['tax_rate_basis_points'], 500);
+    expect(categoryId, hasLength(32));
+    expect(itemId, hasLength(32));
   });
 
   test('applies safe cloud delete events as catalogue tombstones', () async {
