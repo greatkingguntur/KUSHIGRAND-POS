@@ -43,6 +43,21 @@ alter table public.hotel_guest_folio_payments enable row level security;
 revoke all on public.hotel_guest_folios,public.hotel_guest_folio_charges,public.hotel_guest_folio_payments from anon,authenticated;
 grant all on public.hotel_guest_folios,public.hotel_guest_folio_charges,public.hotel_guest_folio_payments to service_role;
 
+-- Staff can read folios/charges/payments for their hotel; only hotel admins
+-- may create folio headers. Payment posting remains restricted to the RPC.
+create policy hotel_guest_folios_member_read on public.hotel_guest_folios
+ for select to authenticated using(public.is_hotel_member(hotel_id));
+create policy hotel_guest_folios_admin_insert on public.hotel_guest_folios
+ for insert to authenticated with check(public.has_hotel_admin_access(hotel_id));
+create policy hotel_guest_folio_charges_member_read on public.hotel_guest_folio_charges
+ for select to authenticated using(exists(select 1 from public.hotel_guest_folios f
+  where f.id=folio_id and public.is_hotel_member(f.hotel_id)));
+create policy hotel_guest_folio_payments_member_read on public.hotel_guest_folio_payments
+ for select to authenticated using(exists(select 1 from public.hotel_guest_folios f
+  where f.id=folio_id and public.is_hotel_member(f.hotel_id)));
+grant select,insert on public.hotel_guest_folios to authenticated;
+grant select on public.hotel_guest_folio_charges,public.hotel_guest_folio_payments to authenticated;
+
 -- Backfill existing hotel food orders into the consolidated room folio.
 insert into public.hotel_guest_folios(hotel_id,reservation_id,room_id,guest_id)
 select distinct c.hotel_id,c.reservation_id,c.room_id,r.guest_id
