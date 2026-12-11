@@ -33,8 +33,31 @@ async function start(){
   deny("Funtastik account services are temporarily unavailable. Please refresh or contact support.");return;
  }
  const client=window.supabase.createClient(config.url,config.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
- const signOut=document.querySelector("[data-pos-signout]");
- if(signOut){signOut.addEventListener("click",async()=>{signOut.disabled=true;signOut.textContent="Signing out…";try{const {error}=await client.auth.signOut();if(error)throw error;window.location.replace("login.html");}catch(error){console.error("POS sign out failed",error);signOut.disabled=false;signOut.textContent="Logout";if(notice){notice.hidden=false;notice.textContent="Could not sign out. Please try again.";}}});}
+ // Delegate from document so logout continues to work if a header is moved or re-rendered.
+ document.addEventListener("click",async event=>{
+  const signOut=event.target.closest("[data-pos-signout]");
+  if(!signOut||signOut.disabled)return;
+  event.preventDefault();
+  signOut.disabled=true;
+  signOut.textContent="Signing out…";
+  try{
+   // Local scope avoids a network-dependent global revocation blocking this browser's logout.
+   const {error}=await client.auth.signOut({scope:"local"});
+   if(error)console.warn("Supabase local sign out returned an error; clearing this browser session.",error);
+  }catch(error){
+   console.warn("Supabase local sign out failed; clearing this browser session.",error);
+  }finally{
+   // Supabase's persisted key is project-specific. Remove it as a final fallback so
+   // login.html cannot immediately restore the staff session after navigation.
+   try{
+    const projectRef=new URL(config.url).hostname.split(".")[0];
+    const storageKey="sb-"+projectRef+"-auth-token";
+    localStorage.removeItem(storageKey);
+    sessionStorage.removeItem(storageKey);
+   }catch(error){console.warn("Could not clear fallback auth storage.",error);}
+   window.location.replace("login.html?logged_out=1");
+  }
+ },true);
  const {data,error}=await client.auth.getSession();
  if(error||!data.session){window.location.replace("login.html?next="+encodeURIComponent(workspace+"-pos.html"));return;}
  root.dataset.restaurantId="";
