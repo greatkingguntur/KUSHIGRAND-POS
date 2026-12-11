@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(34);
 
 select has_table('public','restaurant_split_bills','Restaurant split bills are stored in the cloud');
 select has_table('public','restaurant_split_bill_items','Split bill item allocations are stored');
