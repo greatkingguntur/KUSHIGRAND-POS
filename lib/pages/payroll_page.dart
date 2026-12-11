@@ -217,7 +217,7 @@ class _PayrollPageState extends State<PayrollPage> with SingleTickerProviderStat
       ])),
       Expanded(child:attendance.isEmpty?const Center(child:Text('No attendance records for this month.')):ListView(children:attendance.map((a){
         final e=byId[a['employee_salary_profile_id'].toString()];
-        return Card(child:ListTile(title:Text(e?['employee_name']?.toString()??'Employee'),subtitle:Text(a['attendance_date'].toString()+' · '+a['attendance_status'].toString()+' · Late '+a['late_minutes'].toString()+' min · OT '+a['overtime_minutes'].toString()+' min'));
+        return Card(child:ListTile(title:Text(e?['employee_name']?.toString()??'Employee'),subtitle:Text(a['attendance_date'].toString()+' · '+a['attendance_status'].toString()+' · Late '+a['late_minutes'].toString()+' min · OT '+a['overtime_minutes'].toString()+' min')));
       }).toList())),
     ]);
   }
@@ -229,7 +229,7 @@ class _PayrollPageState extends State<PayrollPage> with SingleTickerProviderStat
     ]))),
     ...runs.map(runCard),
     if(selectedRun!=null)Text('Employee breakdown',style:Theme.of(context).textTheme.titleLarge),
-    ...breakdown.map((b)=>Card(child:ListTile(title:Text(b['employee_name'].toString()+' · '+b['employee_code'].toString()),subtitle:Text('Present '+b['present_days'].toString()+' · Unpaid '+b['unpaid_days'].toString()+'\nGross '+money(b['gross_pay'],b['currency_code'].toString())+' · Deductions '+money(b['total_deductions'],b['currency_code'].toString()),isThreeLine:true,trailing:Text(money(b['net_pay'],b['currency_code'].toString()))))),
+    ...breakdown.map((b)=>Card(child:ListTile(title:Text(b['employee_name'].toString()+' · '+b['employee_code'].toString()),subtitle:Text('Present '+b['present_days'].toString()+' · Unpaid '+b['unpaid_days'].toString()+'\nGross '+money(b['gross_pay'],b['currency_code'].toString())+' · Deductions '+money(b['total_deductions'],b['currency_code'].toString())),isThreeLine:true,trailing:Text(money(b['net_pay'],b['currency_code'].toString()))))),
   ]);
   Widget runCard(Map<String,dynamic> r){
     final id=r['id'].toString(),state=r['workflow_status'].toString(),calc=r['status'].toString();
