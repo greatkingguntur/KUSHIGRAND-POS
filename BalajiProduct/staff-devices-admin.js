@@ -1,0 +1,125 @@
+(() => {
+  "use strict";
+  const root = document.querySelector('[data-pos-workspace="master"]');
+  const section = document.querySelector("#staff-devices");
+  if (!root || !section) return;
+  const cfg = window.FUNTASTIK_SUPABASE_CONFIG || {};
+  const client = cfg.url && cfg.anonKey && window.supabase?.createClient
+    ? window.supabase.createClient(cfg.url, cfg.anonKey, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+      }) : null;
+  const $ = selector => section.querySelector(selector);
+  const invitationList = $('[data-more-invitation-list]');
+  const terminalList = $('[data-more-terminal-list]');
+  const message = $('[data-device-admin-message]');
+  let restaurantId = null;
+  let busy = false;
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, c =>
+    ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+  const say = (value, kind = "info") => {
+    message.textContent = value;
+    message.dataset.error = kind === "error" ? "true" : "false";
+    message.hidden = !value;
+  };
+  async function invoke(name, body) {
+    const { data, error } = await client.functions.invoke(name, { body: { restaurant_id: restaurantId, ...body } });
+    if (error) throw error;
+    if (data?.error) throw new Error(data.error);
+    return data || {};
+  }
+  function formatDate(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("en-IN");
+  }
+  async function loadInvitations() {
+    invitationList.innerHTML = '<tr><td colspan="5">Loading invitations…</td></tr>';
+    const data = await invoke("invite-staff", { action: "list" });
+    const rows = data.invitations || [];
+    invitationList.innerHTML = rows.length ? rows.map(row =>
+      '<tr data-invitation-row="' + esc(row.id) + '">' +
+      '<td>' + esc(row.email) + '</td><td>' + esc(row.role) + '</td><td>' + esc(row.status) + '</td>' +
+      '<td>' + esc(formatDate(row.expires_at)) + '</td><td>' +
+      (row.status === "pending" ? '<button type="button" data-revoke-invitation="' + esc(row.id) + '" aria-label="Remove invitation" title="Revoke invitation" style="padding:5px 10px;background:#a52828;color:white">X</button>' : "—") +
+      '</td></tr>').join("") : '<tr><td colspan="5">No staff invitations found.</td></tr>';
+  }
+  async function loadTerminals() {
+    terminalList.innerHTML = '<tr><td colspan="6">Loading terminals…</td></tr>';
+    const data = await invoke("manage-device-credential", { action: "list" });
+    const rows = data.devices || [];
+    terminalList.innerHTML = rows.length ? rows.map(device =>
+      '<tr data-terminal-row="' + esc(device.id) + '">' +
+      '<td>' + esc(device.display_name) + '</td><td>' + esc(device.app_role) + '</td>' +
+      '<td>' + esc(device.platform) + '</td><td>' + esc(device.status) + '</td>' +
+      '<td>' + esc(formatDate(device.last_seen_at)) + '</td><td>' +
+      (device.status !== "revoked" ? '<button type="button" data-revoke-terminal="' + esc(device.id) + '" aria-label="Delete terminal" title="Revoke and remove terminal" style="padding:5px 10px;background:#a52828;color:white">−</button>' : "—") +
+      '</td></tr>').join("") : '<tr><td colspan="6">No registered terminals found.</td></tr>';
+  }
+  async function refresh() {
+    if (!client || !restaurantId || busy) return;
+    busy = true;
+    say("");
+    try {
+      await Promise.all([loadInvitations(), loadTerminals()]);
+    } catch (error) {
+      say("Could not load staff or terminals: " + (error.message || "Unknown error"), "error");
+    } finally { busy = false; }
+  }
+  async function initialize() {
+    if (!client) { say("Account services are not configured.", "error"); return; }
+    const { data, error } = await client.auth.getSession();
+    if (error || !data.session) { say("Please sign in again to manage staff and terminals.", "error"); return; }
+    const membership = await client.from("restaurant_memberships")
+      .select("restaurant_id,role").eq("user_id", data.session.user.id).eq("status", "active")
+      .in("role", ["owner", "manager"]).limit(1).maybeSingle();
+    if (membership.error || !membership.data) {
+      say("Only an active restaurant owner or manager can manage staff invitations and POS terminals.", "error");
+      return;
+    }
+    restaurantId = membership.data.restaurant_id;
+    await refresh();
+  }
+  $('[data-more-invite-form]').addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!restaurantId) return say("Restaurant access is not ready. Refresh the page.", "error");
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const values = Object.fromEntries(new FormData(form).entries());
+      await invoke("invite-staff", { email: values.email.trim().toLowerCase(), role: values.role, permissions: {} });
+      form.reset();
+      say("Invitation sent successfully.", "success");
+      await loadInvitations();
+    } catch (error) { say("Invitation failed: " + (error.message || "Unknown error"), "error"); }
+    finally { button.disabled = false; }
+  });
+  invitationList.addEventListener("click", async event => {
+    const button = event.target.closest("[data-revoke-invitation]");
+    if (!button || !restaurantId) return;
+    const row = button.closest("tr");
+    const email = row?.cells[0]?.textContent || "this invitation";
+    if (!window.confirm("Revoke the pending invitation for " + email + "? The invite link will no longer be accepted.")) return;
+    button.disabled = true;
+    try {
+      await invoke("invite-staff", { action: "revoke", invitation_id: button.dataset.revokeInvitation });
+      say("Invitation revoked.", "success");
+      await loadInvitations();
+    } catch (error) { say("Could not revoke invitation: " + (error.message || "Unknown error"), "error"); button.disabled = false; }
+  });
+  terminalList.addEventListener("click", async event => {
+    const button = event.target.closest("[data-revoke-terminal]");
+    if (!button || !restaurantId) return;
+    const row = button.closest("tr");
+    const name = row?.cells[0]?.textContent || "this terminal";
+    if (!window.confirm("Revoke and remove " + name + "? Its cloud credential will stop working immediately. Historical audit records will be retained.")) return;
+    button.disabled = true;
+    try {
+      await invoke("manage-device-credential", { action: "delete", device_id: button.dataset.revokeTerminal });
+      say("Terminal revoked and removed from active devices.", "success");
+      await loadTerminals();
+    } catch (error) { say("Could not remove terminal: " + (error.message || "Unknown error"), "error"); button.disabled = false; }
+  });
+  $('[data-more-device-refresh]').addEventListener("click", refresh);
+  initialize().catch(error => say(error.message || "Unable to initialize staff management.", "error"));
+})();
