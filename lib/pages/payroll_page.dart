@@ -254,7 +254,7 @@ class _PayrollPageState extends State<PayrollPage> with SingleTickerProviderStat
       ],onChanged:(v)=>setState(()=>paymentFilter=v??'all'))),
       Expanded(child:rows.isEmpty?const Center(child:Text('No salary payment balances.')):ListView(children:rows.map((r)=>Card(child:ListTile(
         title:Text(r['employee_name'].toString()+' · '+r['employee_code'].toString()),
-        subtitle:Text(r['period_start'].toString()+' · Net '+money(r['net_pay'],r['currency_code'].toString())+'\nPaid '+money(r['paid_amount'],r['currency_code'].toString())+' · Pending '+money(r['pending_amount'],r['currency_code'].toString())+'\n'+r['payment_status'].toString(),isThreeLine:true),
+        subtitle:Text(r['period_start'].toString()+' · Net '+money(r['net_pay'],r['currency_code'].toString())+'\nPaid '+money(r['paid_amount'],r['currency_code'].toString())+' · Pending '+money(r['pending_amount'],r['currency_code'].toString())+'\n'+r['payment_status'].toString()),isThreeLine:true,
         trailing:PopupMenuButton<String>(onSelected:(v){if(v=='pay'&&r['workflow_status']=='locked'&&(r['pending_amount'] as num)>0)recordPayment(r);if(v=='slip')payslip(r);},itemBuilder:(_)=>[
           if(r['workflow_status']=='locked'&&(r['pending_amount'] as num)>0)const PopupMenuItem(value:'pay',child:Text('Record payment')),
           const PopupMenuItem(value:'slip',child:Text('View / download payslip')),
