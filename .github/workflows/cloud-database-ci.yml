@@ -98,3 +98,4 @@ jobs:
           fi
 
 # Explicit main-branch CI refresh trigger; no workflow behavior changed.
+# Manual main-branch verification refresh: comment-only commit to run the database gate.
