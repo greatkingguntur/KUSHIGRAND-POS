@@ -38,7 +38,7 @@ Deno.serve(async (request: Request) => {
   }
   const body = parsed.value as Record<string, unknown>;
   const restaurantId = body.restaurant_id, deviceId = body.device_id, action = body.action;
-  if (typeof restaurantId !== "string" || typeof deviceId !== "string" ||
+  if (typeof restaurantId !== "string" || (action !== "list" && typeof deviceId !== "string") ||
       !["list", "issue", "rotate", "revoke", "delete"].includes(String(action))) return reply(400, { error: "invalid_request" });
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
