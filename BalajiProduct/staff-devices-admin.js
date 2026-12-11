@@ -23,8 +23,21 @@
   };
   async function invoke(name, body) {
     const { data, error } = await client.functions.invoke(name, { body: { restaurant_id: restaurantId, ...body } });
-    if (error) throw error;
-    if (data?.error) throw new Error(data.error);
+    if (error) {
+      let detail = error.message || "Edge Function request failed";
+      try {
+        const response = error.context;
+        if (response && typeof response.clone === "function") {
+          const payload = await response.clone().json();
+          if (payload?.error) detail = String(payload.error);
+          else if (payload?.message) detail = String(payload.message);
+          if (payload?.database_error?.message) detail += ": " + payload.database_error.message;
+          if (payload?.database_error?.code) detail += " (" + payload.database_error.code + ")";
+        }
+      } catch {}
+      throw new Error(name + ": " + detail);
+    }
+    if (data?.error) throw new Error(name + ": " + data.error);
     return data || {};
   }
   function formatDate(value) {
@@ -60,9 +73,9 @@
     busy = true;
     say("");
     try {
-      await Promise.all([loadInvitations(), loadTerminals()]);
-    } catch (error) {
-      say("Could not load staff or terminals: " + (error.message || "Unknown error"), "error");
+      const results = await Promise.allSettled([loadInvitations(), loadTerminals()]);
+      const failures = results.filter(result => result.status === "rejected");
+      if (failures.length) say("Some lists could not load: " + failures.map(result => result.reason?.message || "Unknown error").join(" | "), "error");
     } finally { busy = false; }
   }
   async function initialize() {
