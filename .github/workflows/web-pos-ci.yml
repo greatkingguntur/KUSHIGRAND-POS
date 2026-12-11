@@ -58,3 +58,4 @@ jobs:
 # Explicit main-branch CI refresh trigger; no workflow behavior changed.
 # Manual main verification refresh: harmless workflow-file-only commit.
 # Trigger main-branch verification after PR merge.
+# Manual main-branch verification trigger refresh (no runtime behavior change).
