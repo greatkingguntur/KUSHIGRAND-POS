@@ -111,7 +111,7 @@ begin
       is_required=(p_payload->>'selection_min')::integer>0,
       min_selections=(p_payload->>'selection_min')::integer,
       max_selections=(p_payload->>'selection_max')::integer,
-      is_active=coalesce((p_payload->>'is_active')::integer,1)=1,
+      is_active=p_operation<>'delete' and coalesce((p_payload->>'is_active')::integer,1)=1,
       updated_at=v_now
      where g.restaurant_id=p_restaurant_id and g.sync_source_id=v_group_id
        and exists(select 1 from public.android_menu_modifier_assignments a
