@@ -41,7 +41,8 @@ select ok(exists(select 1 from pg_indexes where schemaname='public' and indexnam
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='restaurant_split_bills_order_idx'),'Split bills can be queried by order');
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='restaurant_credit_notes_order_idx'),'Credit notes can be queried by order');
 select ok(
-  (select prosrc ~* 'v_total\\s*:=\\s*\\(\\s*v_taxable\\s*\\+\\s*v_tax\\s*\\+\\s*v_service\\s*\\)::integer'
+  (select position('v_total:=' in prosrc)>0
+      and position('v_taxable+v_tax+v_service' in prosrc)>0
    from pg_proc where oid='public.complete_billing_checkout(uuid,uuid,integer,text,numeric,jsonb,text)'::regprocedure),
   'Checkout total includes the service charge');
 
