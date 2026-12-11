@@ -17,12 +17,13 @@ function addMenuItemToCart(itemId){
  if(line)line.quantity++;else cart.push({id:item.id,name:item.name,price_paise:item.price_paise,quantity:1});
  renderCart();
 }
+function foodBadge(item){const n=String(item.name||"").toLowerCase();if(item.is_vegetarian!==false)return '<span class="food-mark veg" title="Vegetarian" aria-label="Vegetarian">🌿</span>';if(/prawn|shrimp/.test(n))return '<span class="food-mark nonveg" title="Prawns" aria-label="Prawns">🦐</span>';if(/fish|fillet|surmai|rohu|pomfret|tilapia|salmon|tuna/.test(n))return '<span class="food-mark nonveg" title="Fish" aria-label="Fish">🐟</span>';if(/chicken/.test(n))return '<span class="food-mark nonveg" title="Chicken" aria-label="Chicken">🍗</span>';return '<span class="food-mark nonveg" title="Non-vegetarian" aria-label="Non-vegetarian">🍖</span>';}
 function renderMenu(){
  const cats=$("[data-menu-categories]"),grid=$("[data-menu-grid]"),query=($("[data-menu-search]").value||"").trim().toLowerCase();
  cats.innerHTML='<button type="button" class="category-chip '+(activeCategory==="all"?"active":"")+'" data-category="all">✓ All</button>'+menuCategories.map(c=>'<button type="button" class="category-chip '+(activeCategory===c.id?"active":"")+'" data-category="'+c.id+'">'+esc(c.name)+'</button>').join("");
  cats.querySelectorAll("[data-category]").forEach(b=>b.onclick=()=>{activeCategory=b.dataset.category;renderMenu();});
  const rows=menuItems.filter(x=>x.is_available!==false&&(activeCategory==="all"||x.category_id===activeCategory)&&(!query||x.name.toLowerCase().includes(query)));
- grid.innerHTML=rows.map(x=>'<article class="menu-product" role="button" tabindex="0" aria-label="Add '+esc(x.name)+' to current order" data-menu-product="'+x.id+'"><div class="food-mark">'+(x.is_vegetarian===false?'🍴':'♧')+'</div><div><h3>'+esc(x.name)+'</h3><div class="product-bottom"><span>'+money(x.price_paise)+'</span><button class="add-product" type="button" data-add-item="'+x.id+'" aria-label="Add '+esc(x.name)+'">+</button></div></div></article>').join("")||'<p class="muted">No matching menu items. Add menu items in Master POS first.</p>';
+ grid.innerHTML=rows.map(x=>'<article class="menu-product" role="button" tabindex="0" aria-label="Add '+esc(x.name)+' to current order" data-menu-product="'+x.id+'">'+foodBadge(x)+'<div><h3>'+esc(x.name)+'</h3><div class="product-bottom"><span>'+money(x.price_paise)+'</span><button class="add-product" type="button" data-add-item="'+x.id+'" aria-label="Add '+esc(x.name)+'">+</button></div></div></article>').join("")||'<p class="muted">No matching menu items. Add menu items in Master POS first.</p>';
  grid.querySelectorAll("[data-menu-product]").forEach(card=>{
   card.addEventListener("click",()=>addMenuItemToCart(card.dataset.menuProduct));
   card.addEventListener("keydown",event=>{if(event.target!==card)return;if(event.key==="Enter"||event.key===" "){event.preventDefault();addMenuItemToCart(card.dataset.menuProduct);}});
