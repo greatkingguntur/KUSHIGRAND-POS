@@ -391,3 +391,13 @@ body:not(.public-home) .hotel-brand::after {
  body:not(.public-home) .hotel-brand::before {width:160px !important;height:49px !important;flex-basis:49px !important}
  body:not(.public-home) :is(header .brand, .dash-header .brand-text, .top .brand, .hotel-brand)::after {font-size:10px !important;line-height:14px !important}
 }
+
+
+/* Sign-in and account screens: readable tagline beneath the logo image. */
+body:not(.public-home) .shell > .brand::after {
+ content:"A Product of BALAJI since 1975" !important;
+ display:block !important; margin-top:5px !important; text-align:center !important;
+ color:#dce5f0 !important; font:900 11px/15px Arial,Helvetica,sans-serif !important;
+ letter-spacing:.35px !important; opacity:1 !important; visibility:visible !important;
+ text-shadow:0 1px 2px rgba(0,0,0,.65) !important; white-space:nowrap !important;
+}
