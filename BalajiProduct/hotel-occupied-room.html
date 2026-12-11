@@ -38,7 +38,7 @@
 @media(max-width:850px){.actions-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.shell{width:100%;padding:13px}.actions-grid{grid-template-columns:1fr}.heading h1{font-size:22px}.panel{padding:15px}}
 </style></head><body><main class="shell">
-<header class="top"><div class="brand">Funtastik · Occupied Room Management</div><a class="btn" href="hotel-dashboard.html">← Hotel Dashboard</a></header>
+<header class="top"><div class="brand">Funtastik · Occupied Room Management</div><div class="top"><button type="button" class="btn primary" id="printTotalBillTop">Print Total Bill</button><a class="btn" href="hotel-dashboard.html">← Hotel Dashboard</a></div></header>
 <div id="notice" class="notice" role="status" aria-live="polite">Loading room and guest details…</div>
 <section class="panel"><div class="heading"><div><small>ACTIVE GUEST STAY</small><h1 id="roomTitle">Room</h1><div id="guestLine" class="muted">Loading guest details…</div>
 <div id="tariffLine" class="muted" style="margin:5px 0 0;font-weight:700;color:#34445a">Loading room tariff…</div></div><span id="roomStatus" class="btn">Occupied</span></div>
@@ -174,7 +174,9 @@
    if(orders.error)throw orders.error;
    $("orderRows").innerHTML=(orders.data||[]).map(x=>"<tr><td>"+esc(x.description)+(x.source_id?" · "+esc(x.source_id.slice(0,8)):"")+"</td><td>"+esc(new Date(x.created_at).toLocaleString())+"</td><td>"+money(x.amount_paise)+"</td></tr>").join("")||'<tr><td colspan="3" class="muted">No food orders recorded for this stay.</td></tr>';
   }catch(error){$("orderRows").innerHTML='<tr><td colspan="3" class="muted">Order history unavailable: '+esc(error.message||"schema not ready")+'</td></tr>';}
-  $("printTotalBill").addEventListener("click",()=>window.print());
+  const printBill=()=>window.print();
+  $("printTotalBill").addEventListener("click",printBill);
+  $("printTotalBillTop").addEventListener("click",printBill);
   say("Room and guest details loaded from the active hotel reservation."+folioWarning);
  }catch(error){say(error.message||"Unable to load occupied room details.",true);$("orderRows").innerHTML='<tr><td colspan="3" class="muted">Order history unavailable.</td></tr>'}
 })();
