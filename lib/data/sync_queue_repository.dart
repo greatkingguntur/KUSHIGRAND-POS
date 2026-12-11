@@ -54,14 +54,15 @@ class SyncQueueRepository {
             "OR (status = 'in_progress' AND next_attempt_utc_ms <= ?))$exclusion",
         whereArgs: [now, now, ...excludeEntityTypes],
         orderBy: '''
+          created_at_utc_ms ASC,
           CASE
             WHEN entity_type = 'menu_item' THEN 0
-            WHEN entity_type = 'menu_customization' AND json_extract(payload_json, '$.kind') = 'group' THEN 1
-            WHEN entity_type = 'menu_customization' AND json_extract(payload_json, '$.kind') = 'option' THEN 2
-            WHEN entity_type = 'menu_customization' AND json_extract(payload_json, '$.kind') = 'assignment' THEN 3
+            WHEN entity_type = 'menu_customization' AND payload_json LIKE '%"kind":"group"%' THEN 1
+            WHEN entity_type = 'menu_customization' AND payload_json LIKE '%"kind":"option"%' THEN 2
+            WHEN entity_type = 'menu_customization' AND payload_json LIKE '%"kind":"assignment"%' THEN 3
             ELSE 4
           END,
-          created_at_utc_ms ASC, id ASC
+          id ASC
         ''',
         limit: limit,
       );
