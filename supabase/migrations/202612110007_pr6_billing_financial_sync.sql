@@ -188,6 +188,7 @@ begin
  where m.restaurant_id=p_restaurant_id and m.user_id=p_actor_user_id
    and m.status='active' and r.status='active';
  if not found then raise exception 'Active restaurant membership required' using errcode='42501'; end if;
+ perform set_config('app.sync_ingestion','true',true);
  if p_payload ? 'id' and p_payload->>'id'<>p_entity_id then
   raise exception 'Financial payload ID does not match operation identity' using errcode='22023';
  end if;
@@ -259,9 +260,22 @@ begin
     'paid',nullif(left(coalesce(p_payload->>'reference_number',''),120),''),v_key,p_actor_user_id,v_created,v_created,v_now)
   on conflict (restaurant_id,id) do nothing;
   if not exists(select 1 from public.payment_transactions where restaurant_id=p_restaurant_id and id=v_id
-    and order_id=v_order_id and amount_paise=(p_payload->>'amount_paise')::integer and method=v_method) then
+    and order_id=v_order_id and amount_paise=(p_payload->>'amount_paise')::integer and method=v_method
+    and split_bill_id is not distinct from v_bill_id) then
    raise exception 'Payment identity was reused with different details' using errcode='23505';
   end if;
+  if v_bill_id is not null then
+   update public.restaurant_split_bills b set status='paid'
+    where b.restaurant_id=p_restaurant_id and b.id=v_bill_id
+     and (select coalesce(sum(pt.amount_paise),0) from public.payment_transactions pt
+       where pt.restaurant_id=p_restaurant_id and pt.split_bill_id=v_bill_id
+        and pt.status in ('paid','partially_refunded','refunded'))>=b.total_paise;
+  end if;
+  update public.restaurant_orders o set status='completed',completed_at=coalesce(completed_at,now()),updated_at=now()
+   where o.restaurant_id=p_restaurant_id and o.id=v_order_id and o.status='served'
+    and (select coalesce(sum(pt.amount_paise),0) from public.payment_transactions pt
+      where pt.restaurant_id=p_restaurant_id and pt.order_id=v_order_id
+       and pt.status in ('paid','partially_refunded','refunded'))>=o.total_paise;
   return;
  end if;
 
