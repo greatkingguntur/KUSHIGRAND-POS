@@ -96,3 +96,5 @@ jobs:
           else
             echo "Supabase CLI was not installed; skipping cleanup."
           fi
+
+# Explicit main-branch CI refresh trigger; no workflow behavior changed.

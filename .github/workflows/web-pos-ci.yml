@@ -53,3 +53,5 @@ jobs:
       - name: Run Web POS browser authentication tests
         working-directory: web/pos
         run: npx playwright test
+
+# Explicit main-branch CI refresh trigger; no workflow behavior changed.

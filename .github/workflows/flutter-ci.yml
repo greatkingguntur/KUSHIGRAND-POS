@@ -51,3 +51,5 @@ jobs:
 
       - name: Run automated tests
         run: flutter test --reporter expanded
+
+# Explicit main-branch CI refresh trigger; no workflow behavior changed.

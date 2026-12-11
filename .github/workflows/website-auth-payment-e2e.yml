@@ -35,3 +35,5 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run authentication and free-access browser tests
         run: npm run test:e2e
+
+# Explicit main-branch CI refresh trigger; no workflow behavior changed.
