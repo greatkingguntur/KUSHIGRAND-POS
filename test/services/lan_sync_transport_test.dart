@@ -680,7 +680,7 @@ void main() {
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     await db.insert('sync_queue', {
       'id': 'unsupported-event-row',
-      'entity_type': 'menu_item',
+      'entity_type': 'unsupported_entity',
       'entity_id': 'menu-unknown',
       'operation': 'upsert',
       'payload_json': '{"id":"menu-unknown"}',
