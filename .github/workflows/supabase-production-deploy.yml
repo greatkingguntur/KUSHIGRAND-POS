@@ -90,6 +90,8 @@ jobs:
             hospitality-event-bookings
             hospitality-event-packages
             hospitality-kitchen-context
+            hospitality-room-service
+            hospitality-folio-transfer
             invite-staff
             manage-device-credential
             manage-restaurant
