@@ -73,10 +73,11 @@ function scan(){
  const grids=[...operations.querySelectorAll(":scope > .master-operations-grid"),...content.querySelectorAll(":scope > .admin-grid")];
  for(const grid of grids){
   for(const panel of [...grid.querySelectorAll(":scope > article.card")]){
-   const isRoom=!!panel.querySelector("button")&&/Hospitality\s*[·-]\s*Room Service/i.test(labelFor(panel));
+   const isRoom=/Room Service/i.test(labelFor(panel));
    if(isRoom)panel.dataset.roomServiceTile="true";
    addPanel(panel,isRoom?"Room Service":labelFor(panel),isRoom?"🏨":null);
   }
+  if(grid.querySelectorAll(":scope > article.card").length===0)grid.hidden=true;
  }
  const service=operations.querySelector(".service-views");
  if(service)addPanel(service,"Table & Order Operations","📋");
