@@ -117,8 +117,11 @@ Deno.serve(async(req:Request)=>{
   const detail=String(raw||"unclassified_error");
   console.error("hospitality-room-service",action,detail);
   // Expose only a stable diagnostic code; never return SQL, credentials or request payloads.
-  const prefix=detail.split(":")[0].replace(/[^a-z0-9_]/gi,"").slice(0,80);
+  const parts=detail.split(":");
+  const prefix=(parts.shift()||"").replace(/[^a-z0-9_]/gi,"").slice(0,60);
+  const diagnostic=parts.join(":").replace(/[^a-z0-9_ -]/gi," ").trim().replace(/\s+/g,"_").slice(0,100);
   const code=prefix||(`${action||"room_service"}_request_failed`);
-  return json(500,{error:code});
+  // Short sanitized PostgREST diagnostic; excludes SQL, tokens and request payloads.
+  return json(500,{error:diagnostic?`${code}__${diagnostic}`:code});
  }
 });
