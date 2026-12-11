@@ -71,7 +71,7 @@ jobs:
 
       - name: Apply database migrations
         if: inputs.deploy_migrations
-        run: supabase db push --remote --yes --include-all
+        run: supabase db push --linked --yes --include-all
 
       - name: Deploy approved non-payment Edge Functions
         if: inputs.deploy_functions
