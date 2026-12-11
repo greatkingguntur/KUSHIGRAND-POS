@@ -41,7 +41,7 @@ Deno.serve(async(req:Request)=>{
    if(!uuid.test(stayId)||!Array.isArray(body.items)||body.items.length<1||body.items.length>100)return json(400,{error:"invalid_room_service_order"});
    const clean=body.items.map((item:any)=>({menu_item_id:String(item?.menu_item_id||""),quantity:Number(item?.quantity),option_ids:Array.isArray(item?.option_ids)?item.option_ids.map(String):[],special_instructions:typeof item?.special_instructions==="string"?item.special_instructions.slice(0,500):""}));
    if(clean.some((x:any)=>!uuid.test(x.menu_item_id)||!Number.isInteger(x.quantity)||x.quantity<1||x.quantity>100||x.option_ids.some((id:string)=>!uuid.test(id))))return json(400,{error:"invalid_room_service_items"});
-   const {data,error}=await admin.rpc("place_hospitality_room_service_order",{p_restaurant_id:restaurantId,p_stay_id:stayId,p_items:clean,p_notes:typeof body.notes==="string"?body.notes.slice(0,500):null});
+   const {data,error}=await user.rpc("place_hospitality_room_service_order",{p_restaurant_id:restaurantId,p_stay_id:stayId,p_items:clean,p_notes:typeof body.notes==="string"?body.notes.slice(0,500):null});
    if(error){
     const m=error.message||"";
     if(m.includes("No active guest stay"))return json(409,{error:"active_stay_required"});
