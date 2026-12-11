@@ -1,6 +1,6 @@
 name: Website Auth and Free Access E2E
 on:
-  workflow_dispatch: # Allow maintainers to launch the suite on demand.
+  workflow_dispatch:
   pull_request:
     paths:
       - "BalajiProduct/**"
@@ -8,18 +8,7 @@ on:
       - "lib/data/auth_repository.dart"
       - "lib/services/cloud_owner_auth_service.dart"
       - "lib/services/cloud_pos_device_enrollment_service.dart"
-      - "test/services/cloud_restaurant_membership_test.dart"
-      - "lib/main.dart"
-      - "lib/data/auth_repository.dart"
-      - "lib/services/cloud_owner_auth_service.dart"
-      - "lib/services/cloud_pos_device_enrollment_service.dart"
-      - "test/services/cloud_restaurant_membership_test.dart"
       - "lib/services/cloud_restaurant_membership.dart"
-      - "lib/main.dart"
-      - "lib/data/auth_repository.dart"
-      - "lib/services/cloud_owner_auth_service.dart"
-      - "lib/services/cloud_pos_device_enrollment_service.dart"
-      - "test/services/cloud_restaurant_membership_test.dart"
       - "test/services/cloud_restaurant_membership_test.dart"
       - "docs/sync/PR3_DEVICE_ENROLLMENT_AUTH.md"
       - ".github/workflows/website-auth-payment-e2e.yml"
@@ -27,6 +16,13 @@ on:
     branches: [main]
     paths:
       - "BalajiProduct/**"
+      - "lib/main.dart"
+      - "lib/data/auth_repository.dart"
+      - "lib/services/cloud_owner_auth_service.dart"
+      - "lib/services/cloud_pos_device_enrollment_service.dart"
+      - "lib/services/cloud_restaurant_membership.dart"
+      - "test/services/cloud_restaurant_membership_test.dart"
+      - "docs/sync/PR3_DEVICE_ENROLLMENT_AUTH.md"
       - ".github/workflows/website-auth-payment-e2e.yml"
 permissions:
   contents: read

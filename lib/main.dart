@@ -153,7 +153,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 
   Future<void> _ensureMasterCloudEnrollment(AuthSession actor) async {
-    if (posAppMode != 'main' ||
+    if (kIsWeb || posAppMode != 'main' ||
         (!actor.isOwner && actor.user.role != 'manager')) {
       return;
     }
