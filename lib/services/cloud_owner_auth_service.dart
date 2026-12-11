@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
+import 'cloud_restaurant_membership.dart';
 
 /// Supabase is the identity provider for every POS app. Device-local records
 /// remain operational/offline data only; they are not used to authenticate.
@@ -40,21 +41,14 @@ class CloudOwnerAuthService {
     }
   }
 
-  /// Resolves the authenticated Supabase identity against active memberships.
-  /// An account with no restaurant yet is still a valid signed-in account.
-  Future<AuthSession> resolveSession({String? requiredRole, bool googleOwnerFlow = false}) async {
-    final client = sb.Supabase.instance.client;
-    final user = client.auth.currentUser;
-    if (user == null || user.emailConfirmedAt == null) {
-      throw const AuthException('Your account email must be verified before continuing.');
-    }
-
-    final response = await client.functions
+  /// Loads only active memberships returned by the trusted dashboard endpoint.
+  Future<List<CloudRestaurantMembership>> loadMemberships() async {
+    final response = await sb.Supabase.instance.client.functions
         .invoke('restaurant-dashboard')
         .timeout(
           const Duration(seconds: 25),
           onTimeout: () => throw const AuthException(
-            'Google sign-in succeeded, but loading your workspace timed out. Check your connection and try again.',
+            'Loading your workspace timed out. Check your connection and try again.',
           ),
         );
     if (response.status < 200 || response.status >= 300) {
@@ -63,58 +57,90 @@ class CloudOwnerAuthService {
       throw AuthException(reason ?? 'Unable to load your Funtastik workspace. Please try again.');
     }
     final body = response.data;
-    if (body is! Map) throw const AuthException('The workspace service returned an invalid response.');
-    final rawMemberships = body['restaurants'];
-    final memberships = rawMemberships is List
-        ? rawMemberships.whereType<Map>().toList()
-        : <Map>[];
+    if (body is! Map) {
+      throw const AuthException('The workspace service returned an invalid response.');
+    }
+    final raw = body['restaurants'];
+    if (raw == null) return const [];
+    if (raw is! List) {
+      throw const AuthException('The workspace service returned an invalid membership list.');
+    }
+    try {
+      return raw.whereType<Map>().map((item) =>
+          CloudRestaurantMembership.fromJson(Map<String, dynamic>.from(item)))
+          .toList(growable: false);
+    } on FormatException catch (error) {
+      throw AuthException(error.message);
+    }
+  }
 
-    Map? selected;
-    String role = 'account';
-    if (memberships.isNotEmpty) {
-      final normalized = memberships.map((m) => Map<String, dynamic>.from(m)).toList();
-      if (requiredRole != null) {
-        final matches = normalized.where((m) =>
-            _normalizeRole(m['role']?.toString()) == requiredRole).toList();
-        selected = matches.isEmpty ? null : matches.first;
-        if (selected == null) {
-          final available = normalized.map((m) => _normalizeRole(m['role']?.toString())).toSet();
-          throw AuthException(available.isEmpty
-              ? 'No active restaurant staff access was found. Ask the owner to invite this email.'
-              : 'This account does not have the $requiredRole role required by this POS app.');
-        }
-        role = requiredRole;
-      } else if (googleOwnerFlow) {
-        final matches = normalized.where((m) {
-          final candidate = _normalizeRole(m['role']?.toString());
-          return candidate == 'owner' || candidate == 'manager';
-        }).toList();
-        selected = matches.isEmpty ? null : matches.first;
-        if (selected != null) {
-          role = _normalizeRole(selected['role']?.toString());
-        } else {
-          // Google authentication itself is valid even before a restaurant is
-          // created or an owner membership is attached.
-          role = 'account';
-        }
-      } else {
-        selected = _selectMembership(normalized);
-        if (selected != null) role = _normalizeRole(selected['role']?.toString());
-      }
-    } else if (requiredRole != null) {
-      throw const AuthException('No active restaurant staff access was found. Ask the owner to invite this email.');
+  /// Resolves the authenticated identity against one explicitly selected active
+  /// workspace. Multiple eligible memberships always require a user choice.
+  Future<AuthSession> resolveSession({
+    String? requiredRole,
+    bool googleOwnerFlow = false,
+    String? selectedRestaurantId,
+    Future<String?> Function(List<CloudRestaurantMembership>)? onMembershipSelectionRequired,
+  }) async {
+    final client = sb.Supabase.instance.client;
+    final user = client.auth.currentUser;
+    if (user == null || user.emailConfirmedAt == null) {
+      throw const AuthException('Your account email must be verified before continuing.');
     }
 
+    final memberships = await loadMemberships();
+    final eligible = memberships.where((membership) {
+      if (requiredRole != null && membership.role != requiredRole) return false;
+      if (googleOwnerFlow &&
+          membership.role != 'owner' && membership.role != 'manager') {
+        return false;
+      }
+      return true;
+    }).toList(growable: false);
+
+    if (requiredRole != null && eligible.isEmpty) {
+      throw AuthException(memberships.isEmpty
+          ? 'No active restaurant staff access was found. Ask the owner to invite this email.'
+          : 'This account does not have the $requiredRole role required by this POS app.');
+    }
+
+    String? chosenId = selectedRestaurantId;
+    if (chosenId == null && eligible.length > 1) {
+      final choose = onMembershipSelectionRequired;
+      if (choose == null) {
+        throw const AuthException(
+          'More than one restaurant workspace is available. Select a restaurant before continuing.',
+        );
+      }
+      chosenId = await choose(eligible);
+      if (chosenId == null) {
+        throw const AuthException('Restaurant selection was cancelled. Choose a workspace to continue.');
+      }
+    }
+
+    CloudRestaurantMembership? selected;
+    try {
+      selected = CloudRestaurantMembershipSelector.select(
+        memberships,
+        selectedRestaurantId: chosenId,
+        requiredRole: requiredRole,
+        ownerFlow: googleOwnerFlow,
+      );
+    } on FormatException catch (error) {
+      throw AuthException(error.message);
+    }
+
+    final role = selected?.role ?? 'account';
     final displayName = (user.userMetadata?['full_name'] ??
             user.userMetadata?['name'] ??
             user.email ??
             'Funtastik Account')
         .toString();
-    final permissions = _permissionsFrom(selected?['permissions'], role);
+    final permissions = _permissionsFrom(selected?.permissions, role);
+
     // The local SQLite role constraint intentionally remains compatible
     // with legacy offline records. "server" is stored as cashier plus the
-    // dedicated server override; an account without a workspace is not added
-    // to the operational users table at all.
+    // dedicated server override; account-only users are not operational users.
     if (role != 'account') {
       final now = DateTime.now().toUtc().millisecondsSinceEpoch;
       final db = await database.database;
@@ -136,36 +162,23 @@ class CloudOwnerAuthService {
       }
     }
 
-    return AuthSession(AuthenticatedUser(
-      id: user.id,
-      displayName: displayName,
-      role: role,
-      permissions: permissions,
-    ));
-  }
-
-  static Map<String, dynamic>? _selectMembership(List<Map<String, dynamic>> memberships) {
-    const priority = ['owner', 'manager', 'cashier', 'server', 'kitchen'];
-    for (final role in priority) {
-      for (final membership in memberships) {
-        if (_normalizeRole(membership['role']?.toString()) == role) return membership;
-      }
-    }
-    return null;
-  }
-
-  static String _normalizeRole(String? value) {
-    final role = (value ?? '').trim().toLowerCase();
-    if (role == 'waiter') return 'server';
-    return role;
+    return AuthSession(
+      AuthenticatedUser(
+        id: user.id,
+        displayName: displayName,
+        role: role,
+        permissions: permissions,
+      ),
+      restaurantId: selected?.restaurantId,
+      restaurantName: selected?.restaurantName,
+    );
   }
 
   static Set<PosPermission> _permissionsFrom(Object? raw, String role) {
     final result = <PosPermission>{};
     if (raw is Map) {
       for (final permission in PosPermission.values) {
-        final value = raw[permission.name];
-        if (value == true) result.add(permission);
+        if (raw[permission.name] == true) result.add(permission);
       }
     } else if (raw is List) {
       final names = raw.map((value) => value.toString()).toSet();
