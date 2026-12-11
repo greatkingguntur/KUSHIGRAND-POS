@@ -44,6 +44,7 @@ begin
  if p_payload ? 'id' and p_payload->>'id'<>p_entity_id then raise exception 'Payload entity ID does not match operation identity' using errcode='22023'; end if;
  begin v_id:=p_entity_id::uuid;
  exception when invalid_text_representation then raise exception 'Canonical entity ID must be a UUID' using errcode='22023'; end;
+ perform set_config('app.sync_ingestion','true',true);
 
  if p_entity_type in ('menu_category','menu_item') then
   perform public.apply_sync_canonical_entity_pr2(p_actor_user_id,p_restaurant_id,p_entity_type,p_entity_id,p_operation,p_payload);
@@ -151,5 +152,82 @@ end;
 $$;
 revoke all on function public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb) from public,anon,authenticated;
 grant execute on function public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb) to service_role;
+
+-- Web POS writes use authenticated RLS CRUD. Publish those changes into the
+-- same durable feed so paired Android terminals can pull them. Trusted sync
+-- ingestion sets app.sync_ingestion and emits exactly one event itself.
+create or replace function public.emit_web_catalogue_change()
+returns trigger
+language plpgsql
+security definer
+set search_path=''
+as $
+declare
+ v_row jsonb;
+ v_restaurant_id uuid;
+ v_entity_id text;
+ v_entity_type text;
+ v_operation text;
+ v_device_id uuid;
+ v_actor_id uuid;
+begin
+ if coalesce(current_setting('app.sync_ingestion',true),'false')='true' then
+  if TG_OP='DELETE' then return OLD; else return NEW; end if;
+ end if;
+ if TG_OP='DELETE' then v_row:=to_jsonb(OLD); v_operation:='delete';
+ else v_row:=to_jsonb(NEW); v_operation:='upsert'; end if;
+ v_restaurant_id:=(v_row->>'restaurant_id')::uuid;
+ v_entity_id:=v_row->>'id';
+ v_entity_type:=case TG_TABLE_NAME
+  when 'menu_categories' then 'menu_category'
+  when 'menu_items' then 'menu_item'
+  when 'menu_option_groups' then 'menu_option_group'
+  when 'menu_item_options' then 'menu_item_option'
+  when 'dining_table_sections' then 'dining_table_section'
+  when 'dining_tables' then 'dining_table'
+  else null end;
+ if v_entity_type is null or v_entity_id is null then
+  raise exception 'Unsupported web catalogue change source' using errcode='22023';
+ end if;
+ select d.id into v_device_id from public.pos_devices d
+  where d.restaurant_id=v_restaurant_id and d.platform='web'
+    and d.display_name='Web POS Sync' and d.status='active'
+  order by d.created_at,d.id limit 1;
+ if v_device_id is null then
+  select r.created_by into v_actor_id from public.restaurants r where r.id=v_restaurant_id and r.status='active';
+  if v_actor_id is null then raise exception 'Active restaurant owner is required for web sync attribution' using errcode='42501'; end if;
+  insert into public.pos_devices(restaurant_id,display_name,app_role,platform,status,registered_by)
+  values(v_restaurant_id,'Web POS Sync','master','web','active',v_actor_id)
+  returning id into v_device_id;
+ end if;
+ insert into public.cloud_change_events(
+  restaurant_id,source_device_id,entity_type,entity_id,operation,schema_version,payload
+ ) values(v_restaurant_id,v_device_id,v_entity_type,v_entity_id,v_operation,1,v_row);
+ if TG_OP='DELETE' then return OLD; else return NEW; end if;
+end;
+$;
+
+revoke all on function public.emit_web_catalogue_change() from public,anon,authenticated;
+
+drop trigger if exists web_sync_menu_categories on public.menu_categories;
+create trigger web_sync_menu_categories after insert or update or delete on public.menu_categories
+ for each row execute function public.emit_web_catalogue_change();
+drop trigger if exists web_sync_menu_items on public.menu_items;
+create trigger web_sync_menu_items after insert or update or delete on public.menu_items
+ for each row execute function public.emit_web_catalogue_change();
+drop trigger if exists web_sync_menu_option_groups on public.menu_option_groups;
+create trigger web_sync_menu_option_groups after insert or update or delete on public.menu_option_groups
+ for each row execute function public.emit_web_catalogue_change();
+drop trigger if exists web_sync_menu_item_options on public.menu_item_options;
+create trigger web_sync_menu_item_options after insert or update or delete on public.menu_item_options
+ for each row execute function public.emit_web_catalogue_change();
+drop trigger if exists web_sync_dining_table_sections on public.dining_table_sections;
+create trigger web_sync_dining_table_sections after insert or update or delete on public.dining_table_sections
+ for each row execute function public.emit_web_catalogue_change();
+drop trigger if exists web_sync_dining_tables on public.dining_tables;
+create trigger web_sync_dining_tables after insert or update or delete on public.dining_tables
+ for each row execute function public.emit_web_catalogue_change();
+
+
 notify pgrst,'reload schema';
 commit;
