@@ -43,15 +43,6 @@
 <section class="panel"><div class="heading"><div><small>ACTIVE GUEST STAY</small><h1 id="roomTitle">Room</h1><div id="guestLine" class="muted">Loading guest details…</div>
 <div id="tariffLine" class="muted" style="margin:5px 0 0;font-weight:700;color:#34445a">Loading room tariff…</div></div><span id="roomStatus" class="btn">Occupied</span></div>
 <div class="summary"><div class="metric"><small>Check-in</small><b id="checkIn">—</b></div><div class="metric"><small>Expected check-out</small><b id="checkOut">—</b></div><div class="metric"><small>Reservation</small><b id="reservation">—</b></div><div class="metric"><small>Outstanding balance</small><b id="balance">—</b></div></div></section>
-<section class="actions-grid">
-<article class="action"><h2>♙ Room Details</h2><p>Guest identity, room number, capacity, stay dates and reservation information.</p><a id="detailsLink" class="btn" href="hotel-reservations.html">View guest details</a></article>
-<article class="action"><h2>₹ Room Bills</h2><p>Itemized food, laundry and other room charges, payments and outstanding balance.</p><a id="billsLink" class="btn" href="hotel-room-bills.html">Open room bills</a></article>
-<article class="action"><h2>🍽 Order Food</h2><p>Place another room-service order. The order is routed to Kitchen POS with room context.</p><a id="foodLink" class="btn primary" href="hotel-food-ordering.html">Open menu</a></article>
-<article class="action"><h2>↻ Order History</h2><p>Review previous food orders and amounts posted against this guest stay.</p><a id="historyLink" class="btn" href="hotel-food-ordering.html">View order history</a></article>
-<article class="action"><h2>＋ Room Charges</h2><p>Review accommodation and additional services posted to the guest folio.</p><a id="chargesLink" class="btn" href="hotel-room-bills.html">View room charges</a></article>
-<article class="action"><h2>🧺 Laundry Service</h2><p>Create a guest-room laundry request, add garments and services, and track collection through delivery.</p><a id="laundryLink" class="btn" href="hotel-laundry.html">Create laundry request</a></article>
-<article class="action"><h2>⇥ Checkout</h2><p>Review the complete folio, record payments and complete guest checkout before releasing the room.</p><a id="checkoutLink" class="btn" href="hotel-reservations.html?action=check-out">Proceed to checkout</a></article>
-</section>
 <section class="panel" id="totalBillPanel" style="margin-top:16px">
 <div class="heading"><div><small>GUEST FOLIO</small><h2 style="margin:0">Total Bill</h2><p id="billGuestLine" class="muted" style="margin:4px 0 0">Loading itemized room bill…</p></div><button type="button" class="btn primary" id="printTotalBill">Print Total Bill</button></div>
 <div class="summary" style="margin:14px 0">
@@ -65,6 +56,16 @@
 <h3 style="margin:16px 0 8px">Payments received</h3>
 <div style="overflow:auto"><table class="history"><thead><tr><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th></tr></thead><tbody id="totalBillPayments"><tr><td colspan="4" class="muted">Loading payments…</td></tr></tbody></table></div>
 </section>
+<section class="actions-grid">
+<article class="action"><h2>♙ Room Details</h2><p>Guest identity, room number, capacity, stay dates and reservation information.</p><a id="detailsLink" class="btn" href="hotel-reservations.html">View guest details</a></article>
+<article class="action"><h2>₹ Room Bills</h2><p>Itemized food, laundry and other room charges, payments and outstanding balance.</p><a id="billsLink" class="btn" href="hotel-room-bills.html">Open room bills</a></article>
+<article class="action"><h2>🍽 Order Food</h2><p>Place another room-service order. The order is routed to Kitchen POS with room context.</p><a id="foodLink" class="btn primary" href="hotel-food-ordering.html">Open menu</a></article>
+<article class="action"><h2>↻ Order History</h2><p>Review previous food orders and amounts posted against this guest stay.</p><a id="historyLink" class="btn" href="hotel-food-ordering.html">View order history</a></article>
+<article class="action"><h2>＋ Room Charges</h2><p>Review accommodation and additional services posted to the guest folio.</p><a id="chargesLink" class="btn" href="hotel-room-bills.html">View room charges</a></article>
+<article class="action"><h2>🧺 Laundry Service</h2><p>Create a guest-room laundry request, add garments and services, and track collection through delivery.</p><a id="laundryLink" class="btn" href="hotel-laundry.html">Create laundry request</a></article>
+<article class="action"><h2>⇥ Checkout</h2><p>Review the complete folio, record payments and complete guest checkout before releasing the room.</p><a id="checkoutLink" class="btn" href="hotel-reservations.html?action=check-out">Proceed to checkout</a></article>
+</section>
+
 <section class="panel" style="margin-top:16px"><h2>Recent food orders</h2><div style="overflow:auto"><table class="history"><thead><tr><th>Order / Item</th><th>Date</th><th>Amount</th></tr></thead><tbody id="orderRows"><tr><td colspan="3" class="muted">Loading order history…</td></tr></tbody></table></div></section>
 </main>
 <script src="supabase-config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
