@@ -116,6 +116,7 @@ declare
   v_table_id uuid;
   v_quantity numeric;
   v_status text;
+  v_current_status text;
   v_item_status text;
   v_name text;
   v_sku text;
@@ -274,11 +275,19 @@ begin
     if v_status not in ('queued','preparing','ready','served','cancelled') then
       raise exception 'Invalid KOT ticket status' using errcode='22023';
     end if;
-    select id,order_id into v_ticket_id,v_order_id from public.kitchen_tickets
+    select id,order_id,status into v_ticket_id,v_order_id,v_current_status
+     from public.kitchen_tickets
      where restaurant_id=p_restaurant_id
        and (id::text=p_entity_id or sync_source_id=p_entity_id)
      for update;
     if not found then raise exception 'KOT ticket not found for this restaurant' using errcode='P0002'; end if;
+    if v_current_status=v_status then return; end if;
+    if not ((v_current_status in ('new','accepted') and v_status='preparing')
+         or (v_current_status='preparing' and v_status='ready')
+         or (v_current_status='ready' and v_status='served')
+         or (v_current_status not in ('served','cancelled') and v_status='cancelled')) then
+      raise exception 'Invalid KOT ticket transition from % to %',v_current_status,v_status using errcode='55000';
+    end if;
     update public.kitchen_tickets
        set status=case v_status when 'queued' then 'new' else v_status end,
            updated_at=now(),
@@ -310,6 +319,26 @@ begin
     if v_status not in ('queued','preparing','ready','served','cancelled') then
       raise exception 'Invalid KOT item status' using errcode='22023';
     end if;
+    select status into v_current_status from public.kitchen_ticket_items
+     where restaurant_id=p_restaurant_id
+       and (sync_source_id=p_entity_id or id::text=p_entity_id)
+     for update;
+    if not found then raise exception 'KOT item not found for this restaurant' using errcode='P0002'; end if;
+    if p_entity_type='kot_item_status' then
+      if v_current_status=v_status then return; end if;
+      if not ((v_current_status='queued' and v_status='preparing')
+           or (v_current_status='preparing' and v_status='ready')
+           or (v_current_status='ready' and v_status='served')) then
+        raise exception 'Invalid KOT item transition from % to %',v_current_status,v_status using errcode='55000';
+      end if;
+    elsif p_entity_type='kot_item_cancelled' then
+      if v_current_status='cancelled' then return; end if;
+      if v_current_status='served' then
+        raise exception 'A served KOT item cannot be cancelled' using errcode='55000';
+      end if;
+    elsif v_current_status in ('ready','served','cancelled') then
+      raise exception 'A ready, served or cancelled KOT item cannot be modified' using errcode='55000';
+    end if;
     update public.kitchen_ticket_items
        set status=case when p_entity_type='kot_item_modified' then status else v_status end,
            quantity=case when p_entity_type='kot_item_modified'
@@ -319,7 +348,6 @@ begin
            updated_at=now()
      where restaurant_id=p_restaurant_id
        and (sync_source_id=p_entity_id or id::text=p_entity_id);
-    if not found then raise exception 'KOT item not found for this restaurant' using errcode='P0002'; end if;
     select order_item_id,kitchen_ticket_id into v_item_id,v_ticket_id
       from public.kitchen_ticket_items
      where restaurant_id=p_restaurant_id and (sync_source_id=p_entity_id or id::text=p_entity_id);
