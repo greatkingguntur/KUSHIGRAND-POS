@@ -1,4 +1,18 @@
 begin;
+-- Normalize the cloud catalogue metadata columns used by Android and Web.
+alter table public.menu_items
+ add column if not exists tax_rate_basis_points integer not null default 0,
+ add column if not exists is_vegetarian boolean not null default true,
+ add column if not exists catalog_source_id text,
+ add column if not exists source_page integer,
+ add column if not exists needs_review boolean not null default false;
+do $
+begin
+ if not exists(select 1 from pg_constraint where conrelid='public.menu_items'::regclass and conname='menu_items_tax_rate_basis_points_check') then
+  alter table public.menu_items add constraint menu_items_tax_rate_basis_points_check
+   check(tax_rate_basis_points between 0 and 10000);
+ end if;
+end $;
 alter function public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)
   rename to apply_sync_canonical_entity_pr2;
 alter table public.dining_tables add column if not exists section_id uuid;
