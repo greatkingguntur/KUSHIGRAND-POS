@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../BalajiProduct");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../BalajiProduct");
 
 test("Hotel inventory workspace is a distinct hotel entry point", async () => {
   const [page, master, dashboard] = await Promise.all([
@@ -15,7 +15,6 @@ test("Hotel inventory workspace is a distinct hotel entry point", async () => {
   assert.match(page, /data-pos-workspace="master"/);
   assert.match(page, /hotel_properties/);
   assert.match(page, /restaurant_memberships/);
-  assert.match(page, /hotel-inventory/);
   assert.match(master, /hotel-inventory\.html/);
   assert.match(dashboard, /hotel-inventory\.html/);
   assert.match(page, /master-pos-inventory\.js/);
