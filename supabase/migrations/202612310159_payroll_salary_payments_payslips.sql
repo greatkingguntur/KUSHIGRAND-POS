@@ -1,6 +1,10 @@
 -- PR6: salary disbursement ledger, partial/full settlement and employee payment history.
 begin;
 
+-- A composite key guarantees that a payment item belongs to the selected run and employee.
+create unique index if not exists payroll_calculation_items_payment_scope
+ on public.payroll_calculation_items(restaurant_id,id,payroll_run_id,employee_salary_profile_id);
+
 create table if not exists public.payroll_salary_payments (
  id uuid primary key default gen_random_uuid(),
  restaurant_id uuid not null,
@@ -17,8 +21,8 @@ create table if not exists public.payroll_salary_payments (
  created_at timestamptz not null default now(),
  foreign key(restaurant_id,payroll_run_id)
   references public.payroll_calculation_runs(restaurant_id,id) on delete restrict,
- foreign key(restaurant_id,payroll_item_id)
-  references public.payroll_calculation_items(restaurant_id,id) on delete restrict,
+ foreign key(restaurant_id,payroll_item_id,payroll_run_id,employee_salary_profile_id)
+  references public.payroll_calculation_items(restaurant_id,id,payroll_run_id,employee_salary_profile_id) on delete restrict,
  foreign key(restaurant_id,employee_salary_profile_id)
   references public.payroll_employee_salary_profiles(restaurant_id,id) on delete restrict,
  unique(restaurant_id,id),
