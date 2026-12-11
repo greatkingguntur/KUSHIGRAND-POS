@@ -58,6 +58,7 @@ const requiredWorkspaces = [
   ["hotel-master-pos.html", "Hotel administration overview"],
   ["hotel-inventory.html", "Inventory & Advanced Operations"],
   ["reports.html", "Reports & Analytics"],
+  ["payroll.html", "Payroll Management"],
 ];
 for (const [name, heading] of requiredWorkspaces) {
   const file = path.join(root, name);
