@@ -287,4 +287,47 @@ void main() {
     await upgraded.close();
     await directory.delete(recursive: true);
   });
+  test('upgrades v25 modifier group index to allow duplicate names per item', () async {
+    final directory = await Directory.systemTemp.createTemp('kushigrand-v25-');
+    final path = '${directory.path}/pos-v25.db';
+    final legacyDb = await databaseFactory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 25,
+        onCreate: (db, version) async {
+          await db.execute('''CREATE TABLE menu_modifier_groups (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE,
+            modifier_type TEXT NOT NULL, selection_min INTEGER NOT NULL,
+            selection_max INTEGER NOT NULL, is_active INTEGER NOT NULL,
+            created_at_utc_ms INTEGER NOT NULL, updated_at_utc_ms INTEGER NOT NULL
+          )''');
+          await db.execute('''CREATE UNIQUE INDEX idx_modifier_groups_name_type
+            ON menu_modifier_groups(name COLLATE NOCASE, modifier_type)''');
+        },
+      ),
+    );
+    await legacyDb.close();
+
+    final upgraded = AppDatabase(databasePath: path);
+    final upgradedDb = await upgraded.database;
+    expect(await upgradedDb.getVersion(), AppDatabase.schemaVersion);
+    final index = (await upgradedDb.rawQuery(
+      "PRAGMA index_list('menu_modifier_groups')",
+    )).singleWhere((row) => row['name'] == 'idx_modifier_groups_name_type');
+    expect(index['unique'], 0);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final id in ['group-v25-a', 'group-v25-b']) {
+      await upgradedDb.insert('menu_modifier_groups', {
+        'id': id, 'name': 'Extras', 'modifier_type': 'addon',
+        'selection_min': 0, 'selection_max': 5, 'is_active': 1,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
+    }
+    expect(await upgradedDb.query('menu_modifier_groups',
+      where: 'name = ? AND modifier_type = ?', whereArgs: ['Extras', 'addon']),
+      hasLength(2));
+    await upgraded.close();
+    await directory.delete(recursive: true);
+  });
+
 }
