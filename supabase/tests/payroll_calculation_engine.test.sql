@@ -1,0 +1,22 @@
+-- PR4 payroll calculation engine schema and control checks.
+begin;
+select plan(17);
+select has_table('public','payroll_calculation_settings','calculation settings exist');
+select has_table('public','payroll_employee_payroll_adjustments','bonuses, incentives, advances and loans are modeled');
+select has_table('public','payroll_calculation_runs','payroll periods and run controls exist');
+select has_table('public','payroll_calculation_items','employee calculation lines exist');
+select ok(to_regprocedure('public.calculate_payroll_run(uuid,date,date)') is not null,'payroll calculation engine exists');
+select ok(to_regprocedure('public.validate_payroll_run(uuid)') is not null,'payroll validation control exists');
+select ok(to_regprocedure('public.finalize_payroll_run(uuid)') is not null,'payroll finalization control exists');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='payroll_adjustments_period_employee'),'adjustments are indexed by payroll period and employee');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='payroll_calculation_items_employee_period'),'calculation history is indexed by employee');
+select ok((select count(*)=4 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname in ('payroll_calculation_settings','payroll_employee_payroll_adjustments','payroll_calculation_runs','payroll_calculation_items') and c.relrowsecurity),'RLS enabled on all PR4 tables');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='payroll_calculation_runs' and policyname='payroll_runs_manage'),'payroll runs are manager controlled');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='payroll_calculation_items' and policyname='payroll_items_read'),'calculation lines are manager scoped');
+select ok(exists(select 1 from pg_constraint where conrelid='public.payroll_calculation_items'::regclass and contype='f'),'calculation lines have tenant-scoped foreign keys');
+select ok(exists(select 1 from pg_constraint where conrelid='public.payroll_employee_payroll_adjustments'::regclass and contype='c' and pg_get_constraintdef(oid) ilike '%advance%loan%'),'advance and loan adjustment types are constrained');
+select ok(exists(select 1 from pg_constraint where conrelid='public.payroll_calculation_runs'::regclass and contype='c' and pg_get_constraintdef(oid) ilike '%finalized%'),'payroll run lifecycle is constrained');
+select ok(exists(select 1 from pg_constraint where conrelid='public.payroll_calculation_items'::regclass and contype='c' and pg_get_constraintdef(oid) ilike '%monthly%daily%hourly%'),'calculation lines preserve salary basis');
+select ok(exists(select 1 from pg_constraint where conrelid='public.payroll_calculation_settings'::regclass and contype='c' and pg_get_constraintdef(oid) ilike '%overtime_multiplier%'),'overtime multiplier is bounded');
+select * from finish();
+rollback;
