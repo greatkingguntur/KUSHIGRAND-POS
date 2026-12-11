@@ -1,6 +1,6 @@
 -- PR2 payroll attendance, shifts, leave and approval schema checks.
 begin;
-select plan(14);
+select plan(15);
 select has_table('public','payroll_shifts','shift templates table exists');
 select has_table('public','payroll_shift_assignments','employee shift assignments table exists');
 select has_table('public','payroll_attendance_records','payroll attendance records table exists');
