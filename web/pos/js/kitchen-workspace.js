@@ -52,6 +52,6 @@ export async function mountKitchenWorkspace({client,restaurant}){
  };
  function button(label,handler){const b=node("button",label,"secondary");b.type="button";b.addEventListener("click",handler);return b;}
  refresh.addEventListener("click",load);
- const unsubscribe=subscribeRestaurantChanges(client,restaurant.id,c=>{if(["kitchen_tickets","restaurant_orders","restaurant_order_items"].includes(c.table))void load();},["kitchen_tickets","restaurant_orders","restaurant_order_items"]);
+ const unsubscribe=subscribeRestaurantChanges(client,restaurant.id,c=>{if(["kitchen_tickets","restaurant_orders","restaurant_order_items","kitchen_ticket_items"].includes(c.table))void load();},["kitchen_tickets","restaurant_orders","restaurant_order_items","kitchen_ticket_items"]);
  await load();return()=>{unsubscribe();root.remove();};
 }
