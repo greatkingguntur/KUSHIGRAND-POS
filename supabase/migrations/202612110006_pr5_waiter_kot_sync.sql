@@ -31,7 +31,8 @@ end
 $pr5$;
 alter table public.restaurant_orders
   add constraint restaurant_orders_total_with_service_charge_check
-  check (total_paise = subtotal_paise - discount_paise + tax_paise + service_charge_paise);
+  check (total_paise = subtotal_paise - discount_paise + service_charge_paise
+    + case when gst_tax_mode='inclusive' then 0 else tax_paise end);
 alter table public.restaurant_orders
   add constraint restaurant_orders_sync_amounts_check
   check (service_charge_paise >= 0 and cgst_paise >= 0 and sgst_paise >= 0
