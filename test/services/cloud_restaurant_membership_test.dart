@@ -10,6 +10,14 @@ void main() {
         'permissions': <String, bool>{},
       });
 
+  test('reads restaurant name from dashboard nested restaurant object', () {
+    final item = CloudRestaurantMembership.fromJson({
+      'restaurant_id': 'r1', 'role': 'owner',
+      'restaurants': {'name': 'Balaji Namkeen and Sweets'},
+    });
+    expect(item.restaurantName, 'Balaji Namkeen and Sweets');
+  });
+
   test('normalizes waiter membership to server', () {
     expect(membership('r1', 'waiter').role, 'server');
   });
