@@ -4,9 +4,6 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - 'supabase/**'
-      - '.github/workflows/cloud-database-ci.yml'
   push:
     branches:
       - main
