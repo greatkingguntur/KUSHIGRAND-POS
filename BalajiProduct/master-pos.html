@@ -100,4 +100,24 @@ header nav a:hover,header nav a:focus-visible{background:#263b55;border-color:va
 <article class="card"><h2>POS terminals</h2><p class="muted">Register browser or Android terminals.</p><form data-device-form><label>Terminal name <input name="display_name" maxlength="80" required></label><label>Workspace <select name="app_role" required><option value="master">Master POS</option><option value="billing">Billing POS</option><option value="waiter">Waiter POS</option><option value="kitchen">Kitchen POS</option></select></label><label>Platform <select name="platform"><option value="web">Web browser</option><option value="android">Android</option><option value="ios">iOS</option><option value="other">Other</option></select></label><button type="submit">Register terminal</button></form><div data-device-list aria-live="polite"></div></article>
 </section></section><section class="hero"><div class="eyebrow">Master POS</div><h1>Manage your POS operations.</h1><p class="lead">Open the Master workspace to manage menus, tables, team access and connected terminals. A restaurant profile is not required to sign in or open a workspace.</p><div class="actions"><a class="btn" href="login.html">Sign in to Master POS</a><a class="btn secondary" href="dashboard.html">Dashboard</a></div></section>
 <section class="grid" aria-label="Master POS features"><article class="card"><h2>Menu management</h2><p>Organise menu items and configure variants, add-ons and customisation options.</p></article><article class="card"><h2>Tables and service areas</h2><p>Set up tables and organise the dining layout used by the service team.</p></article><article class="card"><h2>Staff and permissions</h2><p>Invite team members and assign operational roles.</p></article><article class="card"><h2>Connected terminals</h2><p>Coordinate Master, Billing, Waiter and Kitchen workspaces.</p></article></section>
-</main><script src="supabase-config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="pos-workspace-guard.js" defer></script><script src="pos-realtime-sync.js" defer></script><script src="master-pos-app.js" defer></script><script src="master-pos-inventory.js" defer></script><script src="master-pos-kitchen-stations.js" defer></script><script src="master-pos-purchases.js" defer></script><script src="master-pos-table-operations.js" defer></script><script src="master-pos-service-views.js" defer></script><footer class="wrap"><span>© 2026 Funtastik POS</span><a href="mailto:support@funtastikpos.co.in">Support</a><a href="privacy.html">Privacy</a></footer></body></html>
+</main><script src="supabase-config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="pos-workspace-guard.js" defer></script><script src="pos-realtime-sync.js" defer></script><script src="master-pos-app.js" defer></script><script src="master-pos-inventory.js" defer></script><script src="master-pos-kitchen-stations.js" defer></script><script src="master-pos-purchases.js" defer></script><script src="master-pos-table-operations.js" defer></script><script src="master-pos-service-views.js" defer></script><footer class="wrap"><span>© 2026 Funtastik POS</span><a href="mailto:support@funtastikpos.co.in">Support</a><a href="privacy.html">Privacy</a></footer><script type="module">
+import {mountHospitalityRoomServiceEntry} from "../web/pos/js/hospitality-room-service-workspace.js";
+(function(){
+ const root=document.querySelector('[data-pos-workspace="master"]');if(!root)return;
+ let mounted=false;
+ async function mount(){
+  if(mounted||!root.dataset.restaurantId||!["owner","manager","server"].includes(root.dataset.membershipRole))return;
+  const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{};
+  if(!cfg.url||!cfg.anonKey||!window.supabase?.createClient)return;
+  const client=window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}});
+  try{
+   const {data,error}=await client.from("restaurants").select("id,name").eq("id",root.dataset.restaurantId).single();
+   if(error)throw error;
+   mounted=true;
+   await mountHospitalityRoomServiceEntry({client,restaurant:{id:data.id,name:data.name,role:root.dataset.membershipRole}});
+  }catch(error){console.error("Room Service workspace could not be mounted",error);}
+ }
+ document.addEventListener("funtastik:workspace-ready",mount);
+ if(root.dataset.restaurantId)mount();
+})();
+</script></body></html>
