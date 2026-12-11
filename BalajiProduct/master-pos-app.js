@@ -34,17 +34,18 @@ async function serviceError(error){
 async function load(){
  const [c,i,t,o]=await Promise.all([
   client.from("menu_categories").select("id,name,sort_order,is_active").eq("restaurant_id",restaurantId).order("sort_order"),
-  client.from("menu_items").select("id,category_id,name,description,price_paise,is_available,sort_order").eq("restaurant_id",restaurantId).order("sort_order"),
+  client.from("menu_items").select("id,category_id,name,description,price_paise,is_available,is_vegetarian,sort_order").eq("restaurant_id",restaurantId).order("sort_order"),
   client.from("dining_tables").select("id,name,section,capacity,status,sort_order").eq("restaurant_id",restaurantId).order("sort_order"),
   client.from("menu_item_options").select("id,menu_item_id,option_group_id,option_type,name,price_delta_paise,is_active,sort_order").eq("restaurant_id",restaurantId).order("sort_order")
  ]);
  for(const r of [c,i,t,o])if(r.error)throw r.error;
  categories=c.data||[];items=i.data||[];tables=t.data||[];options=o.data||[];render();
 }
+function foodBadge(item){const n=String(item.name||"").toLowerCase();if(item.is_vegetarian!==false)return '<span class="food-mark veg" title="Vegetarian" aria-label="Vegetarian">🌿</span>';if(/prawn|shrimp/.test(n))return '<span class="food-mark nonveg" title="Prawns" aria-label="Prawns">🦐</span>';if(/fish|fillet|surmai|rohu|pomfret|tilapia|salmon|tuna/.test(n))return '<span class="food-mark nonveg" title="Fish" aria-label="Fish">🐟</span>';if(/chicken/.test(n))return '<span class="food-mark nonveg" title="Chicken" aria-label="Chicken">🍗</span>';return '<span class="food-mark nonveg" title="Non-vegetarian" aria-label="Non-vegetarian">🍖</span>';}
 function render(){
  const cat=$("[data-category-list]"),item=$("[data-menu-list]"),table=$("[data-table-list]"),optionList=$("[data-option-list]");
  cat.innerHTML=categories.map(x=>'<div class="master-row"><span>'+esc(x.name)+'</span><button type="button" data-delete-category="'+x.id+'">Delete</button></div>').join("")||'<p class="muted">No categories yet.</p>';
- item.innerHTML=items.filter(x=>{const q=menuQuery.trim().toLocaleLowerCase();return !q||String(x.name||"").toLocaleLowerCase().includes(q)||String(categories.find(c=>c.id===x.category_id)?.name||"").toLocaleLowerCase().includes(q);}).map(x=>'<div class="master-row"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+' · '+esc(categories.find(c=>c.id===x.category_id)?.name||"Uncategorised")+'</small></span><button type="button" data-toggle-item="'+x.id+'">'+(x.is_available?"Mark unavailable":"Make available")+'</button></div>').join("")||'<p class="muted">No matching menu items.</p>';
+ item.innerHTML=items.filter(x=>{const q=menuQuery.trim().toLocaleLowerCase();return !q||String(x.name||"").toLocaleLowerCase().includes(q)||String(categories.find(c=>c.id===x.category_id)?.name||"").toLocaleLowerCase().includes(q);}).map(x=>'<div class="master-row"><span>'+foodBadge(x)+' <strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+' · '+esc(categories.find(c=>c.id===x.category_id)?.name||"Uncategorised")+'</small></span><button type="button" data-toggle-item="'+x.id+'">'+(x.is_available?"Mark unavailable":"Make available")+'</button></div>').join("")||'<p class="muted">No matching menu items.</p>';
  optionList.innerHTML=options.map(x=>{const item=items.find(i=>i.id===x.menu_item_id);return '<div class="master-row"><span>'+esc(item?.name||"Menu item")+" · "+esc(x.option_type)+" · "+esc(x.name)+" <small>+"+money(x.price_delta_paise)+"</small></span><button type=\"button\" data-delete-option=\""+x.id+"\">Delete</button></div>";}).join("")||'<p class="muted">No variants or add-ons yet.</p>';
  table.innerHTML=tables.map(x=>'<div class="master-row"><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.section)+' · '+x.capacity+' seats · '+esc(x.status)+'</small></span><button type="button" data-delete-table="'+x.id+'">Delete</button></div>').join("")||'<p class="muted">No tables configured yet.</p>';
  const optionItem=$("[data-option-item]");optionItem.innerHTML=items.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("");
@@ -124,7 +125,7 @@ function init(){
  ["[data-category-form]","[data-item-form]","[data-table-form]"].forEach(sel=>$(sel).addEventListener("submit",async e=>{
   e.preventDefault();const form=e.currentTarget,fd=new FormData(form);
   if(sel==="[data-category-form]")await save(client.from("menu_categories").insert({restaurant_id:restaurantId,name:String(fd.get("name")).trim()}),"Category created.");
-  else if(sel==="[data-item-form]"){const price=Math.round(Number(fd.get("price"))*100);if(!Number.isSafeInteger(price)||price<0){message("Enter a valid item price.",true);return;}await save(client.from("menu_items").insert({restaurant_id:restaurantId,category_id:fd.get("category_id")||null,name:String(fd.get("name")).trim(),description:String(fd.get("description")||""),price_paise:price}),"Menu item created.");}
+  else if(sel==="[data-item-form]"){const price=Math.round(Number(fd.get("price"))*100);if(!Number.isSafeInteger(price)||price<0){message("Enter a valid item price.",true);return;}await save(client.from("menu_items").insert({restaurant_id:restaurantId,category_id:fd.get("category_id")||null,name:String(fd.get("name")).trim(),description:String(fd.get("description")||""),price_paise:price,is_vegetarian:fd.get("is_vegetarian")!=="false"}),"Menu item created.");}
   else{const capacity=Number(fd.get("capacity"));if(!Number.isInteger(capacity)||capacity<1||capacity>100){message("Capacity must be between 1 and 100.",true);return;}await save(client.from("dining_tables").insert({restaurant_id:restaurantId,name:String(fd.get("name")).trim(),section:String(fd.get("section")||"Main").trim(),capacity}),"Table created.");}
   form.reset();
  }));
