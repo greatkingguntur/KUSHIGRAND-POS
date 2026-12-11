@@ -20,7 +20,10 @@ begin
     select conname from pg_constraint
      where conrelid='public.restaurant_orders'::regclass
        and contype='c'
-       and pg_get_constraintdef(oid) ilike '%total_paise = subtotal_paise - discount_paise + tax_paise%'
+       and pg_get_constraintdef(oid) ilike '%total_paise%'
+       and pg_get_constraintdef(oid) ilike '%subtotal_paise%'
+       and pg_get_constraintdef(oid) ilike '%discount_paise%'
+       and pg_get_constraintdef(oid) ilike '%tax_paise%'
   loop
     execute format('alter table public.restaurant_orders drop constraint %I',c.conname);
   end loop;
@@ -190,7 +193,9 @@ begin
       coalesce((p_payload->>'gst_rate_basis_points')::integer,0),
       p_payload->>'gst_treatment',p_payload->>'gst_tax_mode',
       (p_payload->>'total_paise')::integer,
-      case when coalesce(p_payload->>'gst_tax_mode','')='inclusive' then 'none' else 'none' end,
+      case when coalesce((p_payload->>'igst_paise')::integer,0)>0 then 'igst'
+           when coalesce((p_payload->>'cgst_paise')::integer,0)+coalesce((p_payload->>'sgst_paise')::integer,0)>0 then 'cgst_sgst'
+           else 'none' end,
       coalesce((p_payload->>'gst_rate_basis_points')::numeric/100,0),
       p_actor_user_id,p_actor_user_id,v_created_at,v_created_at,now(),p_entity_id,
       p_payload->>'order_number'
