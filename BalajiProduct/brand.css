@@ -470,3 +470,34 @@ body.restaurant-app :is(tr:nth-child(even) td) { background: #f8faff; }
 /* Force native emoji glyphs for non-veg dishes into the same red accent. */
 .restaurant-app .food-mark.nonveg{filter:grayscale(1) sepia(1) saturate(8) hue-rotate(315deg)!important}
 .restaurant-app .food-mark.veg{filter:grayscale(.15) sepia(.35) saturate(1.6) hue-rotate(75deg)!important}
+
+
+/* Restaurant POS workspace navigation: light red buttons with bold white labels.
+   Include anchor-based tabs and the More disclosure control (not just <button>). */
+body.restaurant-app :is(header nav a, .master-appbar nav a, .more-nav > summary,
+  .top-nav a, .workspace-nav a, .pos-nav a, .master-bottom-nav a) {
+  color: #ffffff !important;
+  background: #ef737b !important;
+  background-image: none !important;
+  border: 1px solid #e9636d !important;
+  font-weight: 800 !important;
+  font-style: normal !important;
+  text-decoration: none !important;
+  text-shadow: none !important;
+  box-shadow: 0 2px 7px rgba(180, 45, 58, .12) !important;
+  opacity: 1 !important;
+}
+body.restaurant-app :is(header nav a, .master-appbar nav a, .more-nav > summary,
+  .top-nav a, .workspace-nav a, .pos-nav a, .master-bottom-nav a):is(:hover, :focus-visible, [aria-current="page"], .active),
+body.restaurant-app .more-nav[open] > summary {
+  color: #ffffff !important;
+  background: #e85e69 !important;
+  border-color: #d94e59 !important;
+}
+body.restaurant-app .more-nav > summary {
+  cursor: pointer !important;
+}
+body.restaurant-app .master-bottom-nav {
+  background: #fff7f7 !important;
+  border-color: #f2d5d8 !important;
+}
