@@ -33,7 +33,7 @@ async function start(){
   deny("Funtastik account services are temporarily unavailable. Please refresh or contact support.");return;
  }
  const client=window.supabase.createClient(config.url,config.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
- const signOut=root.querySelector("[data-pos-signout]");
+ const signOut=document.querySelector("[data-pos-signout]");
  if(signOut){signOut.addEventListener("click",async()=>{signOut.disabled=true;signOut.textContent="Signing out…";try{const {error}=await client.auth.signOut();if(error)throw error;window.location.replace("login.html");}catch(error){console.error("POS sign out failed",error);signOut.disabled=false;signOut.textContent="Logout";if(notice){notice.hidden=false;notice.textContent="Could not sign out. Please try again.";}}});}
  const {data,error}=await client.auth.getSession();
  if(error||!data.session){window.location.replace("login.html?next="+encodeURIComponent(workspace+"-pos.html"));return;}
