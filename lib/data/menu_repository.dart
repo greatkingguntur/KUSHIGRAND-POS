@@ -52,7 +52,7 @@ class MenuRepository {
 
   static String _newId() {
     final random = Random.secure();
-    final time = DateTime.now().microsecondsSinceEpoch.toRadixString(16);
+    final time = DateTime.now().microsecondsSinceEpoch.toRadixString(16).padLeft(16, '0');
     final suffix = List.generate(16, (_) => random.nextInt(16).toRadixString(16)).join();
     return '$time$suffix';
   }
