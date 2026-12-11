@@ -283,12 +283,13 @@ begin
   if p_entity_type in ('kot_item_status','kot_item_cancelled','kot_item_modified') then
     v_status := case p_entity_type
       when 'kot_item_cancelled' then 'cancelled'
+      when 'kot_item_modified' then null
       else coalesce(p_payload->>'status','queued') end;
     if v_status not in ('queued','preparing','ready','served','cancelled') then
       raise exception 'Invalid KOT item status' using errcode='22023';
     end if;
     update public.kitchen_ticket_items
-       set status=v_status,
+       set status=case when p_entity_type='kot_item_modified' then status else v_status end,
            quantity=case when p_entity_type='kot_item_modified'
              then coalesce((p_payload->>'quantity_milli')::numeric/1000,quantity) else quantity end,
            kitchen_note=case when p_entity_type='kot_item_modified'
@@ -300,9 +301,12 @@ begin
     select order_item_id,kitchen_ticket_id into v_item_id,v_ticket_id
       from public.kitchen_ticket_items
      where restaurant_id=p_restaurant_id and (sync_source_id=p_entity_id or id::text=p_entity_id);
-    update public.restaurant_order_items oi
-       set status=v_status,updated_at=now()
-     where oi.restaurant_id=p_restaurant_id and oi.id=v_item_id;
+    if p_entity_type<>'kot_item_modified' then
+      v_item_status := case v_status when 'queued' then 'pending' else v_status end;
+      update public.restaurant_order_items oi
+         set status=v_item_status,updated_at=now()
+       where oi.restaurant_id=p_restaurant_id and oi.id=v_item_id;
+    end if;
     update public.kitchen_tickets kt
        set status=case
          when not exists(select 1 from public.kitchen_ticket_items i where i.restaurant_id=p_restaurant_id and i.kitchen_ticket_id=v_ticket_id and i.status not in ('ready','served','cancelled')) then 'ready'
