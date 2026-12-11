@@ -313,3 +313,33 @@ body:not(.public-home) .metric-icon {
   background: #eef4ff !important;
   border-color: #dce8fa !important;
 }
+
+
+/* Authenticated header logo: dedicated tagline row, with no text over artwork. */
+body:not(.public-home) header .brand,
+body:not(.public-home) .dash-header .brand-text,
+body:not(.public-home) .top .brand {
+  display:flex !important; flex-direction:column !important; align-items:center !important;
+  justify-content:flex-start !important; position:relative !important;
+  width:220px !important; min-width:170px !important; max-width:46vw !important;
+  height:76px !important; min-height:76px !important; padding:0 0 16px !important;
+  overflow:visible !important; background-position:center top !important;
+  background-size:100% 58px !important; flex:0 0 auto !important;
+}
+body:not(.public-home) header .brand > .brand-text {display:none !important}
+body:not(.public-home) header .brand::after,
+body:not(.public-home) .dash-header .brand-text::after,
+body:not(.public-home) .top .brand::after {
+  content:"A Product of BALAJI since 1975" !important; position:absolute !important;
+  left:0 !important; right:0 !important; bottom:0 !important; display:block !important;
+  height:14px !important; color:#718096 !important;
+  font:700 10px/14px Arial,sans-serif !important; letter-spacing:.55px !important;
+  text-align:center !important; white-space:nowrap !important; text-shadow:none !important;
+}
+body:not(.public-home) header .brand > .brand-text::after {display:none !important;content:none !important}
+@media(max-width:560px) {
+ body:not(.public-home) header .brand,body:not(.public-home) .dash-header .brand-text,body:not(.public-home) .top .brand {
+  width:170px !important;min-width:150px !important;height:68px !important;min-height:68px !important;background-size:100% 51px !important;
+ }
+ body:not(.public-home) header .brand::after,body:not(.public-home) .dash-header .brand-text::after,body:not(.public-home) .top .brand::after {font-size:9px !important;line-height:13px !important}
+}
