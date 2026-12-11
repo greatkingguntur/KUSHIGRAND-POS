@@ -1,0 +1,90 @@
+-- Hotel-native guest folio: consolidated room charges and payment ledger.
+begin;
+create table if not exists public.hotel_guest_folios(
+ id uuid primary key default gen_random_uuid(),
+ hotel_id uuid not null references public.hotel_properties(id) on delete restrict,
+ reservation_id uuid not null references public.hotel_reservations(id) on delete restrict,
+ room_id uuid not null references public.hotel_rooms(id) on delete restrict,
+ guest_id uuid not null references public.hotel_guests(id) on delete restrict,
+ status text not null default 'open' check(status in ('open','closed')),
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now(),
+ unique(hotel_id,reservation_id)
+);
+create table if not exists public.hotel_guest_folio_charges(
+ id uuid primary key default gen_random_uuid(),
+ folio_id uuid not null references public.hotel_guest_folios(id) on delete restrict,
+ source_type text not null check(source_type in ('food','laundry','room','other')),
+ source_id uuid,
+ description text not null,
+ quantity numeric(10,3) not null default 1 check(quantity>0),
+ unit_amount_paise bigint not null check(unit_amount_paise>=0),
+ amount_paise bigint not null check(amount_paise>=0),
+ created_at timestamptz not null default now(),
+ unique(folio_id,source_type,source_id)
+);
+create index if not exists hotel_guest_folio_charges_history_idx
+ on public.hotel_guest_folio_charges(folio_id,created_at);
+create table if not exists public.hotel_guest_folio_payments(
+ id uuid primary key default gen_random_uuid(),
+ folio_id uuid not null references public.hotel_guest_folios(id) on delete restrict,
+ amount_paise bigint not null check(amount_paise>0),
+ payment_method text not null check(payment_method in ('cash','upi','card','bank_transfer')),
+ reference text,
+ notes text,
+ received_by uuid references auth.users(id) on delete set null,
+ received_at timestamptz not null default now()
+);
+create index if not exists hotel_guest_folio_payments_history_idx
+ on public.hotel_guest_folio_payments(folio_id,received_at desc);
+alter table public.hotel_guest_folios enable row level security;
+alter table public.hotel_guest_folio_charges enable row level security;
+alter table public.hotel_guest_folio_payments enable row level security;
+revoke all on public.hotel_guest_folios,public.hotel_guest_folio_charges,public.hotel_guest_folio_payments from anon,authenticated;
+grant all on public.hotel_guest_folios,public.hotel_guest_folio_charges,public.hotel_guest_folio_payments to service_role;
+
+-- Backfill existing hotel food orders into the consolidated room folio.
+insert into public.hotel_guest_folios(hotel_id,reservation_id,room_id,guest_id)
+select distinct c.hotel_id,c.reservation_id,c.room_id,r.guest_id
+from public.hotel_guest_folio_food_charges c
+join public.hotel_reservations r on r.id=c.reservation_id and r.hotel_id=c.hotel_id
+on conflict(hotel_id,reservation_id) do nothing;
+
+insert into public.hotel_guest_folio_charges(folio_id,source_type,source_id,description,quantity,unit_amount_paise,amount_paise,created_at)
+select f.id,'food',c.id,c.description,1,c.amount_paise,c.amount_paise,c.created_at
+from public.hotel_guest_folio_food_charges c
+join public.hotel_guest_folios f on f.hotel_id=c.hotel_id and f.reservation_id=c.reservation_id
+on conflict(folio_id,source_type,source_id) do nothing;
+
+create or replace function public.record_hotel_guest_folio_payment(
+ p_folio_id uuid,p_amount_paise bigint,p_payment_method text,p_reference text default null,p_notes text default null
+) returns uuid
+language plpgsql security definer set search_path=public,pg_temp
+as $$
+declare
+ v_user uuid:=auth.uid(); v_folio public.hotel_guest_folios%rowtype; v_total bigint; v_paid bigint; v_id uuid;
+begin
+ if v_user is null then raise exception 'Authentication required' using errcode='28000'; end if;
+ select f.* into v_folio from public.hotel_guest_folios f
+ join public.hotel_properties h on h.id=f.hotel_id
+ where f.id=p_folio_id and exists(select 1 from public.restaurant_memberships m
+  where m.restaurant_id=h.restaurant_id and m.user_id=v_user and m.status='active'
+  and m.role in ('owner','manager','server')) for update;
+ if not found then raise exception 'Hotel folio not found or access denied' using errcode='42501'; end if;
+ if v_folio.status<>'open' then raise exception 'Guest folio is closed' using errcode='55000'; end if;
+ if p_amount_paise is null or p_amount_paise<=0 or p_payment_method not in ('cash','upi','card','bank_transfer')
+  or coalesce(length(p_reference),0)>120 or coalesce(length(p_notes),0)>500 then
+  raise exception 'Invalid payment details' using errcode='22023';
+ end if;
+ select coalesce(sum(amount_paise),0) into v_total from public.hotel_guest_folio_charges where folio_id=p_folio_id;
+ select coalesce(sum(amount_paise),0) into v_paid from public.hotel_guest_folio_payments where folio_id=p_folio_id;
+ if p_amount_paise>v_total-v_paid then raise exception 'Payment exceeds outstanding room bill' using errcode='22003'; end if;
+ insert into public.hotel_guest_folio_payments(folio_id,amount_paise,payment_method,reference,notes,received_by)
+ values(p_folio_id,p_amount_paise,p_payment_method,nullif(trim(p_reference),''),nullif(trim(p_notes),''),v_user)
+ returning id into v_id;
+ return v_id;
+end $$;
+revoke all on function public.record_hotel_guest_folio_payment(uuid,bigint,text,text,text) from public,anon;
+grant execute on function public.record_hotel_guest_folio_payment(uuid,bigint,text,text,text) to authenticated;
+commit;
+notify pgrst,'reload schema';
