@@ -1,0 +1,24 @@
+{
+  "id": "/hotel-dashboard.html",
+  "name": "Funtastik Hotel POS",
+  "short_name": "Hotel POS",
+  "description": "Funtastik Hotel Management and Operations",
+  "start_url": "/hotel-dashboard.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#071426",
+  "theme_color": "#071426",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/hotel-pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

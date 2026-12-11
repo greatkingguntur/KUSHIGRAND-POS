@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#071426"><meta name="description" content="Funtastik Hotel POS room operations dashboard.">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="hotel-pwa-icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="hotel-pwa-icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Hotel POS">
 <title>Hotel Room Dashboard | Funtastik POS</title>
 <link rel="stylesheet" href="auth.css?v=20261211-logo-lockup-fix">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -97,6 +98,26 @@ h1,h2,h3,.hotel-brand strong,.property-select strong,.metric strong,.room-number
 <link rel="stylesheet" href="brand.css?v=20261211-single-hotel-logo">
 </head>
 <body>
+<aside id="iosInstallGuide" class="ios-install-guide" hidden aria-label="Install Funtastik Hotel POS">
+  <div class="ios-install-copy"><strong>Install Funtastik Hotel POS</strong><span>Add it to your iPhone or iPad Home Screen for app-like access.</span></div>
+  <button type="button" id="iosInstallHelp" class="ios-install-action">How to install</button>
+  <button type="button" id="iosInstallDismiss" class="ios-install-dismiss" aria-label="Dismiss install instructions">×</button>
+</aside>
+<dialog id="iosInstallDialog" class="ios-install-dialog">
+  <div class="ios-install-dialog-content">
+    <button type="button" id="iosInstallClose" class="ios-install-close" aria-label="Close">×</button>
+    <p class="ios-install-eyebrow">iPhone &amp; iPad</p><h2>Add Funtastik to your Home Screen</h2>
+    <ol><li>Open this page in <strong>Safari</strong>.</li><li>Tap the <strong>Share</strong> icon <span aria-label="Share">□↑</span> at the bottom of Safari (or top on iPad).</li><li>Scroll down and choose <strong>Add to Home Screen</strong>.</li><li>Keep the name <strong>Hotel POS</strong>, then tap <strong>Add</strong>.</li></ol>
+    <p class="ios-install-note">Launch Hotel POS from the new Home Screen icon. An internet connection is required for live hotel data and sign-in.</p>
+    <button type="button" id="iosInstallDone" class="ios-install-done">Got it</button>
+  </div>
+</dialog>
+<style>
+.ios-install-guide{position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:12px;padding:11px 16px;background:#142944;border-bottom:1px solid #385477;box-shadow:0 8px 24px #0004}
+.ios-install-guide[hidden]{display:none}.ios-install-copy{display:grid;gap:2px;flex:1;min-width:0}.ios-install-copy strong{font-size:13px;color:#fff}.ios-install-copy span{font-size:11px;color:#c2d2e7}.ios-install-action,.ios-install-done{border:0;border-radius:8px;padding:9px 12px;background:#f5b84b;color:#172238;font-weight:800;white-space:nowrap}.ios-install-dismiss,.ios-install-close{border:0;background:transparent;color:#dce8f8;font-size:24px;line-height:1;padding:3px 7px;cursor:pointer}
+.ios-install-dialog{width:min(440px,calc(100% - 32px));border:1px solid #385477;border-radius:18px;padding:0;background:#0d1d33;color:#e8f1ff;box-shadow:0 24px 80px #0009}.ios-install-dialog::backdrop{background:#020813b8;backdrop-filter:blur(3px)}.ios-install-dialog-content{position:relative;padding:25px}.ios-install-close{position:absolute;right:15px;top:12px}.ios-install-eyebrow{margin:0 0 5px;color:#f5b84b;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.12em}.ios-install-dialog h2{margin:0 28px 14px 0;font-size:21px}.ios-install-dialog ol{padding-left:21px;color:#d4e1f2}.ios-install-dialog li{padding:5px 0}.ios-install-note{padding:11px;border:1px solid #29415f;border-radius:10px;color:#aebfd5;font-size:12px}.ios-install-done{width:100%;margin-top:8px}
+@media(max-width:560px){.ios-install-guide{padding:9px 10px;gap:8px}.ios-install-copy span{font-size:10px}.ios-install-action{font-size:11px;padding:8px}.ios-install-dismiss{font-size:21px}}
+</style>
 <div class="hotel-app">
 <aside class="hotel-sidebar">
  <div class="hotel-brand"><span class="hotel-logo">⌂</span><span><strong>Funtastik</strong><small>Hotel POS</small></span></div>
@@ -211,6 +232,19 @@ h1,h2,h3,.hotel-brand strong,.property-select strong,.metric strong,.room-number
  $("floorFilter").addEventListener("change",render);$("statusFilter").addEventListener("change",render);
  document.querySelectorAll("[data-action]").forEach(button=>button.addEventListener("click",()=>{const routes={"new-reservation":"hotel-reservations.html","check-in":"hotel-reservations.html","check-out":"hotel-reservations.html","find-room":"hotel-master-pos.html?view=rooms","guest-search":"hotel-reservations.html"};location.href=routes[button.dataset.action]}));
  load().catch(e=>{notice.textContent="Dashboard could not load live data: "+e.message;});
+})();
+</script>
+<script>
+(function(){
+ const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+ const isStandalone=window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true;
+ const guide=document.getElementById("iosInstallGuide"),dialog=document.getElementById("iosInstallDialog");
+ if(isIOS&&!isStandalone&&!localStorage.getItem("funtastikHotelInstallDismissed"))guide.hidden=false;
+ document.getElementById("iosInstallHelp").addEventListener("click",()=>dialog.showModal());
+ document.getElementById("iosInstallClose").addEventListener("click",()=>dialog.close());
+ document.getElementById("iosInstallDone").addEventListener("click",()=>dialog.close());
+ document.getElementById("iosInstallDismiss").addEventListener("click",()=>{guide.hidden=true;localStorage.setItem("funtastikHotelInstallDismissed","1")});
+ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js",{scope:"/"}).catch(error=>console.warn("Hotel POS offline support registration failed",error)));}
 })();
 </script>
 </body></html>
