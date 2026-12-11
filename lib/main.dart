@@ -30,6 +30,7 @@ import 'services/cloud_sync_runtime.dart';
 import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
 import 'services/cloud_owner_auth_service.dart';
+import 'services/cloud_restaurant_membership.dart';
 import 'services/cloud_pos_device_enrollment_service.dart';
 import 'services/cloud_owner_onboarding_service.dart';
 import 'services/cloud_terminal_secure_store.dart';
@@ -198,15 +199,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       publishableKey: cloudKey,
     );
     try {
-      final memberships = await sb.Supabase.instance.client
-          .from('restaurant_memberships')
-          .select('restaurant_id, restaurants!inner(status)')
-          .eq('user_id', user.id)
-          .eq('status', 'active')
-          .eq('restaurants.status', 'active')
-          .limit(2);
-      if (memberships.length != 1) return;
-      final restaurantId = memberships.single['restaurant_id'] as String;
+      final restaurantId = actor.restaurantId;
+      if (restaurantId == null || restaurantId.isEmpty) return;
       final deviceId = await api.registerDevice(
         session: ownerSession,
         restaurantId: restaurantId,
@@ -242,12 +236,49 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
   }
 
+  Future<String?> _chooseRestaurantMembership(
+    List<CloudRestaurantMembership> memberships,
+  ) async {
+    if (!mounted) return null;
+    return showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Choose your restaurant'),
+        content: SizedBox(
+          width: 420,
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: memberships.length,
+            separatorBuilder: (_, __) => const Divider(height: 1),
+            itemBuilder: (context, index) {
+              final membership = memberships[index];
+              return ListTile(
+                leading: const CircleAvatar(child: Icon(Icons.storefront_outlined)),
+                title: Text(membership.restaurantName),
+                subtitle: Text('Role: ${membership.role}'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(dialogContext).pop(membership.restaurantId),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _completeCloudSignIn({required bool googleOwnerFlow}) async {
     if (!mounted || _completingCloudSignIn) return;
     _completingCloudSignIn = true;
     setState(() { submitting = true; error = null; });
     try {
-      final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(googleOwnerFlow: googleOwnerFlow, requiredRole: googleOwnerFlow ? null : _requiredStaffRole);
+      final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(googleOwnerFlow: googleOwnerFlow, requiredRole: googleOwnerFlow ? null : _requiredStaffRole, onMembershipSelectionRequired: _chooseRestaurantMembership);
       await _ensureMasterCloudEnrollment(cloud);
       if (mounted) {
         setState(() {
@@ -335,6 +366,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       );
       final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(
         requiredRole: _requiredStaffRole,
+        onMembershipSelectionRequired: _chooseRestaurantMembership,
       );
       if (posAppMode == 'main' && !cloud.isOwner &&
           cloud.user.role != 'manager' && cloud.user.role != 'account') {

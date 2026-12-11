@@ -44,8 +44,10 @@ class AuthenticatedUser {
 
 /// In-memory session only. A process restart requires the user to sign in again.
 class AuthSession {
-  AuthSession(this.user);
+  AuthSession(this.user, {this.restaurantId, this.restaurantName});
   final AuthenticatedUser user;
+  final String? restaurantId;
+  final String? restaurantName;
   bool get isOwner => user.role == 'owner';
   bool can(PosPermission permission) => isOwner || user.can(permission);
 }

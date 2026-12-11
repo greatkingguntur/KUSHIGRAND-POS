@@ -5,6 +5,11 @@ on:
   pull_request:
     paths:
       - "BalajiProduct/**"
+      - "lib/main.dart"
+      - "lib/data/auth_repository.dart"
+      - "lib/services/cloud_owner_auth_service.dart"
+      - "lib/services/cloud_pos_device_enrollment_service.dart"
+      - "test/services/cloud_restaurant_membership_test.dart"
       - ".github/workflows/public-site-ci.yml"
       - ".github/workflows/publish-public-pages.yml"
   push:

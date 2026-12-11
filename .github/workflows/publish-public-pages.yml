@@ -6,6 +6,11 @@ on:
     paths:
       - "BalajiProduct/**"
       - "web/pos/**"
+      - "lib/main.dart"
+      - "lib/data/auth_repository.dart"
+      - "lib/services/cloud_owner_auth_service.dart"
+      - "lib/services/cloud_pos_device_enrollment_service.dart"
+      - "test/services/cloud_restaurant_membership_test.dart"
       - ".github/workflows/publish-public-pages.yml"
   workflow_dispatch:
 
