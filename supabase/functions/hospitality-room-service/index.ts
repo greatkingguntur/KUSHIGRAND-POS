@@ -41,7 +41,37 @@ Deno.serve(async(req:Request)=>{
    if(guestError)throw new Error("guests_lookup_failed: "+guestError.message);
    const roomMap=new Map((rooms||[]).map((r:any)=>[r.id,r]));
    const guestMap=new Map((guests||[]).map((g:any)=>[g.id,g]));
-   return json(200,{stays:(stays||[]).map((s:any)=>({...s,room:roomMap.get(s.room_id)||null,guest:guestMap.get(s.primary_guest_id)||null}))});
+   const legacy=(stays||[]).map((s:any)=>({...s,stay_type:"hospitality",room:roomMap.get(s.room_id)||null,guest:guestMap.get(s.primary_guest_id)||null}));
+
+   // Hotel Management checks guests in through hotel_reservations, not the legacy
+   // hospitality_guest_stays table. Include those checked-in reservations as
+   // selectable room stays, using the same room-service UI and tenant restaurant.
+   const {data:property,error:propertyError}=await admin.from("hotel_properties").select("id").eq("restaurant_id",restaurantId).eq("is_active",true).maybeSingle();
+   if(propertyError)throw new Error("hotel_property_lookup_failed: "+propertyError.message);
+   let hotelStays:any[]=[];
+   if(property?.id){
+    const {data:reservations,error:reservationError}=await admin.from("hotel_reservations")
+     .select("id,hotel_id,room_id,guest_id,checked_in_at,check_in_date,check_out_date")
+     .eq("hotel_id",property.id).eq("status","checked_in").not("room_id","is",null)
+     .order("checked_in_at",{ascending:true}).limit(300);
+    if(reservationError)throw new Error("hotel_checked_in_reservations_query_failed: "+reservationError.message);
+    const hRoomIds=[...new Set((reservations||[]).map((r:any)=>r.room_id).filter(Boolean))];
+    const hGuestIds=[...new Set((reservations||[]).map((r:any)=>r.guest_id).filter(Boolean))];
+    const [{data:hRooms,error:hRoomError},{data:hGuests,error:hGuestError}]=await Promise.all([
+     hRoomIds.length?admin.from("hotel_rooms").select("id,room_number").eq("hotel_id",property.id).in("id",hRoomIds):Promise.resolve({data:[],error:null}),
+     hGuestIds.length?admin.from("hotel_guests").select("id,full_name,phone").eq("hotel_id",property.id).in("id",hGuestIds):Promise.resolve({data:[],error:null})
+    ]);
+    if(hRoomError)throw new Error("hotel_rooms_lookup_failed: "+hRoomError.message);
+    if(hGuestError)throw new Error("hotel_guests_lookup_failed: "+hGuestError.message);
+    const hRoomMap=new Map((hRooms||[]).map((r:any)=>[r.id,r]));
+    const hGuestMap=new Map((hGuests||[]).map((g:any)=>[g.id,g]));
+    hotelStays=(reservations||[]).map((r:any)=>({
+     id:r.id,room_id:r.room_id,primary_guest_id:r.guest_id,actual_check_in_at:r.checked_in_at||r.check_in_date,
+     expected_check_out_at:r.check_out_date,stay_type:"hotel",hotel_id:r.hotel_id,
+     room:hRoomMap.get(r.room_id)||null,guest:hGuestMap.get(r.guest_id)||null
+    }));
+   }
+   return json(200,{stays:[...legacy,...hotelStays]});
   }
   if(action==="menu"){
    const {data:items,error}=await admin.from("menu_items").select("id,name,price_paise,category_id,is_available,sort_order").eq("restaurant_id",restaurantId).eq("is_available",true).order("sort_order").limit(1000);
@@ -56,7 +86,11 @@ Deno.serve(async(req:Request)=>{
    if(!uuid.test(stayId)||!Array.isArray(body.items)||body.items.length<1||body.items.length>100)return json(400,{error:"invalid_room_service_order"});
    const clean=body.items.map((item:any)=>({menu_item_id:String(item?.menu_item_id||""),quantity:Number(item?.quantity),option_ids:Array.isArray(item?.option_ids)?item.option_ids.map(String):[],special_instructions:typeof item?.special_instructions==="string"?item.special_instructions.slice(0,500):""}));
    if(clean.some((x:any)=>!uuid.test(x.menu_item_id)||!Number.isInteger(x.quantity)||x.quantity<1||x.quantity>100||x.option_ids.some((id:string)=>!uuid.test(id))))return json(400,{error:"invalid_room_service_items"});
-   const {data,error}=await user.rpc("place_hospitality_room_service_order",{p_restaurant_id:restaurantId,p_stay_id:stayId,p_items:clean,p_notes:typeof body.notes==="string"?body.notes.slice(0,500):null});
+   const notes=typeof body.notes==="string"?body.notes.slice(0,500):null;
+   const isHotelStay=body.stay_type==="hotel";
+   const {data,error}=isHotelStay
+    ?await user.rpc("place_hotel_food_order",{p_hotel_id:String(body.hotel_id||""),p_reservation_id:stayId,p_items:clean,p_notes:notes})
+    :await user.rpc("place_hospitality_room_service_order",{p_restaurant_id:restaurantId,p_stay_id:stayId,p_items:clean,p_notes:notes});
    if(error){
     const m=error.message||"";
     if(m.includes("No active guest stay"))return json(409,{error:"active_stay_required"});
@@ -101,6 +135,18 @@ Deno.serve(async(req:Request)=>{
   }
   if(action==="folio"){
    const stayId=String(body.stay_id||"");if(!uuid.test(stayId))return json(400,{error:"invalid_stay_id"});
+   if(body.stay_type==="hotel"){
+    const {data:folio,error}=await admin.from("hotel_guest_folios").select("id,status,hotel_id,reservation_id,room_id,guest_id,created_at").eq("reservation_id",stayId).maybeSingle();
+    if(error)throw new Error("hotel_folio_lookup_failed: "+error.message);
+    if(!folio)return json(200,{folio:null,charges:[]});
+    const {data:charges,error:chargeError}=await admin.from("hotel_guest_folio_charges").select("id,source_type,description,quantity,unit_amount_paise,amount_paise,source_id,created_at").eq("folio_id",folio.id).order("created_at",{ascending:true}).limit(500);
+    if(chargeError)throw new Error("hotel_folio_charges_lookup_failed: "+chargeError.message);
+    const {data:payments,error:paymentError}=await admin.from("hotel_guest_folio_payments").select("amount_paise").eq("folio_id",folio.id);
+    if(paymentError)throw new Error("hotel_folio_payments_lookup_failed: "+paymentError.message);
+    const total=(charges||[]).reduce((sum:number,c:any)=>sum+Number(c.amount_paise||0),0);
+    const paid=(payments||[]).reduce((sum:number,p:any)=>sum+Number(p.amount_paise||0),0);
+    return json(200,{folio:{...folio,total_paise:total,paid_paise:paid},charges:charges||[]});
+   }
    const {data:folio,error}=await admin.from("hospitality_guest_folios").select("id,status,subtotal_paise,discount_paise,tax_paise,total_paise,paid_paise,updated_at").eq("restaurant_id",restaurantId).eq("stay_id",stayId).maybeSingle();
    if(error)throw error;
    if(!folio)return json(200,{folio:null,charges:[]});
