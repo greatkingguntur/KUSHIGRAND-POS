@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f7f8fc"><meta name="description" content="Hotel inventory, ingredients, recipes, suppliers, purchasing and stock movement reports for Funtastik POS.">
+<title>Hotel Inventory & Advanced Operations | Funtastik POS</title>
+<link rel="stylesheet" href="auth.css"><link rel="stylesheet" href="brand.css?v=20261211-light-actions">
+<style>
+:root{color-scheme:light;--bg:#f7f8fc;--panel:#fff;--line:#e4e8f0;--ink:#243247;--muted:#64748b;--accent:#dceafe;--accent-ink:#1e3a5f;--good:#e2f5ec;--warn:#fff2d9;--bad:#fde8e8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}.shell{max-width:1500px;margin:auto;padding:24px}.top,.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.brand{font-weight:850;font-size:20px}.muted,small{color:var(--muted)}a{color:#244f83}.btn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:9px;padding:9px 13px;background:#edf3fc;color:#203752;font-weight:800;text-decoration:none;cursor:pointer}.btn:hover{background:#e4edfb;color:#172b45}.btn.primary{background:#dbeafe;border-color:#bfd7fa}.panel,.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0;box-shadow:0 4px 18px rgba(35,55,82,.04)}h1{font-size:25px;margin:18px 0 3px}h2{font-size:17px;margin:0 0 8px}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.metric{background:#f0f5fc;border:1px solid #e1eaf6;border-radius:11px;padding:13px}.metric strong{display:block;font-size:24px;margin-top:4px}.toolbar{justify-content:flex-start}.toolbar label{display:grid;gap:4px;font-size:12px;font-weight:800}select,input{padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:inherit}table{border-collapse:collapse;width:100%;min-width:650px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted)}.tablewrap{overflow:auto}.notice{padding:11px 13px;background:#eff6ff;border:1px solid #d8e7fb;border-radius:9px;margin:12px 0;color:#29476d}.notice.error{background:#fff0f0;border-color:#f1caca;color:#8b2f2f}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.grid .card{margin:0}.card form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}.card label{display:grid;gap:4px;font-size:12px;font-weight:800}.card button{border:1px solid #cbd9ec;background:#edf3fc;color:#203752;border-radius:8px;padding:9px;font-weight:800;cursor:pointer}.card button:hover{background:#e2ecfa}.hidden{display:none!important}@media(max-width:850px){.shell{padding:14px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}}@media(max-width:560px){.card form{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="shell" data-pos-workspace="master">
+<header class="top"><div><div class="brand">🏨 Funtastik · Hotel Inventory</div><small id="hotelName">Hotel inventory and advanced operations</small></div><div class="toolbar"><a class="btn" href="hotel-dashboard.html">Hotel Overview</a><a class="btn" href="hotel-master-pos.html">Hotel Master POS</a><a class="btn" href="hotel-reservation-reports.html">Hotel Reports</a><a class="btn" href="dashboard.html">Restaurant POS</a></div></header>
+<h1>Inventory & Advanced Operations</h1><p class="muted">Hotel-linked stock, ingredients, recipes, supplier receiving and auditable stock movement history. Data remains in the hotel's existing Funtastik business tenant.</p>
+<div id="hotelNotice" class="notice" role="status" aria-live="polite">Connecting to your hotel workspace…</div>
+<section class="metrics" aria-label="Inventory summary"><article class="metric"><small>Tracked menu items</small><strong id="trackedItems">—</strong></article><article class="metric"><small>Ingredients</small><strong id="ingredientCount">—</strong></article><article class="metric"><small>Low-stock items</small><strong id="lowStockCount">—</strong></article><article class="metric"><small>Purchases received</small><strong id="purchaseCount">—</strong></article></section>
+<section class="panel"><div class="toolbar"><label>Hotel property<select id="propertySelect" aria-label="Hotel property"></select></label><button class="btn" id="refreshInventory" type="button">↻ Refresh reports</button><button class="btn" id="exportMovements" type="button">Export stock movements CSV</button></div><p class="muted">Switching properties reloads the workspace using that property's linked Funtastik business tenant.</p></section>
+<section data-master-operations><div class="grid"></div></section>
+<section class="panel"><h2>Stock movement & purchasing report</h2><div class="toolbar"><label>From<input type="date" id="movementFrom"></label><label>To<input type="date" id="movementTo"></label><label>Movement type<select id="movementType"><option value="">All movements</option><option value="opening">Opening</option><option value="restock">Restock</option><option value="adjustment">Adjustment</option><option value="sale">Sale</option><option value="sale_void">Sale reversal</option></select></label><button class="btn primary" id="applyMovementFilter" type="button">Apply</button></div><div id="movementReport" class="tablewrap"><p class="muted">Report will load after authentication.</p></div></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script>
+<script>
+(()=>{"use strict";
+ const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},root=document.querySelector('[data-pos-workspace="master"]');
+ const db=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
+ const $=id=>document.getElementById(id),esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ let properties=[],active=null,movements=[];
+ function notice(message,bad=false){$("hotelNotice").textContent=message;$("hotelNotice").className="notice"+(bad?" error":"");}
+ function activate(property){active=property;root.dataset.restaurantId=property.restaurant_id;$("hotelName").textContent=property.display_name+" · Inventory";$("propertySelect").value=property.id;const grid=root.querySelector("[data-master-operations] .grid");grid.replaceChildren();document.dispatchEvent(new Event("funtastik:workspace-ready"));loadReport().catch(e=>notice(e.message,true));}
+ async function loadReport(){
+  const id=active.restaurant_id;
+  const [items,ingredients,purchases,stock,ingredientMoves]=await Promise.all([
+   db.from("menu_items").select("id,name,inventory_enabled,stock_quantity_milli,low_stock_threshold_milli").eq("restaurant_id",id).eq("inventory_enabled",true),
+   db.from("ingredients").select("id,name,unit_code,stock_quantity_milli,low_stock_threshold_milli,is_active").eq("restaurant_id",id),
+   db.from("purchases").select("id,invoice_number,total_cost_paise,received_at").eq("restaurant_id",id).order("received_at",{ascending:false}).limit(200),
+   db.from("stock_movements").select("id,menu_item_id,movement_type,quantity_delta_milli,stock_after_milli,reason,created_at,menu_items(name)").eq("restaurant_id",id).order("created_at",{ascending:false}).limit(500),
+   db.from("ingredient_movements").select("id,ingredient_id,movement_type,quantity_delta_milli,stock_after_milli,reason,created_at,ingredients(name)").eq("restaurant_id",id).order("created_at",{ascending:false}).limit(500)
+  ]);
+  for(const r of [items,ingredients,purchases,stock,ingredientMoves])if(r.error)throw r.error;
+  $("trackedItems").textContent=(items.data||[]).length;$("ingredientCount").textContent=(ingredients.data||[]).filter(x=>x.is_active).length;
+  $("lowStockCount").textContent=[...(items.data||[]),...(ingredients.data||[])].filter(x=>(x.stock_quantity_milli||0)<=(x.low_stock_threshold_milli||0)).length;
+  $("purchaseCount").textContent=(purchases.data||[]).length;
+  movements=[...(stock.data||[]).map(x=>({...x,source:"Menu item",item_name:x.menu_items?.name||"Menu item"})),...(ingredientMoves.data||[]).map(x=>({...x,source:"Ingredient",item_name:x.ingredients?.name||"Ingredient"}))].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
+  renderMovements();
+ }
+ function renderMovements(){
+  const from=$("movementFrom").value,to=$("movementTo").value,type=$("movementType").value;
+  const rows=movements.filter(x=>(!type||x.movement_type===type)&&(!from||x.created_at.slice(0,10)>=from)&&(!to||x.created_at.slice(0,10)<=to));
+  $("movementReport").innerHTML=rows.length?'<table><thead><tr><th>Date</th><th>Stock item</th><th>Type</th><th>Quantity Δ</th><th>Balance</th><th>Reason</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(new Date(x.created_at).toLocaleString())+'</td><td>'+esc(x.item_name)+' <small>('+esc(x.source)+')</small></td><td>'+esc(x.movement_type)+'</td><td>'+((Number(x.quantity_delta_milli)||0)/1000).toFixed(3)+'</td><td>'+((Number(x.stock_after_milli)||0)/1000).toFixed(3)+'</td><td>'+esc(x.reason)+'</td></tr>').join("")+'</tbody></table>':'<p class="muted">No stock movements match this report period.</p>';
+ }
+ function csvCell(v){const s=String(v??"");return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
+ function exportCsv(){const rows=movements.map(x=>[x.created_at,x.item_name,x.source,x.movement_type,x.quantity_delta_milli,x.stock_after_milli,x.reason]);const csv=[["created_at","item","source","movement_type","quantity_delta_milli","stock_after_milli","reason"],...rows].map(r=>r.map(csvCell).join(",")).join("\n");const a=document.createElement("a"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.href=url;a.download="hotel-stock-movements.csv";a.click();URL.revokeObjectURL(url);}
+ async function start(){
+  if(!db){notice("Supabase browser configuration is unavailable.",true);return;}
+  const {data,error}=await db.auth.getSession();if(error||!data.session){location.replace("login.html");return;}
+  const uid=data.session.user.id;
+  const membership=await db.from("restaurant_memberships").select("restaurant_id,role,status").eq("user_id",uid).eq("status","active").in("role",["owner","manager"]);
+  if(membership.error)throw membership.error;
+  if(!membership.data?.length)throw Error("An active hotel owner or manager membership is required.");
+  const ids=membership.data.map(x=>x.restaurant_id);
+  const result=await db.from("hotel_properties").select("id,restaurant_id,display_name").in("restaurant_id",ids).eq("is_active",true).order("display_name");
+  if(result.error)throw result.error;properties=result.data||[];
+  if(!properties.length)throw Error("No active hotel property is available for this account.");
+  $("propertySelect").innerHTML=properties.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.display_name)+'</option>').join("");
+  $("propertySelect").addEventListener("change",()=>{const p=properties.find(x=>x.id===$("propertySelect").value);if(p)activate(p);});
+  activate(properties[0]);notice("Connected to "+properties[0].display_name+". Hotel inventory and purchasing use the linked business tenant.");
+ }
+ $("refreshInventory").addEventListener("click",()=>loadReport().then(()=>notice("Inventory reports refreshed.")).catch(e=>notice(e.message,true)));
+ $("applyMovementFilter").addEventListener("click",renderMovements);$("exportMovements").addEventListener("click",exportCsv);
+ start().catch(e=>notice(e.message,true));
+})();
+</script>
+<script src="master-pos-inventory.js"></script><script src="master-pos-purchases.js"></script>
+</body></html>
