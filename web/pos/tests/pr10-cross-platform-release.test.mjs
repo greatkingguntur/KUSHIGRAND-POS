@@ -21,7 +21,7 @@ test("Android-to-Web and Web-to-Android sync have executable regression coverage
   const outbound = read(androidOutbound);
   assert.match(outbound, /idempotency/i);
   assert.match(outbound, /sync_queue/);
-  assert.match(read(cloudFeed), /cursor|sequence/i);
+  assert.match(read(cloudFeed), /retryDeadLetter|dead-letter/i);
   assert.match(read(webRealtime), /subscribe|channel|postgres_changes/i);
 });
 
