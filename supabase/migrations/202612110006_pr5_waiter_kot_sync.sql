@@ -1,0 +1,335 @@
+-- PR5: durable Waiter order and Kitchen KOT synchronization.
+begin;
+
+alter table public.restaurant_orders
+  add column if not exists sync_source_id text,
+  add column if not exists source_order_number text,
+  add column if not exists customer_phone text,
+  add column if not exists service_charge_paise integer not null default 0,
+  add column if not exists cgst_paise integer not null default 0,
+  add column if not exists sgst_paise integer not null default 0,
+  add column if not exists igst_paise integer not null default 0,
+  add column if not exists gst_rate_basis_points integer not null default 0,
+  add column if not exists gst_treatment text,
+  add column if not exists gst_tax_mode text;
+
+do $pr5$
+declare c record;
+begin
+  for c in
+    select conname from pg_constraint
+     where conrelid='public.restaurant_orders'::regclass
+       and contype='c'
+       and pg_get_constraintdef(oid) ilike '%total_paise = subtotal_paise - discount_paise + tax_paise%'
+  loop
+    execute format('alter table public.restaurant_orders drop constraint %I',c.conname);
+  end loop;
+end
+$pr5$;
+alter table public.restaurant_orders
+  add constraint restaurant_orders_total_with_service_charge_check
+  check (total_paise = subtotal_paise - discount_paise + tax_paise + service_charge_paise);
+alter table public.restaurant_orders
+  add constraint restaurant_orders_sync_amounts_check
+  check (service_charge_paise >= 0 and cgst_paise >= 0 and sgst_paise >= 0
+    and igst_paise >= 0 and gst_rate_basis_points between 0 and 10000);
+
+alter table public.restaurant_order_items
+  add column if not exists sync_source_id text,
+  add column if not exists sku_snapshot text;
+alter table public.kitchen_tickets
+  add column if not exists sync_source_id text,
+  add column if not exists station_id uuid,
+  add column if not exists source_ticket_number text;
+
+-- The Web schema originally allowed only one ticket per order. A routed KOT
+-- may have one ticket per station, so preserve existing rows and remove that
+-- obsolete uniqueness restriction.
+alter table public.kitchen_tickets
+  drop constraint if exists kitchen_tickets_restaurant_id_order_id_key;
+create unique index if not exists restaurant_orders_sync_source_uidx
+  on public.restaurant_orders(restaurant_id,sync_source_id) where sync_source_id is not null;
+create unique index if not exists restaurant_order_items_sync_source_uidx
+  on public.restaurant_order_items(restaurant_id,sync_source_id) where sync_source_id is not null;
+create unique index if not exists kitchen_tickets_sync_source_uidx
+  on public.kitchen_tickets(restaurant_id,sync_source_id) where sync_source_id is not null;
+
+create table if not exists public.kitchen_ticket_items (
+  id uuid primary key default gen_random_uuid(),
+  restaurant_id uuid not null references public.restaurants(id) on delete restrict,
+  sync_source_id text not null,
+  kitchen_ticket_id uuid not null,
+  order_item_id uuid not null,
+  quantity numeric(10,3) not null check(quantity > 0 and quantity <= 10000),
+  status text not null default 'queued'
+    check(status in ('queued','preparing','ready','served','cancelled')),
+  kitchen_note text,
+  updated_at timestamptz not null default now(),
+  unique(restaurant_id,id),
+  unique(restaurant_id,sync_source_id),
+  foreign key(restaurant_id,kitchen_ticket_id)
+    references public.kitchen_tickets(restaurant_id,id) on delete cascade,
+  foreign key(restaurant_id,order_item_id)
+    references public.restaurant_order_items(restaurant_id,id) on delete restrict
+);
+create index if not exists kitchen_ticket_items_ticket_idx
+  on public.kitchen_ticket_items(restaurant_id,kitchen_ticket_id,status);
+
+alter table public.kitchen_ticket_items enable row level security;
+revoke all on public.kitchen_ticket_items from anon;
+grant select,insert,update,delete on public.kitchen_ticket_items to authenticated;
+drop policy if exists "kitchen ticket items read members" on public.kitchen_ticket_items;
+create policy "kitchen ticket items read members" on public.kitchen_ticket_items
+ for select to authenticated using(public.is_restaurant_member(restaurant_id));
+drop policy if exists "kitchen ticket items manage kitchen" on public.kitchen_ticket_items;
+create policy "kitchen ticket items manage kitchen" on public.kitchen_ticket_items
+ for all to authenticated
+ using(public.has_restaurant_role(restaurant_id,array['owner','manager','kitchen','server']))
+ with check(public.has_restaurant_role(restaurant_id,array['owner','manager','kitchen','server']));
+
+alter function public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)
+  rename to apply_sync_canonical_entity_pr5_base;
+
+create or replace function public.apply_sync_canonical_entity(
+  p_actor_user_id uuid,
+  p_restaurant_id uuid,
+  p_entity_type text,
+  p_entity_id text,
+  p_operation text,
+  p_payload jsonb
+) returns void
+language plpgsql security definer set search_path=''
+as $pr5$
+declare
+  v_role text;
+  v_id uuid;
+  v_item jsonb;
+  v_ticket jsonb;
+  v_ticket_item jsonb;
+  v_item_id uuid;
+  v_ticket_id uuid;
+  v_station_id uuid;
+  v_menu_item_id uuid;
+  v_table_id uuid;
+  v_quantity numeric;
+  v_status text;
+  v_item_status text;
+  v_name text;
+  v_sku text;
+  v_order_id uuid;
+  v_existing uuid;
+  v_created_at timestamptz;
+begin
+  if p_actor_user_id is null or p_restaurant_id is null or p_entity_id is null
+     or p_payload is null or jsonb_typeof(p_payload)<>'object' then
+    raise exception 'Invalid canonical sync identity or payload' using errcode='22023';
+  end if;
+  select m.role into v_role
+    from public.restaurant_memberships m
+    join public.restaurants r on r.id=m.restaurant_id
+   where m.restaurant_id=p_restaurant_id and m.user_id=p_actor_user_id
+     and m.status='active' and r.status='active';
+  if not found then raise exception 'Active restaurant membership required' using errcode='42501'; end if;
+  if p_operation not in ('upsert','delete') then
+    raise exception 'Unsupported canonical operation' using errcode='22023';
+  end if;
+  if p_payload ? 'id' and p_payload->>'id'<>p_entity_id then
+    raise exception 'Payload entity ID does not match operation identity' using errcode='22023';
+  end if;
+  if p_entity_type in ('order','kot_ticket','kot_item_status','kot_item_cancelled','kot_item_modified') then
+    if p_operation<>'upsert' then raise exception 'Waiter and KOT records cannot be hard-deleted' using errcode='22023'; end if;
+    if p_entity_type='order' and v_role not in ('owner','manager','server','cashier') then
+      raise exception 'Waiter or cashier access required to synchronize orders' using errcode='42501';
+    elsif p_entity_type<>'order' and v_role not in ('owner','manager','server','kitchen') then
+      raise exception 'Kitchen or waiter access required to synchronize KOT updates' using errcode='42501';
+    end if;
+    perform set_config('app.sync_ingestion','true',true);
+  else
+    perform public.apply_sync_canonical_entity_pr5_base(
+      p_actor_user_id,p_restaurant_id,p_entity_type,p_entity_id,p_operation,p_payload
+    );
+    return;
+  end if;
+
+  if p_entity_type='order' then
+    if jsonb_typeof(p_payload->'items')<>'array'
+       or jsonb_array_length(p_payload->'items') not between 1 and 200 then
+      raise exception 'Waiter order must include 1 to 200 immutable item snapshots' using errcode='22023';
+    end if;
+    if jsonb_typeof(coalesce(p_payload->'kot_tickets','[]'::jsonb))<>'array'
+       or jsonb_array_length(coalesce(p_payload->'kot_tickets','[]'::jsonb))>100 then
+      raise exception 'Order KOT ticket snapshot is invalid' using errcode='22023';
+    end if;
+    v_id := p_entity_id::uuid;
+    v_created_at := to_timestamp((p_payload->>'created_at_utc_ms')::numeric/1000.0);
+    v_table_id := null;
+    if nullif(p_payload->>'table_id','') is not null then
+      select t.id into v_table_id from public.dining_tables t
+       where t.restaurant_id=p_restaurant_id
+         and (t.id::text=p_payload->>'table_id' or t.sync_source_id=p_payload->>'table_id')
+       limit 1;
+    end if;
+    insert into public.restaurant_orders(
+      id,restaurant_id,table_id,source,status,guest_count,customer_name,customer_phone,notes,
+      subtotal_paise,discount_paise,service_charge_paise,tax_paise,cgst_paise,sgst_paise,igst_paise,
+      gst_rate_basis_points,gst_treatment,gst_tax_mode,total_paise,tax_mode,tax_rate,
+      created_by,assigned_to,submitted_at,created_at,updated_at,sync_source_id,source_order_number
+    ) values (
+      v_id,p_restaurant_id,v_table_id,'waiter','submitted',
+      coalesce((p_payload->>'guest_count')::integer,1),
+      nullif(trim(p_payload->>'customer_name'),''),
+      nullif(trim(p_payload->>'customer_phone'),''),
+      coalesce(p_payload->>'notes',''),
+      (p_payload->>'subtotal_paise')::integer,
+      coalesce((p_payload->>'discount_paise')::integer,0),
+      coalesce((p_payload->>'service_charge_paise')::integer,0),
+      (p_payload->>'tax_paise')::integer,
+      coalesce((p_payload->>'cgst_paise')::integer,0),
+      coalesce((p_payload->>'sgst_paise')::integer,0),
+      coalesce((p_payload->>'igst_paise')::integer,0),
+      coalesce((p_payload->>'gst_rate_basis_points')::integer,0),
+      p_payload->>'gst_treatment',p_payload->>'gst_tax_mode',
+      (p_payload->>'total_paise')::integer,
+      case when coalesce(p_payload->>'gst_tax_mode','')='inclusive' then 'none' else 'none' end,
+      coalesce((p_payload->>'gst_rate_basis_points')::numeric/100,0),
+      p_actor_user_id,p_actor_user_id,v_created_at,v_created_at,now(),p_entity_id,
+      p_payload->>'order_number'
+    ) on conflict (restaurant_id,id) do nothing;
+
+    select id into v_existing from public.restaurant_orders
+     where restaurant_id=p_restaurant_id and (id=v_id or sync_source_id=p_entity_id) limit 1;
+    if v_existing is null then raise exception 'Waiter order insert could not be resolved' using errcode='23503'; end if;
+
+    for v_item in select value from jsonb_array_elements(p_payload->'items') loop
+      if jsonb_typeof(v_item)<>'object' or nullif(v_item->>'id','') is null
+         or nullif(trim(v_item->>'item_name_snapshot'),'') is null
+         or coalesce((v_item->>'quantity_milli')::integer,0)<=0
+         or coalesce((v_item->>'unit_price_paise')::integer,-1)<0
+         or coalesce((v_item->>'line_total_paise')::integer,-1)<0 then
+        raise exception 'Waiter order item snapshot is invalid' using errcode='22023';
+      end if;
+      v_item_id := (v_item->>'id')::uuid;
+      v_sku := nullif(upper(trim(v_item->>'sku_snapshot')),'');
+      v_menu_item_id := null;
+      if v_sku is not null then
+        select mi.id into v_menu_item_id from public.menu_items mi
+         where mi.restaurant_id=p_restaurant_id and upper(mi.sku)=v_sku
+         order by mi.created_at,mi.id limit 1;
+      end if;
+      insert into public.restaurant_order_items(
+        id,restaurant_id,order_id,menu_item_id,item_name,quantity,unit_price_paise,
+        options,special_instructions,status,created_at,updated_at,sync_source_id,sku_snapshot
+      ) values (
+        v_item_id,p_restaurant_id,v_existing,v_menu_item_id,
+        trim(v_item->>'item_name_snapshot'),
+        (v_item->>'quantity_milli')::numeric/1000,
+        (v_item->>'unit_price_paise')::integer,
+        coalesce(v_item->'modifiers','[]'::jsonb),
+        coalesce(v_item->>'notes',''),'pending',
+        to_timestamp((v_item->>'created_at_utc_ms')::numeric/1000.0),
+        now(),v_item->>'id',v_sku
+      ) on conflict (restaurant_id,id) do nothing;
+    end loop;
+
+    for v_ticket in select value from jsonb_array_elements(coalesce(p_payload->'kot_tickets','[]'::jsonb)) loop
+      if nullif(v_ticket->>'id','') is null or jsonb_typeof(v_ticket->'items')<>'array'
+         or jsonb_array_length(v_ticket->'items')=0 then
+        raise exception 'KOT ticket snapshot is invalid' using errcode='22023';
+      end if;
+      v_ticket_id := (v_ticket->>'id')::uuid;
+      v_station_id := null;
+      if nullif(v_ticket->>'station_id','') is not null then
+        begin v_station_id := (v_ticket->>'station_id')::uuid;
+        exception when invalid_text_representation then v_station_id := null; end;
+      end if;
+      insert into public.kitchen_tickets(
+        id,restaurant_id,order_id,status,station,station_id,received_at,created_at,updated_at,
+        sync_source_id,source_ticket_number
+      ) values (
+        v_ticket_id,p_restaurant_id,v_existing,'new',
+        coalesce(nullif(trim(v_ticket->>'station_name'),''),'Main Kitchen'),
+        v_station_id,v_created_at,v_created_at,now(),v_ticket->>'id',v_ticket->>'ticket_number'
+      ) on conflict (restaurant_id,id) do nothing;
+
+      for v_ticket_item in select value from jsonb_array_elements(v_ticket->'items') loop
+        v_item_id := (v_ticket_item->>'order_item_id')::uuid;
+        v_quantity := (v_ticket_item->>'quantity_milli')::numeric/1000;
+        insert into public.kitchen_ticket_items(
+          restaurant_id,sync_source_id,kitchen_ticket_id,order_item_id,quantity,status,updated_at
+        ) values (
+          p_restaurant_id,v_ticket_item->>'id',v_ticket_id,v_item_id,v_quantity,'queued',now()
+        ) on conflict (restaurant_id,sync_source_id) do nothing;
+      end loop;
+    end loop;
+    return;
+  end if;
+
+  if p_entity_type='kot_ticket' then
+    v_status := p_payload->>'status';
+    if v_status not in ('queued','preparing','ready','served','cancelled') then
+      raise exception 'Invalid KOT ticket status' using errcode='22023';
+    end if;
+    update public.kitchen_tickets
+       set status=case v_status when 'queued' then 'new' else v_status end,
+           updated_at=now(),
+           started_at=case when v_status='preparing' then coalesce(started_at,now()) else started_at end,
+           ready_at=case when v_status='ready' then coalesce(ready_at,now()) else ready_at end
+     where restaurant_id=p_restaurant_id
+       and (id::text=p_entity_id or sync_source_id=p_entity_id);
+    if not found then raise exception 'KOT ticket not found for this restaurant' using errcode='P0002'; end if;
+    return;
+  end if;
+
+  if p_entity_type in ('kot_item_status','kot_item_cancelled','kot_item_modified') then
+    v_status := case p_entity_type
+      when 'kot_item_cancelled' then 'cancelled'
+      else coalesce(p_payload->>'status','queued') end;
+    if v_status not in ('queued','preparing','ready','served','cancelled') then
+      raise exception 'Invalid KOT item status' using errcode='22023';
+    end if;
+    update public.kitchen_ticket_items
+       set status=v_status,
+           quantity=case when p_entity_type='kot_item_modified'
+             then coalesce((p_payload->>'quantity_milli')::numeric/1000,quantity) else quantity end,
+           kitchen_note=case when p_entity_type='kot_item_modified'
+             then nullif(left(p_payload->>'kitchen_note',500),'') else kitchen_note end,
+           updated_at=now()
+     where restaurant_id=p_restaurant_id
+       and (sync_source_id=p_entity_id or id::text=p_entity_id);
+    if not found then raise exception 'KOT item not found for this restaurant' using errcode='P0002'; end if;
+    select order_item_id,kitchen_ticket_id into v_item_id,v_ticket_id
+      from public.kitchen_ticket_items
+     where restaurant_id=p_restaurant_id and (sync_source_id=p_entity_id or id::text=p_entity_id);
+    update public.restaurant_order_items oi
+       set status=v_status,updated_at=now()
+     where oi.restaurant_id=p_restaurant_id and oi.id=v_item_id;
+    update public.kitchen_tickets kt
+       set status=case
+         when not exists(select 1 from public.kitchen_ticket_items i where i.restaurant_id=p_restaurant_id and i.kitchen_ticket_id=v_ticket_id and i.status not in ('ready','served','cancelled')) then 'ready'
+         when exists(select 1 from public.kitchen_ticket_items i where i.restaurant_id=p_restaurant_id and i.kitchen_ticket_id=v_ticket_id and i.status='preparing') then 'preparing'
+         else 'new' end,
+         updated_at=now()
+     where kt.restaurant_id=p_restaurant_id and kt.id=v_ticket_id;
+    select order_id into v_order_id from public.kitchen_tickets
+     where restaurant_id=p_restaurant_id and id=v_ticket_id;
+    update public.restaurant_orders o
+       set status=case
+         when not exists(select 1 from public.kitchen_tickets t where t.restaurant_id=p_restaurant_id and t.order_id=v_order_id and t.status not in ('ready','served','cancelled')) then 'ready'
+         when exists(select 1 from public.kitchen_tickets t where t.restaurant_id=p_restaurant_id and t.order_id=v_order_id and t.status='preparing') then 'preparing'
+         else o.status end,
+         updated_at=now()
+     where o.restaurant_id=p_restaurant_id and o.id=v_order_id;
+    return;
+  end if;
+end
+$pr5$;
+
+revoke all on function public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)
+ from public,anon,authenticated;
+grant execute on function public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)
+ to service_role;
+grant execute on function public.apply_sync_canonical_entity_pr5_base(uuid,uuid,text,text,text,jsonb)
+ to service_role;
+
+notify pgrst,'reload schema';
+commit;
