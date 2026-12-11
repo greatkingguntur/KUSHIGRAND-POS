@@ -1607,4 +1607,81 @@ void main() {
     expect(await db.query('dining_table_groups', where: 'id = ?', whereArgs: ['group-1']), isEmpty);
   });
 
+  test('applies Web modifier groups and options to the Android legacy catalogue', () async {
+    final itemId = await MenuRepository(database).saveMenuItem(
+      actor: owner, name: 'Masala Dosa', sku: 'DOSA-PR4', pricePaise: 18000,
+    );
+    const groupId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const optionId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    await inbox.receiveCloud(
+      sourceDeviceId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      sequenceId: 101, entityType: 'menu_option_group', entityId: groupId,
+      operation: 'upsert',
+      payload: {
+        'id': groupId, 'menu_item_id': itemId, 'name': 'Choose size',
+        'option_type': 'variant', 'selection_mode': 'single',
+        'is_required': true, 'min_selections': 1, 'max_selections': 1,
+        'sort_order': 0, 'is_active': true,
+      },
+    );
+    await inbox.receiveCloud(
+      sourceDeviceId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      sequenceId: 102, entityType: 'menu_item_option', entityId: optionId,
+      operation: 'upsert',
+      payload: {
+        'id': optionId, 'menu_item_id': itemId,
+        'option_group_id': groupId, 'name': 'Large',
+        'option_type': 'variant', 'price_delta_paise': 4000,
+        'sort_order': 0, 'is_active': true,
+      },
+    );
+    final applied = await processor.processReceived();
+    expect(applied.processed, 2);
+    expect(applied.rejected, 0);
+    final db = await database.database;
+    expect((await db.query('menu_modifier_groups',
+      where: 'id = ?', whereArgs: [groupId])).single['selection_min'], 1);
+    expect((await db.query('menu_item_modifier_groups',
+      where: 'menu_item_id = ? AND group_id = ?',
+      whereArgs: [itemId, groupId])), hasLength(1));
+    final option = (await db.query('menu_modifier_options',
+      where: 'id = ?', whereArgs: [optionId])).single;
+    expect(option['price_delta_paise'], 4000);
+    expect(option['group_id'], groupId);
+  });
+
+  test('defers Web modifier options until their menu item and group exist', () async {
+    const source = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const itemId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const groupId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    const optionId = '99999999-9999-4999-8999-999999999999';
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 201,
+      entityType: 'menu_item_option', entityId: optionId, operation: 'upsert',
+      payload: {'id': optionId, 'menu_item_id': itemId,
+        'option_group_id': groupId, 'name': 'Extra cheese',
+        'option_type': 'addon', 'price_delta_paise': 2500,
+        'is_active': true, 'sort_order': 0});
+    var result = await processor.processReceived();
+    expect(result.processed, 0);
+    expect(result.rejected, 0);
+    final db = await database.database;
+    await db.insert('menu_items', {
+      'id': itemId, 'name': 'Pizza', 'sku': 'PIZZA-PR4',
+      'price_paise': 10000, 'tax_rate_basis_points': 0,
+      'is_vegetarian': 1, 'is_available': 1, 'sort_order': 0,
+      'created_at_utc_ms': 1000, 'updated_at_utc_ms': 1000,
+    });
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 202,
+      entityType: 'menu_option_group', entityId: groupId, operation: 'upsert',
+      payload: {'id': groupId, 'menu_item_id': itemId, 'name': 'Extras',
+        'option_type': 'addon', 'selection_mode': 'multiple',
+        'is_required': false, 'min_selections': 0, 'max_selections': 5,
+        'is_active': true, 'sort_order': 0});
+    result = await processor.processReceived();
+    expect(result.processed, 2);
+    expect(result.rejected, 0);
+    expect((await db.query('menu_modifier_options',
+      where: 'id = ?', whereArgs: [optionId])), hasLength(1));
+  });
+
 }
