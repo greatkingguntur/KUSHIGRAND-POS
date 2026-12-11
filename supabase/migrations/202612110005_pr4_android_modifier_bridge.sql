@@ -126,7 +126,7 @@ begin
     ) values (
       p_restaurant_id,v_option_id,v_group_id,trim(p_payload->>'name'),
       (p_payload->>'price_delta_paise')::integer,
-      coalesce((p_payload->>'is_available')::integer,1)=1,
+      coalesce((p_payload->>'is_available')::integer,1)=1 and p_operation<>'delete',
       coalesce((p_payload->>'sort_order')::integer,0),
       coalesce((p_payload->>'created_at_utc_ms')::bigint,(extract(epoch from v_now)*1000)::bigint),
       coalesce((p_payload->>'updated_at_utc_ms')::bigint,(extract(epoch from v_now)*1000)::bigint)
@@ -164,6 +164,9 @@ begin
     end if;
     if p_entity_id<>v_sku||':'||v_group_id then
       raise exception 'Modifier assignment identity mismatch' using errcode='22023';
+    end if;
+    if (select count(*) from public.menu_items where restaurant_id=p_restaurant_id and upper(sku)=v_sku)>1 then
+      raise exception 'Shared menu SKU is ambiguous in this restaurant' using errcode='23505';
     end if;
     select id into v_item_id from public.menu_items
       where restaurant_id=p_restaurant_id and upper(sku)=v_sku;
