@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -26,8 +25,8 @@ class PayrollPayslipPdf {
     String? payslipNumber,
   }) async {
     final doc = pw.Document();
-    final money = (double value) => '$currencyCode ${value.toStringAsFixed(2)}';
-    final fmtDate = (DateTime value) =>
+    String money(double value) => '$currencyCode ${value.toStringAsFixed(2)}';
+    String fmtDate(DateTime value) =>
         '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
     final rows = <List<String>>[
       ['Gross earnings', money(grossPay)],
@@ -40,13 +39,13 @@ class PayrollPayslipPdf {
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(32),
       build: (context) => [
-        pw.Text(businessName, style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
+        pw.Text(businessName, style: const pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 6),
-        pw.Text('SALARY PAYSLIP', style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold)),
+        pw.Text('SALARY PAYSLIP', style: const pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold)),
         pw.Text('Period: ${fmtDate(periodStart)} - ${fmtDate(periodEnd)}'),
         if (payslipNumber != null) pw.Text('Payslip: $payslipNumber'),
         pw.Divider(),
-        pw.Text(employeeName, style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+        pw.Text(employeeName, style: const pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
         pw.Text('Employee code: $employeeCode'),
         if (designation != null) pw.Text('Designation: $designation'),
         if (department != null) pw.Text('Department: $department'),
@@ -55,10 +54,10 @@ class PayrollPayslipPdf {
           headers: const ['Salary breakdown', 'Amount'],
           data: rows,
           cellAlignment: pw.Alignment.centerLeft,
-          headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+          headerStyle: const pw.TextStyle(fontWeight: pw.FontWeight.bold),
         ),
         pw.SizedBox(height: 16),
-        pw.Text('Payment history', style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+        pw.Text('Payment history', style: const pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
         if (paymentEntries.isEmpty)
           pw.Text('No salary payments recorded for this period.')
         else
