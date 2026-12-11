@@ -83,6 +83,7 @@ function renderWaiterFloorPlan(){
   button.onpointerup=finishDrag;
   button.onpointercancel=()=>{drag=null;};
  });
+ root.dispatchEvent(new CustomEvent("funtastik:floor-rendered",{detail:{restaurantId:rid,section:floor}}));
 }
 function renderTablePicker(){
  const counts=["available","occupied","reserved","cleaning","blocked"];
