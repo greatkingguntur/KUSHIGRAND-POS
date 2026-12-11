@@ -396,16 +396,20 @@ begin
   v_entity_id:=coalesce(v_order.sync_source_id,v_order.id::text);
   if tg_op='UPDATE' then
     if new.status is not distinct from old.status then return new; end if;
-    insert into public.cloud_change_events(
-      restaurant_id,source_device_id,entity_type,entity_id,operation,schema_version,payload
-    ) values (
-      v_order.restaurant_id,v_device_id,'order',v_entity_id,'upsert',1,
-      jsonb_build_object('id',v_entity_id,'status',case new.status
-        when 'submitted' then 'placed' when 'accepted' then 'placed'
-        when 'voided' then 'cancelled' else new.status end,
-        'updated_at_utc_ms',(extract(epoch from new.updated_at)*1000)::bigint)
-    );
-    return new;
+    -- A draft has not yet been delivered to terminals. Its first submission
+    -- must publish the complete order snapshot, not a lifecycle-only event.
+    if old.status<>'draft' then
+      insert into public.cloud_change_events(
+        restaurant_id,source_device_id,entity_type,entity_id,operation,schema_version,payload
+      ) values (
+        v_order.restaurant_id,v_device_id,'order',v_entity_id,'upsert',1,
+        jsonb_build_object('id',v_entity_id,'status',case new.status
+          when 'submitted' then 'placed' when 'accepted' then 'placed'
+          when 'voided' then 'cancelled' else new.status end,
+          'updated_at_utc_ms',(extract(epoch from new.updated_at)*1000)::bigint)
+      );
+      return new;
+    end if;
   end if;
   if v_order.status in ('draft','cancelled','voided') then return new; end if;
   select jsonb_build_object(
