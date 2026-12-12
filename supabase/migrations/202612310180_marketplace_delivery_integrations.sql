@@ -14,7 +14,7 @@ alter table public.delivery_partner_connections
   add column if not exists last_webhook_at timestamptz,
   add column if not exists last_sync_at timestamptz,
   add column if not exists last_error text,
-  add column if not exists external_account_reference text;
+  add column if not exists external_account_reference text,\n  add column if not exists created_by uuid references auth.users(id) on delete set null default auth.uid();
 
 alter table public.delivery_partner_connections
   drop constraint if exists delivery_partner_connections_provider_key_check;
@@ -147,7 +147,7 @@ begin
  end if;
  select * into v_connection from public.delivery_partner_connections
   where id=p_connection_id for update;
- if not found or v_connection.provider_key not in ('swiggy','zomato')
+ if not found or v_connection.created_by is null or v_connection.provider_key not in ('swiggy','zomato')
   or v_connection.connection_status<>'active' or not v_connection.live_enabled then
   raise exception 'marketplace_connection_not_live' using errcode='55000';
  end if;
@@ -183,7 +183,7 @@ begin
   coalesce(nullif(trim(p_customer_phone),''),'Not provided'),nullif(trim(coalesce(p_customer_email,'')),''),
   p_delivery_address,'','Marketplace','marketplace:'||v_connection.id::text,
   p_subtotal_paise,p_tax_paise,p_discount_paise,0,p_subtotal_paise-p_discount_paise+p_tax_paise,
-  (select id from auth.users order by created_at limit 1),null)
+  v_connection.created_by,null)
  returning id into v_order_id;
  for v_item in select value from jsonb_array_elements(p_items) loop
   select * into v_mapping from public.delivery_marketplace_item_mappings
