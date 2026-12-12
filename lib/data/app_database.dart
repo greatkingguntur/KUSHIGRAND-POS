@@ -296,6 +296,9 @@ class AppDatabase {
     if (names.isNotEmpty && !names.contains('maintenance_mode')) {
       await db.execute("ALTER TABLE kiosk_settings ADD COLUMN maintenance_mode INTEGER NOT NULL DEFAULT 0 CHECK (maintenance_mode IN (0, 1))");
     }
+    if (names.isNotEmpty && !names.contains('terminal_id')) {
+      await db.execute('ALTER TABLE kiosk_settings ADD COLUMN terminal_id TEXT');
+    }
     await db.execute('''CREATE TABLE IF NOT EXISTS kiosk_operational_events (
       id TEXT PRIMARY KEY,
       event_type TEXT NOT NULL CHECK (event_type IN
