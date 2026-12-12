@@ -447,6 +447,7 @@ class OrderRepository {
       final total = taxableAfterDiscount + (taxMode == 'exclusive' ? adjustedTax : 0) + serviceChargePaise;
       await txn.insert('orders', {
         'id': orderId, 'order_number': orderNumber, 'order_type': orderType,
+        'source_channel': kioskOrder ? 'kiosk' : 'pos',
         'table_id': tableId, 'customer_name': customerName?.trim(), 'customer_phone': customerPhone?.trim(),
         'status': 'placed', 'payment_status': 'unpaid', 'subtotal_paise': subtotal,
         'discount_paise': discountPaise, 'service_charge_paise': serviceChargePaise,
