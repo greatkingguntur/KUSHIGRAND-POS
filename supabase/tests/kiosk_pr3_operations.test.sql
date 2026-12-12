@@ -1,5 +1,5 @@
 begin;
-select plan(10);
+select plan(11);
 
 select ok(to_regclass('public.kiosk_terminal_registry') is not null,
   'kiosk terminal registry exists');
@@ -39,6 +39,12 @@ select ok(exists(select 1 from pg_indexes
   and exists(select 1 from pg_indexes
   where schemaname='public' and indexname='kiosk_operational_events_restaurant_time_idx'),
   'terminal and audit queries have tenant/time indexes');
+
+select ok(has_function_privilege('authenticated',
+  'public.get_kiosk_customer_order_status(uuid,uuid)','EXECUTE')
+  and not has_function_privilege('anon',
+  'public.get_kiosk_customer_order_status(uuid,uuid)','EXECUTE'),
+  'customer kiosk status RPC is authenticated-only');
 
 select * from finish();
 rollback;
