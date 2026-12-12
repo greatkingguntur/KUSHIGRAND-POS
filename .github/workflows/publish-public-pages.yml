@@ -2,7 +2,7 @@ name: Publish Funtastik public pages
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'feat/**']
   push:
     branches: [main]
     paths:
