@@ -16,6 +16,10 @@ on:
       - "BalajiProduct/hotel-laundry-vendors.html"
       - "BalajiProduct/hotel-master-pos.html"
       - "BalajiProduct/hotel-dashboard.html"
+      - "BalajiProduct/hotel-guest-portal.html"
+      - "BalajiProduct/hotel-guest-portal.js"
+      - "BalajiProduct/hotel-guest-portal-settings.html"
+      - "BalajiProduct/hotel-guest-portal-settings.js"
       - "supabase/migrations/202612310140_hotel_linen_replenishment_operations.sql"
       - "supabase/tests/hotel_pr6e_linen_replenishment_test.sql"
       - ".github/workflows/web-pos-ci.yml"
@@ -43,6 +47,10 @@ jobs:
         run: node web/pos/tests/syntax-check.mjs
       - name: Validate public Funtastik website
         run: node BalajiProduct/scripts/validate-public-site.mjs
+      - name: Check hotel guest portal JavaScript syntax
+        run: |
+          node --check BalajiProduct/hotel-guest-portal.js
+          node --check BalajiProduct/hotel-guest-portal-settings.js
       - name: Test Web POS menu repositories
         run: node --test web/pos/tests/*.test.mjs
       - name: Install browser test dependency
