@@ -1,0 +1,16 @@
+begin;
+select plan(12);
+select ok(to_regclass('public.delivery_tracking_tokens') is not null,'secure tracking token store exists');
+select ok(to_regclass('public.delivery_rider_location_pings') is not null,'rider location store exists');
+select ok(to_regclass('public.delivery_notification_outbox') is not null,'notification outbox exists');
+select ok(has_function_privilege('authenticated','public.create_delivery_tracking_link(uuid,uuid)','EXECUTE'),'authorized users can create customer tracking links');
+select ok(has_function_privilege('anon','public.get_public_delivery_tracking(text)','EXECUTE'),'public tracking RPC is available without table access');
+select ok(not has_table_privilege('anon','public.delivery_orders','SELECT'),'anonymous customers cannot query delivery orders directly');
+select ok(has_function_privilege('authenticated','public.record_delivery_rider_location(uuid,uuid,double precision,double precision)','EXECUTE'),'authenticated riders can submit consent-gated location pings');
+select ok(has_function_privilege('authenticated','public.set_delivery_tracking_preferences(uuid,uuid,boolean,boolean)','EXECUTE'),'managers can set tracking and location consent');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='delivery_tracking_tokens_order_idx'),'tracking tokens are indexed by tenant and order');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='delivery_notification_pending_idx'),'pending notification queue is indexed');
+select ok(position('digest(p_token' in pg_get_functiondef('public.get_public_delivery_tracking(text)'::regprocedure))>0,'tracking link token is hashed before lookup');
+select ok(position('interval ''24 hours''' in pg_get_functiondef('public.record_delivery_rider_location(uuid,uuid,double precision,double precision)'::regprocedure))>0,'old rider location records are purged on new location writes');
+select * from finish();
+rollback;
