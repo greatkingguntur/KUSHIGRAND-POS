@@ -138,6 +138,7 @@ declare
   v_room public.hotel_rooms%rowtype;
   v_guest public.hotel_guests%rowtype;
   v_reservation public.hotel_reservations%rowtype;
+  v_tariff public.hotel_tariffs%rowtype;
   v_reference text;
   v_code text;
   v_nights integer;
@@ -197,13 +198,13 @@ begin
    for update skip locked;
   if not found then raise exception 'no_rooms_available' using errcode='P0001'; end if;
 
-  select t.base_rate into v_rate from public.hotel_tariffs t
+  select t.* into v_tariff from public.hotel_tariffs t
    where t.hotel_id=v_hotel.id and t.room_type_id=p_room_type_id and t.is_active
      and (t.valid_from is null or t.valid_from<=p_check_in)
      and (t.valid_to is null or t.valid_to>=p_check_out-1)
      and extract(dow from p_check_in)::smallint=any(t.days_of_week)
    order by t.base_rate asc limit 1;
-  v_rate := coalesce(v_rate,0);
+  v_rate := coalesce(v_tariff.base_rate,0);
   v_nights := p_check_out-p_check_in;
   v_total := v_rate*v_nights;
 
@@ -215,11 +216,11 @@ begin
   v_reference := 'WEB-' || upper(substr(replace(gen_random_uuid()::text,'-',''),1,10));
   v_code := upper(substr(encode(extensions.gen_random_bytes(8),'hex'),1,10));
   insert into public.hotel_reservations(
-    hotel_id,reservation_number,guest_id,room_id,room_type_id,source,status,
+    hotel_id,reservation_number,guest_id,room_id,room_type_id,tariff_id,source,status,
     check_in_date,check_out_date,adults,children,rooms_count,nightly_rate,
     total_amount,special_requests,guest_portal_access_hash,guest_portal_request_id
   ) values (
-    v_hotel.id,v_reference,v_guest.id,v_room.id,p_room_type_id,'website','confirmed',
+    v_hotel.id,v_reference,v_guest.id,v_room.id,p_room_type_id,v_tariff.id,'website','confirmed',
     p_check_in,p_check_out,p_adults,p_children,1,v_rate,v_total,
     left(nullif(trim(p_special_requests),''),2000),
     encode(extensions.digest(v_code,'sha256'),'hex'),p_request_id
@@ -263,7 +264,11 @@ create or replace function public.hotel_guest_portal_cancel(
 ) returns jsonb
 language plpgsql security definer set search_path=''
 as $portal_cancel$
-declare v_res public.hotel_reservations%rowtype; v_hotel public.hotel_properties%rowtype;
+declare
+  v_res public.hotel_reservations%rowtype;
+  v_hotel public.hotel_properties%rowtype;
+  v_tariff public.hotel_tariffs%rowtype;
+  v_cancel_hours integer := 24;
 begin
   select * into v_hotel from public.hotel_properties h
    where lower(h.public_booking_slug)=lower(trim(p_slug))
@@ -274,7 +279,11 @@ begin
      and r.guest_portal_access_hash=encode(extensions.digest(upper(trim(p_access_code)),'sha256'),'hex')
    for update;
   if not found then raise exception 'booking_not_found' using errcode='P0002'; end if;
-  if v_res.status <> 'confirmed' or v_res.check_in_date <= current_date then
+  select * into v_tariff from public.hotel_tariffs t
+   where t.hotel_id=v_hotel.id and t.id=v_res.tariff_id;
+  if v_res.status <> 'confirmed' or v_tariff.rate_plan='non_refundable'
+     or v_res.check_in_date::timestamp + v_hotel.check_in_time
+        <= now() + make_interval(hours => v_cancel_hours) then
     raise exception 'booking_not_cancellable' using errcode='P0001';
   end if;
   update public.hotel_reservations set status='cancelled',
