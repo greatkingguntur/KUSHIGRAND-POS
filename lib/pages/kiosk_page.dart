@@ -64,6 +64,7 @@ class _KioskPageState extends State<KioskPage> {
   String? _tableId;
   String _outletLabel = 'Restaurant';
   String _outletId = 'default';
+  String _tokenResetTime = '00:00';
   String _paymentChoice = 'pay_at_counter';
   bool _submitting = false;
   bool _enabled = true;
@@ -115,6 +116,9 @@ class _KioskPageState extends State<KioskPage> {
         _outletId = (settings.single['outlet_id'] as String?)?.trim().isNotEmpty == true
             ? settings.single['outlet_id'] as String
             : 'default';
+        final resetHour = settings.single['token_reset_hour'] as int? ?? 0;
+        final resetMinute = settings.single['token_reset_minute'] as int? ?? 0;
+        _tokenResetTime = '${resetHour.toString().padLeft(2, '0')}:${resetMinute.toString().padLeft(2, '0')}';
       } else {
         _outletLabel = widget.actor.restaurantName ?? 'Restaurant';
       }
@@ -200,6 +204,7 @@ class _KioskPageState extends State<KioskPage> {
     if (!widget.actor.isOwner) return;
     final label = TextEditingController(text: _outletLabel);
     final outlet = TextEditingController(text: _outletId);
+    final resetTime = TextEditingController(text: _tokenResetTime);
     bool enabled = _enabled;
     final saved = await showDialog<bool>(
       context: context,
@@ -223,6 +228,14 @@ class _KioskPageState extends State<KioskPage> {
                 ),
               ),
               TextField(
+                controller: resetTime,
+                keyboardType: TextInputType.datetime,
+                decoration: const InputDecoration(
+                  labelText: 'Daily token reset time (HH:mm)',
+                  helperText: 'Shared by all kiosks assigned to this outlet.',
+                ),
+              ),
+              TextField(
                 controller: label,
                 decoration: const InputDecoration(
                   labelText: 'Outlet / kiosk display name',
@@ -239,13 +252,41 @@ class _KioskPageState extends State<KioskPage> {
       ),
     );
     if (saved == true) {
+      final resetParts = resetTime.text.trim().split(':');
+      final resetHour = resetParts.length == 2 ? int.tryParse(resetParts[0]) : null;
+      final resetMinute = resetParts.length == 2 ? int.tryParse(resetParts[1]) : null;
+      if (resetHour == null || resetMinute == null || resetHour < 0 || resetHour > 23 || resetMinute < 0 || resetMinute > 59) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a valid reset time in HH:mm format.')));
+        label.dispose(); outlet.dispose(); resetTime.dispose();
+        return;
+      }
+      final restaurantId = widget.actor.restaurantId;
+      if (restaurantId == null || sb.Supabase.instance.client.auth.currentUser == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reconnect this kiosk to save outlet token settings.')));
+        label.dispose(); outlet.dispose(); resetTime.dispose();
+        return;
+      }
+      final cleanOutletId = outlet.text.trim().isEmpty ? 'default' : outlet.text.trim();
+      try {
+        await sb.Supabase.instance.client.rpc('configure_kiosk_outlet_settings', params: {
+          'p_restaurant_id': restaurantId,
+          'p_outlet_id': cleanOutletId,
+          'p_token_reset_time': resetTime.text.trim(),
+        });
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save cloud outlet settings: $error')));
+        label.dispose(); outlet.dispose(); resetTime.dispose();
+        return;
+      }
       final cleanLabel = label.text.trim();
       final db = await AppDatabase.instance.database;
       await db.insert('kiosk_settings', {
         'id': 'default',
         'restaurant_id': widget.actor.restaurantId,
         'outlet_label': cleanLabel.isEmpty ? 'Restaurant' : cleanLabel,
-        'outlet_id': outlet.text.trim().isEmpty ? 'default' : outlet.text.trim(),
+        'outlet_id': cleanOutletId,
+        'token_reset_hour': resetHour,
+        'token_reset_minute': resetMinute,
         'is_enabled': enabled ? 1 : 0,
         'updated_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -253,12 +294,14 @@ class _KioskPageState extends State<KioskPage> {
       setState(() {
         _enabled = enabled;
         _outletLabel = cleanLabel.isEmpty ? 'Restaurant' : cleanLabel;
-        _outletId = outlet.text.trim().isEmpty ? 'default' : outlet.text.trim();
+        _outletId = cleanOutletId;
+        _tokenResetTime = '${resetHour.toString().padLeft(2, '0')}:${resetMinute.toString().padLeft(2, '0')}';
         if (!enabled) _cart.clear();
       });
     }
     label.dispose();
     outlet.dispose();
+    resetTime.dispose();
   }
 
   int get _cartTotal => _cart.values.fold<int>(0, (sum, line) => sum + line.totalPaise);
@@ -333,24 +376,22 @@ class _KioskPageState extends State<KioskPage> {
           notes: line.notes, selectedModifierOptionIds: line.optionIds,
         )).toList(),
       );
-      final now = DateTime.now();
-      final businessDay = '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final allocated = await sb.Supabase.instance.client.rpc(
         'allocate_kiosk_order_token',
         params: {
           'p_restaurant_id': restaurantId,
           'p_outlet_id': _outletId,
-          'p_business_day': businessDay,
           'p_order_id': created.id,
         },
       );
-      if (allocated is! num || allocated <= 0) {
+      if (allocated is! Map || allocated['token'] is! num || allocated['business_day'] is! String) {
         throw StateError('The server did not return a valid customer token.');
       }
+      final businessDay = allocated['business_day'] as String;
       final token = await _orders.assignKioskToken(
         actor: widget.actor, orderId: created.id, outletId: _outletId,
         paymentPreference: _paymentChoice,
-        authoritativeToken: allocated.toInt(), businessDayOverride: businessDay,
+        authoritativeToken: (allocated['token'] as num).toInt(), businessDayOverride: businessDay,
       );
       final status = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
       await _orders.completeCheckoutAttempt();
