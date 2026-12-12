@@ -329,7 +329,7 @@ begin
      and r.guest_portal_access_hash=encode(extensions.digest(upper(trim(p_access_code)),'sha256'),'hex')
    for update;
   if not found then raise exception 'booking_not_found' using errcode='P0002'; end if;
-  if v_res.status <> 'confirmed' or v_res.check_in_date <= current_date then
+  if v_res.status <> 'confirmed' or v_res.check_in_date <= (now() at time zone v_hotel.timezone)::date then
     raise exception 'booking_not_modifiable' using errcode='P0001';
   end if;
   perform pg_catalog.pg_advisory_xact_lock(
