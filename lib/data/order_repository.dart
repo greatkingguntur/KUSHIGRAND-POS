@@ -259,7 +259,7 @@ class OrderRepository {
       final orderDate = DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toLocal();
       final orderDateCode = '${orderDate.year.toString().padLeft(4, '0')}${orderDate.month.toString().padLeft(2, '0')}${orderDate.day.toString().padLeft(2, '0')}';
       final orderNumber = kioskOrder
-          ? 'KG-$orderDateCode-${orderId.substring(0, 8).toUpperCase()}'
+          ? 'KG-$orderDateCode-${orderId.toUpperCase()}'
           : 'KG-$orderDateCode-${now.toString().substring(now.toString().length - 6)}';
 
       final profileRows = await txn.query('restaurant_profile', where: "id = 'default'", limit: 1);
