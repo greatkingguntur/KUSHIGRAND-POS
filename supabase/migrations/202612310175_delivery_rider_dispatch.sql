@@ -120,7 +120,7 @@ begin
  insert into public.delivery_rider_assignments(restaurant_id,delivery_order_id,rider_id,assignment_type,
   assigned_by,distance_km,workload_at_assignment,override_unavailable,reason)
  values(p_restaurant_id,p_delivery_order_id,p_rider_id,
-  case when exists(select 1 from public.delivery_rider_assignments where restaurant_id=p_restaurant_id and delivery_order_id=p_delivery_order_id) then 'reassignment' else 'manual' end,
+  case when coalesce(p_reason,'')='Automatic dispatch' then 'automatic' when exists(select 1 from public.delivery_rider_assignments where restaurant_id=p_restaurant_id and delivery_order_id=p_delivery_order_id) then 'reassignment' else 'manual' end,
   auth.uid(),v_distance,v_active,coalesce(p_override_unavailable,false),coalesce(p_reason,'')) returning id into v_assignment;
  update public.delivery_orders set status='assigned',delivery_distance_km=v_distance,updated_at=now()
  where id=p_delivery_order_id and restaurant_id=p_restaurant_id;
