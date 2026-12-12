@@ -64,7 +64,7 @@ void main() {
     final menuColumns = await db.rawQuery('PRAGMA table_info(menu_items)');
     expect(menuColumns.map((row) => row['name']), contains('image_url'));
     final orderColumns = await db.rawQuery('PRAGMA table_info(orders)');
-    expect(orderColumns.map((row) => row['name']), containsAll(['service_charge_paise', 'kiosk_token', 'kiosk_outlet_id', 'kiosk_business_day', 'source_channel']));
+    expect(orderColumns.map((row) => row['name']), containsAll(['service_charge_paise', 'kiosk_token', 'kiosk_outlet_id', 'kiosk_business_day', 'source_channel', 'kiosk_payment_preference']));
     final kioskSettingsColumns = await db.rawQuery('PRAGMA table_info(kiosk_settings)');
     expect(kioskSettingsColumns.map((row) => row['name']), contains('outlet_id'));
     final paymentColumns = await db.rawQuery('PRAGMA table_info(payments)');
