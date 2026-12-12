@@ -185,6 +185,10 @@ begin
      where hotel_id=v_connection.hotel_id and id=v_external.reservation_id;
     if v_reservation.status<>'cancelled' then raise exception 'Checked-in or closed reservations cannot be cancelled by channel sync'; end if;
    end if;
+   update public.hotel_rooms set operational_status='available',updated_at=now()
+    where hotel_id=v_connection.hotel_id and operational_status='reserved'
+      and id in (select room_id from public.hotel_reservation_room_allocations
+        where hotel_id=v_connection.hotel_id and reservation_id=v_external.reservation_id and is_active);
    update public.hotel_reservation_room_allocations set is_active=false,updated_at=now()
     where hotel_id=v_connection.hotel_id and reservation_id=v_external.reservation_id and is_active;
    if v_reservation.room_id is not null then
