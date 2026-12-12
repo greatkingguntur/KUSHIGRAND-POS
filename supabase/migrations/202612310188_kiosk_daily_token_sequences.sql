@@ -90,10 +90,11 @@ create or replace function public.validate_kiosk_order_prices(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $validate$
 declare
   v_line jsonb;
   v_item public.menu_items%rowtype;
+  v_item_id_text text;
   v_quantity integer;
   v_option_ids uuid[];
   v_option_total bigint;
@@ -115,12 +116,19 @@ begin
   end if;
 
   for v_line in select value from jsonb_array_elements(p_items) loop
-    if jsonb_typeof(v_line) <> 'object'
-       or coalesce(v_line->>'menu_item_id','') !~* '^[0-9a-f-]{32,36}
-notify pgrst, 'reload schema';
- then
+    if jsonb_typeof(v_line) <> 'object' then
       raise exception 'Invalid kiosk menu item' using errcode = '22023';
     end if;
+    v_item_id_text := coalesce(v_line->>'menu_item_id','');
+    if length(v_item_id_text) = 29 then
+      if v_item_id_text !~* '^[0-9a-f]{29}' then
+        raise exception 'Invalid kiosk menu item ID' using errcode = '22023';
+      end if;
+      v_item_id_text := lpad(v_item_id_text, 32, '0');
+    elsif length(v_item_id_text) not in (32,36) then
+      raise exception 'Invalid kiosk menu item ID' using errcode = '22023';
+    end if;
+
     v_quantity := nullif(v_line->>'quantity_milli','')::integer;
     if v_quantity is null or v_quantity not between 1 and 100000 then
       raise exception 'Invalid kiosk item quantity' using errcode = '22023';
@@ -128,7 +136,7 @@ notify pgrst, 'reload schema';
 
     select * into v_item
       from public.menu_items
-     where id = (v_line->>'menu_item_id')::uuid
+     where id = v_item_id_text::uuid
        and restaurant_id = p_restaurant_id
        and is_available = true
        and coalesce(needs_review,false) = false;
@@ -136,11 +144,13 @@ notify pgrst, 'reload schema';
       raise exception 'A selected menu item is unavailable or needs review' using errcode = '55000';
     end if;
 
-    if coalesce(v_line->'option_ids','[]'::jsonb) is null
-       or jsonb_typeof(coalesce(v_line->'option_ids','[]'::jsonb)) <> 'array' then
+    if jsonb_typeof(coalesce(v_line->'option_ids','[]'::jsonb)) <> 'array' then
       raise exception 'Invalid kiosk customizations' using errcode = '22023';
     end if;
-    select coalesce(array_agg(value::uuid), array[]::uuid[])
+    select coalesce(array_agg(
+      case when length(value) = 29
+        then lpad(value, 32, '0')::uuid else value::uuid end
+    ), array[]::uuid[])
       into v_option_ids
       from jsonb_array_elements_text(coalesce(v_line->'option_ids','[]'::jsonb));
     if cardinality(v_option_ids) <> (select count(distinct x) from unnest(v_option_ids) x) then
@@ -191,7 +201,7 @@ notify pgrst, 'reload schema';
   end loop;
   return v_subtotal;
 end;
-$;
+$validate$;
 
 revoke all on function public.validate_kiosk_order_prices(uuid,jsonb) from public, anon;
 grant execute on function public.validate_kiosk_order_prices(uuid,jsonb) to authenticated;
