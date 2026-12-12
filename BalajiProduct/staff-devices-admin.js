@@ -53,7 +53,7 @@
       '<tr data-invitation-row="' + esc(row.id) + '">' +
       '<td>' + esc(row.email) + '</td><td>' + esc(row.role) + '</td><td>' + esc(row.status) + '</td>' +
       '<td>' + esc(formatDate(row.expires_at)) + '</td><td>' +
-      (row.status === "pending" ? '<button type="button" data-delete-invitation="' + esc(row.id) + '" aria-label="Permanently delete invitation" title="Permanently delete invitation and history" style="padding:5px 10px;background:#a52828;color:white">X</button>' : "—") +
+      (row.status === "pending" ? '<button type="button" data-delete-invitation="' + esc(row.id) + '" aria-label="Permanently delete invitation" title="Permanently delete invitation and history" style="padding:5px 10px;background:#a52828;color:white">X</button>' : row.status === "accepted" && row.accepted_by ? '<button type="button" data-remove-staff="' + esc(row.accepted_by) + '" aria-label="Remove registered staff member" title="Remove staff access from this restaurant" style="padding:5px 10px;background:#a52828;color:white">Remove</button>' : "—") +
       '</td></tr>').join("") : '<tr><td colspan="5">No staff invitations found.</td></tr>';
   }
   async function loadTerminals() {
@@ -108,6 +108,26 @@
     finally { button.disabled = false; }
   });
   invitationList.addEventListener("click", async event => {
+    const removeButton = event.target.closest("[data-remove-staff]");
+    if (removeButton && restaurantId) {
+      const row = removeButton.closest("tr");
+      const email = row?.cells[0]?.textContent || "this staff member";
+      if (!window.confirm("Remove " + email + " from this restaurant? Their access will be revoked immediately. Their Google/Funtastik login and historical orders, attendance and payroll records will remain. This cannot be undone.")) return;
+      removeButton.disabled = true;
+      try {
+        const { error } = await client.rpc("delete_restaurant_staff_membership", {
+          p_restaurant_id: restaurantId,
+          p_user_id: removeButton.dataset.removeStaff
+        });
+        if (error) throw error;
+        say("Staff access removed. Their login and historical records were retained.", "success");
+        await loadInvitations();
+      } catch (error) {
+        say("Could not remove staff member: " + (error.message || "Unknown error"), "error");
+        removeButton.disabled = false;
+      }
+      return;
+    }
     const button = event.target.closest("[data-delete-invitation]");
     if (!button || !restaurantId) return;
     const row = button.closest("tr");
