@@ -105,6 +105,7 @@ begin
       from public.hotel_room_types rt
       where rt.hotel_id = v_hotel.id and rt.is_active
         and rt.base_occupancy >= p_guests
+        and rt.max_adults + rt.max_children >= p_guests
         and (p_room_type_id is null or rt.id = p_room_type_id)
     ), '[]'::jsonb)
   ) into v_result;
