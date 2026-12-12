@@ -65,3 +65,6 @@ verify_jwt = false
 
 [functions.marketplace-webhook]
 verify_jwt = false
+
+[functions.integration-engine-admin]
+verify_jwt = false
