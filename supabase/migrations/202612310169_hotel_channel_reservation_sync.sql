@@ -132,8 +132,8 @@ declare
  v_error text;
 begin
  if p_connection_id is null or nullif(trim(p_provider_event_id),'') is null
-   or p_event_type not in ('reservation.created','reservation.modified','reservation.cancelled')
-   or jsonb_typeof(p_payload)<>'object' then
+   or p_event_type is null or p_event_type not in ('reservation.created','reservation.modified','reservation.cancelled')
+   or coalesce(jsonb_typeof(p_payload),'null')<>'object' then
   raise exception 'Invalid channel reservation event envelope' using errcode='22023';
  end if;
 
@@ -217,7 +217,7 @@ begin
    if v_room_type is null then raise exception 'External room type is not mapped to a Funtastik room type'; end if;
 
    select * into v_guest from public.hotel_guests
-    where hotel_id=v_connection.hotel_id and
+    where hotel_id=v_connection.hotel_id and archived_at is null and merged_into_guest_id is null and
      ((v_email is not null and lower(email)=v_email) or (v_phone is not null and phone=v_phone))
     order by case when v_email is not null and lower(email)=v_email then 0 else 1 end,created_at
     limit 1 for update;
