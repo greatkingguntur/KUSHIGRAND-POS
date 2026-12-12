@@ -20,7 +20,7 @@
   $("bookingSummary").classList.remove("hidden");
   if(data.reservation.status==="checked_in"){
    $("registration").classList.add("hidden");$("roomService").classList.remove("hidden");
-   note("roomServiceNotice","You are checked in. Choose menu items and place an order.","success");void loadMenu();
+   note("roomServiceNotice","You are checked in. Choose menu items and place an order.","success");void loadMenu();void loadOrderStatus();
   }else if(data.reservation.status==="confirmed"){
    $("roomService").classList.add("hidden");$("registration").classList.remove("hidden");
    const g=data.guest||{};$("fullName").value=g.full_name||"";$("email").value=g.email||"";$("phone").value=g.phone||"";$("address").value=g.address||"";$("nationality").value=g.nationality||"";
@@ -52,6 +52,16 @@
    note("registrationNotice",result.message||"Registration submitted for staff verification.","success");
    $("submitRegistration").textContent="Submitted for verification";
   }catch(e){note("registrationNotice",e.message||"Could not submit registration.","error");$("submitRegistration").disabled=false;}
+ };
+ const loadOrderStatus=async()=>{
+  try{
+   const {data,error}=await client.rpc("hotel_guest_portal_room_service_status",{p_slug:slug,p_booking_reference:$("reference").value.trim(),p_access_code:$("accessCode").value.trim()});
+   if(error)throw error;$("orderHistory").replaceChildren();
+   const orders=Array.isArray(data)?data:[];
+   if(!orders.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No room-service orders yet."; $("orderHistory").append(empty);return;}
+   const title=document.createElement("h3");title.textContent="Your room-service orders";$("orderHistory").append(title);
+   orders.forEach(order=>{const row=document.createElement("div");row.className="notice";const summary=document.createElement("strong");summary.textContent="Order #"+(order.order_number||String(order.order_id).slice(0,8))+" · "+(order.status||"submitted");const kitchen=document.createElement("p");kitchen.textContent="Kitchen: "+(order.kitchen_status||"Awaiting KOT")+" · "+(order.kitchen_station||"Hotel Room Service");const items=document.createElement("p");items.textContent=(order.items||[]).map(x=>x.quantity+" × "+x.name+" ("+(x.status||"pending")+")").join(" · ");row.append(summary,kitchen,items);$("orderHistory").append(row);});
+  }catch(e){note("roomServiceNotice",e.message||"Could not load order status.","error");}
  };
  const loadMenu=async()=>{
   try{
@@ -85,7 +95,7 @@
    sessionStorage.removeItem(key);for(const i of menuItems){i._qty.value="0";i._instruction.value="";for(const c of i._options)c.checked=false;}
    $("orderNotes").value="";
    note("roomServiceNotice","Order submitted to Kitchen POS · Room "+(data.room_number||"confirmed")+" · "+money(data.total_paise)+". Order ID: "+data.order_id,"success");
-   const row=document.createElement("div");row.className="notice";row.textContent="Order "+data.order_id+" · Status: "+(data.status||"submitted");$("orderHistory").prepend(row);
+   await loadOrderStatus();
   }catch(e){note("roomServiceNotice",e.message||"Unable to place room-service order.","error");}
   finally{$("placeOrder").disabled=false;}
  };
