@@ -37,7 +37,7 @@ Deno.serve(async(req:Request)=>{
   const {data:membership,error:memberError}=await admin.from("restaurant_memberships").select("role")
    .eq("restaurant_id",hotel.restaurant_id).eq("user_id",identity.id).eq("status","active").maybeSingle();
   if(memberError)throw memberError;if(!membership||!["owner","manager"].includes(membership.role))throw new Error("owner_or_manager_required");
-  return {identity,user};
+  return user;
  };
  try{
   if(action==="lookup"){
@@ -106,7 +106,7 @@ Deno.serve(async(req:Request)=>{
   if(action==="staff_review"){
    const hotelId=clean(body.hotel_id,36),submissionId=clean(body.submission_id,36),decision=clean(body.decision,20),staffNotes=clean(body.staff_notes,1000);
    if(!uuid.test(hotelId)||!uuid.test(submissionId)||!["approve","reject"].includes(decision))return json(400,{error:"invalid_review"});
-   const {identity,user}=await requireStaff(hotelId);
+   const user=await requireStaff(hotelId);
    const {data:result,error:reviewError}=await user.rpc("hotel_review_guest_checkin",{
     p_submission_id:submissionId,p_decision:decision,p_staff_notes:staffNotes||null
    });
