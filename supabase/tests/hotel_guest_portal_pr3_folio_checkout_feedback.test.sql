@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(17);
 select has_table('public','hotel_guest_checkout_requests','guest checkout requests reuse existing hotel reservations and folios');
 select has_table('public','hotel_guest_feedback','feedback is linked to completed hotel reservations');
 select has_function('public','hotel_guest_portal_folio',array['text','text','text']);
@@ -27,7 +27,7 @@ select ok(exists(select 1 from pg_constraint where conrelid='public.hotel_guest_
  and contype='u' and pg_get_constraintdef(oid)='UNIQUE (hotel_id, reservation_id)'),
  'checkout request retries are idempotent per stay');
 select ok(exists(select 1 from pg_constraint where conrelid='public.hotel_guest_feedback'::regclass
- and pg_get_constraintdef(oid) like '%overall_rating%BETWEEN 1 AND 5%'),
+ and pg_get_constraintdef(oid) like '%overall_rating >= 1%' and pg_get_constraintdef(oid) like '%overall_rating <= 5%'),
  'feedback ratings are constrained to one through five');
 select ok(has_function_privilege('authenticated','public.hotel_review_guest_checkout(uuid,text,text)','EXECUTE')
  and has_function_privilege('authenticated','public.hotel_review_guest_feedback(uuid,text,text)','EXECUTE'),
