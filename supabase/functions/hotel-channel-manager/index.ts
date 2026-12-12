@@ -79,6 +79,8 @@ Deno.serve(async req => {
       const mode = String(body.connection_mode || "mock");
       if (!providers.has(provider) || !modes.has(mode)) return json({ error: "Unsupported provider or connection mode." }, 400);
       const connectionId = typeof body.connection_id === "string" ? body.connection_id : null;
+      const encryptedCredentials = body.credentials && typeof body.credentials === "object" && !Array.isArray(body.credentials)
+        ? await encryptCredentials(body.credentials as Record<string, unknown>) : null;
       const values = {
         hotel_id: property.id, provider, connection_mode: mode,
         external_property_id: String(body.external_property_id || "").trim() || null,
@@ -94,10 +96,9 @@ Deno.serve(async req => {
         const { data, error } = await admin.from("hotel_channel_connections").upsert(values, { onConflict: "hotel_id,provider" }).select("id,provider,connection_mode,external_property_id,status,last_error,last_tested_at").single();
         if (error) throw error; saved = data;
       }
-      if (body.credentials && typeof body.credentials === "object" && !Array.isArray(body.credentials)) {
-        const encrypted = await encryptCredentials(body.credentials as Record<string, unknown>);
+      if (encryptedCredentials) {
         const { error } = await admin.from("integration_credentials").upsert({
-          hotel_id: property.id, connection_id: saved.id, ...encrypted, updated_at: new Date().toISOString(),
+          hotel_id: property.id, connection_id: saved.id, ...encryptedCredentials, updated_at: new Date().toISOString(),
         }, { onConflict: "connection_id" });
         if (error) throw error;
       }
