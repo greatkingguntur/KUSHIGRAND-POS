@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - "BalajiProduct/**"
+      - "supabase/**"
       - ".github/workflows/public-site-ci.yml"
       - ".github/workflows/publish-public-pages.yml"
 
