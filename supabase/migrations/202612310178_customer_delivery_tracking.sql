@@ -98,7 +98,7 @@ begin
  select * into v_zone from public.delivery_zones where id=v_order.zone_id and restaurant_id=v_order.restaurant_id;
  select coalesce(jsonb_agg(jsonb_build_object(
   'status',coalesce(to_status,event_type),'label',replace(coalesce(to_status,event_type),'_',' '),
-  'at',created_at,'note',case when event_type in ('ready_for_pickup','rider_assigned','delivery_picked_up','delivery_delivered') then notes else null end
+  'at',occurred_at,'note',case when event_type in ('ready_for_pickup','rider_assigned','delivery_picked_up','delivery_delivered') then notes else null end
  ) order by occurred_at),'[]'::jsonb) into v_events
  from public.delivery_tracking_events
  where restaurant_id=v_order.restaurant_id and delivery_order_id=v_order.id;
@@ -147,7 +147,53 @@ begin
  return true;
 end $$;
 
-revoke all on function public.create_delivery_tracking_link(uuid,uuid) from public,anon;
+
+create or replace function public.set_delivery_tracking_preferences(
+ p_restaurant_id uuid,p_delivery_order_id uuid,p_enabled boolean,p_location_consent boolean
+) returns boolean language plpgsql security definer set search_path='' as $
+begin
+ if auth.uid() is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then
+  raise exception 'delivery_tracking_access_denied' using errcode='42501';
+ end if;
+ update public.delivery_orders set customer_tracking_enabled=coalesce(p_enabled,false),
+  customer_location_consent=coalesce(p_enabled,false) and coalesce(p_location_consent,false),
+  updated_at=now()
+ where restaurant_id=p_restaurant_id and id=p_delivery_order_id;
+ if not found then raise exception 'delivery_order_not_found' using errcode='P0002'; end if;
+ if not coalesce(p_enabled,false) or not coalesce(p_location_consent,false) then
+  delete from public.delivery_rider_location_pings where restaurant_id=p_restaurant_id and delivery_order_id=p_delivery_order_id;
+ end if;
+ return true;
+end $;
+
+create or replace function public.queue_delivery_customer_notifications()
+returns trigger language plpgsql security definer set search_path='' as $
+declare v_key text;
+begin
+ if new.status is not distinct from old.status then return new; end if;
+ v_key:=new.status||':'||coalesce(new.updated_at::text,'');
+ if nullif(trim(coalesce(new.customer_phone,'')),'') is not null then
+  insert into public.delivery_notification_outbox(restaurant_id,delivery_order_id,event_key,channel,destination,payload)
+  values(new.restaurant_id,new.id,new.status,'sms',new.customer_phone,
+   jsonb_build_object('order_number',new.order_number,'status',new.status))
+  on conflict(restaurant_id,delivery_order_id,event_key,channel) do nothing;
+ end if;
+ if nullif(trim(coalesce(new.customer_email,'')),'') is not null then
+  insert into public.delivery_notification_outbox(restaurant_id,delivery_order_id,event_key,channel,destination,payload)
+  values(new.restaurant_id,new.id,new.status,'email',new.customer_email,
+   jsonb_build_object('order_number',new.order_number,'status',new.status))
+  on conflict(restaurant_id,delivery_order_id,event_key,channel) do nothing;
+ end if;
+ return new;
+end $;
+drop trigger if exists delivery_customer_notification_queue on public.delivery_orders;
+create trigger delivery_customer_notification_queue after update of status on public.delivery_orders
+ for each row execute function public.queue_delivery_customer_notifications();
+
+revoke all on function public.set_delivery_tracking_preferences(uuid,uuid,boolean,boolean) from public,anon;
+grant execute on function public.set_delivery_tracking_preferences(uuid,uuid,boolean,boolean) to authenticated;
+revoke all on function public.queue_delivery_customer_notifications() from public,anon,authenticated;
+\nrevoke all on function public.create_delivery_tracking_link(uuid,uuid) from public,anon;
 grant execute on function public.create_delivery_tracking_link(uuid,uuid) to authenticated;
 revoke all on function public.get_public_delivery_tracking(text) from public,authenticated;
 grant execute on function public.get_public_delivery_tracking(text) to anon,authenticated;
