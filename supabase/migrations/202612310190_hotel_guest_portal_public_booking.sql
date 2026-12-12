@@ -247,8 +247,7 @@ begin
    where lower(h.public_booking_slug)=lower(trim(p_slug))
      and h.is_active and h.public_booking_enabled limit 1;
   if not found then raise exception 'booking_not_found' using errcode='P0002'; end if;
-  v_cancel_hours := case
-    when coalesce(v_hotel.settings->'guest_portal'->>'free_cancellation_hours','') ~ '^[0-9]{1,3}
+  select * into v_res from public.hotel_reservations r
    where r.hotel_id=v_hotel.id and upper(r.reservation_number)=upper(trim(p_booking_reference))
      and r.guest_portal_access_hash=encode(extensions.digest(upper(trim(p_access_code)),'sha256'),'hex')
    limit 1;
@@ -275,6 +274,11 @@ begin
    where lower(h.public_booking_slug)=lower(trim(p_slug))
      and h.is_active and h.public_booking_enabled limit 1;
   if not found then raise exception 'booking_not_found' using errcode='P0002'; end if;
+  v_cancel_hours := case
+    when coalesce(v_hotel.settings->'guest_portal'->>'free_cancellation_hours','') ~ '^[0-9]{1,3}$'
+      then least((v_hotel.settings->'guest_portal'->>'free_cancellation_hours')::integer,720)
+    else 24
+  end;
   select * into v_res from public.hotel_reservations r
    where r.hotel_id=v_hotel.id and upper(r.reservation_number)=upper(trim(p_booking_reference))
      and r.guest_portal_access_hash=encode(extensions.digest(upper(trim(p_access_code)),'sha256'),'hex')
