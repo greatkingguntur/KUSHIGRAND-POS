@@ -7,12 +7,12 @@ const workspace=root.dataset.posWorkspace;
 const notice=root.querySelector("[data-workspace-access-message]");
 const content=root.querySelector("[data-workspace-content]");
 const allowed={
- account:["master","billing","waiter","kitchen","dashboard"],
- owner:["master","billing","waiter","kitchen","dashboard"],
- manager:["master","billing","waiter","kitchen","dashboard"],
- cashier:["billing"],
- server:["waiter"],
- waiter:["waiter"],
+ account:["master","billing","waiter","kitchen","dashboard","delivery"],
+ owner:["master","billing","waiter","kitchen","dashboard","delivery"],
+ manager:["master","billing","waiter","kitchen","dashboard","delivery"],
+ cashier:["billing","delivery"],
+ server:["waiter","delivery"],
+ waiter:["waiter","delivery"],
  kitchen:["kitchen"]
 };
 const destination={cashier:"billing-pos.html",server:"waiter-pos.html",waiter:"waiter-pos.html",kitchen:"kitchen-pos.html"};
