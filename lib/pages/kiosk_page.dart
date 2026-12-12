@@ -495,6 +495,11 @@ class _KioskPageState extends State<KioskPage> {
         authoritativeToken: (allocated['token'] as num).toInt(), businessDayOverride: businessDay,
       );
       final status = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
+      final submittedOrderType = _orderType;
+      final submittedTableName = _orderType == 'dine_in'
+          ? _availableTables.where((t) => t['id'] == _tableId).map((t) => t['name'] as String).firstOrNull
+          : null;
+      final submittedPaymentChoice = _paymentChoice;
       await _orders.completeKioskCheckoutAttempt();
       await _orders.recordKioskOperationalEvent(
         actor: widget.actor,
@@ -502,28 +507,29 @@ class _KioskPageState extends State<KioskPage> {
         details: {'order_id': created.id, 'order_number': created.orderNumber, 'token': token},
       );
       if (!mounted) return;
-      setState(() { _cart.clear(); _customerName.clear(); _customerPhone.clear(); _tableId = null; _orderType = 'takeaway'; });
+      setState(() { _cart.clear(); _customerName.clear(); _customerPhone.clear(); _tableId = null; _orderType = 'takeaway'; _paymentChoice = 'pay_at_counter'; });
       await showDialog<void>(
         context: context, barrierDismissible: false,
         builder: (dialogContext) {
           var currentStatus = status?['status'] as String? ?? 'received';
           var currentPayment = status?['payment_status'] as String? ?? 'unpaid';
           Timer? statusRefreshTimer;
-          statusRefreshTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
-            if (!dialogContext.mounted) {
-              statusRefreshTimer?.cancel();
-              return;
-            }
-            try {
-              final latest = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
-              if (!dialogContext.mounted || latest == null) return;
-              refreshStatus(() {
-                currentStatus = latest['status'] as String? ?? currentStatus;
-                currentPayment = latest['payment_status'] as String? ?? currentPayment;
-              });
-            } catch (_) {}
-          });
-          return StatefulBuilder(builder: (dialogContext, refreshStatus) => AlertDialog(
+          return StatefulBuilder(builder: (dialogContext, refreshStatus) {
+            statusRefreshTimer ??= Timer.periodic(const Duration(seconds: 5), (_) async {
+              if (!dialogContext.mounted) {
+                statusRefreshTimer?.cancel();
+                return;
+              }
+              try {
+                final latest = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
+                if (!dialogContext.mounted || latest == null) return;
+                refreshStatus(() {
+                  currentStatus = latest['status'] as String? ?? currentStatus;
+                  currentPayment = latest['payment_status'] as String? ?? currentPayment;
+                });
+              } catch (_) {}
+            });
+            return AlertDialog(
           title: const Text('Order received'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.check_circle_outline, size: 52, color: Colors.green),
@@ -532,12 +538,12 @@ class _KioskPageState extends State<KioskPage> {
             const SizedBox(height: 12),
             Text('TOKEN  $token', style: Theme.of(dialogContext).textTheme.headlineMedium),
             Text('Order ${created.orderNumber}'),
-            if (_orderType == 'dine_in' && _tableId != null) Text('Table: ${_availableTables.firstWhere((t) => t['id'] == _tableId, orElse: () => {'name': 'Selected'})['name']}'),
+            if (submittedOrderType == 'dine_in' && submittedTableName != null) Text('Table: $submittedTableName'),
             Text('Amount ${_money(created.totalPaise)}'),
             const SizedBox(height: 8),
             Text('Order status: ${currentStatus.toUpperCase()}',
               style: Theme.of(dialogContext).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-            Text('Payment: ${currentPayment.toUpperCase()} · ${_paymentChoice == 'cash_at_counter' ? 'Cash at counter' : 'Pay at counter'}'),
+            Text('Payment: ${currentPayment.toUpperCase()} · ${submittedPaymentChoice == 'cash_at_counter' ? 'Cash at counter' : 'Pay at counter'}'),
             TextButton.icon(
               onPressed: () async {
                 final latest = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
@@ -564,7 +570,8 @@ class _KioskPageState extends State<KioskPage> {
             }, child: const Text('Print receipt')),
             FilledButton(onPressed: () { statusRefreshTimer?.cancel(); Navigator.pop(dialogContext); }, child: const Text('Done')),
           ],
-        ));
+        );
+          });
         },
       );
     } catch (error) {
