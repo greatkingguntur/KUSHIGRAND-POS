@@ -154,24 +154,24 @@ begin
      or position('@' in p_email) < 2 then
     raise exception 'invalid_booking_details' using errcode='22023';
   end if;
+  select * into v_hotel from public.hotel_properties h
+   where lower(h.public_booking_slug)=lower(trim(p_slug))
+     and h.is_active and h.public_booking_enabled limit 1;
+  if not found then raise exception 'property_not_found' using errcode='P0002'; end if;
+
   if p_request_id is not null then
     select * into v_reservation from public.hotel_reservations
-     where guest_portal_request_id = p_request_id limit 1;
+     where hotel_id=v_hotel.id and guest_portal_request_id=p_request_id limit 1;
     if found then
       v_code := upper(substr(encode(extensions.gen_random_bytes(8),'hex'),1,10));
       update public.hotel_reservations
          set guest_portal_access_hash=encode(extensions.digest(v_code,'sha256'),'hex')
-       where id=v_reservation.id;
+       where hotel_id=v_hotel.id and id=v_reservation.id;
       return jsonb_build_object('reservation_id',v_reservation.id,
         'booking_reference',v_reservation.reservation_number,'access_code',v_code,
         'status',v_reservation.status,'duplicate',true);
     end if;
   end if;
-
-  select * into v_hotel from public.hotel_properties h
-   where lower(h.public_booking_slug)=lower(trim(p_slug))
-     and h.is_active and h.public_booking_enabled limit 1;
-  if not found then raise exception 'property_not_found' using errcode='P0002'; end if;
 
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(v_hotel.id::text || ':' || p_room_type_id::text, 0)
@@ -193,8 +193,8 @@ begin
               && daterange(p_check_in,p_check_out,'[)')
      )
    order by r.room_number
-   for update skip locked
-   limit 1;
+   limit 1
+   for update skip locked;
   if not found then raise exception 'no_rooms_available' using errcode='P0001'; end if;
 
   select t.base_rate into v_rate from public.hotel_tariffs t
