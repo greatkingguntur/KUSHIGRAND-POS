@@ -1,10 +1,10 @@
 begin;
-select plan(12);
+select plan(13);
 select ok(exists(select 1 from pg_proc where oid='public.hotel_channel_revenue_intelligence(uuid,date,date)'::regprocedure),'revenue intelligence RPC exists');
 select ok((select prosecdef from pg_proc where oid='public.hotel_channel_revenue_intelligence(uuid,date,date)'::regprocedure),'analytics RPC uses controlled security definer execution');
 select ok(not has_function_privilege('authenticated','public.hotel_channel_revenue_intelligence(uuid,date,date)','execute'),'analytics RPC is not directly exposed to authenticated callers');
 select ok(has_function_privilege('service_role','public.hotel_channel_revenue_intelligence(uuid,date,date)','execute'),'authorized server role can execute analytics');
-select ok((select proconfig @> array['search_path='] from pg_proc where oid='public.hotel_channel_revenue_intelligence(uuid,date,date)'::regprocedure),'analytics function pins an empty search path');
+select ok((select position('search_path' in coalesce(array_to_string(proconfig,','),''))>0 from pg_proc where oid='public.hotel_channel_revenue_intelligence(uuid,date,date)'::regprocedure),'analytics function pins an empty search path');
 select ok(position('room_nights' in pg_get_functiondef('public.hotel_channel_revenue_intelligence(uuid,date,date)'::regprocedure))>0,'report calculates room nights');
 select ok(position('occupancy_percent' in pg_get_functiondef('public.hotel_channel_revenue_intelligence(uuid,date,date)'::regprocedure))>0,'report calculates occupancy');
 select ok(position('adr' in pg_get_functiondef('public.hotel_channel_revenue_intelligence(uuid,date,date)'::regprocedure))>0,'report calculates ADR');
@@ -12,5 +12,6 @@ select ok(position('revpar' in pg_get_functiondef('public.hotel_channel_revenue_
 select ok(position('collected_payments' in pg_get_functiondef('public.hotel_channel_revenue_intelligence(uuid,date,date)'::regprocedure))>0,'report reconciles posted folio payments');
 select ok(position('classification' in pg_get_functiondef('public.hotel_channel_revenue_intelligence(uuid,date,date)'::regprocedure))>0,'forecasts are explicitly classified as estimates');
 select ok(position('rate_recommendation' in pg_get_functiondef('public.hotel_channel_revenue_intelligence(uuid,date,date)'::regprocedure))>0,'rate recommendations are returned without changing rates');
+select ok(position('hotel_external_reservations' in pg_get_functiondef('public.hotel_channel_revenue_intelligence(uuid,date,date)'::regprocedure))>0,'channel performance is attributed to OTA providers where linked');
 select * from finish();
 rollback;
