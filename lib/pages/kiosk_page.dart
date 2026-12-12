@@ -299,10 +299,29 @@ class _KioskPageState extends State<KioskPage> {
     }
     setState(() => _submitting = true);
     try {
+      final restaurantId = widget.actor.restaurantId;
+      if (restaurantId == null || sb.Supabase.instance.client.auth.currentUser == null) {
+        throw StateError('Reconnect this kiosk to its restaurant account to validate prices and issue a globally unique token.');
+      }
       final priorAttempt = await _orders.getCheckoutAttempt();
       final key = (priorAttempt?['idempotency_key'] as String?) ??
           'kiosk-${widget.actor.user.id}-${DateTime.now().microsecondsSinceEpoch}';
       await _orders.saveCheckoutAttempt({'idempotency_key': key});
+      final serverSubtotal = await sb.Supabase.instance.client.rpc(
+        'validate_kiosk_order_prices',
+        params: {
+          'p_restaurant_id': restaurantId,
+          'p_items': _cart.values.map((line) => {
+            'menu_item_id': line.item.id,
+            'quantity_milli': line.quantity * 1000,
+            'option_ids': line.optionIds,
+          }).toList(),
+        },
+      );
+      if (serverSubtotal is! num || serverSubtotal.toInt() != _cartTotal) {
+        await _orders.completeCheckoutAttempt();
+        throw StateError('The menu price or availability changed. Please refresh the menu and review your cart.');
+      }
       final created = await _orders.createOrder(
         actor: widget.actor, idempotencyKey: key, orderType: _orderType,
         tableId: _orderType == 'dine_in' ? _tableId : null,
@@ -313,10 +332,6 @@ class _KioskPageState extends State<KioskPage> {
           notes: line.notes, selectedModifierOptionIds: line.optionIds,
         )).toList(),
       );
-      final restaurantId = widget.actor.restaurantId;
-      if (restaurantId == null || sb.Supabase.instance.client.auth.currentUser == null) {
-        throw StateError('Reconnect this kiosk to its restaurant account to issue a globally unique token.');
-      }
       final now = DateTime.now();
       final businessDay = '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final allocated = await sb.Supabase.instance.client.rpc(
