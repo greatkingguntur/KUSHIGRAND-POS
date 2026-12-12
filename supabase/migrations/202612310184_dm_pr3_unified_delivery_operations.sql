@@ -102,7 +102,7 @@ begin
 
  update public.delivery_marketplace_order_links set provider_status=p_provider_status,
   provider_status_version=greatest(provider_status_version,coalesce(p_provider_event_version,0)),
-  provider_status_updated_at=coalesce(p_provider_updated_at,now()),
+  provider_status_updated_at=coalesce(p_provider_updated_at,provider_status_updated_at),
   provider_status_metadata=coalesce(p_metadata,'{}'::jsonb),updated_at=now()
  where id=v_link.id;
 
