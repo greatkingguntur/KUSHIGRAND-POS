@@ -157,7 +157,7 @@ begin
   nullif(trim(coalesce(p_customer_email,'')),''),p_delivery_address,left(coalesce(p_delivery_instructions,''),500),
   (select r.name from public.restaurants r where r.id=p_restaurant_id),v_subtotal::integer,v_tax::integer,0,v_fee,v_total::integer,
   auth.uid(),trim(p_idempotency_key),p_payment_method,
-  case when p_payment_method='cod' then 'pending' else 'pending' end,encode(digest(v_token,'sha256'),'hex'),
+  case when p_payment_method='cod' then 'pending' else 'pending' end,encode(extensions.digest(v_token,'sha256'),'hex'),
   now()+make_interval(mins=>v_zone.estimated_delivery_minutes))
  returning id,delivery_orders.order_number into v_id,v_number;
  for v_line in select value from jsonb_array_elements(p_items) loop
@@ -186,7 +186,7 @@ begin
  select jsonb_build_object('order_number',d.order_number,'status',d.status,'promised_at',d.promised_at,
   'created_at',d.created_at,'updated_at',d.updated_at,'items',(select coalesce(jsonb_agg(jsonb_build_object('name',i.item_name,'quantity',i.quantity,'customizations',i.customizations) order by i.created_at),'[]'::jsonb)
     from public.delivery_order_items i where i.restaurant_id=d.restaurant_id and i.delivery_order_id=d.id))
- into v_result from public.delivery_orders d where d.customer_tracking_token_hash=encode(digest(p_tracking_token,'sha256'),'hex');
+ into v_result from public.delivery_orders d where d.customer_tracking_token_hash=encode(extensions.digest(p_tracking_token,'sha256'),'hex');
  if v_result is null then raise exception 'tracking_order_not_found' using errcode='P0002'; end if;
  return v_result;
 end $$;
