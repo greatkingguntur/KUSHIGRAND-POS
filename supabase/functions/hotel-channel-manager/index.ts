@@ -109,7 +109,7 @@ Deno.serve(async req => {
     if (action === "revenue_intelligence") {
       const from=String(body.from_date||new Date(Date.now()-29*86400000).toISOString().slice(0,10));
       const to=String(body.to_date||new Date().toISOString().slice(0,10));
-      const validDate=(value:string)=>/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
+      const validDate=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
       if(!validDate(from)||!validDate(to)||to<from||Math.round((Date.parse(to+"T00:00:00Z")-Date.parse(from+"T00:00:00Z"))/86400000)>365)
         return json({error:"Choose a valid revenue report range of up to 366 days."},400);
       const {data,error}=await admin.rpc("hotel_channel_revenue_intelligence",{
