@@ -22,11 +22,12 @@ update public.hotel_tariffs set is_refundable=false where rate_plan='non_refunda
 
 create or replace function public.hotel_enforce_non_refundable_tariff()
 returns trigger language plpgsql set search_path=''
-as $
+as $function$
 begin
   if new.rate_plan='non_refundable' then new.is_refundable:=false; end if;
   return new;
-end $;
+end;
+$function$;
 
 drop trigger if exists hotel_tariffs_non_refundable_guard on public.hotel_tariffs;
 create trigger hotel_tariffs_non_refundable_guard
