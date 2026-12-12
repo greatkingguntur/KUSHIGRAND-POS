@@ -51,9 +51,10 @@ Deno.serve(async (req) => {
       const idempotencyKey = String(body.idempotency_key || "");
       if (!restaurantId || !deliveryOrderId || !idempotencyKey || idempotencyKey.length > 120) return json({ error: "invalid_payment_request" }, 400);
       const { data: order, error: orderError } = await db.from("delivery_orders")
-        .select("id,restaurant_id,total_paise,payment_method,payment_status,source")
+        .select("id,restaurant_id,total_paise,payment_method,payment_status,source,customer_idempotency_key")
         .eq("restaurant_id", restaurantId).eq("id", deliveryOrderId).maybeSingle();
       if (orderError || !order || order.source !== "direct" || order.payment_method !== "razorpay") return json({ error: "order_not_found" }, 404);
+      if (order.customer_idempotency_key !== idempotencyKey) return json({ error: "order_idempotency_mismatch" }, 403);
       const attemptKey = "direct:" + idempotencyKey;
       const { data: prior } = await db.from("direct_order_payment_attempts").select("provider_order_id,payment_status,amount_paise")
         .eq("restaurant_id", restaurantId).eq("idempotency_key", attemptKey).maybeSingle();
