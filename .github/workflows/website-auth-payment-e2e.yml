@@ -43,3 +43,7 @@ jobs:
 # Manual main-branch verification trigger refresh (no runtime behavior change).
 # Manual main-branch verification refresh: comment-only commit to run auth/free-access E2E.
 # CI refresh for kiosk merge verification; no executable workflow behavior changed.
+
+# Kiosk PR3 main-branch verification refresh; existing workflow behavior is unchanged.
+
+# Re-run PR3 auth/public-pages validation against the latest kiosk operations commit.

@@ -244,6 +244,13 @@ class ReceiptService {
         pw.Divider(thickness: 1.5),
         pw.Text('Order: ${ticket['order_number'] ?? '-'}',
             style: const pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+        if (ticket['source_channel'] == 'kiosk' && ticket['kiosk_token'] != null)
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.symmetric(vertical: 5),
+            child: pw.Center(child: pw.Text('CUSTOMER TOKEN  ${ticket['kiosk_token']}',
+              style: const pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold))),
+          ),
         pw.Text('Time: $dateText', style: const pw.TextStyle(fontSize: 8)),
         pw.Text('Type: ${(ticket['order_type'] as String? ?? '').replaceAll('_', ' ').toUpperCase()}',
             style: const pw.TextStyle(fontSize: 9)),

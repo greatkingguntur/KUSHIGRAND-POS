@@ -16,6 +16,7 @@ class _FakeKitchenRepository extends OrderRepository {
   final List<Map<String, Object?>> tickets = [];
   final Map<String, List<Map<String, Object?>>> ticketItems = {};
   int ticketReadCount = 0;
+  bool lastKioskOnly = false;
   Completer<void>? ticketReadGate;
 
   @override
@@ -26,7 +27,9 @@ class _FakeKitchenRepository extends OrderRepository {
     required AuthSession actor,
     bool activeOnly = true,
     String? stationId,
+    bool kioskOnly = false,
   }) async {
+    lastKioskOnly = kioskOnly;
     ticketReadCount++;
     await ticketReadGate?.future;
     return tickets
@@ -57,6 +60,8 @@ Map<String, Object?> _ticket(String id, String orderNumber) => {
       'kot_status': 'queued',
       'order_number': orderNumber,
       'order_type': 'takeaway',
+      'source_channel': 'kiosk',
+      'kiosk_token': 17,
       'table_name': null,
       'order_notes': null,
       'fired_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
@@ -99,6 +104,11 @@ void main() {
       await tester.pump();
 
       expect(find.textContaining('ORDER-001'), findsOneWidget);
+      expect(find.text('KIOSK'), findsOneWidget);
+      expect(find.textContaining('CUSTOMER TOKEN  17'), findsOneWidget);
+      await tester.tap(find.text('Kiosk orders only'));
+      await tester.pump();
+      expect(repository.lastKioskOnly, isTrue);
 
       repository.tickets.add(_ticket('second', 'ORDER-002'));
       repository.ticketItems['second'] = [_item('second-item')];

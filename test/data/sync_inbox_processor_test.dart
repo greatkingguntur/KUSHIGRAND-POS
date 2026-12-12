@@ -94,6 +94,37 @@ void main() {
 
 
 
+  test('applies cloud-issued kiosk tokens to the matching local order for Kitchen POS', () async {
+    await syncOrder();
+    const source = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    await inbox.receiveCloud(
+      sourceDeviceId: source,
+      sequenceId: 1,
+      entityType: 'kiosk_order_token',
+      entityId: 'order-1',
+      operation: 'upsert',
+      payload: {
+        'id': 'order-1',
+        'order_id': 'order-1',
+        'kiosk_token': 17,
+        'outlet_id': 'main-outlet',
+        'business_day': '2026-12-13',
+        'updated_at_utc_ms': 2000,
+      },
+    );
+
+    final result = await processor.processReceived();
+    expect(result.processed, 1);
+    expect(result.rejected, 0);
+    final order = (await (await database.database).query(
+      'orders', where: 'id = ?', whereArgs: ['order-1'],
+    )).single;
+    expect(order['source_channel'], 'kiosk');
+    expect(order['kiosk_token'], 17);
+    expect(order['kiosk_outlet_id'], 'main-outlet');
+    expect(order['kiosk_business_day'], '2026-12-13');
+  });
+
   test('records unsupported cloud command events as rejected instead of blocking feed progress', () async {
     const source = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
     await inbox.receiveCloud(

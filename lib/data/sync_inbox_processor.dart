@@ -113,6 +113,9 @@ class SyncInboxProcessor {
               case 'refund':
                 await _applyRefund(txn, event, decoded);
                 break;
+              case 'kiosk_order_token':
+                await _applyKioskOrderToken(txn, event, decoded);
+                break;
               case 'kot_ticket':
                 await _applyKotStatus(txn, event, decoded);
                 break;
@@ -1099,6 +1102,63 @@ class SyncInboxProcessor {
     });
   }
 
+  Future<void> _applyKioskOrderToken(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final orderId = payload['order_id'];
+    final token = payload['kiosk_token'];
+    final outletId = payload['outlet_id'];
+    final businessDay = payload['business_day'];
+    final updatedAt = payload['updated_at_utc_ms'];
+    final day = businessDay is String ? DateTime.tryParse(businessDay) : null;
+    if (orderId is! String || orderId.isEmpty ||
+        orderId != event['entity_id'] || payload['id'] != orderId ||
+        token is! int || token <= 0 ||
+        outletId is! String || outletId.trim().isEmpty || outletId.length > 100 ||
+        businessDay is! String || day == null ||
+        day.toIso8601String().substring(0, 10) != businessDay ||
+        updatedAt is! int || updatedAt <= 0 ||
+        payload.keys.any((key) => ![
+          'id', 'order_id', 'kiosk_token', 'outlet_id', 'business_day',
+          'updated_at_utc_ms',
+        ].contains(key))) {
+      throw const FormatException('Kiosk order token event is invalid.');
+    }
+    final order = await _orderForSource(
+      txn, orderId, event['source_device_id'] as String,
+      cloudSource: event['source_kind'] == 'cloud',
+    );
+    final existingToken = order['kiosk_token'];
+    if (existingToken != null && existingToken != token) {
+      throw StateError('A kiosk order token cannot be reassigned.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.update('orders', {
+      'kiosk_token': token,
+      'kiosk_outlet_id': outletId.trim(),
+      'kiosk_business_day': businessDay,
+      'source_channel': 'kiosk',
+      'updated_at_utc_ms': now,
+      'synced_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [orderId]);
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'kiosk_order_token_synced',
+      'entity_type': 'order',
+      'entity_id': orderId,
+      'details_json': jsonEncode({
+        'kiosk_token': token,
+        'outlet_id': outletId,
+        'business_day': businessDay,
+        'source_device_id': event['source_device_id'],
+        'source_updated_at_utc_ms': updatedAt,
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
   Future<void> _applyOrderPaymentStatus(
     Transaction txn,
     Map<String, Object?> event,
