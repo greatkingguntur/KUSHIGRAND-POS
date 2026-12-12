@@ -88,6 +88,38 @@ begin
 end;
 $availability$;
 
+create or replace function public.get_kiosk_outlet_availability(
+  p_restaurant_id uuid,
+  p_outlet_id text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $outlet_availability$
+declare
+  v_enabled boolean := true;
+  v_maintenance boolean := false;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if p_restaurant_id is null
+     or nullif(trim(coalesce(p_outlet_id, '')), '') is null
+     or char_length(p_outlet_id) > 100
+     or not public.has_restaurant_role(p_restaurant_id, array['owner','manager']) then
+    raise exception 'Owner or manager access required' using errcode = '42501';
+  end if;
+  select s.is_enabled, s.maintenance_mode
+    into v_enabled, v_maintenance
+    from public.kiosk_outlet_settings s
+   where s.restaurant_id = p_restaurant_id and s.outlet_id = trim(p_outlet_id);
+  return jsonb_build_object(
+    'is_enabled', coalesce(v_enabled, true),
+    'maintenance_mode', coalesce(v_maintenance, false)
+  );
+end;
+$outlet_availability$;
+
 create or replace function public.upsert_kiosk_terminal(
   p_restaurant_id uuid,
   p_outlet_id text,
@@ -388,10 +420,12 @@ $event$;
 revoke all on function public.get_kiosk_customer_order_status(uuid,uuid) from public, anon;
 grant execute on function public.get_kiosk_customer_order_status(uuid,uuid) to authenticated;
 revoke all on function public.set_kiosk_outlet_availability(uuid,text,boolean,boolean) from public, anon;
+revoke all on function public.get_kiosk_outlet_availability(uuid,text) from public, anon;
 revoke all on function public.upsert_kiosk_terminal(uuid,text,text,text,boolean,boolean) from public, anon;
 revoke all on function public.get_kiosk_terminal_status(uuid) from public, anon;
 revoke all on function public.record_kiosk_operational_event(uuid,text,text,text,text,uuid,jsonb) from public, anon;
 grant execute on function public.set_kiosk_outlet_availability(uuid,text,boolean,boolean) to authenticated;
+grant execute on function public.get_kiosk_outlet_availability(uuid,text) to authenticated;
 grant execute on function public.upsert_kiosk_terminal(uuid,text,text,text,boolean,boolean) to authenticated;
 grant execute on function public.get_kiosk_terminal_status(uuid) to authenticated;
 grant execute on function public.record_kiosk_operational_event(uuid,text,text,text,text,uuid,jsonb) to authenticated;
