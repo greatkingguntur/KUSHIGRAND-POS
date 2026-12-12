@@ -154,7 +154,9 @@ class _KioskPageState extends State<KioskPage> {
     final restaurantId = widget.actor.restaurantId;
     final terminalId = _terminalId;
     if (restaurantId == null || terminalId == null ||
-        sb.Supabase.instance.client.auth.currentUser == null) return;
+        sb.Supabase.instance.client.auth.currentUser == null) {
+      return;
+    }
     try {
       await sb.Supabase.instance.client.rpc('upsert_kiosk_terminal', params: {
         'p_restaurant_id': restaurantId,
@@ -556,9 +558,11 @@ class _KioskPageState extends State<KioskPage> {
         ),
       );
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not load kiosk operations: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not load kiosk operations: $error')),
+        );
+      }
     }
   }
 
