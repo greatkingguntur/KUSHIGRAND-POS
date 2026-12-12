@@ -87,7 +87,7 @@ begin
     select coalesce(er.provider,nullif(res.source,''),'unknown') channel,count(*) reservations,
       count(*) filter(where res.status='cancelled') cancelled,
       count(*) filter(where res.status='no_show') no_shows,
-      round(coalesce(sum(res.total_amount) filter(where res.status not in ('cancelled','no_show')),0),2) booked_revenue,
+      round(coalesce(sum(case when res.status not in ('cancelled','no_show') then res.total_amount*res.overlap_nights/nullif(res.check_out_date-res.check_in_date,0) else 0 end),0),2) booked_revenue,
       coalesce(sum(res.overlap_nights*res.rooms_count) filter(where res.status not in ('cancelled','no_show')),0) room_nights
     from res left join public.hotel_external_reservations er
       on er.hotel_id=res.hotel_id and er.reservation_id=res.id
