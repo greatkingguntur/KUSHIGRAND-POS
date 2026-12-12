@@ -556,13 +556,6 @@ a { color:#326fc5 !important; }
   max-height:48px;
   object-fit:contain;
 }
-.shell > .brand .brand-tagline {
-  display:block;
-  color:#718096;
-  font:700 10px/14px Arial,Helvetica,sans-serif;
-  letter-spacing:.45px;
-  text-align:center;
-}
 @media(max-width:420px){
   .shell > .brand { width:190px; margin-bottom:18px; }
   .shell > .brand img { width:190px; }
