@@ -83,7 +83,7 @@ begin
         'available_rooms', (
           select count(*) from public.hotel_rooms r
            where r.hotel_id = v_hotel.id and r.room_type_id = rt.id
-             and r.is_active and r.operational_status = 'available'
+             and r.is_active and r.operational_status in ('available','reserved')
              and r.housekeeping_status in ('clean','inspected')
              and not exists (
                select 1 from public.hotel_reservations b
@@ -184,7 +184,7 @@ begin
 
   select * into v_room from public.hotel_rooms r
    where r.hotel_id=v_hotel.id and r.room_type_id=p_room_type_id
-     and r.is_active and r.operational_status='available'
+     and r.is_active and r.operational_status in ('available','reserved')
      and r.housekeeping_status in ('clean','inspected')
      and not exists (
        select 1 from public.hotel_reservations b
