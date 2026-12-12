@@ -62,3 +62,6 @@ verify_jwt = false
 
 [functions.hotel-channel-webhook]
 verify_jwt = false
+
+[functions.marketplace-webhook]
+verify_jwt = false

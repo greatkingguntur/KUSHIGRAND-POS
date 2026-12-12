@@ -1,0 +1,16 @@
+begin;
+select plan(12);
+select has_table('public','delivery_marketplace_item_mappings','marketplace item mappings exist');
+select has_table('public','delivery_marketplace_webhook_events','marketplace webhook inbox exists');
+select has_table('public','delivery_marketplace_order_links','provider order links exist');
+select has_table('public','delivery_marketplace_status_outbox','status outbox exists');
+select has_column('public','delivery_orders','source','delivery source includes marketplace channels');
+select ok((select count(*)=1 from pg_constraint where conrelid='public.delivery_orders'::regclass and conname='delivery_orders_source_check'), 'delivery source constraint replaced once');
+select has_function('public','import_marketplace_delivery_order',array['uuid','text','text','text','text','text','jsonb','jsonb','integer','integer','integer','text','jsonb']);
+select ok(not has_function_privilege('anon','public.import_marketplace_delivery_order(uuid,text,text,text,text,text,jsonb,jsonb,integer,integer,integer,text,jsonb)','execute'),'anon cannot import marketplace orders');
+select ok(not has_function_privilege('authenticated','public.import_marketplace_delivery_order(uuid,text,text,text,text,text,jsonb,jsonb,integer,integer,integer,text,jsonb)','execute'),'authenticated users cannot spoof provider imports');
+select ok(has_function_privilege('service_role','public.import_marketplace_delivery_order(uuid,text,text,text,text,text,jsonb,jsonb,integer,integer,integer,text,jsonb)','execute'),'service role can import authenticated webhook payloads');
+select has_index('public','delivery_marketplace_order_links','delivery_marketplace_order_provider_uidx','provider order id idempotency');
+select has_index('public','delivery_marketplace_status_outbox','delivery_marketplace_status_provider_uidx','provider status outbox idempotency');
+select * from finish();
+rollback;
