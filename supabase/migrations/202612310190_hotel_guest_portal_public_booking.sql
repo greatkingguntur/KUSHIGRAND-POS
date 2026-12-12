@@ -282,11 +282,193 @@ begin
    where lower(h.public_booking_slug)=lower(trim(p_slug))
      and h.is_active and h.public_booking_enabled limit 1;
   if not found then raise exception 'booking_not_found' using errcode='P0002'; end if;
-  v_cancel_hours := case
-    when coalesce(v_hotel.settings->'guest_portal'->>'free_cancellation_hours','') ~ '^[0-9]{1,3}$'
+  v_cancel_hours := 24;
+  if coalesce(v_hotel.settings->'guest_portal'->>'free_cancellation_hours','') ~ '^[0-9]{1,3}
+  select * into v_res from public.hotel_reservations r
+   where r.hotel_id=v_hotel.id and upper(r.reservation_number)=upper(trim(p_booking_reference))
+     and r.guest_portal_access_hash=encode(extensions.digest(upper(trim(p_access_code)),'sha256'),'hex')
+   for update;
+  if not found then raise exception 'booking_not_found' using errcode='P0002'; end if;
+  select * into v_tariff from public.hotel_tariffs t
+   where t.hotel_id=v_hotel.id and t.id=v_res.tariff_id;
+  if v_res.status <> 'confirmed' or v_tariff.rate_plan='non_refundable'
+     or (v_res.check_in_date + v_hotel.check_in_time) at time zone v_hotel.timezone
+        <= now() + make_interval(hours => v_cancel_hours) then
+    raise exception 'booking_not_cancellable' using errcode='P0001';
+  end if;
+  update public.hotel_reservations set status='cancelled',
+    cancelled_at=now(), cancellation_reason=left(nullif(trim(p_reason),''),500),updated_at=now()
+   where id=v_res.id;
+  return jsonb_build_object('booking_reference',v_res.reservation_number,'status','cancelled');
+end;
+$portal_cancel$;
+
+create or replace function public.hotel_guest_portal_modify(
+  p_slug text, p_booking_reference text, p_access_code text,
+  p_check_in date, p_check_out date
+) returns jsonb
+language plpgsql security definer set search_path=''
+as $portal_modify$
+declare v_res public.hotel_reservations%rowtype; v_hotel public.hotel_properties%rowtype;
+begin
+  if p_check_in is null or p_check_out is null or p_check_out <= p_check_in then
+    raise exception 'invalid_reservation_period' using errcode='22023';
+  end if;
+  select * into v_hotel from public.hotel_properties h
+   where lower(h.public_booking_slug)=lower(trim(p_slug))
+     and h.is_active and h.public_booking_enabled limit 1;
+  if not found then raise exception 'booking_not_found' using errcode='P0002'; end if;
+  if p_check_in < (now() at time zone v_hotel.timezone)::date then
+    raise exception 'invalid_reservation_period' using errcode='22023';
+  end if;
+  select * into v_res from public.hotel_reservations r
+   where r.hotel_id=v_hotel.id and upper(r.reservation_number)=upper(trim(p_booking_reference))
+     and r.guest_portal_access_hash=encode(extensions.digest(upper(trim(p_access_code)),'sha256'),'hex')
+   for update;
+  if not found then raise exception 'booking_not_found' using errcode='P0002'; end if;
+  if v_res.status <> 'confirmed' or v_res.check_in_date <= (now() at time zone v_hotel.timezone)::date then
+    raise exception 'booking_not_modifiable' using errcode='P0001';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(v_res.hotel_id::text || ':' || v_res.room_type_id::text,0)
+  );
+  if exists (
+    select 1 from public.hotel_reservations r
+     where r.hotel_id=v_res.hotel_id and r.room_id=v_res.room_id
+       and r.id<>v_res.id and r.status in ('pending','confirmed','checked_in')
+       and daterange(r.check_in_date,r.check_out_date,'[)')
+           && daterange(p_check_in,p_check_out,'[)')
+  ) then
+    raise exception 'room_already_reserved' using errcode='23P01';
+  end if;
+  update public.hotel_reservations set check_in_date=p_check_in,check_out_date=p_check_out,
+    total_amount=nightly_rate*(p_check_out-p_check_in),updated_at=now()
+   where id=v_res.id;
+  return jsonb_build_object('booking_reference',v_res.reservation_number,
+    'status','confirmed','check_in',p_check_in,'check_out',p_check_out);
+end;
+$portal_modify$;
+
+revoke all on function public.hotel_guest_portal_catalogue(text,date,date,integer,uuid) from public,authenticated;
+revoke all on function public.hotel_guest_portal_book(text,uuid,date,date,integer,integer,text,text,text,text,uuid) from public,authenticated;
+revoke all on function public.hotel_guest_portal_lookup(text,text,text) from public,authenticated;
+revoke all on function public.hotel_guest_portal_cancel(text,text,text,text) from public,authenticated;
+revoke all on function public.hotel_guest_portal_modify(text,text,text,date,date) from public,authenticated;
+grant execute on function public.hotel_guest_portal_catalogue(text,date,date,integer,uuid) to anon;
+grant execute on function public.hotel_guest_portal_book(text,uuid,date,date,integer,integer,text,text,text,text,uuid) to anon;
+grant execute on function public.hotel_guest_portal_lookup(text,text,text) to anon;
+grant execute on function public.hotel_guest_portal_cancel(text,text,text,text) to anon;
+grant execute on function public.hotel_guest_portal_modify(text,text,text,date,date) to anon;
+
+commit;
+
       then least((v_hotel.settings->'guest_portal'->>'free_cancellation_hours')::integer,720)
-    else 24
-  end;
+    else 24 end;
+  select * into v_res from public.hotel_reservations r
+   where r.hotel_id=v_hotel.id and upper(r.reservation_number)=upper(trim(p_booking_reference))
+     and r.guest_portal_access_hash=encode(extensions.digest(upper(trim(p_access_code)),'sha256'),'hex')
+   limit 1;
+  if not found then raise exception 'booking_not_found' using errcode='P0002'; end if;
+  return jsonb_build_object('booking_reference',v_res.reservation_number,'status',v_res.status,
+    'check_in',v_res.check_in_date,'check_out',v_res.check_out_date,
+    'adults',v_res.adults,'children',v_res.children,'total_amount',v_res.total_amount,
+    'cancellation_reason',v_res.cancellation_reason);
+end;
+$portal_lookup$;
+
+create or replace function public.hotel_guest_portal_cancel(
+  p_slug text, p_booking_reference text, p_access_code text, p_reason text default null
+) returns jsonb
+language plpgsql security definer set search_path=''
+as $portal_cancel$
+declare
+  v_res public.hotel_reservations%rowtype;
+  v_hotel public.hotel_properties%rowtype;
+  v_tariff public.hotel_tariffs%rowtype;
+  v_cancel_hours integer := 24;
+begin
+  select * into v_hotel from public.hotel_properties h
+   where lower(h.public_booking_slug)=lower(trim(p_slug))
+     and h.is_active and h.public_booking_enabled limit 1;
+  if not found then raise exception 'booking_not_found' using errcode='P0002'; end if;
+  select * into v_res from public.hotel_reservations r
+   where r.hotel_id=v_hotel.id and upper(r.reservation_number)=upper(trim(p_booking_reference))
+     and r.guest_portal_access_hash=encode(extensions.digest(upper(trim(p_access_code)),'sha256'),'hex')
+   for update;
+  if not found then raise exception 'booking_not_found' using errcode='P0002'; end if;
+  select * into v_tariff from public.hotel_tariffs t
+   where t.hotel_id=v_hotel.id and t.id=v_res.tariff_id;
+  if v_res.status <> 'confirmed' or v_tariff.rate_plan='non_refundable'
+     or v_res.check_in_date::timestamp + v_hotel.check_in_time
+        <= now() + make_interval(hours => v_cancel_hours) then
+    raise exception 'booking_not_cancellable' using errcode='P0001';
+  end if;
+  update public.hotel_reservations set status='cancelled',
+    cancelled_at=now(), cancellation_reason=left(nullif(trim(p_reason),''),500),updated_at=now()
+   where id=v_res.id;
+  return jsonb_build_object('booking_reference',v_res.reservation_number,'status','cancelled');
+end;
+$portal_cancel$;
+
+create or replace function public.hotel_guest_portal_modify(
+  p_slug text, p_booking_reference text, p_access_code text,
+  p_check_in date, p_check_out date
+) returns jsonb
+language plpgsql security definer set search_path=''
+as $portal_modify$
+declare v_res public.hotel_reservations%rowtype; v_hotel public.hotel_properties%rowtype;
+begin
+  if p_check_in is null or p_check_out is null or p_check_in < current_date
+     or p_check_out <= p_check_in then
+    raise exception 'invalid_reservation_period' using errcode='22023';
+  end if;
+  select * into v_hotel from public.hotel_properties h
+   where lower(h.public_booking_slug)=lower(trim(p_slug))
+     and h.is_active and h.public_booking_enabled limit 1;
+  if not found then raise exception 'booking_not_found' using errcode='P0002'; end if;
+  select * into v_res from public.hotel_reservations r
+   where r.hotel_id=v_hotel.id and upper(r.reservation_number)=upper(trim(p_booking_reference))
+     and r.guest_portal_access_hash=encode(extensions.digest(upper(trim(p_access_code)),'sha256'),'hex')
+   for update;
+  if not found then raise exception 'booking_not_found' using errcode='P0002'; end if;
+  if v_res.status <> 'confirmed' or v_res.check_in_date <= current_date then
+    raise exception 'booking_not_modifiable' using errcode='P0001';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(v_res.hotel_id::text || ':' || v_res.room_type_id::text,0)
+  );
+  if exists (
+    select 1 from public.hotel_reservations r
+     where r.hotel_id=v_res.hotel_id and r.room_id=v_res.room_id
+       and r.id<>v_res.id and r.status in ('pending','confirmed','checked_in')
+       and daterange(r.check_in_date,r.check_out_date,'[)')
+           && daterange(p_check_in,p_check_out,'[)')
+  ) then
+    raise exception 'room_already_reserved' using errcode='23P01';
+  end if;
+  update public.hotel_reservations set check_in_date=p_check_in,check_out_date=p_check_out,
+    total_amount=nightly_rate*(p_check_out-p_check_in),updated_at=now()
+   where id=v_res.id;
+  return jsonb_build_object('booking_reference',v_res.reservation_number,
+    'status','confirmed','check_in',p_check_in,'check_out',p_check_out);
+end;
+$portal_modify$;
+
+revoke all on function public.hotel_guest_portal_catalogue(text,date,date,integer,uuid) from public,authenticated;
+revoke all on function public.hotel_guest_portal_book(text,uuid,date,date,integer,integer,text,text,text,text,uuid) from public,authenticated;
+revoke all on function public.hotel_guest_portal_lookup(text,text,text) from public,authenticated;
+revoke all on function public.hotel_guest_portal_cancel(text,text,text,text) from public,authenticated;
+revoke all on function public.hotel_guest_portal_modify(text,text,text,date,date) from public,authenticated;
+grant execute on function public.hotel_guest_portal_catalogue(text,date,date,integer,uuid) to anon;
+grant execute on function public.hotel_guest_portal_book(text,uuid,date,date,integer,integer,text,text,text,text,uuid) to anon;
+grant execute on function public.hotel_guest_portal_lookup(text,text,text) to anon;
+grant execute on function public.hotel_guest_portal_cancel(text,text,text,text) to anon;
+grant execute on function public.hotel_guest_portal_modify(text,text,text,date,date) to anon;
+
+commit;
+ then
+    v_cancel_hours := least((v_hotel.settings->'guest_portal'->>'free_cancellation_hours')::integer,720);
+  end if;
   select * into v_res from public.hotel_reservations r
    where r.hotel_id=v_hotel.id and upper(r.reservation_number)=upper(trim(p_booking_reference))
      and r.guest_portal_access_hash=encode(extensions.digest(upper(trim(p_access_code)),'sha256'),'hex')
