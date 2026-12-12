@@ -78,6 +78,7 @@ Deno.serve(async req=>{
     admin.from("integration_engine_connections").update({connection_status:"paused",paused_at:now,updated_at:now}).eq("id",registry.id).eq("tenant_id",restaurantId)
    ]);
    if(a||b)throw a||b;
+   await admin.from("integration_engine_activity_logs").insert({tenant_kind:"restaurant",tenant_id:restaurantId,connection_ref:registry.id,event_type:"connection_paused",status:"success",message:"Provider dispatch paused by an authorized owner or manager.",actor_user_id:auth.user.id});
   }else if(action==="reconnect"){
    const now=new Date().toISOString();
    const [{error:a},{error:b}]=await Promise.all([
@@ -85,6 +86,8 @@ Deno.serve(async req=>{
     admin.from("integration_engine_connections").update({connection_status:"pending",paused_at:null,last_error:null,updated_at:now}).eq("id",registry.id).eq("tenant_id",restaurantId)
    ]);
    if(a||b)throw a||b;
+   await admin.from("integration_engine_circuit_breakers").upsert({connection_ref:registry.id,state:"closed",failure_count:0,opened_at:null,next_probe_at:null,last_failure:null,updated_at:now},{onConflict:"connection_ref"});
+   await admin.from("integration_engine_activity_logs").insert({tenant_kind:"restaurant",tenant_id:restaurantId,connection_ref:registry.id,event_type:"reconnect_requested",status:"pending",message:"Reconnect requested; live provider activation remains gated.",actor_user_id:auth.user.id});
   }else if(action==="manual_sync"){
    if(connection.connection_status!=="active")return json({error:"connection_must_be_active_before_manual_sync"},409);
    if(connection.provider_key!=="funtastik_direct"&&!connection.live_enabled)return json({error:"provider_authorization_and_sandbox_certification_required"},409);
@@ -94,6 +97,7 @@ Deno.serve(async req=>{
     payload:{requested_by:auth.user.id,requested_at:new Date().toISOString()}
    });
    if(error)throw error;
+   await admin.from("integration_engine_activity_logs").insert({tenant_kind:"restaurant",tenant_id:restaurantId,connection_ref:registry.id,event_type:"manual_sync_requested",status:"pending",message:"Manual sync request queued in the shared provider outbox.",actor_user_id:auth.user.id});
   }else if(action!=="health")return json({error:"unsupported_action"},400);
   const [{data:latest},{data:logs}]=await Promise.all([
    admin.from("integration_engine_connections").select("id,provider_key,connection_status,last_success_at,last_error,updated_at").eq("id",registry.id).maybeSingle(),
