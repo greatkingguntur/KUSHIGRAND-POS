@@ -167,3 +167,32 @@ create trigger hotel_channel_engine_registry_sync after insert or update of stat
 drop trigger if exists delivery_partner_engine_registry_sync on public.delivery_partner_connections;
 create trigger delivery_partner_engine_registry_sync after insert or update of connection_status,provider_key,adapter_version on public.delivery_partner_connections
  for each row execute function public.integration_engine_sync_connection_registry();
+
+-- Reuse the existing HCM encrypted credential store by mirroring ciphertext into the common vault.
+insert into public.integration_engine_credentials(tenant_kind,tenant_id,connection_ref,ciphertext,nonce,key_version,updated_at)
+select 'hotel',h.hotel_id,e.id,c.ciphertext,c.nonce,c.key_version,c.updated_at
+from public.integration_credentials c
+join public.hotel_channel_connections h on h.id=c.connection_id and h.hotel_id=c.hotel_id
+join public.integration_engine_connections e on e.connection_kind='hotel_channel' and e.connection_id=h.id
+on conflict(connection_ref) do update set ciphertext=excluded.ciphertext,nonce=excluded.nonce,key_version=excluded.key_version,updated_at=excluded.updated_at;
+
+create or replace function public.integration_engine_mirror_hotel_credentials()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare e public.integration_engine_connections%rowtype;
+begin
+ select * into e from public.integration_engine_connections
+  where connection_kind='hotel_channel' and connection_id=new.connection_id and tenant_kind='hotel' and tenant_id=new.hotel_id;
+ if found then
+  insert into public.integration_engine_credentials(tenant_kind,tenant_id,connection_ref,ciphertext,nonce,key_version,updated_at)
+  values('hotel',new.hotel_id,e.id,new.ciphertext,new.nonce,new.key_version,new.updated_at)
+  on conflict(connection_ref) do update set ciphertext=excluded.ciphertext,nonce=excluded.nonce,key_version=excluded.key_version,updated_at=excluded.updated_at;
+ end if;
+ return new;
+end; $$;
+drop trigger if exists hotel_credentials_shared_engine_mirror on public.integration_credentials;
+create trigger hotel_credentials_shared_engine_mirror after insert or update on public.integration_credentials
+ for each row execute function public.integration_engine_mirror_hotel_credentials();
+
+alter table public.delivery_partner_connections drop constraint if exists delivery_partner_connections_provider_key_check;
+alter table public.delivery_partner_connections add constraint delivery_partner_connections_provider_key_check
+ check(provider_key in ('swiggy','zomato','funtastik_direct','other'));
