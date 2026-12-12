@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../..");
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../../..");
 
 test("HCM-PR4 defines all three providers and required partner credential gates",async()=>{
  const adapter=await readFile(path.join(root,"supabase/functions/hotel-channel-manager/provider-adapters.ts"),"utf8");
