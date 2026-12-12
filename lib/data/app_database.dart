@@ -270,6 +270,12 @@ class AppDatabase {
     if (settingNames.isNotEmpty && !settingNames.contains('token_reset_minute')) {
       await db.execute('ALTER TABLE kiosk_settings ADD COLUMN token_reset_minute INTEGER NOT NULL DEFAULT 0');
     }
+    await db.execute('''CREATE TABLE IF NOT EXISTS kiosk_checkout_attempts (
+      id TEXT PRIMARY KEY CHECK (id = 'active'),
+      payload_json TEXT NOT NULL,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )''');
     await db.execute('''CREATE TABLE IF NOT EXISTS kiosk_token_sequences (
       outlet_id TEXT NOT NULL,
       business_day TEXT NOT NULL,
