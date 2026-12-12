@@ -392,6 +392,11 @@ class ThermalPrintService {
     bytes.addAll(generator.hr());
     bytes.addAll(generator.text('Order: ${ticket['order_number'] ?? '-'}',
         styles: const PosStyles(bold: true)));
+    if (ticket['source_channel'] == 'kiosk' && ticket['kiosk_token'] != null) {
+      bytes.addAll(generator.text('CUSTOMER TOKEN: ${ticket['kiosk_token']}',
+          styles: const PosStyles(bold: true, align: PosAlign.center,
+              height: PosTextSize.size2, width: PosTextSize.size2)));
+    }
     bytes.addAll(generator.text(
         'Time: ${created.day.toString().padLeft(2, '0')}/'
         '${created.month.toString().padLeft(2, '0')}/${created.year} '
