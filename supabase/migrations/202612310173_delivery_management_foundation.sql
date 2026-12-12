@@ -200,9 +200,9 @@ begin
   if auth.uid() is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager','server','cashier']) then
     raise exception 'delivery_access_denied' using errcode='42501';
   end if;
-  if p_source not in ('direct','qr','manual') then raise exception 'invalid_delivery_source' using errcode='22023'; end if;
+  if p_source is null or p_source not in ('direct','qr','manual') then raise exception 'invalid_delivery_source' using errcode='22023'; end if;
   if nullif(trim(coalesce(p_customer_name,'')),'') is null or nullif(trim(coalesce(p_customer_phone,'')),'') is null
-     or jsonb_typeof(p_delivery_address)<>'object' or jsonb_typeof(p_items)<>'array'
+     or p_delivery_address is null or jsonb_typeof(p_delivery_address)<>'object'\n     or p_items is null or jsonb_typeof(p_items)<>'array'
      or coalesce(p_subtotal_paise,-1)<0 or coalesce(p_tax_paise,-1)<0 or coalesce(p_discount_paise,-1)<0
      or p_discount_paise>p_subtotal_paise then
     raise exception 'invalid_delivery_order' using errcode='22023';
