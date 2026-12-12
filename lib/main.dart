@@ -723,7 +723,7 @@ class _PosShellState extends State<PosShell> {
         ],
       );
     }
-    if (posAppMode == 'kiosk') return KioskPage(actor: widget.session);
+    if (posAppMode == 'kiosk') return KioskPage(actor: widget.session, dedicatedMode: true);
     if (posAppMode == 'kitchen') {
       return _buildRestrictedTerminalShell(
         context,
