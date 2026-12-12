@@ -152,7 +152,10 @@ begin
  if new.status is not distinct from old.status
   or current_setting('app.delivery_provider_event',true)='on' then return new; end if;
  for v_link in select l.* from public.delivery_marketplace_order_links l
+  join public.delivery_partner_connections c on c.id=l.connection_id and c.restaurant_id=l.restaurant_id
   where l.restaurant_id=new.restaurant_id and l.delivery_order_id=new.id
+   and c.connection_status='active' and c.live_enabled
+   and coalesce((c.capabilities->>'status_outbound')::boolean,false)
  loop
   v_status:=case new.status when 'confirmed' then 'accepted' when 'cancelled' then 'cancelled'
    when 'preparing' then 'preparing' when 'ready' then 'ready' when 'picked_up' then 'picked_up'
