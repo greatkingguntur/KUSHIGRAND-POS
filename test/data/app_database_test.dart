@@ -56,6 +56,7 @@ void main() {
       'sync_queue',
       'cloud_sync_cursors',
       'kiosk_settings',
+      'kiosk_checkout_attempts',
       'kiosk_token_sequences',
       'audit_logs',
     ]));
