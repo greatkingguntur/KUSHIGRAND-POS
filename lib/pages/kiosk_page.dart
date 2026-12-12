@@ -251,6 +251,10 @@ class _KioskPageState extends State<KioskPage> {
         ),
       ),
     );
+    if (!mounted) {
+      label.dispose(); outlet.dispose(); resetTime.dispose();
+      return;
+    }
     if (saved == true) {
       final resetParts = resetTime.text.trim().split(':');
       final resetHour = resetParts.length == 2 ? int.tryParse(resetParts[0]) : null;
@@ -423,7 +427,7 @@ class _KioskPageState extends State<KioskPage> {
                   currentPayment = latest?['payment_status'] as String? ?? currentPayment;
                 });
               },
-              icon: const Icon(Icons.refresh), child: const Text('Refresh order status'),
+              icon: const Icon(Icons.refresh), label: const Text('Refresh order status'),
             ),
           ]),
           actions: [
