@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const migration = await readFile(new URL("../../supabase/migrations/202612310182_shared_integration_engine_delivery.sql", import.meta.url), "utf8");
-const adapter = await readFile(new URL("../../supabase/functions/_shared/integration-engine/provider-adapters.ts", import.meta.url), "utf8");
-const marketplaceWebhook = await readFile(new URL("../../supabase/functions/marketplace-webhook/index.ts", import.meta.url), "utf8");
-const hotelWebhook = await readFile(new URL("../../supabase/functions/hotel-channel-webhook/index.ts", import.meta.url), "utf8");
-const admin = await readFile(new URL("../../supabase/functions/integration-engine-admin/index.ts", import.meta.url), "utf8");
+const migration = await readFile(new URL("../../../supabase/migrations/202612310182_shared_integration_engine_delivery.sql", import.meta.url), "utf8");
+const adapter = await readFile(new URL("../../../supabase/functions/_shared/integration-engine/provider-adapters.ts", import.meta.url), "utf8");
+const marketplaceWebhook = await readFile(new URL("../../../supabase/functions/marketplace-webhook/index.ts", import.meta.url), "utf8");
+const hotelWebhook = await readFile(new URL("../../../supabase/functions/hotel-channel-webhook/index.ts", import.meta.url), "utf8");
+const admin = await readFile(new URL("../../../supabase/functions/integration-engine-admin/index.ts", import.meta.url), "utf8");
 
 test("one shared tenant-aware integration registry and encrypted credential vault", () => {
   assert.match(migration, /integration_engine_connections/);
