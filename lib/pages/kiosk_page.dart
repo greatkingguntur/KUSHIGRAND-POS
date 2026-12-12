@@ -98,6 +98,22 @@ class _KioskPageState extends State<KioskPage> {
     super.dispose();
   }
 
+  Future<Map<String, Object?>?> _loadCustomerOrderStatus(String orderId) async {
+    final restaurantId = widget.actor.restaurantId;
+    if (restaurantId != null && sb.Supabase.instance.client.auth.currentUser != null) {
+      try {
+        final response = await sb.Supabase.instance.client.rpc(
+          'get_kiosk_customer_order_status',
+          params: {'p_restaurant_id': restaurantId, 'p_order_id': orderId},
+        );
+        if (response is Map) return Map<String, Object?>.from(response);
+      } catch (_) {
+        // A just-submitted order may not have reached the cloud change feed yet.
+      }
+    }
+    return _orders.getKioskOrderStatus(actor: widget.actor, orderId: orderId);
+  }
+
   Future<void> _sendKioskHeartbeat() async {
     final restaurantId = widget.actor.restaurantId;
     final terminalId = _terminalId;
@@ -593,7 +609,7 @@ class _KioskPageState extends State<KioskPage> {
         paymentPreference: _paymentChoice,
         authoritativeToken: (allocated['token'] as num).toInt(), businessDayOverride: businessDay,
       );
-      final status = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
+      final status = await _loadCustomerOrderStatus(created.id);
       final submittedOrderType = _orderType;
       final submittedTableRows = _availableTables.where((t) => t['id'] == _tableId).toList();
       final submittedTableName = _orderType == 'dine_in' && submittedTableRows.isNotEmpty
@@ -621,7 +637,7 @@ class _KioskPageState extends State<KioskPage> {
                 return;
               }
               try {
-                final latest = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
+                final latest = await _loadCustomerOrderStatus(created.id);
                 if (!dialogContext.mounted || latest == null) return;
                 refreshStatus(() {
                   currentStatus = latest['status'] as String? ?? currentStatus;
