@@ -267,21 +267,21 @@ revoke all on function public.integration_engine_enqueue_delivery_status() from 
 -- Hotel inventory availability changes use the same outbox transport and worker claims.
 create or replace function public.integration_engine_enqueue_hotel_availability()
 returns trigger language plpgsql security definer set search_path='' as $$
-declare d date; m record;
+declare d date; v_mapping record;
 begin
  if tg_op='UPDATE' then
   for d in select generate_series(old.check_in_date,old.check_out_date-1,interval '1 day')::date loop
-   for m in
-    select distinct e.id as connection_ref,e.tenant_id,m.room_type_id
-     from public.hotel_channel_room_mappings m
+   for v_mapping in
+    select distinct e.id as connection_ref,e.tenant_id,hm.room_type_id
+     from public.hotel_channel_room_mappings hm
      join public.integration_engine_connections e
-      on e.connection_kind='hotel_channel' and e.connection_id=m.connection_id
-       and e.tenant_kind='hotel' and e.tenant_id=m.hotel_id
-     where m.hotel_id=old.hotel_id and m.room_type_id=old.room_type_id
+      on e.connection_kind='hotel_channel' and e.connection_id=hm.connection_id
+       and e.tenant_kind='hotel' and e.tenant_id=hm.hotel_id
+     where hm.hotel_id=old.hotel_id and hm.room_type_id=old.room_type_id
    loop
     insert into public.integration_engine_outbox(tenant_kind,tenant_id,connection_ref,aggregate_type,aggregate_id,event_key,event_type,event_version,payload)
-    values('hotel',m.tenant_id,m.connection_ref,'hotel_room_type_availability',m.room_type_id,
-     'availability:'||d::text,'hotel.availability_changed',1,jsonb_build_object('room_type_id',m.room_type_id,'stay_date',d,'reason','reservation_changed'))
+    values('hotel',m.tenant_id,m.connection_ref,'hotel_room_type_availability',hm.room_type_id,
+     'availability:'||d::text,'hotel.availability_changed',1,jsonb_build_object('room_type_id',hm.room_type_id,'stay_date',d,'reason','reservation_changed'))
     on conflict(connection_ref,aggregate_type,aggregate_id,event_key) do update
      set status='queued',attempts=0,next_attempt_at=now(),last_error=null,sent_at=null,payload=excluded.payload;
    end loop;
@@ -289,17 +289,17 @@ begin
  end if;
  if new.status in ('pending','confirmed','checked_in') then
   for d in select generate_series(new.check_in_date,new.check_out_date-1,interval '1 day')::date loop
-   for m in
-    select distinct e.id as connection_ref,e.tenant_id,m.room_type_id
-     from public.hotel_channel_room_mappings m
+   for v_mapping in
+    select distinct e.id as connection_ref,e.tenant_id,hm.room_type_id
+     from public.hotel_channel_room_mappings hm
      join public.integration_engine_connections e
-      on e.connection_kind='hotel_channel' and e.connection_id=m.connection_id
-       and e.tenant_kind='hotel' and e.tenant_id=m.hotel_id
-     where m.hotel_id=new.hotel_id and m.room_type_id=new.room_type_id
+      on e.connection_kind='hotel_channel' and e.connection_id=hm.connection_id
+       and e.tenant_kind='hotel' and e.tenant_id=hm.hotel_id
+     where hm.hotel_id=new.hotel_id and hm.room_type_id=new.room_type_id
    loop
     insert into public.integration_engine_outbox(tenant_kind,tenant_id,connection_ref,aggregate_type,aggregate_id,event_key,event_type,event_version,payload)
-    values('hotel',m.tenant_id,m.connection_ref,'hotel_room_type_availability',m.room_type_id,
-     'availability:'||d::text,'hotel.availability_changed',1,jsonb_build_object('room_type_id',m.room_type_id,'stay_date',d,'reason','reservation_changed'))
+    values('hotel',m.tenant_id,m.connection_ref,'hotel_room_type_availability',hm.room_type_id,
+     'availability:'||d::text,'hotel.availability_changed',1,jsonb_build_object('room_type_id',hm.room_type_id,'stay_date',d,'reason','reservation_changed'))
     on conflict(connection_ref,aggregate_type,aggregate_id,event_key) do update
      set status='queued',attempts=0,next_attempt_at=now(),last_error=null,sent_at=null,payload=excluded.payload;
    end loop;
