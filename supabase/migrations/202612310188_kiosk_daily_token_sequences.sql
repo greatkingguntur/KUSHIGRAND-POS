@@ -80,5 +80,121 @@ $$;
 revoke all on function public.allocate_kiosk_order_token(uuid,text,date,uuid) from public, anon;
 grant execute on function public.allocate_kiosk_order_token(uuid,text,date,uuid) to authenticated;
 
+
+-- Re-price the kiosk cart against the tenant's live cloud catalogue before
+-- local order creation. Client-supplied prices are never accepted.
+create or replace function public.validate_kiosk_order_prices(
+  p_restaurant_id uuid,
+  p_items jsonb
+) returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_line jsonb;
+  v_item public.menu_items%rowtype;
+  v_quantity integer;
+  v_option_ids uuid[];
+  v_option_total bigint;
+  v_line_total bigint;
+  v_subtotal bigint := 0;
+  v_group record;
+  v_selected_count integer;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if p_restaurant_id is null
+     or not public.has_restaurant_role(p_restaurant_id, array['owner','manager']) then
+    raise exception 'Active owner or manager access required' using errcode = '42501';
+  end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array'
+     or jsonb_array_length(p_items) not between 1 and 100 then
+    raise exception 'Select between 1 and 100 order lines' using errcode = '22023';
+  end if;
+
+  for v_line in select value from jsonb_array_elements(p_items) loop
+    if jsonb_typeof(v_line) <> 'object'
+       or coalesce(v_line->>'menu_item_id','') !~* '^[0-9a-f-]{32,36}
+notify pgrst, 'reload schema';
+ then
+      raise exception 'Invalid kiosk menu item' using errcode = '22023';
+    end if;
+    v_quantity := nullif(v_line->>'quantity_milli','')::integer;
+    if v_quantity is null or v_quantity not between 1 and 100000 then
+      raise exception 'Invalid kiosk item quantity' using errcode = '22023';
+    end if;
+
+    select * into v_item
+      from public.menu_items
+     where id = (v_line->>'menu_item_id')::uuid
+       and restaurant_id = p_restaurant_id
+       and is_available = true
+       and coalesce(needs_review,false) = false;
+    if not found then
+      raise exception 'A selected menu item is unavailable or needs review' using errcode = '55000';
+    end if;
+
+    if coalesce(v_line->'option_ids','[]'::jsonb) is null
+       or jsonb_typeof(coalesce(v_line->'option_ids','[]'::jsonb)) <> 'array' then
+      raise exception 'Invalid kiosk customizations' using errcode = '22023';
+    end if;
+    select coalesce(array_agg(value::uuid), array[]::uuid[])
+      into v_option_ids
+      from jsonb_array_elements_text(coalesce(v_line->'option_ids','[]'::jsonb));
+    if cardinality(v_option_ids) <> (select count(distinct x) from unnest(v_option_ids) x) then
+      raise exception 'A customization cannot be selected more than once' using errcode = '22023';
+    end if;
+
+    select coalesce(sum(o.price_delta_paise),0) into v_option_total
+      from public.menu_item_options o
+     where o.restaurant_id = p_restaurant_id
+       and o.menu_item_id = v_item.id
+       and o.is_active = true
+       and o.id = any(v_option_ids);
+    if cardinality(v_option_ids) <> (
+      select count(*) from public.menu_item_options o
+       where o.restaurant_id = p_restaurant_id
+         and o.menu_item_id = v_item.id
+         and o.is_active = true
+         and o.id = any(v_option_ids)
+    ) then
+      raise exception 'A selected customization is no longer available' using errcode = '55000';
+    end if;
+
+    for v_group in
+      select g.id, g.min_selections, g.max_selections, g.name
+        from public.menu_option_groups g
+       where g.restaurant_id = p_restaurant_id
+         and g.menu_item_id = v_item.id
+         and g.is_active = true
+    loop
+      select count(*) into v_selected_count
+        from public.menu_item_options o
+       where o.restaurant_id = p_restaurant_id
+         and o.menu_item_id = v_item.id
+         and o.option_group_id = v_group.id
+         and o.is_active = true
+         and o.id = any(v_option_ids);
+      if v_selected_count < v_group.min_selections
+         or v_selected_count > v_group.max_selections then
+        raise exception 'Customization selection is invalid for %', v_group.name using errcode = '22023';
+      end if;
+    end loop;
+
+    v_line_total := round((v_item.price_paise::numeric + v_option_total) * v_quantity / 1000);
+    v_subtotal := v_subtotal + v_line_total;
+    if v_subtotal > 2147483647 then
+      raise exception 'Kiosk order subtotal exceeds the supported limit' using errcode = '22003';
+    end if;
+  end loop;
+  return v_subtotal;
+end;
+$;
+
+revoke all on function public.validate_kiosk_order_prices(uuid,jsonb) from public, anon;
+grant execute on function public.validate_kiosk_order_prices(uuid,jsonb) to authenticated;
+
 commit;
 notify pgrst, 'reload schema';
