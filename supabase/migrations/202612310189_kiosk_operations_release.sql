@@ -399,6 +399,9 @@ language plpgsql
 security definer
 set search_path = ''
 as $event$
+declare
+  v_inserted integer := 0;
+  v_sales_paise bigint := 0;
 begin
   if auth.uid() is null then
     raise exception 'Authentication required' using errcode = '28000';
