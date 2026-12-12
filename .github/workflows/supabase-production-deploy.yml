@@ -14,7 +14,7 @@ on:
         type: boolean
         default: false
       deploy_payment_functions:
-        description: "Deploy Razorpay subscription checkout and webhook functions (requires Razorpay secrets below)"
+        description: "Deploy Razorpay subscription and Funtastik Direct checkout/webhook functions (requires Razorpay secrets below)"
         required: true
         type: boolean
         default: false
@@ -39,6 +39,7 @@ jobs:
       RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
       RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
       RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET }}
+      RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
       INTEGRATION_CREDENTIALS_ENCRYPTION_KEY: ${{ secrets.INTEGRATION_CREDENTIALS_ENCRYPTION_KEY }}
 
     steps:
@@ -58,6 +59,7 @@ jobs:
             test -n "$RAZORPAY_KEY_ID" || { echo "::error::Missing repository secret RAZORPAY_KEY_ID"; exit 1; }
             test -n "$RAZORPAY_KEY_SECRET" || { echo "::error::Missing repository secret RAZORPAY_KEY_SECRET"; exit 1; }
             test -n "$RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET" || { echo "::error::Missing repository secret RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET"; exit 1; }
+            test -n "$RAZORPAY_WEBHOOK_SECRET" || { echo "::error::Missing repository secret RAZORPAY_WEBHOOK_SECRET for Funtastik Direct"; exit 1; }
             [[ "$RAZORPAY_KEY_ID" == rzp_test_* || "$RAZORPAY_KEY_ID" == rzp_live_* ]] || { echo "::error::RAZORPAY_KEY_ID must be a Razorpay test or live key"; exit 1; }
           fi
 
@@ -127,7 +129,10 @@ jobs:
             "RAZORPAY_KEY_ID=$RAZORPAY_KEY_ID" \
             "RAZORPAY_KEY_SECRET=$RAZORPAY_KEY_SECRET" \
             "RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET=$RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET" \
+            "RAZORPAY_WEBHOOK_SECRET=$RAZORPAY_WEBHOOK_SECRET" \
             --project-ref "$SUPABASE_PROJECT_REF" \
             --yes
           supabase functions deploy razorpay-subscriptions --project-ref "$SUPABASE_PROJECT_REF" --yes
           supabase functions deploy razorpay-subscription-webhook --project-ref "$SUPABASE_PROJECT_REF" --yes
+          # Razorpay sends unsigned-JWT webhook requests; the function verifies the raw-body HMAC itself.
+          supabase functions deploy direct-order-payments --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
