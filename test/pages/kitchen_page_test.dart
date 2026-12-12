@@ -26,6 +26,7 @@ class _FakeKitchenRepository extends OrderRepository {
     required AuthSession actor,
     bool activeOnly = true,
     String? stationId,
+    bool kioskOnly = false,
   }) async {
     ticketReadCount++;
     await ticketReadGate?.future;
@@ -57,6 +58,8 @@ Map<String, Object?> _ticket(String id, String orderNumber) => {
       'kot_status': 'queued',
       'order_number': orderNumber,
       'order_type': 'takeaway',
+      'source_channel': 'kiosk',
+      'kiosk_token': 17,
       'table_name': null,
       'order_notes': null,
       'fired_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
