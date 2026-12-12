@@ -21,8 +21,8 @@ select ok(has_function_privilege('authenticated','public.hotel_review_guest_chec
 select ok(not has_table_privilege('anon','public.hotel_guest_checkin_submissions','SELECT')
  and not has_table_privilege('anon','public.hotel_guest_portal_room_service_requests','SELECT'),
  'anonymous guests cannot read check-in submissions or idempotency records');
-select ok(exists(select 1 from pg_indexes where schemaname='public'
- and indexname='hotel_guest_portal_room_service_requests_hotel_id_request_id_key'),
+select ok(exists(select 1 from pg_constraint where conrelid='public.hotel_guest_portal_room_service_requests'::regclass
+ and contype='u' and pg_get_constraintdef(oid)='UNIQUE (hotel_id, request_id)'),
  'room-service request idempotency is enforced per hotel');
 select ok(exists(select 1 from storage.buckets where id='hotel-guest-identity' and public=false),
  'identity documents remain in private storage');
