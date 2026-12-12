@@ -45,3 +45,5 @@ jobs:
 # CI refresh for kiosk merge verification; no executable workflow behavior changed.
 
 # Kiosk PR3 main-branch verification refresh; existing workflow behavior is unchanged.
+
+# Re-run PR3 auth/public-pages validation against the latest kiosk operations commit.
