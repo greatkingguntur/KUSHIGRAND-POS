@@ -74,7 +74,7 @@ create table if not exists public.delivery_marketplace_order_links (
  last_provider_update_at timestamptz,
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now(),
- unique(connection_id,provider_order_id),
+ constraint delivery_marketplace_order_provider_uidx unique(connection_id,provider_order_id),
  unique(restaurant_id,delivery_order_id),
  foreign key(restaurant_id,connection_id) references public.delivery_partner_connections(restaurant_id,id) on delete cascade,
  foreign key(restaurant_id,delivery_order_id) references public.delivery_orders(restaurant_id,id) on delete cascade
@@ -96,7 +96,7 @@ create table if not exists public.delivery_marketplace_status_outbox (
  last_error text,
  created_at timestamptz not null default now(),
  sent_at timestamptz,
- unique(connection_id,provider_order_id,event_key),
+ constraint delivery_marketplace_status_provider_uidx unique(connection_id,provider_order_id,event_key),
  foreign key(restaurant_id,connection_id) references public.delivery_partner_connections(restaurant_id,id) on delete cascade,
  foreign key(restaurant_id,delivery_order_id) references public.delivery_orders(restaurant_id,id) on delete cascade
 );
