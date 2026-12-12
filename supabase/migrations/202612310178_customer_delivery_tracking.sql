@@ -99,7 +99,7 @@ begin
  select coalesce(jsonb_agg(jsonb_build_object(
   'status',coalesce(to_status,event_type),'label',replace(coalesce(to_status,event_type),'_',' '),
   'at',created_at,'note',case when event_type in ('ready_for_pickup','rider_assigned','delivery_picked_up','delivery_delivered') then notes else null end
- ) order by created_at),'[]'::jsonb) into v_events
+ ) order by occurred_at),'[]'::jsonb) into v_events
  from public.delivery_tracking_events
  where restaurant_id=v_order.restaurant_id and delivery_order_id=v_order.id;
  if v_order.customer_location_consent and v_order.status in ('assigned','picked_up') then
