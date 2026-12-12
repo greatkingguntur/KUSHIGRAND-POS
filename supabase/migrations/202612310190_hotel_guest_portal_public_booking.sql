@@ -158,9 +158,13 @@ begin
     select * into v_reservation from public.hotel_reservations
      where guest_portal_request_id = p_request_id limit 1;
     if found then
+      v_code := upper(substr(encode(extensions.gen_random_bytes(8),'hex'),1,10));
+      update public.hotel_reservations
+         set guest_portal_access_hash=encode(extensions.digest(v_code,'sha256'),'hex')
+       where id=v_reservation.id;
       return jsonb_build_object('reservation_id',v_reservation.id,
-        'booking_reference',v_reservation.reservation_number,'status',v_reservation.status,
-        'duplicate',true);
+        'booking_reference',v_reservation.reservation_number,'access_code',v_code,
+        'status',v_reservation.status,'duplicate',true);
     end if;
   end if;
 
