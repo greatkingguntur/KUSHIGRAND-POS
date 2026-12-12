@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(16);
 select has_table('public','hotel_guest_checkin_submissions','digital check-in submissions are persisted');
 select has_table('public','hotel_guest_portal_room_service_requests','guest room-service idempotency records are persisted');
 select has_column('public','hotel_guest_checkin_submissions','document_storage_path','identity document is stored as a private object path');
@@ -24,6 +24,10 @@ select ok(not has_table_privilege('anon','public.hotel_guest_checkin_submissions
 select ok(exists(select 1 from pg_constraint where conrelid='public.hotel_guest_portal_room_service_requests'::regclass
  and contype='u' and pg_get_constraintdef(oid)='UNIQUE (hotel_id, request_id)'),
  'room-service request idempotency is enforced per hotel');
+select ok((select relrowsecurity from pg_class where oid='public.hotel_guest_checkin_submissions'::regclass)
+ and exists(select 1 from pg_policies where schemaname='public' and tablename='hotel_guest_checkin_submissions'
+  and policyname='hotel_guest_checkin_staff_read' and qual ilike '%has_hotel_admin_access%'),
+ 'private check-in records are visible only to hotel administrators');
 select ok(exists(select 1 from storage.buckets where id='hotel-guest-identity' and public=false),
  'identity documents remain in private storage');
 select * from finish();
