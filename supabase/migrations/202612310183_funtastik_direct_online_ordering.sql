@@ -209,5 +209,49 @@ end $$;
 revoke all on function public.get_direct_order_tracking(text) from public;
 grant execute on function public.get_direct_order_tracking(text) to anon,authenticated;
 
+
+-- Customer cancellation is token-authorized and limited to orders not yet in preparation.
+create or replace function public.cancel_direct_order_by_token(p_tracking_token text,p_reason text default 'Customer requested cancellation')
+returns jsonb language plpgsql security definer set search_path='' as $
+declare v_order public.delivery_orders%rowtype;
+begin
+ if length(coalesce(p_tracking_token,''))<48 or length(p_tracking_token)>128
+  or nullif(trim(coalesce(p_reason,'')),'') is null or char_length(p_reason)>500 then
+  raise exception 'invalid_direct_cancellation_request' using errcode='22023'; end if;
+ select * into v_order from public.delivery_orders d
+  where d.customer_tracking_token_hash=encode(extensions.digest(p_tracking_token,'sha256'),'hex') for update;
+ if not found then raise exception 'tracking_order_not_found' using errcode='P0002'; end if;
+ if v_order.source<>'direct' or v_order.status not in ('pending','confirmed') then
+  raise exception 'direct_order_cannot_be_cancelled' using errcode='55000'; end if;
+ update public.delivery_orders set status='cancelled',cancelled_at=now(),cancellation_reason=left(trim(p_reason),500),updated_at=now()
+  where restaurant_id=v_order.restaurant_id and id=v_order.id;
+ if v_order.restaurant_order_id is not null then
+  update public.restaurant_orders set status='cancelled',updated_at=now()
+   where restaurant_id=v_order.restaurant_id and id=v_order.restaurant_order_id
+    and status not in ('completed','voided','cancelled');
+ end if;
+ return jsonb_build_object('cancelled',true,'payment_status',v_order.payment_status,'refund_required',v_order.payment_status='captured');
+end $;
+revoke all on function public.cancel_direct_order_by_token(text,text) from public;
+grant execute on function public.cancel_direct_order_by_token(text,text) to anon,authenticated;
+
+-- Returns payment/refund context only to the unguessable customer tracking token.
+create or replace function public.get_direct_order_refund_context(p_tracking_token text)
+returns jsonb language plpgsql stable security definer set search_path='' as $
+declare v_result jsonb;
+begin
+ select jsonb_build_object('restaurant_id',d.restaurant_id,'delivery_order_id',d.id,'order_status',d.status,
+   'payment_status',d.payment_status,'amount_paise',d.total_paise,'provider_payment_id',p.provider_payment_id)
+ into v_result from public.delivery_orders d
+ left join lateral(select dp.provider_payment_id from public.delivery_payments dp
+   where dp.restaurant_id=d.restaurant_id and dp.delivery_order_id=d.id and dp.provider_key='razorpay'
+    and dp.payment_status='captured' order by dp.created_at desc limit 1) p on true
+ where d.source='direct' and d.customer_tracking_token_hash=encode(extensions.digest(coalesce(p_tracking_token,''),'sha256'),'hex');
+ if v_result is null or v_result->>'order_status'<>'cancelled' then raise exception 'cancelled_direct_order_not_found' using errcode='P0002'; end if;
+ return v_result;
+end $;
+revoke all on function public.get_direct_order_refund_context(text) from public;
+grant execute on function public.get_direct_order_refund_context(text) to anon,authenticated;
+
 commit;
 notify pgrst,'reload schema';
