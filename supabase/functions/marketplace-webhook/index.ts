@@ -109,6 +109,36 @@ Deno.serve(async (req) => {
       }).eq("id", connection.id);
       return json(202, { accepted: true, delivery_order_id: data });
     }
+    if (eventType === "order.status_updated" || eventType === "order.updated" || eventType === "delivery.status_updated") {
+      const order = (body.order && typeof body.order === "object" ? body.order : body) as Record<string, unknown>;
+      const providerOrderId = String(order.provider_order_id || order.order_id || "");
+      const providerStatus = String(order.status || body.status || "");
+      if (!providerOrderId || !providerStatus) throw new Error("provider_order_id_and_status_required");
+      const providerUpdatedAtRaw = order.updated_at || order.status_updated_at || body.occurred_at || body.created_at;
+      const providerUpdatedAt = providerUpdatedAtRaw ? new Date(String(providerUpdatedAtRaw)).toISOString() : null;
+      if (providerUpdatedAtRaw && !providerUpdatedAt) throw new Error("invalid_provider_updated_at");
+      const version = Number(body.event_version || body.sequence_number || order.sequence_number || 0);
+      if (!Number.isSafeInteger(version) || version < 0) throw new Error("invalid_provider_event_version");
+      const { data: result, error } = await supabase.rpc("apply_marketplace_delivery_status_event", {
+        p_connection_id: connection.id,
+        p_provider_order_id: providerOrderId,
+        p_provider_event_version: version,
+        p_provider_updated_at: providerUpdatedAt,
+        p_provider_status: providerStatus,
+        p_provider_event_id: eventId,
+        p_metadata: { event_type: eventType, received_at: new Date().toISOString() },
+      });
+      if (error) throw new Error(error.message);
+      await supabase.from("delivery_marketplace_webhook_events").update({
+        processing_status: "processed", processed_at: new Date().toISOString(), attempt_count: 1,
+        last_error: result?.stale ? "stale_provider_event_ignored" : null,
+      }).eq("id", inserted.id);
+      await supabase.rpc("integration_engine_finish_inbox", { p_event_id: engineEvent.id, p_success: true });
+      await supabase.from("delivery_partner_connections").update({
+        last_webhook_at: new Date().toISOString(), last_error: null,
+      }).eq("id", connection.id);
+      return json(202, { accepted: true, status_applied: Boolean(result?.applied), stale: Boolean(result?.stale) });
+    }
     await supabase.from("delivery_marketplace_webhook_events").update({
       processing_status: "ignored", processed_at: new Date().toISOString(), attempt_count: 1,
       last_error: "event_type_not_supported_by_current_adapter",
