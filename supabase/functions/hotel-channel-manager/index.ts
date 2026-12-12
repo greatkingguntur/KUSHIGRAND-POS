@@ -106,6 +106,55 @@ Deno.serve(async req => {
       return json({events:events.data||[],jobs:jobs.data||[],notifications:notifications.data||[]});
     }
 
+    if (action === "reconcile_inventory") {
+      const start=String(body.start_date||new Date().toISOString().slice(0,10));
+      const days=Math.max(1,Math.min(366,Number(body.days||90)));
+      const {data,error}=await admin.rpc("hotel_reconcile_inventory",{p_hotel_id:property.id,p_start_date:start,p_days:days});
+      if(error) throw error;
+      await log("internal",null,"inventory_reconciliation","success","Inventory reconciliation completed.",{start_date:start,days,result:data});
+      return json({result:data});
+    }
+
+    if (action === "inventory_conflicts") {
+      const {data,error}=await admin.from("hotel_inventory_conflicts")
+        .select("id,room_type_id,stay_date,conflict_type,reserved_units,capacity_units,details,status,detected_at")
+        .eq("hotel_id",property.id).in("status",["open","investigating"]).order("stay_date").limit(250);
+      if(error) throw error;
+      return json({conflicts:data||[]});
+    }
+
+    if (action === "availability_queue") {
+      const {data,error}=await admin.from("hotel_channel_availability_jobs")
+        .select("id,connection_id,room_type_id,stay_date,status,attempts,next_attempt_at,last_error,updated_at")
+        .eq("hotel_id",property.id).in("status",["queued","processing","retry","dead_letter"])
+        .order("updated_at",{ascending:false}).limit(150);
+      if(error) throw error;
+      return json({jobs:data||[]});
+    }
+
+    if (action === "retry_availability") {
+      const jobId=String(body.job_id||"");
+      if(!jobId) return json({error:"Choose an availability job to retry."},400);
+      const {data,error}=await admin.from("hotel_channel_availability_jobs")
+        .update({status:"queued",attempts:0,next_attempt_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()})
+        .eq("hotel_id",property.id).eq("id",jobId).in("status",["retry","dead_letter"]).select("id,status").maybeSingle();
+      if(error) throw error;
+      if(!data) return json({error:"Only retryable or dead-letter jobs can be requeued."},409);
+      return json({job:data,message:"Availability update requeued. A configured worker must deliver it to the provider."});
+    }
+
+    if (action === "resolve_conflict") {
+      const conflictId=String(body.conflict_id||"");
+      if(!conflictId) return json({error:"Choose an inventory conflict."},400);
+      const {data,error}=await admin.from("hotel_inventory_conflicts")
+        .update({status:"resolved",resolved_at:new Date().toISOString(),resolved_by:authData.user.id})
+        .eq("hotel_id",property.id).eq("id",conflictId).in("status",["open","investigating"])
+        .select("id,status").maybeSingle();
+      if(error) throw error;
+      if(!data) return json({error:"Inventory conflict was not found or is already closed."},409);
+      return json({conflict:data});
+    }
+
     if (action === "list") {
       const [connections, mappings, logs, roomTypes, tariffs, rateMappings] = await Promise.all([
         admin.from("hotel_channel_connections").select("id,provider,connection_mode,external_property_id,status,last_error,last_tested_at,metadata,created_at,updated_at").eq("hotel_id", property.id).order("provider"),
