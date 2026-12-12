@@ -71,3 +71,6 @@ verify_jwt = false
 
 [functions.hotel-guest-checkin]
 verify_jwt = false
+
+[functions.hotel-guest-credentials]
+verify_jwt = false
