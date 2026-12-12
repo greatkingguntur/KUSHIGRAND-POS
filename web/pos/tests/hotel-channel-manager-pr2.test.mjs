@@ -8,9 +8,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 test("HCM-PR2 exposes the central inventory calendar and bulk controls", async () => {
   const workspace = await readFile(path.join(root, "js/hotel-channel-manager-workspace.js"), "utf8");
-  for (const view of ["daily", "weekly", "monthly"]) assert.match(workspace, new RegExp('["\\']' + view + '["\\']'));
+  for (const view of ["daily", "weekly", "monthly"]) assert.ok(workspace.includes('"' + view + '"'), "missing " + view + " calendar view");
   for (const feature of ["Bulk inventory update", "Individual room", "Closed to arrival", "Closed to departure", "Stop sell", "Show individual room status"]) {
-    assert.match(workspace, new RegExp(feature.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&")));
+    assert.ok(workspace.includes(feature), "missing feature: " + feature);
   }
   assert.match(workspace, /Central inventory calendar/);
   assert.match(workspace, /More/);
