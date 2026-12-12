@@ -68,6 +68,7 @@ class _KioskPageState extends State<KioskPage> {
   String _paymentChoice = 'pay_at_counter';
   bool _submitting = false;
   bool _enabled = true;
+  bool _maintenanceMode = false;
   bool _loading = true;
   String? _error;
   Timer? _idleTimer;
@@ -89,17 +90,43 @@ class _KioskPageState extends State<KioskPage> {
     super.dispose();
   }
 
+  Future<void> _clearCustomerSession({bool abandoned = false}) async {
+    final hasCustomerData = _cart.isNotEmpty ||
+        _customerName.text.trim().isNotEmpty ||
+        _customerPhone.text.trim().isNotEmpty ||
+        _tableId != null;
+    if (hasCustomerData) {
+      try {
+        await _orders.recordKioskOperationalEvent(
+          actor: widget.actor,
+          eventType: abandoned ? 'session_abandoned' : 'session_cleared',
+          details: {'cart_line_count': _cart.length, 'order_type': _orderType},
+        );
+      } catch (_) {
+        // Session clearing is a privacy action and must not depend on audit availability.
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _cart.clear();
+      _search.clear();
+      _customerName.clear();
+      _customerPhone.clear();
+      _categoryId = null;
+      _orderType = 'takeaway';
+      _tableId = null;
+      _paymentChoice = 'pay_at_counter';
+    });
+    _resetIdleTimer();
+  }
+
   void _resetIdleTimer() {
     _idleTimer?.cancel();
     _idleTimer = Timer(const Duration(minutes: 3), () {
       if (!mounted) return;
-      setState(() {
-        _cart.clear();
-        _search.clear();
-        _categoryId = null;
-        _orderType = 'takeaway';
-        _tableId = null;
-      });
+      _clearCustomerSession(abandoned: _cart.isNotEmpty ||
+          _customerName.text.trim().isNotEmpty ||
+          _customerPhone.text.trim().isNotEmpty);
     });
   }
 
@@ -110,6 +137,7 @@ class _KioskPageState extends State<KioskPage> {
       final settings = await db.query('kiosk_settings', where: "id = 'default'", limit: 1);
       if (settings.isNotEmpty) {
         _enabled = settings.single['is_enabled'] == 1;
+        _maintenanceMode = settings.single['maintenance_mode'] == 1;
         _outletLabel = (settings.single['outlet_label'] as String?)?.trim().isNotEmpty == true
             ? settings.single['outlet_label'] as String
             : (widget.actor.restaurantName ?? 'Restaurant');
@@ -206,6 +234,7 @@ class _KioskPageState extends State<KioskPage> {
     final outlet = TextEditingController(text: _outletId);
     final resetTime = TextEditingController(text: _tokenResetTime);
     bool enabled = _enabled;
+    bool maintenance = _maintenanceMode;
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -219,6 +248,13 @@ class _KioskPageState extends State<KioskPage> {
                 title: const Text('Enable customer kiosk'),
                 value: enabled,
                 onChanged: (value) => refresh(() => enabled = value),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Maintenance mode'),
+                subtitle: const Text('Temporarily stop new customer orders.'),
+                value: maintenance,
+                onChanged: (value) => refresh(() => maintenance = value),
               ),
               TextField(
                 controller: outlet,
@@ -292,20 +328,81 @@ class _KioskPageState extends State<KioskPage> {
         'token_reset_hour': resetHour,
         'token_reset_minute': resetMinute,
         'is_enabled': enabled ? 1 : 0,
+        'maintenance_mode': maintenance ? 1 : 0,
         'updated_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
       if (!mounted) return;
+      try {
+        if (_maintenanceMode != maintenance) {
+          await _orders.recordKioskOperationalEvent(
+            actor: widget.actor,
+            eventType: maintenance ? 'maintenance_enabled' : 'maintenance_disabled',
+            details: {'outlet_id': cleanOutletId},
+          );
+        }
+        if (_enabled != enabled) {
+          await _orders.recordKioskOperationalEvent(
+            actor: widget.actor,
+            eventType: enabled ? 'kiosk_enabled' : 'kiosk_disabled',
+            details: {'outlet_id': cleanOutletId},
+          );
+        }
+      } catch (_) {}
       setState(() {
         _enabled = enabled;
+        _maintenanceMode = maintenance;
         _outletLabel = cleanLabel.isEmpty ? 'Restaurant' : cleanLabel;
         _outletId = cleanOutletId;
         _tokenResetTime = '${resetHour.toString().padLeft(2, '0')}:${resetMinute.toString().padLeft(2, '0')}';
-        if (!enabled) _cart.clear();
+        if (!enabled || maintenance) _cart.clear();
       });
     }
     label.dispose();
     outlet.dispose();
     resetTime.dispose();
+  }
+
+  Future<void> _showOperationsDashboard() async {
+    try {
+      final summary = await _orders.getKioskOperationsSummary(actor: widget.actor);
+      if (!mounted) return;
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Kiosk operations'),
+          content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  summary['kiosk_status'] == 'active' ? Icons.check_circle : Icons.pause_circle,
+                  color: summary['kiosk_status'] == 'active'
+                      ? Theme.of(ctx).colorScheme.primary : Theme.of(ctx).colorScheme.error,
+                ),
+                title: Text('This kiosk: ${summary['kiosk_status']}'),
+                subtitle: Text('Active kiosk terminals on this device: ${summary['active_kiosks']}'),
+              ),
+              const Divider(),
+              _KioskMetricRow(label: "Today's kiosk orders", value: '${summary['order_count']}'),
+              _KioskMetricRow(label: "Today's order sales", value: _money(summary['order_sales_paise'] as int)),
+              _KioskMetricRow(label: "Today's collected", value: _money(summary['collected_paise'] as int)),
+              _KioskMetricRow(label: 'Active orders', value: '${summary['active_orders']}'),
+              _KioskMetricRow(label: 'Failed checkouts', value: '${summary['failed_checkouts']}'),
+              _KioskMetricRow(label: 'Abandoned sessions', value: '${summary['abandoned_sessions']}'),
+              const SizedBox(height: 8),
+              const Text('Metrics are local to this kiosk device. Cross-device live monitoring requires each terminal to be online and reporting.',
+                style: TextStyle(fontSize: 12)),
+            ]),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+        ),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load kiosk operations: $error')),
+      );
+    }
   }
 
   int get _cartTotal => _cart.values.fold<int>(0, (sum, line) => sum + line.totalPaise);
@@ -569,8 +666,10 @@ class _KioskPageState extends State<KioskPage> {
             ])),
           ]),
           actions: [
-            if (widget.actor.isOwner && !widget.dedicatedMode)
+            if (widget.actor.isOwner && !widget.dedicatedMode) ...[
+              IconButton(tooltip: 'Kiosk operations dashboard', onPressed: _showOperationsDashboard, icon: const Icon(Icons.monitor_heart_outlined)),
               IconButton(tooltip: 'Kiosk settings', onPressed: _configure, icon: const Icon(Icons.settings_outlined)),
+            ],
             IconButton(
               tooltip: 'View cart',
               onPressed: _showCart,
@@ -579,11 +678,11 @@ class _KioskPageState extends State<KioskPage> {
             const SizedBox(width: 8),
           ],
         ),
-        body: !_enabled
+        body: (!_enabled || _maintenanceMode)
           ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Icon(Icons.pause_circle_outline, size: 56),
               const SizedBox(height: 12),
-              Text('Kiosk is currently unavailable', style: Theme.of(context).textTheme.titleLarge),
+              Text(_maintenanceMode ? 'Kiosk is under maintenance' : 'Kiosk is currently unavailable', style: Theme.of(context).textTheme.titleLarge),
               if (widget.actor.isOwner && !widget.dedicatedMode) TextButton(onPressed: _configure, child: const Text('Configure kiosk')),
             ]))
           : _loading
