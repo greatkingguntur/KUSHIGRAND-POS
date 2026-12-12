@@ -537,7 +537,12 @@ class _KioskPageState extends State<KioskPage> {
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.tablet_android),
                     title: Text(terminal['terminal_name']?.toString() ?? 'Self-Service Kiosk'),
-                    subtitle: Text('Outlet ${terminal['outlet_id']} · Last seen ${terminal['last_seen_at']}'),
+                    subtitle: Text(
+                      'Outlet ${terminal['outlet_id']} · Orders ${terminal['orders_total'] ?? 0} · '
+                      'Sales ${_money((terminal['sales_total_paise'] as num?)?.toInt() ?? 0)} · '
+                      'Failed ${terminal['failed_checkouts_total'] ?? 0} · '
+                      'Abandoned ${terminal['abandoned_sessions_total'] ?? 0}',
+                    ),
                     trailing: Text((terminal['terminal_status'] ?? 'unknown').toString().toUpperCase()),
                   ),
               ],
