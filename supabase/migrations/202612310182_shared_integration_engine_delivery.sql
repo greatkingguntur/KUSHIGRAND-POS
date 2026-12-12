@@ -229,3 +229,86 @@ create trigger hotel_credentials_shared_engine_mirror after insert or update on 
 alter table public.delivery_partner_connections drop constraint if exists delivery_partner_connections_provider_key_check;
 alter table public.delivery_partner_connections add constraint delivery_partner_connections_provider_key_check
  check(provider_key in ('swiggy','zomato','funtastik_direct','other'));
+
+-- Delivery status changes enter the shared provider outbox. The older delivery outbox remains
+-- a read-compatible projection for the existing workspace, not a second dispatch worker.
+create or replace function public.integration_engine_enqueue_delivery_status()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare v_status text; v_link record;
+begin
+ if new.status is not distinct from old.status then return new; end if;
+ v_status:=case new.status when 'confirmed' then 'accepted' when 'preparing' then 'preparing'
+  when 'ready' then 'ready' when 'picked_up' then 'picked_up' when 'delivered' then 'delivered'
+  when 'cancelled' then 'cancelled' else null end;
+ if v_status is null then return new; end if;
+ for v_link in
+  select l.connection_id,l.provider_order_id,e.id as connection_ref
+   from public.delivery_marketplace_order_links l
+   join public.integration_engine_connections e
+    on e.connection_kind='delivery_partner' and e.connection_id=l.connection_id
+     and e.tenant_kind='restaurant' and e.tenant_id=l.restaurant_id
+   where l.restaurant_id=new.restaurant_id and l.delivery_order_id=new.id
+ loop
+  insert into public.integration_engine_outbox(tenant_kind,tenant_id,connection_ref,aggregate_type,aggregate_id,
+   event_key,event_type,event_version,payload)
+  values('restaurant',new.restaurant_id,v_link.connection_ref,'delivery_order',new.id,
+   'status:'||new.status,'delivery.order_status_changed',1,
+   jsonb_build_object('delivery_order_id',new.id,'provider_order_id',v_link.provider_order_id,'status',v_status))
+  on conflict(connection_ref,aggregate_type,aggregate_id,event_key) do update
+   set status='queued',attempts=0,next_attempt_at=now(),last_error=null,sent_at=null,payload=excluded.payload;
+ end loop;
+ return new;
+end; $$;
+drop trigger if exists delivery_status_shared_integration_outbox on public.delivery_orders;
+create trigger delivery_status_shared_integration_outbox after update of status on public.delivery_orders
+ for each row execute function public.integration_engine_enqueue_delivery_status();
+revoke all on function public.integration_engine_enqueue_delivery_status() from public,anon,authenticated;
+
+-- Hotel inventory availability changes use the same outbox transport and worker claims.
+create or replace function public.integration_engine_enqueue_hotel_availability()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare d date; m record;
+begin
+ if tg_op='UPDATE' then
+  for d in select generate_series(old.check_in_date,old.check_out_date-1,interval '1 day')::date loop
+   for m in
+    select distinct e.id as connection_ref,e.tenant_id,m.room_type_id
+     from public.hotel_channel_room_mappings m
+     join public.integration_engine_connections e
+      on e.connection_kind='hotel_channel' and e.connection_id=m.connection_id
+       and e.tenant_kind='hotel' and e.tenant_id=m.hotel_id
+     where m.hotel_id=old.hotel_id and m.room_type_id=old.room_type_id
+   loop
+    insert into public.integration_engine_outbox(tenant_kind,tenant_id,connection_ref,aggregate_type,aggregate_id,event_key,event_type,event_version,payload)
+    values('hotel',m.tenant_id,m.connection_ref,'hotel_room_type_availability',m.room_type_id,
+     'availability:'||d::text,'hotel.availability_changed',1,jsonb_build_object('room_type_id',m.room_type_id,'stay_date',d,'reason','reservation_changed'))
+    on conflict(connection_ref,aggregate_type,aggregate_id,event_key) do update
+     set status='queued',attempts=0,next_attempt_at=now(),last_error=null,sent_at=null,payload=excluded.payload;
+   end loop;
+  end loop;
+ end if;
+ if new.status in ('pending','confirmed','checked_in') then
+  for d in select generate_series(new.check_in_date,new.check_out_date-1,interval '1 day')::date loop
+   for m in
+    select distinct e.id as connection_ref,e.tenant_id,m.room_type_id
+     from public.hotel_channel_room_mappings m
+     join public.integration_engine_connections e
+      on e.connection_kind='hotel_channel' and e.connection_id=m.connection_id
+       and e.tenant_kind='hotel' and e.tenant_id=m.hotel_id
+     where m.hotel_id=new.hotel_id and m.room_type_id=new.room_type_id
+   loop
+    insert into public.integration_engine_outbox(tenant_kind,tenant_id,connection_ref,aggregate_type,aggregate_id,event_key,event_type,event_version,payload)
+    values('hotel',m.tenant_id,m.connection_ref,'hotel_room_type_availability',m.room_type_id,
+     'availability:'||d::text,'hotel.availability_changed',1,jsonb_build_object('room_type_id',m.room_type_id,'stay_date',d,'reason','reservation_changed'))
+    on conflict(connection_ref,aggregate_type,aggregate_id,event_key) do update
+     set status='queued',attempts=0,next_attempt_at=now(),last_error=null,sent_at=null,payload=excluded.payload;
+   end loop;
+  end loop;
+ end if;
+ return new;
+end; $$;
+drop trigger if exists hotel_availability_shared_integration_outbox on public.hotel_reservations;
+create trigger hotel_availability_shared_integration_outbox
+ after insert or update of status,check_in_date,check_out_date,rooms_count,room_type_id
+ on public.hotel_reservations for each row execute function public.integration_engine_enqueue_hotel_availability();
+revoke all on function public.integration_engine_enqueue_hotel_availability() from public,anon,authenticated;
