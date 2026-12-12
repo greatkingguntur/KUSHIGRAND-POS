@@ -429,7 +429,15 @@ begin
   ) on conflict (restaurant_id, terminal_id, idempotency_key) do nothing;
   get diagnostics v_inserted = row_count;
   if v_inserted = 1 and p_event_type = 'checkout_completed' then
-    if coalesce(p_details->>'total_paise', '') ~ '^[0-9]{1,12}
+    if coalesce(p_details->>'total_paise', '') ~ '^[0-9]{1,12}' then
+      v_sales_paise := (p_details->>'total_paise')::bigint;
+    end if;
+    if p_order_id is not null then
+      select coalesce(max(o.total_paise), v_sales_paise) into v_sales_paise
+        from public.restaurant_orders o
+       where o.restaurant_id = p_restaurant_id and o.id = p_order_id;
+    end if;
+  end if;
   if v_inserted = 1 then
     update public.kiosk_terminal_registry
        set last_order_at = case when p_event_type = 'checkout_completed' then now() else last_order_at end,
