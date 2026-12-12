@@ -200,8 +200,17 @@ void main() {
     expect((await orders.getKioskOrderStatus(actor: owner, orderId: created.id))?['status'], 'preparing');
     await orders.updateKitchenItemStatus(actor: owner, kotItemId: itemId, status: 'ready');
     expect((await orders.getKioskOrderStatus(actor: owner, orderId: created.id))?['status'], 'ready');
+    await orders.recordPayment(
+      actor: owner,
+      orderId: created.id,
+      idempotencyKey: 'kiosk-pr3-counter-payment',
+      method: 'cash',
+      amountPaise: created.totalPaise,
+    );
     await orders.updateKitchenItemStatus(actor: owner, kotItemId: itemId, status: 'served');
     expect((await orders.getKioskOrderStatus(actor: owner, orderId: created.id))?['status'], 'completed');
+    await orders.completeOrder(actor: owner, orderId: created.id);
+    expect((await orders.getOrders(actor: owner)).single['status'], 'completed');
 
     await orders.recordKioskOperationalEvent(
       actor: owner, eventType: 'checkout_failed', details: {'reason': 'test'},
