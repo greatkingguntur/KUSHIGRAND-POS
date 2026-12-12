@@ -68,7 +68,7 @@ Deno.serve(async(req:Request)=>{
    if(!["confirmed","checked_in"].includes(reservation.status))return json(409,{error:"reservation_not_eligible"});
    const fullName=clean(body.full_legal_name,160),email=clean(body.email,254).toLowerCase(),phone=clean(body.phone,25),address=clean(body.address,1000),nationality=clean(body.nationality,100);
    const documentType=clean(body.document_type,40),storagePath=clean(body.document_storage_path,500),lastFour=clean(body.document_last_four,4);
-   if(fullName.length<2||!/^\S+@\S+\.\S+$/.test(email)||phone.replace(/\D/g,"").length<7||address.length<5||!types.includes(documentType)||!storagePath.startsWith(hotel.id+"/"+reservation.guest_id+"/")||storagePath.length<20||(lastFour!==""&&!/^[A-Za-z0-9]{4}$/.test(lastFour)))
+   if(fullName.length<2||!/^\S+@\S+\.\S+$/.test(email)||phone.replace(/\D/g,"").length<7||!/^\+?[0-9() .-]{7,25}$/.test(phone)||address.length<5||!types.includes(documentType)||!storagePath.startsWith(hotel.id+"/"+reservation.guest_id+"/")||storagePath.length<20||(lastFour!==""&&!/^[A-Za-z0-9]{4}$/.test(lastFour)))
     return json(400,{error:"invalid_guest_registration"});
    const guests=Array.isArray(body.additional_guests)?body.additional_guests:[];
    if(guests.length>Math.max(0,Number(reservation.adults)+Number(reservation.children)-1)||guests.some((g:any)=>!g||clean(g.full_legal_name,160).length<2||!types.includes(clean(g.document_type,40))||(clean(g.document_last_four,4)!==""&&!/^[A-Za-z0-9]{4}$/.test(clean(g.document_last_four,4)))))return json(400,{error:"invalid_additional_guests"});
