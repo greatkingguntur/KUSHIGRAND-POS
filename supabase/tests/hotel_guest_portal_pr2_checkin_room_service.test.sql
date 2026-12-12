@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(15);
 select has_table('public','hotel_guest_checkin_submissions');
 select has_table('public','hotel_guest_portal_room_service_requests');
 select has_column('public','hotel_guest_checkin_submissions','document_storage_path');
@@ -8,12 +8,16 @@ select has_column('public','hotel_guest_checkin_submissions','reviewed_by');
 select has_function('public','hotel_guest_portal_menu',array['text']);
 select has_function('public','hotel_guest_portal_room_service',array['text','text','text','jsonb','text','uuid']);
 select has_function('public','hotel_guest_portal_room_service_status',array['text','text','text']);
+select has_function('public','hotel_review_guest_checkin',array['uuid','text','text']);
 select ok(has_function_privilege('anon','public.hotel_guest_portal_menu(text)','EXECUTE')
  and has_function_privilege('anon','public.hotel_guest_portal_room_service(text,text,text,jsonb,text,uuid)','EXECUTE')
  and has_function_privilege('anon','public.hotel_guest_portal_room_service_status(text,text,text)','EXECUTE'),
  'guest portal room-service RPCs are executable without exposing operational tables');
 select ok(not has_function_privilege('authenticated','public.hotel_guest_portal_room_service(text,text,text,jsonb,text,uuid)','EXECUTE'),
  'authenticated sessions cannot bypass the guest booking credential');
+select ok(has_function_privilege('authenticated','public.hotel_review_guest_checkin(uuid,text,text)','EXECUTE')
+ and not has_function_privilege('anon','public.hotel_review_guest_checkin(uuid,text,text)','EXECUTE'),
+ 'only authenticated hotel administrators can review digital check-ins');
 select ok(not has_table_privilege('anon','public.hotel_guest_checkin_submissions','SELECT')
  and not has_table_privilege('anon','public.hotel_guest_portal_room_service_requests','SELECT'),
  'anonymous guests cannot read check-in submissions or idempotency records');
