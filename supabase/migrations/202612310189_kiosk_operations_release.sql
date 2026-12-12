@@ -180,6 +180,82 @@ begin
 end;
 $status$;
 
+create or replace function public.get_kiosk_customer_order_status(
+  p_restaurant_id uuid,
+  p_order_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $customer_status$
+declare
+  v_order public.restaurant_orders%rowtype;
+  v_token bigint;
+  v_table_name text;
+  v_kot_status text;
+  v_customer_status text;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if p_restaurant_id is null or p_order_id is null
+     or not public.has_restaurant_role(p_restaurant_id, array['owner','manager']) then
+    raise exception 'Owner or manager access required' using errcode = '42501';
+  end if;
+  select * into v_order
+    from public.restaurant_orders
+   where restaurant_id = p_restaurant_id and id = p_order_id
+   limit 1;
+  if not found then
+    raise exception 'Kiosk order not found' using errcode = 'P0002';
+  end if;
+  select token_number into v_token
+    from public.kiosk_order_tokens
+   where restaurant_id = p_restaurant_id and order_id = p_order_id
+   limit 1;
+  select t.name into v_table_name
+    from public.dining_tables t
+   where t.restaurant_id = p_restaurant_id and t.id = v_order.table_id
+   limit 1;
+  select k.status into v_kot_status
+    from public.kitchen_tickets k
+   where k.restaurant_id = p_restaurant_id and k.order_id = p_order_id
+   order by k.created_at desc
+   limit 1;
+  if v_order.status in ('cancelled','voided') or v_kot_status = 'cancelled' then
+    v_customer_status := 'cancelled';
+  elsif v_order.status = 'completed' then
+    v_customer_status := 'completed';
+  elsif exists (
+    select 1 from public.restaurant_order_items i
+     where i.restaurant_id = p_restaurant_id and i.order_id = p_order_id
+       and i.status = 'preparing'
+  ) or v_kot_status = 'preparing' then
+    v_customer_status := 'preparing';
+  elsif v_kot_status = 'ready' or (
+    exists (select 1 from public.restaurant_order_items i
+      where i.restaurant_id = p_restaurant_id and i.order_id = p_order_id)
+    and not exists (select 1 from public.restaurant_order_items i
+      where i.restaurant_id = p_restaurant_id and i.order_id = p_order_id
+        and i.status in ('pending','preparing'))
+  ) then
+    v_customer_status := 'ready';
+  elsif v_kot_status is not null then
+    v_customer_status := 'accepted';
+  else
+    v_customer_status := 'received';
+  end if;
+  return jsonb_build_object(
+    'order_id', p_order_id,
+    'status', v_customer_status,
+    'kiosk_token', v_token,
+    'table_name', v_table_name,
+    'order_type', case when v_order.table_id is null then 'takeaway' else 'dine_in' end,
+    'payment_status', 'unpaid'
+  );
+end;
+$customer_status$;
+
 create or replace function public.record_kiosk_operational_event(
   p_restaurant_id uuid,
   p_outlet_id text,
@@ -226,6 +302,8 @@ begin
 end;
 $event$;
 
+revoke all on function public.get_kiosk_customer_order_status(uuid,uuid) from public, anon;
+grant execute on function public.get_kiosk_customer_order_status(uuid,uuid) to authenticated;
 revoke all on function public.set_kiosk_outlet_availability(uuid,text,boolean,boolean) from public, anon;
 revoke all on function public.upsert_kiosk_terminal(uuid,text,text,text,boolean,boolean) from public, anon;
 revoke all on function public.get_kiosk_terminal_status(uuid) from public, anon;
