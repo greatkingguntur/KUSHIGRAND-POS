@@ -1,0 +1,17 @@
+begin;
+select plan(13);
+select has_view('public','delivery_financial_release_report','outlet-aware financial release report exists');
+select has_view('public','delivery_integration_health','provider integration health report exists');
+select has_column('public','delivery_settlement_lines','reviewed_at','manual review timestamp is audited');
+select has_column('public','delivery_settlement_lines','reviewed_by','manual reviewer is audited');
+select has_column('public','delivery_settlement_lines','review_note','manual review reason is audited');
+select has_function('public','review_delivery_settlement_line',array['uuid','uuid','text']);
+select has_function('public','retry_delivery_marketplace_event',array['uuid','uuid']);
+select has_function('public','retry_delivery_marketplace_status',array['uuid','uuid']);
+select ok(has_function_privilege('authenticated','public.review_delivery_settlement_line(uuid,uuid,text)','execute'),'authenticated review entry point is role-checked');
+select ok(has_function_privilege('authenticated','public.retry_delivery_marketplace_event(uuid,uuid)','execute'),'authenticated event retry entry point is role-checked');
+select ok(has_function_privilege('authenticated','public.retry_delivery_marketplace_status(uuid,uuid)','execute'),'authenticated status retry entry point is role-checked');
+select ok(not has_table_privilege('anon','public.delivery_settlement_lines','select'),'anonymous users cannot inspect settlement records');
+select ok(not has_table_privilege('anon','public.delivery_marketplace_webhook_events','select'),'anonymous users cannot inspect provider events');
+select * from finish();
+rollback;
