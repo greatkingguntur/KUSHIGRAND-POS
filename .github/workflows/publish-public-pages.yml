@@ -4,9 +4,10 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, 'feat/**']
     paths:
       - "BalajiProduct/**"
+      - "supabase/**"
       - "supabase/migrations/202612310151_remove_ambiguous_hotel_food_order_rpc.sql"
       - "web/pos/**"
       - "lib/main.dart"
