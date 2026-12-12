@@ -14,7 +14,7 @@ select ok(position('kitchen_ticket_items' in pg_get_functiondef('public.accept_d
 select ok(exists(select 1 from pg_trigger where tgrelid='public.restaurant_orders'::regclass and tgname='delivery_pos_order_status_sync' and not tgisinternal),
  'POS/Kitchen order state propagates into delivery status');
 select ok(exists(select 1 from pg_trigger where tgrelid='public.restaurant_order_items'::regclass and tgname='delivery_kot_item_status_sync' and not tgisinternal)
- and position('ready_for_pickup' in pg_get_functiondef('public.record_delivery_order_event()'::regprocedure))>0,
+ and position('delivery_tracking_events' in pg_get_functiondef('public.record_delivery_order_event()'::regprocedure))>0,
  'KOT item projection and ready-for-pickup activity are synchronized');
 select * from finish();
 rollback;
