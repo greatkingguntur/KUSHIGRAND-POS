@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(14);
 select has_column('public','delivery_orders','estimated_preparation_minutes','delivery order stores kitchen preparation estimate');
 select has_column('public','delivery_orders','estimated_preparation_completed_at','delivery order stores estimated ready time');
 select has_column('public','delivery_marketplace_order_links','provider_status_version','provider status version is retained separately');
@@ -22,5 +22,9 @@ select ok(position('marketplace_status_outbox_trigger' in pg_get_triggerdef((sel
  'canonical status transitions queue provider synchronization');
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='delivery_marketplace_provider_status_idx'),
  'provider-specific status ledger is indexed per tenant and connection');
+select ok(position("c.connection_status='active'" in pg_get_functiondef('public.queue_marketplace_delivery_status()'::regprocedure))>0
+ and position("c.live_enabled" in pg_get_functiondef('public.queue_marketplace_delivery_status()'::regprocedure))>0
+ and position("status_outbound" in pg_get_functiondef('public.queue_marketplace_delivery_status()'::regprocedure))>0,
+ 'outbound updates are queued only for active providers that advertise status support');
 select * from finish();
 rollback;
