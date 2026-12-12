@@ -25,6 +25,7 @@ on:
       - "BalajiProduct/hotel-guest-documents.html"
       - "supabase/migrations/202612310191_hotel_guest_portal_digital_checkin_room_service.sql"
       - "supabase/migrations/202612310192_hotel_guest_portal_room_service_status.sql"
+      - "supabase/migrations/202612310193_hotel_guest_checkin_atomic_staff_review.sql"
       - "supabase/tests/hotel_guest_portal_pr2_checkin_room_service.test.sql"
       - "supabase/functions/hotel-guest-checkin/**"
       - "supabase/config.toml"
