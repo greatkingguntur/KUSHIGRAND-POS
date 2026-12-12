@@ -14,7 +14,8 @@ alter table public.delivery_partner_connections
   add column if not exists last_webhook_at timestamptz,
   add column if not exists last_sync_at timestamptz,
   add column if not exists last_error text,
-  add column if not exists external_account_reference text,\n  add column if not exists created_by uuid references auth.users(id) on delete set null default auth.uid();
+  add column if not exists external_account_reference text,
+  add column if not exists created_by uuid references auth.users(id) on delete set null default auth.uid();
 
 alter table public.delivery_partner_connections
   drop constraint if exists delivery_partner_connections_provider_key_check;
