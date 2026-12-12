@@ -1,0 +1,26 @@
+begin;
+select plan(13);
+select has_table('public','hotel_guest_checkin_submissions');
+select has_table('public','hotel_guest_portal_room_service_requests');
+select has_column('public','hotel_guest_checkin_submissions','document_storage_path');
+select has_column('public','hotel_guest_checkin_submissions','additional_guests');
+select has_column('public','hotel_guest_checkin_submissions','reviewed_by');
+select has_function('public','hotel_guest_portal_menu',array['text']);
+select has_function('public','hotel_guest_portal_room_service',array['text','text','text','jsonb','text','uuid']);
+select has_function('public','hotel_guest_portal_room_service_status',array['text','text','text']);
+select ok(has_function_privilege('anon','public.hotel_guest_portal_menu(text)','EXECUTE')
+ and has_function_privilege('anon','public.hotel_guest_portal_room_service(text,text,text,jsonb,text,uuid)','EXECUTE')
+ and has_function_privilege('anon','public.hotel_guest_portal_room_service_status(text,text,text)','EXECUTE'),
+ 'guest portal room-service RPCs are executable without exposing operational tables');
+select ok(not has_function_privilege('authenticated','public.hotel_guest_portal_room_service(text,text,text,jsonb,text,uuid)','EXECUTE'),
+ 'authenticated sessions cannot bypass the guest booking credential');
+select ok(not has_table_privilege('anon','public.hotel_guest_checkin_submissions','SELECT')
+ and not has_table_privilege('anon','public.hotel_guest_portal_room_service_requests','SELECT'),
+ 'anonymous guests cannot read check-in submissions or idempotency records');
+select ok(exists(select 1 from pg_indexes where schemaname='public'
+ and indexname='hotel_guest_portal_room_service_requests_hotel_id_request_id_key'),
+ 'room-service request idempotency is enforced per hotel');
+select ok(exists(select 1 from storage.buckets where id='hotel-guest-identity' and public=false),
+ 'identity documents remain in private storage');
+select * from finish();
+rollback;
