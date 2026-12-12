@@ -113,6 +113,9 @@ class SyncInboxProcessor {
               case 'refund':
                 await _applyRefund(txn, event, decoded);
                 break;
+              case 'kiosk_order_token':
+                await _applyKioskOrderToken(txn, event, decoded);
+                break;
               case 'kot_ticket':
                 await _applyKotStatus(txn, event, decoded);
                 break;
@@ -1094,6 +1097,1435 @@ class SyncInboxProcessor {
         'order_id': orderId,
         'amount_paise': amount,
         'reason': reason.trim(),
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
+
+  Future<void> _applyKioskOrderToken(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final orderId = payload['order_id'];
+    final token = payload['kiosk_token'];
+    final outletId = payload['outlet_id'];
+    final businessDay = payload['business_day'];
+    final updatedAt = payload['updated_at_utc_ms'];
+    if (orderId is! String || orderId.isEmpty ||
+        orderId != event['entity_id'] || payload['id'] != orderId ||
+        token is! int || token <= 0 ||
+        outletId is! String || outletId.trim().isEmpty || outletId.length > 100 ||
+        businessDay is! String || !RegExp(r'^\\d{4}-\\d{2}-\\d{2}    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final orderId = payload['id'];
+    final paymentStatus = payload['payment_status'];
+    final updatedAt = payload['updated_at_utc_ms'];
+    if (orderId is! String || orderId.isEmpty ||
+        orderId != event['entity_id'] || paymentStatus != 'refunded' ||
+        updatedAt is! int || updatedAt <= 0 ||
+        payload.keys.any((key) =>
+            !['id', 'payment_status', 'updated_at_utc_ms'].contains(key))) {
+      throw const FormatException('Order payment-status payload is invalid.');
+    }
+
+    final order = await _orderForSource(txn, orderId, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
+    if (order['payment_status'] == 'refunded') return;
+
+    final payments = await txn.query('payments',
+      where: 'order_id = ?', whereArgs: [orderId]);
+    final refunds = await txn.rawQuery(
+      'SELECT COALESCE(SUM(amount_paise), 0) AS total FROM refunds WHERE order_id = ?',
+      [orderId]);
+    final paidTotal = payments.fold<int>(
+      0, (sum, row) => sum + (row['amount_paise'] as int));
+    final allRefunded = payments.isNotEmpty &&
+        payments.every((row) => row['status'] == 'refunded') &&
+        refunds.single['total'] == paidTotal &&
+        paidTotal == order['total_paise'];
+    if (!allRefunded) {
+      throw const SyncDependencyPending('Waiting for all refund events before marking the order refunded.');
+    }
+
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.update('orders', {
+      'payment_status': 'refunded',
+      'updated_at_utc_ms': now,
+      'synced_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [orderId]);
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'terminal_order_refund_status_synced',
+      'entity_type': 'order',
+      'entity_id': orderId,
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId,
+        'source_updated_at_utc_ms': updatedAt,
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
+
+
+  int _modifierTimestamp(dynamic value, int fallback) {
+    if (value is int && value > 0) return value;
+    if (value is String) {
+      final parsed = DateTime.tryParse(value);
+      if (parsed != null) return parsed.toUtc().millisecondsSinceEpoch;
+    }
+    return fallback;
+  }
+
+  Future<void> _applyMenuOptionGroup(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final id = payload['id'] ?? event['entity_id'];
+    final itemId = payload['menu_item_id'];
+    final name = payload['name'];
+    final type = payload['option_type'];
+    final mode = payload['selection_mode'] ?? 'multiple';
+    final min = payload['min_selections'] ?? 0;
+    final max = payload['max_selections'] ?? 20;
+    final isRequired = payload['is_required'] ?? false;
+    final active = payload['is_active'] ?? true;
+    final sort = payload['sort_order'] ?? 0;
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        itemId is! String || itemId.isEmpty ||
+        name is! String || name.trim().isEmpty || name.length > 80 ||
+        !['variant', 'addon'].contains(type) ||
+        !['single', 'multiple'].contains(mode) ||
+        min is! int || max is! int || min < 0 || max < 1 || max > 20 || min > max ||
+        (isRequired is! bool) || (active is! bool) || sort is! int ||
+        (mode == 'single' && max != 1)) {
+      throw const FormatException('Web menu option group payload is invalid.');
+    }
+    final menuRows = await txn.query('menu_items', columns: ['id'],
+      where: 'id = ?', whereArgs: [itemId], limit: 1);
+    if (menuRows.isEmpty) {
+      throw const SyncDependencyPending('Waiting for the menu item before applying its modifier group.');
+    }
+    final menuItemId = menuRows.single['id'] as String;
+    final existing = await txn.query('menu_modifier_groups',
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    if (existing.isNotEmpty && existing.single['id'] != id) {
+      throw StateError('Modifier group identity conflicts with an existing local group.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final created = _modifierTimestamp(payload['created_at'], now);
+    final updated = _modifierTimestamp(payload['updated_at'], now);
+    final selectionMax = max;
+    if (existing.isEmpty) {
+      await txn.insert('menu_modifier_groups', {
+        'id': id, 'name': name.trim(), 'modifier_type': type,
+        'selection_min': min, 'selection_max': selectionMax,
+        'is_active': active ? 1 : 0,
+        'created_at_utc_ms': created, 'updated_at_utc_ms': updated,
+      });
+    } else {
+      if (existing.single['modifier_type'] != type) {
+        throw StateError('Modifier group type cannot change across synchronized clients.');
+      }
+      await txn.update('menu_modifier_groups', {
+        'name': name.trim(), 'selection_min': min, 'selection_max': selectionMax,
+        'is_active': active ? 1 : 0, 'updated_at_utc_ms': updated,
+      }, where: 'id = ?', whereArgs: [id]);
+    }
+    await txn.insert('menu_item_modifier_groups', {
+      'menu_item_id': menuItemId, 'group_id': id, 'sort_order': sort,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> _applyMenuItemOption(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final id = payload['id'] ?? event['entity_id'];
+    final itemId = payload['menu_item_id'];
+    final groupId = payload['option_group_id'];
+    final name = payload['name'];
+    final type = payload['option_type'];
+    final price = payload['price_delta_paise'];
+    final active = payload['is_active'] ?? true;
+    final sort = payload['sort_order'] ?? 0;
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        itemId is! String || itemId.isEmpty || groupId is! String || groupId.isEmpty ||
+        name is! String || name.trim().isEmpty || name.length > 80 ||
+        !['variant', 'addon'].contains(type) ||
+        price is! int || price < 0 || price > 100000000 ||
+        active is! bool || sort is! int) {
+      throw const FormatException('Web menu item option payload is invalid.');
+    }
+    final menuRows = await txn.query('menu_items', columns: ['id'],
+      where: 'id = ?', whereArgs: [itemId], limit: 1);
+    if (menuRows.isEmpty) {
+      throw const SyncDependencyPending('Waiting for the menu item before applying its modifier option.');
+    }
+    final menuItemId = menuRows.single['id'] as String;
+    final groups = await txn.query('menu_modifier_groups',
+      where: 'id = ?', whereArgs: [groupId], limit: 1);
+    if (groups.isEmpty) {
+      throw const SyncDependencyPending('Waiting for the modifier group before applying its option.');
+    }
+    final assignments = await txn.query('menu_item_modifier_groups',
+      where: 'menu_item_id = ? AND group_id = ?',
+      whereArgs: [menuItemId, groupId], limit: 1);
+    if (assignments.isEmpty) {
+      await txn.insert('menu_item_modifier_groups', {
+        'menu_item_id': menuItemId, 'group_id': groupId, 'sort_order': 0,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+    if (groups.single['modifier_type'] != type) {
+      throw StateError('Modifier option type does not match its group.');
+    }
+    final existing = await txn.query('menu_modifier_options',
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final created = _modifierTimestamp(payload['created_at'], now);
+    final updated = _modifierTimestamp(payload['updated_at'], now);
+    if (existing.isEmpty) {
+      final duplicate = await txn.query('menu_modifier_options', columns: ['id'],
+        where: 'group_id = ? AND name = ? COLLATE NOCASE AND id != ?',
+        whereArgs: [groupId, name.trim(), id], limit: 1);
+      if (duplicate.isNotEmpty) {
+        throw StateError('Modifier option name conflicts with another option in this group.');
+      }
+      await txn.insert('menu_modifier_options', {
+        'id': id, 'group_id': groupId, 'name': name.trim(),
+        'price_delta_paise': price, 'is_available': active ? 1 : 0,
+        'sort_order': sort, 'created_at_utc_ms': created,
+        'updated_at_utc_ms': updated,
+      });
+    } else {
+      if (existing.single['group_id'] != groupId) {
+        throw StateError('Modifier option cannot move between groups during synchronization.');
+      }
+      await txn.update('menu_modifier_options', {
+        'name': name.trim(), 'price_delta_paise': price,
+        'is_available': active ? 1 : 0, 'sort_order': sort,
+        'updated_at_utc_ms': updated,
+      }, where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
+  Future<void> _applyMenuCustomization(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final kind = payload['kind'];
+    if (kind == 'group') {
+      final id = payload['id'];
+      final name = payload['name'];
+      final type = payload['modifier_type'];
+      final min = payload['selection_min'];
+      final max = payload['selection_max'];
+      final active = payload['is_active'];
+      final created = payload['created_at_utc_ms'];
+      final updated = payload['updated_at_utc_ms'];
+      if (id is! String || id.isEmpty || id != event['entity_id'] ||
+          name is! String || name.trim().isEmpty ||
+          !['variant', 'addon'].contains(type) || min is! int || max is! int ||
+          min < 0 || max < min || max > 50 || (type == 'variant' && max != 1) ||
+          active is! int || ![0, 1].contains(active) ||
+          created is! int || created <= 0 || updated is! int || updated <= 0) {
+        throw const FormatException('Modifier group sync payload is invalid.');
+      }
+      final existing = await txn.query('menu_modifier_groups',
+        where: 'id = ?', whereArgs: [id], limit: 1);
+      if (existing.isEmpty) {
+        await txn.insert('menu_modifier_groups', {
+          'id': id, 'name': name.trim(), 'modifier_type': type,
+          'selection_min': min, 'selection_max': max, 'is_active': active,
+          'created_at_utc_ms': created, 'updated_at_utc_ms': updated,
+        });
+      } else {
+        await txn.update('menu_modifier_groups', {
+          'name': name.trim(), 'modifier_type': type,
+          'selection_min': min, 'selection_max': max, 'is_active': active,
+          'updated_at_utc_ms': updated,
+        }, where: 'id = ?', whereArgs: [id]);
+      }
+      return;
+    }
+    if (kind == 'option') {
+      final id = payload['id'];
+      final groupId = payload['group_id'];
+      final name = payload['name'];
+      final price = payload['price_delta_paise'];
+      final available = payload['is_available'];
+      final sort = payload['sort_order'];
+      final created = payload['created_at_utc_ms'];
+      final updated = payload['updated_at_utc_ms'];
+      if (id is! String || id.isEmpty || id != event['entity_id'] ||
+          groupId is! String || groupId.isEmpty ||
+          name is! String || name.trim().isEmpty || price is! int || price < 0 ||
+          available is! int || ![0, 1].contains(available) || sort is! int ||
+          created is! int || created <= 0 || updated is! int || updated <= 0) {
+        throw const FormatException('Modifier option sync payload is invalid.');
+      }
+      final group = await txn.query('menu_modifier_groups',
+        where: 'id = ?', whereArgs: [groupId], limit: 1);
+      if (group.isEmpty) throw const SyncDependencyPending('Waiting for modifier group before applying its option.');
+      final existing = await txn.query('menu_modifier_options',
+        where: 'id = ?', whereArgs: [id], limit: 1);
+      if (existing.isEmpty) {
+        await txn.insert('menu_modifier_options', {
+          'id': id, 'group_id': groupId, 'name': name.trim(),
+          'price_delta_paise': price, 'is_available': available,
+          'sort_order': sort, 'created_at_utc_ms': created,
+          'updated_at_utc_ms': updated,
+        });
+      } else {
+        await txn.update('menu_modifier_options', {
+          'name': name.trim(), 'price_delta_paise': price,
+          'is_available': available, 'sort_order': sort,
+          'updated_at_utc_ms': updated,
+        }, where: 'id = ? AND group_id = ?', whereArgs: [id, groupId]);
+      }
+      return;
+    }
+    if (kind == 'assignment') {
+      final sku = payload['sku'];
+      final groupId = payload['group_id'];
+      final assigned = payload['assigned'];
+      final sort = payload['sort_order'];
+      if (sku is! String || sku.trim().isEmpty || groupId is! String ||
+          groupId.isEmpty || assigned is! bool || sort is! int ||
+          event['entity_id'] != '${sku.trim()}:$groupId') {
+        throw const FormatException('Modifier assignment sync payload is invalid.');
+      }
+      final groups = await txn.query('menu_modifier_groups',
+        columns: ['id'], where: 'id = ?', whereArgs: [groupId], limit: 1);
+      if (groups.isEmpty) throw const SyncDependencyPending('Waiting for modifier group before applying its menu assignment.');
+      final menu = await txn.query('menu_items', columns: ['id'],
+        where: 'sku = ?', whereArgs: [sku.trim()], limit: 1);
+      if (menu.isEmpty) throw const SyncDependencyPending('Waiting for shared menu SKU before applying modifier assignment.');
+      if (assigned) {
+        await txn.insert('menu_item_modifier_groups', {
+          'menu_item_id': menu.single['id'], 'group_id': groupId,
+          'sort_order': sort,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      } else {
+        await txn.delete('menu_item_modifier_groups',
+          where: 'menu_item_id = ? AND group_id = ?',
+          whereArgs: [menu.single['id'], groupId]);
+      }
+      return;
+    }
+    throw const FormatException('Unsupported menu customization event kind.');
+  }
+
+  Future<void> _applySupplier(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final supplierId = payload['id'];
+    final name = payload['name'];
+    final active = payload['is_active'];
+    final createdAt = payload['created_at_utc_ms'];
+    final updatedAt = payload['updated_at_utc_ms'];
+    final phone = payload['phone'];
+    final email = payload['email'];
+    final gstin = payload['gstin'];
+    final address = payload['address'];
+    if (supplierId is! String || supplierId.isEmpty ||
+        supplierId != event['entity_id'] ||
+        name is! String || name.trim().isEmpty || name.length > 120 ||
+        active is! bool || createdAt is! int || createdAt <= 0 ||
+        updatedAt is! int || updatedAt < createdAt ||
+        (phone != null && (phone is! String || phone.length > 40)) ||
+        (email != null && (email is! String || email.length > 254 ||
+          !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email))) ||
+        (gstin != null && (gstin is! String ||
+          !RegExp(r'^[0-9A-Z]{15}$').hasMatch(gstin))) ||
+        (address != null && (address is! String || address.length > 500))) {
+      throw const FormatException('Supplier sync payload is invalid.');
+    }
+    final existing = await txn.query('suppliers',
+      where: 'id = ?', whereArgs: [supplierId], limit: 1);
+    if (existing.isNotEmpty) {
+      final current = existing.single;
+      final currentUpdated = current['updated_at_utc_ms'] as int;
+      if (currentUpdated > updatedAt) return;
+      if (currentUpdated == updatedAt) {
+        final identical = current['name'] == name.trim() &&
+            current['phone'] == phone && current['email'] == email &&
+            current['gstin'] == gstin && current['address'] == address &&
+            current['is_active'] == (active ? 1 : 0);
+        if (identical) return;
+        throw StateError('Supplier update conflicts with an existing record at the same version.');
+      }
+      final nameOwner = await txn.query('suppliers', columns: ['id'],
+        where: 'name = ? COLLATE NOCASE AND id != ?',
+        whereArgs: [name.trim(), supplierId], limit: 1);
+      if (nameOwner.isNotEmpty) {
+        throw StateError('Another master supplier already uses this name.');
+      }
+      await txn.update('suppliers', {
+        'name': name.trim(), 'phone': phone, 'email': email,
+        'gstin': gstin, 'address': address,
+        'is_active': active ? 1 : 0,
+        'updated_at_utc_ms': updatedAt,
+      }, where: 'id = ?', whereArgs: [supplierId]);
+    } else {
+      final duplicateName = await txn.query('suppliers', columns: ['id'],
+        where: 'name = ? COLLATE NOCASE',
+        whereArgs: [name.trim()], limit: 1);
+      if (duplicateName.isNotEmpty) {
+        throw StateError('A different master supplier already uses this name.');
+      }
+      await txn.insert('suppliers', {
+        'id': supplierId, 'name': name.trim(), 'phone': phone,
+        'email': email, 'gstin': gstin, 'address': address,
+        'is_active': active ? 1 : 0,
+        'created_at_utc_ms': createdAt,
+        'updated_at_utc_ms': updatedAt,
+      });
+    }
+    await txn.insert('audit_logs', {
+      'id': _id(), 'actor_user_id': null,
+      'action': 'terminal_supplier_synced',
+      'entity_type': 'supplier', 'entity_id': supplierId,
+      'details_json': jsonEncode({
+        'source_device_id': event['source_device_id'],
+        'updated_at_utc_ms': updatedAt,
+      }),
+      'created_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+    });
+  }
+
+  Future<bool> _applyPurchase(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final sourceEventKey = event['idempotency_key'] as String;
+    final purchaseId = payload['id'];
+    final supplierId = payload['supplier_id'];
+    final invoice = payload['invoice_number'];
+    final total = payload['total_cost_paise'];
+    final receivedAt = payload['received_at_utc_ms'];
+    final rawItems = payload['items'];
+    if (purchaseId is! String || purchaseId.isEmpty ||
+        purchaseId != event['entity_id'] ||
+        supplierId is! String || supplierId.isEmpty ||
+        invoice is! String || invoice.trim().isEmpty || invoice.length > 80 ||
+        total is! int || total < 0 ||
+        receivedAt is! int || receivedAt <= 0 ||
+        rawItems is! List || rawItems.isEmpty || rawItems.length > 100) {
+      throw const FormatException('Purchase sync payload is missing valid required fields.');
+    }
+    // Supplier events may arrive after their purchase when timestamps tie.
+    // Keep the receipt pending rather than permanently rejecting valid data.
+    final suppliers = await txn.query('suppliers',
+      where: 'id = ?', whereArgs: [supplierId], limit: 1);
+    if (suppliers.isEmpty) return false;
+
+    final seenSkus = <String>{};
+    final seenIds = <String>{};
+    var computedTotal = 0;
+    final resolvedItems = <Map<String, Object?>>[];
+    for (final raw in rawItems) {
+      if (raw is! Map<String, dynamic>) {
+        throw const FormatException('Purchase line must be an object.');
+      }
+      final lineId = raw['id'];
+      final sku = raw['sku'];
+      final itemName = raw['name'];
+      final quantity = raw['quantity_milli'];
+      final unitCost = raw['unit_cost_paise'];
+      final lineTotal = raw['line_total_paise'];
+      if (lineId is! String || lineId.isEmpty ||
+          sku is! String || sku.isEmpty || sku != sku.trim().toUpperCase() ||
+          itemName is! String || itemName.trim().isEmpty || itemName.length > 200 ||
+          quantity is! int || quantity <= 0 || quantity > 1000000000 ||
+          unitCost is! int || unitCost < 0 || unitCost > 1000000000 ||
+          lineTotal is! int || lineTotal < 0 ||
+          !seenSkus.add(sku) || !seenIds.add(lineId)) {
+        throw const FormatException('Purchase line contains invalid or duplicate values.');
+      }
+      if (lineTotal != (quantity * unitCost + 500) ~/ 1000) {
+        throw const FormatException('Purchase line total does not match quantity and unit cost.');
+      }
+      computedTotal += lineTotal;
+      final matches = await txn.query('menu_items',
+        where: 'UPPER(sku) = ?', whereArgs: [sku], limit: 2);
+      if (matches.length != 1 || matches.single['inventory_enabled'] != 1) {
+        throw StateError(matches.isEmpty
+          ? 'No master inventory item has the shared SKU.'
+          : 'The shared SKU is ambiguous or inventory is disabled on the master.');
+      }
+      resolvedItems.add({
+        'id': lineId, 'menu_item_id': matches.single['id'],
+        'sku': sku, 'name': itemName.trim(),
+        'quantity': quantity, 'unit_cost': unitCost,
+        'line_total': lineTotal,
+      });
+    }
+    if (computedTotal != total) {
+      throw const FormatException('Purchase total does not equal the sum of its lines.');
+    }
+    final prior = await txn.query('purchases',
+      where: 'id = ?', whereArgs: [purchaseId], limit: 1);
+    if (prior.isNotEmpty) {
+      final existing = prior.single;
+      if (existing['supplier_id'] != supplierId ||
+          existing['invoice_number'] != invoice.trim() ||
+          existing['total_cost_paise'] != total ||
+          existing['received_at_utc_ms'] != receivedAt) {
+        throw StateError('Incoming purchase conflicts with an existing master purchase.');
+      }
+      final existingLines = await txn.query('purchase_items',
+        where: 'purchase_id = ?', whereArgs: [purchaseId]);
+      final sameLines = existingLines.length == resolvedItems.length &&
+          resolvedItems.every((line) => existingLines.any((existingLine) =>
+            existingLine['sku_snapshot'] == line['sku'] &&
+            existingLine['quantity_milli'] == line['quantity'] &&
+            existingLine['unit_cost_paise'] == line['unit_cost'] &&
+            existingLine['line_total_paise'] == line['line_total']));
+      if (!sameLines) {
+        throw StateError('Incoming purchase lines conflict with the existing master purchase.');
+      }
+      return true;
+    }
+    final duplicateInvoice = await txn.query('purchases', columns: ['id'],
+      where: 'supplier_id = ? AND invoice_number = ? COLLATE NOCASE',
+      whereArgs: [supplierId, invoice.trim()], limit: 1);
+    if (duplicateInvoice.isNotEmpty) {
+      throw StateError('This supplier invoice already exists on the master device.');
+    }
+    await txn.insert('purchases', {
+      'id': purchaseId, 'supplier_id': supplierId,
+      'invoice_number': invoice.trim(), 'total_cost_paise': total,
+      'idempotency_key': 'sync:$sourceDeviceId:$sourceEventKey',
+      'received_by_user_id': null, 'received_at_utc_ms': receivedAt,
+    });
+    for (final line in resolvedItems) {
+      await txn.insert('purchase_items', {
+        'id': '$sourceDeviceId:${line['id']}',
+        'purchase_id': purchaseId,
+        'menu_item_id': line['menu_item_id'],
+        'sku_snapshot': line['sku'],
+        'item_name_snapshot': line['name'],
+        'quantity_milli': line['quantity'],
+        'unit_cost_paise': line['unit_cost'],
+        'line_total_paise': line['line_total'],
+      });
+    }
+    await txn.insert('audit_logs', {
+      'id': _id(), 'actor_user_id': null,
+      'action': 'terminal_purchase_synced',
+      'entity_type': 'purchase', 'entity_id': purchaseId,
+      'details_json': jsonEncode({
+        'source_device_id': event['source_device_id'],
+        'invoice_number': invoice.trim(),
+        'supplier_id': supplierId,
+        'line_count': resolvedItems.length,
+        'total_cost_paise': total,
+      }),
+      'created_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+    });
+    return true;
+  }
+
+  /// Applies an ingredient ledger delta from one authenticated terminal.
+  /// The master computes its own balance; the terminal's stock_after value is
+  /// intentionally ignored. Source-device namespacing makes keys globally unique.
+  Future<void> _applyIngredientMovement(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final movementId = event['entity_id'];
+    final ingredientId = payload['ingredient_id'];
+    final movementType = payload['movement_type'];
+    final delta = payload['quantity_delta_milli'];
+    final incomingKey = payload['idempotency_key'];
+    final reason = payload['reason'];
+    final createdAt = payload['created_at_utc_ms'];
+    final referenceId = payload['reference_id'];
+
+    if (movementId is! String || movementId.isEmpty ||
+        incomingKey is! String || incomingKey.isEmpty || incomingKey != movementId ||
+        ingredientId is! String || ingredientId.isEmpty ||
+        movementType is! String ||
+        !const {'restock', 'adjustment', 'recipe_sale', 'recipe_sale_void'}.contains(movementType) ||
+        delta is! int || delta == 0 ||
+        reason is! String || reason.trim().isEmpty || reason.length > 500 ||
+        createdAt is! int || createdAt <= 0) {
+      throw const FormatException('Ingredient movement payload is missing valid required fields.');
+    }
+    if (movementType == 'restock' && delta <= 0) {
+      throw const FormatException('An ingredient restock must add a positive quantity.');
+    }
+    if (movementType == 'recipe_sale' && delta >= 0) {
+      throw const FormatException('A recipe sale must remove ingredient stock.');
+    }
+    if (movementType == 'recipe_sale_void' && delta <= 0) {
+      throw const FormatException('A recipe sale void must restore ingredient stock.');
+    }
+    if ((movementType == 'recipe_sale' || movementType == 'recipe_sale_void') &&
+        (referenceId is! String || referenceId.isEmpty)) {
+      throw const FormatException('Recipe sale movements must reference their source order.');
+    }
+    if (movementType == 'adjustment' && referenceId != null && referenceId is! String) {
+      throw const FormatException('Ingredient adjustment reference is invalid.');
+    }
+
+    final masterKey = 'sync:$sourceDeviceId:$incomingKey';
+    final prior = await txn.query('ingredient_movements',
+      where: 'idempotency_key = ?', whereArgs: [masterKey], limit: 1);
+    if (prior.isNotEmpty) {
+      final row = prior.single;
+      if (row['ingredient_id'] != ingredientId ||
+          row['movement_type'] != movementType ||
+          row['quantity_delta_milli'] != delta ||
+          row['reason'] != reason.trim() ||
+          row['reference_id'] != (referenceId is String
+              ? '$sourceDeviceId:$referenceId'
+              : null)) {
+        throw StateError('Incoming ingredient movement conflicts with an existing master movement.');
+      }
+      return;
+    }
+
+    final ingredients = await txn.query('ingredients',
+      columns: ['stock_quantity_milli', 'is_active'],
+      where: 'id = ?', whereArgs: [ingredientId], limit: 1);
+    if (ingredients.isEmpty) {
+      throw const SyncDependencyPending('Waiting for the master ingredient catalogue entry.');
+    }
+    if (ingredients.single['is_active'] != 1) {
+      throw StateError('Ingredient is inactive on the master and cannot accept stock movements.');
+    }
+    if (movementType == 'recipe_sale' || movementType == 'recipe_sale_void') {
+      final order = await _orderForSource(txn, referenceId as String, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
+      if (movementType == 'recipe_sale' &&
+          (order['status'] == 'cancelled' || order['status'] == 'completed' ||
+           order['payment_status'] == 'refunded')) {
+        throw StateError('Ingredient sale cannot be applied to a closed order.');
+      }
+      if (movementType == 'recipe_sale_void') {
+        if (order['status'] != 'cancelled') {
+          throw const SyncDependencyPending('Waiting for source order cancellation before restoring ingredient stock.');
+        }
+        final originalKey = 'sync:$sourceDeviceId:recipe-sale:$referenceId:$ingredientId';
+        final original = await txn.query('ingredient_movements',
+          where: 'idempotency_key = ?', whereArgs: [originalKey], limit: 1);
+        if (original.isEmpty) return;
+        if (original.single['movement_type'] != 'recipe_sale' ||
+            original.single['quantity_delta_milli'] != -delta ||
+            original.single['ingredient_id'] != ingredientId) {
+          throw StateError('Ingredient restoration must exactly reverse the synchronized sale.');
+        }
+      }
+    }
+
+    final current = ingredients.single['stock_quantity_milli'] as int;
+    final updated = current + delta;
+    if (updated < 0) throw StateError('Ingredient movement would make master stock negative.');
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.update('ingredients', {
+      'stock_quantity_milli': updated, 'updated_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [ingredientId]);
+    await txn.insert('ingredient_movements', {
+      'id': _id(), 'ingredient_id': ingredientId, 'movement_type': movementType,
+      'quantity_delta_milli': delta, 'stock_after_milli': updated,
+      'reference_id': referenceId is String ? '$sourceDeviceId:$referenceId' : null,
+      'idempotency_key': masterKey, 'reason': reason.trim(),
+      'actor_user_id': null, 'created_at_utc_ms': now,
+    });
+    await txn.insert('audit_logs', {
+      'id': _id(), 'actor_user_id': null,
+      'action': 'terminal_ingredient_movement_synced',
+      'entity_type': 'ingredient', 'entity_id': ingredientId,
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId, 'source_idempotency_key': incomingKey,
+        'movement_type': movementType, 'quantity_delta_milli': delta,
+        'stock_after_milli': updated, 'reason': reason.trim(),
+        'source_created_at_utc_ms': createdAt, 'reference_id': referenceId,
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
+
+  Future<void> _applyStockMovement(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final eventId = event['entity_id'];
+    final sku = payload['sku'];
+    final movementType = payload['movement_type'];
+    final delta = payload['quantity_delta_milli'];
+    final incomingKey = payload['idempotency_key'];
+    final reason = payload['reason'];
+    final sourceCreatedAt = payload['created_at_utc_ms'];
+
+    if (eventId is! String || eventId.isEmpty ||
+        incomingKey is! String || incomingKey.isEmpty ||
+        incomingKey != eventId ||
+        sku is! String || sku.trim().isEmpty ||
+        sku != sku.trim().toUpperCase() ||
+        movementType is! String ||
+        delta is! int || delta == 0 ||
+        reason is! String || reason.trim().isEmpty || reason.length > 500 ||
+        sourceCreatedAt is! int || sourceCreatedAt <= 0) {
+      throw const FormatException('Stock movement payload is missing valid required fields.');
+    }
+
+    // Opening balances are not additive events: several terminals may each
+    // have copied the same opening quantity.
+    if (!['restock', 'adjustment', 'sale', 'sale_void'].contains(movementType)) {
+      throw const FormatException('Unsupported stock movement type.');
+    }
+    if (movementType == 'restock' && delta <= 0) {
+      throw const FormatException('A restock must add a positive quantity.');
+    }
+    if (movementType == 'sale' && delta >= 0) {
+      throw const FormatException('A sale must remove a positive quantity from stock.');
+    }
+    if (movementType == 'sale_void' && delta <= 0) {
+      throw const FormatException('A sale void must restore a positive quantity.');
+    }
+    final referenceId = payload['reference_id'];
+    if ((movementType == 'sale' || movementType == 'sale_void') &&
+        (referenceId is! String || referenceId.isEmpty ||
+            !incomingKey.startsWith(
+              movementType == 'sale' ? 'sale:$referenceId:' : 'sale-void:$referenceId:'))) {
+      throw const FormatException('Sale stock movement must reference its source order.');
+    }
+
+    final masterKey = 'sync:$sourceDeviceId:$incomingKey';
+    final prior = await txn.query('stock_movements',
+      where: 'idempotency_key = ?', whereArgs: [masterKey], limit: 1);
+    if (prior.isNotEmpty) {
+      final row = prior.single;
+      final priorAuditRows = await txn.query(
+        'audit_logs',
+        columns: ['details_json'],
+        where: "action = ? AND entity_id = ?",
+        whereArgs: ['terminal_stock_movement_synced', row['menu_item_id']],
+      );
+      Map<String, dynamic>? priorDetails;
+      for (final audit in priorAuditRows) {
+        final decoded = jsonDecode(audit['details_json'] as String);
+        if (decoded is Map<String, dynamic> &&
+            decoded['source_device_id'] == sourceDeviceId &&
+            decoded['source_idempotency_key'] == incomingKey) {
+          priorDetails = decoded;
+          break;
+        }
+      }
+      if (row['movement_type'] != movementType ||
+          row['quantity_delta_milli'] != delta ||
+          row['reason'] != reason.trim() ||
+          priorDetails == null ||
+          priorDetails['sku'] != sku) {
+        throw StateError('Incoming stock movement conflicts with an existing master movement.');
+      }
+      return;
+    }
+
+    final matches = await txn.query('menu_items',
+      where: 'UPPER(sku) = ?', whereArgs: [sku], limit: 2);
+    if (matches.length != 1) {
+      throw StateError(matches.isEmpty
+          ? 'No master menu item has the shared SKU $sku.'
+          : 'The shared SKU $sku is ambiguous on the master device.');
+    }
+    final item = matches.single;
+    if (item['inventory_enabled'] != 1) {
+      throw StateError('Inventory tracking is not enabled for master item $sku.');
+    }
+
+    if (movementType == 'sale' || movementType == 'sale_void') {
+      final order = await _orderForSource(txn, referenceId as String, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
+      if (movementType == 'sale') {
+        if (order['status'] == 'cancelled' || order['status'] == 'completed' ||
+            order['payment_status'] == 'refunded') {
+          throw StateError('Sale stock movement cannot be applied to a closed order.');
+        }
+        final itemRows = await txn.query('order_items',
+          columns: ['quantity_milli'],
+          where: 'order_id = ? AND sku_snapshot = ?',
+          whereArgs: [referenceId, sku]);
+        if (itemRows.isEmpty) {
+          throw StateError('Sale SKU $sku is not present in the synchronized order snapshot.');
+        }
+        final orderedQuantity = itemRows.fold<int>(
+          0, (sum, row) => sum + (row['quantity_milli'] as int));
+        final priorSales = await txn.query('audit_logs',
+          columns: ['details_json'],
+          where: "action = ? AND entity_id = ?",
+          whereArgs: ['terminal_stock_movement_synced', item['id']]);
+        var alreadyDeducted = 0;
+        for (final audit in priorSales) {
+          final details = jsonDecode(audit['details_json'] as String);
+          if (details is Map<String, dynamic> &&
+              details['source_device_id'] == sourceDeviceId &&
+              details['order_id'] == referenceId &&
+              details['sku'] == sku &&
+              details['movement_type'] == 'sale') {
+            alreadyDeducted += -(details['quantity_delta_milli'] as int);
+          }
+        }
+        if (-delta > orderedQuantity - alreadyDeducted) {
+          throw StateError('Sale stock quantity exceeds the remaining quantity in the order snapshot.');
+        }
+      } else {
+        if (order['status'] != 'cancelled') {
+          throw const SyncDependencyPending('Waiting for the source order cancellation before restoring sale stock.');
+        }
+        final localItemId = incomingKey.substring('sale-void:$referenceId:'.length);
+        if (localItemId.isEmpty) {
+          throw const FormatException('Sale void idempotency key is invalid.');
+        }
+        final originalSale = await txn.query('stock_movements',
+          where: 'idempotency_key = ?',
+          whereArgs: ['sync:$sourceDeviceId:sale:$referenceId:$localItemId'],
+          limit: 1);
+        // If the original sale never reached the master, the cancelled
+        // order must not add stock here. A late sale event will be rejected
+        // against the cancelled order, leaving the master's quantity correct.
+        if (originalSale.isEmpty) return;
+        if (originalSale.single['movement_type'] != 'sale' ||
+            originalSale.single['menu_item_id'] != item['id'] ||
+            originalSale.single['quantity_delta_milli'] != -delta) {
+          throw StateError('Sale void must exactly reverse a previously synchronized sale movement.');
+        }
+      }
+    }
+
+    final current = item['stock_quantity_milli'] as int;
+    final updated = current + delta;
+    if (updated < 0) {
+      throw StateError('Stock movement would make master inventory negative.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.update('menu_items', {
+      'stock_quantity_milli': updated,
+      'updated_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [item['id']]);
+    await txn.insert('stock_movements', {
+      'id': _id(),
+      'menu_item_id': item['id'],
+      'movement_type': movementType,
+      'quantity_delta_milli': delta,
+      'stock_after_milli': updated,
+      'reference_id': '$sourceDeviceId:$incomingKey',
+      'idempotency_key': masterKey,
+      'reason': reason.trim(),
+      'actor_user_id': null,
+      'created_at_utc_ms': now,
+    });
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'terminal_stock_movement_synced',
+      'entity_type': 'menu_item',
+      'entity_id': item['id'],
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId,
+        'sku': sku,
+        'movement_type': movementType,
+        'quantity_delta_milli': delta,
+        'stock_after_milli': updated,
+        'reason': reason.trim(),
+        'source_idempotency_key': incomingKey,
+        'order_id': (movementType == 'sale' || movementType == 'sale_void') ? referenceId : null,
+        'source_created_at_utc_ms': sourceCreatedAt,
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
+
+  Future<void> _applyReceiptPrint(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final id = payload['id'];
+    final orderId = payload['order_id'];
+    final billId = payload['bill_id'];
+    final format = payload['format'];
+    final sourceKey = payload['idempotency_key'];
+    final createdAt = payload['created_at_utc_ms'];
+    final printedBy = payload['printed_by_user_id'];
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        orderId is! String || orderId.isEmpty ||
+        (billId != null && (billId is! String || billId.isEmpty)) ||
+        !['pdf', 'thermal'].contains(format) ||
+        sourceKey is! String || sourceKey.isEmpty ||
+        createdAt is! int || createdAt <= 0 ||
+        (printedBy != null && (printedBy is! String || printedBy.isEmpty))) {
+      throw const FormatException('Receipt print payload is missing valid required fields.');
+    }
+    await _orderForSource(txn, orderId, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
+    if (billId != null) {
+      final bills = await txn.query('split_bills', columns: ['id'],
+        where: 'id = ? AND order_id = ?', whereArgs: [billId, orderId], limit: 1);
+      if (bills.isEmpty) {
+        throw const SyncDependencyPending('Waiting for the split bill before applying receipt print history.');
+      }
+    }
+    final masterKey = 'sync:$sourceDeviceId:$sourceKey';
+    final existing = await txn.query('receipt_prints',
+      where: 'idempotency_key = ?', whereArgs: [masterKey], limit: 1);
+    if (existing.isNotEmpty) {
+      final row = existing.single;
+      if (row['order_id'] != orderId || row['bill_id'] != billId ||
+          row['format'] != format || row['created_at_utc_ms'] != createdAt) {
+        throw StateError('Incoming receipt print conflicts with an existing receipt history entry.');
+      }
+      return;
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.insert('receipt_prints', {
+      'id': _id(),
+      'order_id': orderId,
+      'bill_id': billId,
+      'format': format,
+      'idempotency_key': masterKey,
+      'printed_by_user_id': null,
+      'created_at_utc_ms': createdAt,
+    });
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'terminal_receipt_print_synced',
+      'entity_type': 'receipt_print',
+      'entity_id': id,
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId,
+        'source_receipt_id': id,
+        'source_idempotency_key': sourceKey,
+        'order_id': orderId,
+        'bill_id': billId,
+        'format': format,
+        'printed_by_user_id': printedBy,
+        'source_created_at_utc_ms': createdAt,
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
+
+  Future<void> _applyOrderLifecycle(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final sourceDeviceId = event['source_device_id'] as String;
+    final orderId = payload['id'];
+    final status = payload['status'];
+    final updatedAt = payload['updated_at_utc_ms'];
+
+    if (orderId is! String || orderId.isEmpty ||
+        orderId != event['entity_id'] ||
+        !['placed', 'preparing', 'ready', 'served', 'completed', 'cancelled'].contains(status) ||
+        updatedAt is! int || updatedAt <= 0 ||
+        payload.keys.any((key) =>
+            !['id', 'status', 'updated_at_utc_ms'].contains(key))) {
+      throw const FormatException('Order lifecycle payload is missing valid required fields.');
+    }
+
+    final order = await _orderForSource(txn, orderId, sourceDeviceId, cloudSource: event['source_kind'] == 'cloud');
+    final current = order['status'] as String;
+    if (current == status) return;
+
+    if (status == 'completed') {
+      if (current != 'served' || order['payment_status'] != 'paid') {
+        throw StateError('An order can be completed only after it is served and fully paid.');
+      }
+    } else if (status == 'cancelled') {
+      if (current == 'served' || current == 'completed' ||
+          current == 'cancelled' || order['payment_status'] != 'unpaid') {
+        throw StateError('An order cannot be cancelled in its current state.');
+      }
+    } else {
+      const progression = {
+        'placed': 0, 'preparing': 1, 'ready': 2, 'served': 3,
+      };
+      final currentRank = progression[current];
+      final nextRank = progression[status as String];
+      if (currentRank == null || nextRank == null || nextRank < currentRank ||
+          (nextRank > currentRank + 1 && current != 'placed')) {
+        throw StateError('Order cannot move from $current to $status.');
+      }
+    }
+
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.update('orders', {
+      'status': status,
+      'updated_at_utc_ms': now,
+      'synced_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [orderId]);
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'terminal_order_status_synced',
+      'entity_type': 'order',
+      'entity_id': orderId,
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId,
+        'from': current,
+        'to': status,
+        'source_updated_at_utc_ms': updatedAt,
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
+
+  Future<void> _applyOrder(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    if (!payload.containsKey('items')) {
+      if (payload.containsKey('payment_status')) {
+        await _applyOrderPaymentStatus(txn, event, payload);
+      } else {
+        await _applyOrderLifecycle(txn, event, payload);
+      }
+      return;
+    }
+
+    final sourceDeviceId = event['source_device_id'] as String;
+    final orderId = payload['id'];
+    final orderNumber = payload['order_number'];
+    final orderType = payload['order_type'];
+    final sourceTableId = payload['table_id'];
+    final customerName = payload['customer_name'];
+    final customerPhone = payload['customer_phone'];
+    final orderNotes = payload['notes'];
+    final subtotal = payload['subtotal_paise'];
+    final discount = payload['discount_paise'] ?? 0;
+    final serviceCharge = payload['service_charge_paise'] ?? 0;
+    final tax = payload['tax_paise'];
+    final total = payload['total_paise'];
+    final createdAt = payload['created_at_utc_ms'];
+    final rawItems = payload['items'];
+
+    if (orderId is! String || orderId.isEmpty ||
+        orderId != event['entity_id'] ||
+        orderNumber is! String || orderNumber.isEmpty ||
+        !['dine_in', 'takeaway', 'delivery'].contains(orderType) ||
+        (sourceTableId != null && (sourceTableId is! String || sourceTableId.isEmpty)) ||
+        (customerName != null && customerName is! String) ||
+        (customerPhone != null && customerPhone is! String) ||
+        (orderNotes != null && orderNotes is! String) ||
+        subtotal is! int || subtotal < 0 ||
+        discount is! int || discount < 0 || discount > subtotal ||
+        serviceCharge is! int || serviceCharge < 0 ||
+        tax is! int || tax < 0 ||
+        total is! int || total != subtotal - discount + tax + serviceCharge ||
+        createdAt is! int || createdAt <= 0 ||
+        rawItems is! List || rawItems.isEmpty || rawItems.length > 200) {
+      throw const FormatException('Order payload is missing valid required fields.');
+    }
+
+    final itemRows = <Map<String, Object?>>[];
+    for (final raw in rawItems) {
+      if (raw is! Map<String, dynamic>) {
+        throw const FormatException('Order item must be an object.');
+      }
+      final id = raw['id'];
+      final name = raw['item_name_snapshot'];
+      final quantity = raw['quantity_milli'];
+      final unitPrice = raw['unit_price_paise'];
+      final taxRate = raw['tax_rate_basis_points'];
+      final discount = raw['discount_paise'];
+      final lineTotal = raw['line_total_paise'];
+      final itemCreatedAt = raw['created_at_utc_ms'];
+      final skuSnapshot = raw['sku_snapshot'];
+      if (skuSnapshot != null &&
+          (skuSnapshot is! String || skuSnapshot.isEmpty ||
+              skuSnapshot != skuSnapshot.trim().toUpperCase())) {
+        throw const FormatException('Order contains an invalid SKU snapshot.');
+      }
+      if (id is! String || id.isEmpty || name is! String || name.isEmpty ||
+          quantity is! int || quantity <= 0 ||
+          unitPrice is! int || unitPrice < 0 ||
+          taxRate is! int || taxRate < 0 || taxRate > 10000 ||
+          discount is! int || discount < 0 ||
+          lineTotal is! int || lineTotal < 0 ||
+          itemCreatedAt is! int || itemCreatedAt <= 0) {
+        throw const FormatException('Order contains an invalid item snapshot.');
+      }
+      final rawModifiers = raw['modifiers'] ?? const [];
+      if (rawModifiers is! List || rawModifiers.length > 50) {
+        throw const FormatException('Order modifier snapshot must be a list of at most 50 entries.');
+      }
+      final modifierRows = <Map<String, Object?>>[];
+      for (final modifier in rawModifiers) {
+        if (modifier is! Map<String, dynamic> ||
+            modifier['group_name_snapshot'] is! String ||
+            (modifier['group_name_snapshot'] as String).trim().isEmpty ||
+            modifier['option_name_snapshot'] is! String ||
+            (modifier['option_name_snapshot'] as String).trim().isEmpty ||
+            !['variant', 'addon'].contains(modifier['modifier_type']) ||
+            modifier['unit_price_delta_paise'] is! int ||
+            (modifier['unit_price_delta_paise'] as int) < 0 ||
+            modifier['quantity_milli'] is! int ||
+            (modifier['quantity_milli'] as int) <= 0 ||
+            modifier['created_at_utc_ms'] is! int) {
+          throw const FormatException('Order contains an invalid modifier snapshot.');
+        }
+        modifierRows.add({
+          'source_option_id': modifier['source_option_id'] is String ? modifier['source_option_id'] : null,
+          'group_name_snapshot': modifier['group_name_snapshot'],
+          'option_name_snapshot': modifier['option_name_snapshot'],
+          'modifier_type': modifier['modifier_type'],
+          'unit_price_delta_paise': modifier['unit_price_delta_paise'],
+          'quantity_milli': modifier['quantity_milli'],
+          'created_at_utc_ms': modifier['created_at_utc_ms'],
+        });
+      }
+      itemRows.add({
+        '_modifiers': modifierRows,
+        'id': id,
+        'order_id': orderId,
+        // Menu catalogue IDs are device-local. Preserve the immutable name,
+        // quantity and price snapshot; link to a master menu row only if it exists.
+        'menu_item_id': null,
+        'sku_snapshot': skuSnapshot,
+        'item_name_snapshot': name,
+        'quantity_milli': quantity,
+        'unit_price_paise': unitPrice,
+        'tax_rate_basis_points': taxRate,
+        'discount_paise': discount,
+        'line_total_paise': lineTotal,
+        'notes': raw['notes'] is String ? raw['notes'] as String : null,
+        'created_at_utc_ms': itemCreatedAt,
+      });
+    }
+
+    final existing = await txn.query('orders',
+      where: 'id = ? OR idempotency_key = ?',
+      whereArgs: [orderId, 'sync:$sourceDeviceId:$orderId'], limit: 1);
+    if (existing.isNotEmpty) {
+      final row = existing.single;
+      final sameOrder = row['id'] == orderId &&
+          row['order_number'] == orderNumber &&
+          row['order_type'] == orderType &&
+          row['customer_name'] == customerName &&
+          row['customer_phone'] == customerPhone &&
+          row['notes'] == orderNotes &&
+          row['subtotal_paise'] == subtotal &&
+          row['discount_paise'] == discount &&
+          row['service_charge_paise'] == serviceCharge &&
+          row['tax_paise'] == tax &&
+          row['total_paise'] == total &&
+          row['created_at_utc_ms'] == createdAt &&
+          row['device_id'] == sourceDeviceId &&
+          row['idempotency_key'] == 'sync:$sourceDeviceId:$orderId';
+      final priorItems = await txn.query(
+        'order_items',
+        where: 'order_id = ?',
+        whereArgs: [orderId],
+      );
+      const snapshotFields = [
+        'id', 'sku_snapshot', 'item_name_snapshot', 'quantity_milli',
+        'unit_price_paise', 'tax_rate_basis_points', 'discount_paise',
+        'line_total_paise', 'notes', 'created_at_utc_ms',
+      ];
+      final priorById = {
+        for (final item in priorItems) item['id'] as String: item,
+      };
+      var sameItems = priorItems.length == itemRows.length;
+      for (final incoming in itemRows) {
+        final priorItem = priorById[incoming['id']];
+        if (priorItem == null || snapshotFields.any((field) => priorItem[field] != incoming[field])) {
+          sameItems = false;
+          break;
+        }
+        final priorModifiers = await txn.query('order_item_modifiers',
+          where: 'order_item_id = ?', whereArgs: [incoming['id']],
+          orderBy: 'group_name_snapshot, option_name_snapshot');
+        final incomingModifiers = List<Map<String, Object?>>.from(incoming['_modifiers'] as List)
+          ..sort((a, b) => ('${a['group_name_snapshot']}:${a['option_name_snapshot']}').compareTo(
+            '${b['group_name_snapshot']}:${b['option_name_snapshot']}'));
+        final normalizedPrior = priorModifiers.map((m) => {
+          'source_option_id': m['source_option_id'],
+          'group_name_snapshot': m['group_name_snapshot'],
+          'option_name_snapshot': m['option_name_snapshot'],
+          'modifier_type': m['modifier_type'],
+          'unit_price_delta_paise': m['unit_price_delta_paise'],
+          'quantity_milli': m['quantity_milli'],
+          'created_at_utc_ms': m['created_at_utc_ms'],
+        }).toList();
+        if (jsonEncode(normalizedPrior) != jsonEncode(incomingModifiers)) {
+          sameItems = false;
+          break;
+        }
+      }
+      if (!sameOrder || !sameItems) {
+        throw StateError(
+          'Incoming order conflicts with an existing master order or source terminal.',
+        );
+      }
+      return;
+    }
+
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final localTable = sourceTableId is String
+        ? await txn.query('dining_tables', columns: ['id'],
+            where: 'id = ?', whereArgs: [sourceTableId], limit: 1)
+        : <Map<String, Object?>>[];
+    await txn.insert('orders', {
+      'id': orderId,
+      'order_number': orderNumber,
+      'order_type': orderType,
+      // Preserve a table assignment only when the same stable table identity
+      // exists locally; never attach an unrelated table by name or position.
+      'table_id': localTable.isEmpty ? null : sourceTableId,
+      'customer_name': customerName,
+      'customer_phone': customerPhone,
+      'status': 'placed',
+      'payment_status': 'unpaid',
+      'subtotal_paise': subtotal,
+      'discount_paise': discount,
+      'service_charge_paise': serviceCharge,
+      'tax_paise': tax,
+      'total_paise': total,
+      'notes': orderNotes,
+      'idempotency_key': 'sync:$sourceDeviceId:$orderId',
+      'device_id': sourceDeviceId,
+      'created_by_user_id': null,
+      'created_at_utc_ms': createdAt,
+      'updated_at_utc_ms': now,
+      'synced_at_utc_ms': now,
+    });
+    for (final item in itemRows) {
+      final modifierRows = List<Map<String, Object?>>.from(item.remove('_modifiers') as List);
+      await txn.insert('order_items', item);
+      for (final modifier in modifierRows) {
+        await txn.insert('order_item_modifiers', {
+          'id': _id(), 'order_item_id': item['id'], ...modifier,
+        });
+      }
+    }
+
+    // Rebuild the same station-specific KOT split on the master using the
+    // immutable SKU snapshot. Catalogue IDs are terminal-local, but SKU is shared.
+    final defaultRows = await txn.query('kitchen_stations',
+      columns: ['id', 'name'], where: 'name = ? COLLATE NOCASE AND is_active = 1',
+      whereArgs: ['Main Kitchen'], limit: 1);
+    if (defaultRows.isEmpty) {
+      throw const SyncDependencyPending('The master Main Kitchen station is not configured.');
+    }
+    final grouped = <String, List<Map<String, Object?>>>{};
+    final stationNames = <String, String>{};
+    for (final item in itemRows) {
+      final sku = item['sku_snapshot'] as String?;
+      final stationRows = sku == null ? <Map<String, Object?>>[] : await txn.rawQuery('''
+        SELECT s.id, s.name FROM menu_items m
+        JOIN menu_item_kitchen_stations ms ON ms.menu_item_id = m.id
+        JOIN kitchen_stations s ON s.id = ms.station_id
+        WHERE m.sku = ? AND s.is_active = 1 LIMIT 1
+      ''', [sku]);
+      if (sku != null && stationRows.isEmpty) {
+        final pendingRoutes = await txn.query('sync_inbox',
+          columns: ['payload_json'],
+          where: "entity_type = 'menu_item_kitchen_station' AND status = 'received'");
+        final routePending = pendingRoutes.any((row) {
+          final route = jsonDecode(row['payload_json'] as String);
+          return route is Map<String, dynamic> && route['sku'] == sku;
+        });
+        if (routePending) {
+          throw const SyncDependencyPending('Waiting for the menu item kitchen route before creating its KOT.');
+        }
+      }
+      final station = stationRows.isEmpty ? defaultRows.single : stationRows.single;
+      final stationId = station['id'] as String;
+      grouped.putIfAbsent(stationId, () => []).add(item);
+      stationNames[stationId] = station['name'] as String;
+    }
+    for (final entry in grouped.entries) {
+      final stationId = entry.key;
+      final stationName = stationNames[stationId]!;
+      final normalizedStationCode = stationName.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]+'), '');
+      final stationCode = normalizedStationCode.length > 8
+          ? normalizedStationCode.substring(0, 8) : normalizedStationCode;
+      final ticketId = _id();
+      final ticketNumber = 'KOT-$orderNumber-${stationCode.isEmpty ? stationId.substring(0, 6).toUpperCase() : stationCode}-${stationId.substring(0, 4).toUpperCase()}';
+      await txn.insert('kot_tickets', {
+        'id': ticketId, 'order_id': orderId, 'ticket_number': ticketNumber,
+        'station_id': stationId, 'status': 'queued',
+        'fired_at_utc_ms': now, 'prep_target_minutes': 15,
+        'created_at_utc_ms': createdAt, 'updated_at_utc_ms': now,
+      });
+      for (final item in entry.value) {
+        final kotItemId = _id();
+        await txn.insert('kot_items', {
+          'id': kotItemId, 'kot_ticket_id': ticketId,
+          'order_item_id': item['id'],
+          'quantity_milli': item['quantity_milli'], 'status': 'queued',
+        });
+      }
+      await txn.insert('kot_ticket_events', {
+        'id': _id(), 'kot_ticket_id': ticketId, 'event_type': 'fired',
+        'payload_json': jsonEncode({'source_device_id': sourceDeviceId,
+          'station_id': stationId, 'station_name': stationName}),
+        'idempotency_key': 'sync:$sourceDeviceId:kot-fired:$orderId:$stationId',
+        'actor_user_id': null, 'created_at_utc_ms': now,
+      });
+    }
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'terminal_order_synced',
+      'entity_type': 'order',
+      'entity_id': orderId,
+      'details_json': jsonEncode({
+        'source_device_id': sourceDeviceId,
+        'order_number': orderNumber,
+        'total_paise': total,
+      }),
+      'created_at_utc_ms': now,
+    });
+  }
+
+  /// Applies only reversible catalogue tombstones. Financial and historical
+  /// records are immutable: order/payment/refund deletion must use their
+  /// dedicated cancellation, void or refund lifecycle instead.
+  Future<void> _applyDelete(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final entityId = event['entity_id'];
+    final payloadId = payload['id'];
+    if (entityId is! String || entityId.isEmpty ||
+        (payloadId != null && payloadId != entityId)) {
+      throw const FormatException('Sync delete identity does not match its event.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    switch (event['entity_type']) {
+      case 'menu_category':
+        await txn.update('categories', {'is_active': 0, 'updated_at_utc_ms': now},
+          where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'menu_item':
+        await txn.update('menu_items', {'is_available': 0, 'updated_at_utc_ms': now},
+          where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'menu_option_group':
+        final menuItemId = payload['menu_item_id'];
+        if (menuItemId is String && menuItemId.isNotEmpty) {
+          await txn.delete('menu_item_modifier_groups',
+            where: 'menu_item_id = ? AND group_id = ?',
+            whereArgs: [menuItemId, entityId]);
+          final remaining = await txn.query('menu_item_modifier_groups',
+            columns: ['menu_item_id'], where: 'group_id = ?',
+            whereArgs: [entityId], limit: 1);
+          if (remaining.isEmpty) {
+            await txn.update('menu_modifier_groups', {
+              'is_active': 0, 'updated_at_utc_ms': now,
+            }, where: 'id = ?', whereArgs: [entityId]);
+          }
+        } else {
+          await txn.update('menu_modifier_groups', {
+            'is_active': 0, 'updated_at_utc_ms': now,
+          }, where: 'id = ?', whereArgs: [entityId]);
+        }
+        break;
+      case 'menu_item_option':
+        await txn.update('menu_modifier_options', {
+          'is_available': 0, 'updated_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'dining_table_section':
+        await txn.update('dining_table_sections', {
+          'is_active': 0, 'updated_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'dining_table':
+        await txn.update('dining_tables', {
+          'is_active': 0,
+        }, where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'kitchen_station':
+        await txn.update('kitchen_stations', {
+          'is_active': 0, 'updated_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'supplier':
+        await txn.update('suppliers', {
+          'is_active': 0, 'updated_at_utc_ms': now,
+        }, where: 'id = ?', whereArgs: [entityId]);
+        break;
+      case 'menu_item_kitchen_station':
+        await txn.delete('menu_item_kitchen_stations',
+          where: 'menu_item_id = ?', whereArgs: [entityId]);
+        break;
+      default:
+        throw FormatException(
+          'Delete is not supported for ${event['entity_type']}. Use its business lifecycle action instead.',
+        );
+    }
+  }
+
+  Future<void> _reject(Database db, String id, String reason) async {
+    final clean = reason.length > 1000 ? reason.substring(0, 1000) : reason;
+    await db.update('sync_inbox', {
+      'status': 'rejected',
+      'processed_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+      'last_error': clean,
+    }, where: "id = ? AND status = 'received'", whereArgs: [id]);
+  }
+}
+
+class InboxProcessResult {
+  const InboxProcessResult({required this.processed, required this.rejected});
+  final int processed;
+  final int rejected;
+}
+).hasMatch(businessDay) ||
+        updatedAt is! int || updatedAt <= 0 ||
+        payload.keys.any((key) => ![
+          'id', 'order_id', 'kiosk_token', 'outlet_id', 'business_day',
+          'updated_at_utc_ms',
+        ].contains(key))) {
+      throw const FormatException('Kiosk order token event is invalid.');
+    }
+    final order = await _orderForSource(
+      txn, orderId, event['source_device_id'] as String,
+      cloudSource: event['source_kind'] == 'cloud',
+    );
+    final existingToken = order['kiosk_token'];
+    if (existingToken != null && existingToken != token) {
+      throw StateError('A kiosk order token cannot be reassigned.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.update('orders', {
+      'kiosk_token': token,
+      'kiosk_outlet_id': outletId.trim(),
+      'kiosk_business_day': businessDay,
+      'source_channel': 'kiosk',
+      'updated_at_utc_ms': now,
+      'synced_at_utc_ms': now,
+    }, where: 'id = ?', whereArgs: [orderId]);
+    await txn.insert('audit_logs', {
+      'id': _id(),
+      'actor_user_id': null,
+      'action': 'kiosk_order_token_synced',
+      'entity_type': 'order',
+      'entity_id': orderId,
+      'details_json': jsonEncode({
+        'kiosk_token': token,
+        'outlet_id': outletId,
+        'business_day': businessDay,
+        'source_device_id': event['source_device_id'],
+        'source_updated_at_utc_ms': updatedAt,
       }),
       'created_at_utc_ms': now,
     });
