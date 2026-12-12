@@ -193,7 +193,7 @@ create trigger delivery_customer_notification_queue after update of status on pu
 revoke all on function public.set_delivery_tracking_preferences(uuid,uuid,boolean,boolean) from public,anon;
 grant execute on function public.set_delivery_tracking_preferences(uuid,uuid,boolean,boolean) to authenticated;
 revoke all on function public.queue_delivery_customer_notifications() from public,anon,authenticated;
-\nrevoke all on function public.create_delivery_tracking_link(uuid,uuid) from public,anon;
+revoke all on function public.create_delivery_tracking_link(uuid,uuid) from public,anon;
 grant execute on function public.create_delivery_tracking_link(uuid,uuid) to authenticated;
 revoke all on function public.get_public_delivery_tracking(text) from public,authenticated;
 grant execute on function public.get_public_delivery_tracking(text) to anon,authenticated;
