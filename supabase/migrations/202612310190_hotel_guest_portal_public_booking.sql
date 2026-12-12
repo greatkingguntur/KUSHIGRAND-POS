@@ -54,7 +54,7 @@ declare
 begin
   if p_slug is null or length(trim(p_slug)) not between 2 and 160
      or p_check_in is null or p_check_out is null or p_check_out <= p_check_in
-     or p_check_in < current_date or p_guests not between 1 and 20 then
+     or p_guests not between 1 and 20 then
     raise exception 'invalid_search' using errcode = '22023';
   end if;
   select * into v_hotel from public.hotel_properties h
@@ -62,6 +62,9 @@ begin
      and h.is_active and h.public_booking_enabled
    limit 1;
   if not found then raise exception 'property_not_found' using errcode = 'P0002'; end if;
+  if p_check_in < (now() at time zone v_hotel.timezone)::date then
+    raise exception 'invalid_search' using errcode = '22023';
+  end if;
 
   select jsonb_build_object(
     'property', jsonb_build_object(
@@ -148,7 +151,7 @@ declare
 begin
   if p_slug is null or length(trim(p_slug)) not between 2 and 160
      or p_room_type_id is null or p_check_in is null or p_check_out is null
-     or p_check_in < current_date or p_check_out <= p_check_in
+     or p_check_out <= p_check_in
      or p_adults not between 1 and 20 or p_children not between 0 and 20
      or p_adults + p_children < 1 or length(trim(coalesce(p_full_name,''))) not between 2 and 160
      or length(regexp_replace(coalesce(p_mobile,''),'[^0-9]','','g')) not between 10 and 15
@@ -160,6 +163,9 @@ begin
    where lower(h.public_booking_slug)=lower(trim(p_slug))
      and h.is_active and h.public_booking_enabled limit 1;
   if not found then raise exception 'property_not_found' using errcode='P0002'; end if;
+  if p_check_in < (now() at time zone v_hotel.timezone)::date then
+    raise exception 'invalid_booking_details' using errcode='22023';
+  end if;
 
   if p_request_id is not null then
     select * into v_reservation from public.hotel_reservations
@@ -289,7 +295,7 @@ begin
   select * into v_tariff from public.hotel_tariffs t
    where t.hotel_id=v_hotel.id and t.id=v_res.tariff_id;
   if v_res.status <> 'confirmed' or v_tariff.rate_plan='non_refundable'
-     or v_res.check_in_date::timestamp + v_hotel.check_in_time
+     or (v_res.check_in_date + v_hotel.check_in_time) at time zone v_hotel.timezone
         <= now() + make_interval(hours => v_cancel_hours) then
     raise exception 'booking_not_cancellable' using errcode='P0001';
   end if;
@@ -308,14 +314,16 @@ language plpgsql security definer set search_path=''
 as $portal_modify$
 declare v_res public.hotel_reservations%rowtype; v_hotel public.hotel_properties%rowtype;
 begin
-  if p_check_in is null or p_check_out is null or p_check_in < current_date
-     or p_check_out <= p_check_in then
+  if p_check_in is null or p_check_out is null or p_check_out <= p_check_in then
     raise exception 'invalid_reservation_period' using errcode='22023';
   end if;
   select * into v_hotel from public.hotel_properties h
    where lower(h.public_booking_slug)=lower(trim(p_slug))
      and h.is_active and h.public_booking_enabled limit 1;
   if not found then raise exception 'booking_not_found' using errcode='P0002'; end if;
+  if p_check_in < (now() at time zone v_hotel.timezone)::date then
+    raise exception 'invalid_reservation_period' using errcode='22023';
+  end if;
   select * into v_res from public.hotel_reservations r
    where r.hotel_id=v_hotel.id and upper(r.reservation_number)=upper(trim(p_booking_reference))
      and r.guest_portal_access_hash=encode(extensions.digest(upper(trim(p_access_code)),'sha256'),'hex')
