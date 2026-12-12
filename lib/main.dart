@@ -16,6 +16,7 @@ import 'data/auth_repository.dart';
 import 'data/dashboard_repository.dart';
 import 'data/sync_queue_repository.dart';
 import 'pages/billing_page.dart';
+import 'pages/kiosk_page.dart';
 import 'pages/menu_page.dart';
 import 'pages/kitchen_page.dart';
 import 'pages/dining_tables_page.dart';
@@ -647,6 +648,7 @@ class _PosShellState extends State<PosShell> {
       8 => SettingsHubPage(actor: widget.session, appRole: posAppMode),
       9 => BackupManagementPage(actor: widget.session),
       10 => PayrollPage(actor: widget.session),
+      11 => KioskPage(actor: widget.session),
       _ => FeaturePlaceholder(title: destinations[index].label),
     };
   }
@@ -686,6 +688,7 @@ class _PosShellState extends State<PosShell> {
     NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
     NavigationDestination(icon: Icon(Icons.backup_outlined), selectedIcon: Icon(Icons.backup), label: 'Backups'),
     NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Payroll'),
+    NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront), label: 'Kiosk'),
   ];
 
   @override
@@ -720,6 +723,7 @@ class _PosShellState extends State<PosShell> {
         ],
       );
     }
+    if (posAppMode == 'kiosk') return KioskPage(actor: widget.session);
     if (posAppMode == 'kitchen') {
       return _buildRestrictedTerminalShell(
         context,
