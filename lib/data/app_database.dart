@@ -252,6 +252,7 @@ class AppDatabase {
       if (!orderNames.contains('kiosk_outlet_id')) await db.execute('ALTER TABLE orders ADD COLUMN kiosk_outlet_id TEXT');
       if (!orderNames.contains('kiosk_business_day')) await db.execute('ALTER TABLE orders ADD COLUMN kiosk_business_day TEXT');
       if (!orderNames.contains('source_channel')) await db.execute("ALTER TABLE orders ADD COLUMN source_channel TEXT NOT NULL DEFAULT 'pos'");
+      if (!orderNames.contains('kiosk_payment_preference')) await db.execute('ALTER TABLE orders ADD COLUMN kiosk_payment_preference TEXT');
       await db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_kiosk_token_unique
         ON orders(kiosk_outlet_id, kiosk_business_day, kiosk_token)
         WHERE kiosk_token IS NOT NULL""");
