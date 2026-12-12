@@ -33,6 +33,7 @@ class _KitchenPageState extends State<KitchenPage> with WidgetsBindingObserver {
   Timer? _refreshTimer;
   bool _refreshInProgress = false;
   String? _stationId;
+  bool _kioskOnly = false;
   List<Map<String, Object?>> _stations = [];
   final Set<String> updating = {};
 
@@ -87,7 +88,7 @@ class _KitchenPageState extends State<KitchenPage> with WidgetsBindingObserver {
     _refreshInProgress = true;
     if (showLoading && mounted) setState(() { loading = true; error = null; });
     try {
-      final rows = await repository.getKitchenTickets(actor: widget.actor, stationId: _stationId);
+      final rows = await repository.getKitchenTickets(actor: widget.actor, stationId: _stationId, kioskOnly: _kioskOnly);
       final loadedItems = <String, List<Map<String, Object?>>>{};
       for (final ticket in rows) {
         final id = ticket['id'] as String;
@@ -283,6 +284,23 @@ class _KitchenPageState extends State<KitchenPage> with WidgetsBindingObserver {
       ));
     }
     return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Row(children: [
+          FilterChip(
+            avatar: const Icon(Icons.tablet_android, size: 18),
+            label: const Text('Kiosk orders only'),
+            selected: _kioskOnly,
+            onSelected: (value) {
+              setState(() => _kioskOnly = value);
+              refresh(showLoading: false);
+            },
+          ),
+          const Spacer(),
+          Text(_kioskOnly ? 'Customer kiosk queue' : 'All order sources',
+            style: Theme.of(context).textTheme.labelMedium),
+        ]),
+      ),
       if (_stations.isNotEmpty)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -333,6 +351,11 @@ class _KitchenPageState extends State<KitchenPage> with WidgetsBindingObserver {
                     Expanded(child: Text(ticket['ticket_number'] as String,
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
                     Chip(label: Text(status.toUpperCase())),
+                    if (ticket['source_channel'] == 'kiosk')
+                      const Chip(
+                        avatar: Icon(Icons.tablet_android, size: 16),
+                        label: Text('KIOSK'),
+                      ),
                     IconButton(
                       tooltip: 'Send to thermal printer',
                       onPressed: updating.contains(id)
@@ -348,7 +371,17 @@ class _KitchenPageState extends State<KitchenPage> with WidgetsBindingObserver {
                       icon: const Icon(Icons.print_outlined),
                     ),
                   ]),
-                  Text('Order: ${ticket['order_number']} • ${orderType.replaceAll('_', ' ').toUpperCase()}${table == null ? '' : ' • $table'}'),
+                  if (ticket['source_channel'] == 'kiosk' && ticket['kiosk_token'] is int)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 6),
+                      child: Text('CUSTOMER TOKEN  ${ticket['kiosk_token']}',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.1,
+                          color: Theme.of(context).colorScheme.primary,
+                        )),
+                    ),
+                  Text('Order: ${ticket['order_number']} • ${orderType == 'dine_in' ? 'DINE-IN' : orderType.replaceAll('_', ' ').toUpperCase()}${table == null ? (orderType == 'takeaway' ? ' • TAKEAWAY' : '') : ' • TABLE $table'}'),
                   if ((ticket['order_notes'] as String?)?.isNotEmpty ?? false)
                     Padding(padding: const EdgeInsets.only(top: 6),
                       child: Text('Order note: ${ticket['order_notes']}')),
