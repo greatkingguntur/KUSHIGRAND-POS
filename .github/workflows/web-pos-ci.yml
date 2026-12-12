@@ -60,3 +60,4 @@ jobs:
 # Trigger main-branch verification after PR merge.
 # Manual main-branch verification trigger refresh (no runtime behavior change).
 # Manual main-branch verification refresh: comment-only commit to run Web POS CI.
+# CI refresh for kiosk merge verification; no executable workflow behavior changed.
