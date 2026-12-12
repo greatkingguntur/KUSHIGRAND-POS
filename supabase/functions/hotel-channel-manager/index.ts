@@ -191,7 +191,7 @@ Deno.serve(async req => {
           days.push(item);
         }
       }
-      return json({ connection, start_date:start, end_date:end, inventory:days, rates:rates.data||[] });
+      return json({ connection, start_date:start, end_date:end, inventory:days, rooms:rooms.data||[], rates:rates.data||[] });
     }
 
     if (action === "bulk_inventory") {
