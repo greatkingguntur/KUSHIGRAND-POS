@@ -1,5 +1,5 @@
 begin;
-select plan(11);
+select plan(12);
 
 select ok(to_regclass('public.kiosk_terminal_registry') is not null,
   'kiosk terminal registry exists');
@@ -45,6 +45,13 @@ select ok(has_function_privilege('authenticated',
   and not has_function_privilege('anon',
   'public.get_kiosk_customer_order_status(uuid,uuid)','EXECUTE'),
   'customer kiosk status RPC is authenticated-only');
+
+select ok(exists(select 1 from pg_trigger
+  where tgrelid='public.kiosk_order_tokens'::regclass
+    and tgname='kiosk_order_token_cloud_change' and not tgisinternal)
+  and position('kiosk_order_token' in pg_get_functiondef(
+    'public.publish_kiosk_order_token_change()'::regprocedure)) > 0,
+  'token allocation is broadcast to other POS terminals through the cloud change feed');
 
 select * from finish();
 rollback;
