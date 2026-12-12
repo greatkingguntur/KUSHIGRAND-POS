@@ -324,6 +324,7 @@ class _KioskPageState extends State<KioskPage> {
       }
       final created = await _orders.createOrder(
         actor: widget.actor, idempotencyKey: key, orderType: _orderType,
+        kioskOrder: true,
         tableId: _orderType == 'dine_in' ? _tableId : null,
         customerName: _customerName.text.trim().isEmpty ? null : _customerName.text.trim(),
         customerPhone: _customerPhone.text.trim().isEmpty ? null : _customerPhone.text.trim(),
