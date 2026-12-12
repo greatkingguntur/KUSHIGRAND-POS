@@ -617,9 +617,8 @@ class _KioskPageState extends State<KioskPage> {
           : null;
       final submittedPaymentChoice = _paymentChoice;
       await _orders.completeKioskCheckoutAttempt();
-      await _orders.recordKioskOperationalEvent(
-        actor: widget.actor,
-        eventType: 'checkout_completed',
+      await _recordOperationalEvent(
+        'checkout_completed',
         details: {'order_id': created.id, 'order_number': created.orderNumber, 'token': token},
       );
       if (!mounted) return;
@@ -662,7 +661,7 @@ class _KioskPageState extends State<KioskPage> {
             Text('Payment: ${currentPayment.toUpperCase()} · ${submittedPaymentChoice == 'cash_at_counter' ? 'Cash at counter' : 'Pay at counter'}'),
             TextButton.icon(
               onPressed: () async {
-                final latest = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
+                final latest = await _loadCustomerOrderStatus(created.id);
                 refreshStatus(() {
                   currentStatus = latest?['status'] as String? ?? currentStatus;
                   currentPayment = latest?['payment_status'] as String? ?? currentPayment;
