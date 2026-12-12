@@ -63,7 +63,7 @@ create table if not exists public.integration_sync_logs (
   actor_user_id uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   foreign key (hotel_id, connection_id)
-    references public.hotel_channel_connections(hotel_id, id) on delete set null
+    references public.hotel_channel_connections(hotel_id, id) on delete cascade
 );
 
 create index if not exists hotel_channel_connections_hotel_idx
