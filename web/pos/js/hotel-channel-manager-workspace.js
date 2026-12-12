@@ -44,7 +44,7 @@ export async function mountHotelChannelManagerEntry({client,restaurant}){
  inventoryStart.type=inventoryEnd.type="date";inventoryAllotment.type=inventoryMin.type=inventoryMax.type="number";inventoryAllotment.min="0";inventoryMin.min=inventoryMax.min="1";inventoryAllotment.placeholder="No cap";inventoryMin.placeholder="No override";inventoryMax.placeholder="No limit";
  for(const [v,l] of [["room_type","Entire room type"],["room","Individual room"]])inventoryScope.append(new Option(l,v));
  inventoryStatus.append(new Option("Use actual room status",""),new Option("Blocked","blocked"),new Option("Out of service","out_of_service"));
- const invStop=document.createElement("input"),invCta=document.createElement("input"),invCtd=document.createElement("input");invStop.type=invCta.type=invCtd.type="checkbox";
+ const invStop=document.createElement("input"),invCta=document.createElement("input"),invCtd=document.createElement("input");invStop.type=invCta.type=invCtd.type="checkbox";inventoryRoom.disabled=true;
  const invSubmit=el("button","Save inventory controls");invSubmit.type="submit";
  inventoryForm.append(field("Channel",inventoryConnection),field("Room type",inventoryType),field("Inventory scope",inventoryScope),field("Individual room (optional)",inventoryRoom),field("Start date",inventoryStart),field("End date",inventoryEnd),field("Channel allotment (blank = actual availability)",inventoryAllotment),field("Status override",inventoryStatus),field("Minimum stay (nights)",inventoryMin),field("Maximum stay (nights)",inventoryMax),field("Stop sell",invStop),field("Closed to arrival",invCta),field("Closed to departure",invCtd),invSubmit);inventoryCard.append(inventoryForm);section.append(inventoryCard);
  const rateMappingCard=el("div",undefined,"workspace");rateMappingCard.append(el("h2","Rate plan mapping validation"));
@@ -121,6 +121,7 @@ export async function mountHotelChannelManagerEntry({client,restaurant}){
  });save.disabled=false;});
  reset.addEventListener("click",resetForm);
  inventoryScope.addEventListener("change",()=>{inventoryRoom.disabled=inventoryScope.value!=="room";});
+ rateTariff.addEventListener("change",()=>{const tariff=state.tariffs.find(t=>t.id===rateTariff.value);if(tariff?.rate_plan==="non_refundable"){rateRefund.checked=false;rateRefund.disabled=true;}else{rateRefund.disabled=false;rateRefund.checked=tariff?.is_refundable??true;}});
  inventoryType.addEventListener("change",()=>{const typeId=inventoryType.value;const rooms=state.rooms.filter(r=>r.room_type_id===typeId);fillSelect(inventoryRoom,rooms,r=>r.room_number,"id","Select individual room");});
  calendarLoad.addEventListener("click",loadCalendar);calendarDate.addEventListener("change",loadCalendar);calendarView.addEventListener("change",loadCalendar);calendarConnection.addEventListener("change",loadCalendar);
  inventoryForm.addEventListener("submit",async event=>{event.preventDefault();if(!inventoryForm.reportValidity())return;invSubmit.disabled=true;await run("Validating bulk inventory",async()=>{
