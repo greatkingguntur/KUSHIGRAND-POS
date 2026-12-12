@@ -457,6 +457,7 @@ class _KioskPageState extends State<KioskPage> {
         'token_reset_minute': resetMinute,
         'is_enabled': enabled ? 1 : 0,
         'maintenance_mode': maintenance ? 1 : 0,
+        'terminal_id': _terminalId,
         'updated_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
       if (!mounted) return;
