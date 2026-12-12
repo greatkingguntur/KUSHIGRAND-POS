@@ -256,11 +256,19 @@ class AppDatabase {
       await db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_kiosk_token_unique
         ON orders(kiosk_outlet_id, kiosk_business_day, kiosk_token)
         WHERE kiosk_token IS NOT NULL""");
+      await db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_kiosk_order_number_unique
+        ON orders(order_number) WHERE source_channel = 'kiosk'""");
     }
     final settingColumns = await db.rawQuery('PRAGMA table_info(kiosk_settings)');
     final settingNames = settingColumns.map((row) => row['name'] as String).toSet();
     if (settingNames.isNotEmpty && !settingNames.contains('outlet_id')) {
       await db.execute("ALTER TABLE kiosk_settings ADD COLUMN outlet_id TEXT NOT NULL DEFAULT 'default'");
+    }
+    if (settingNames.isNotEmpty && !settingNames.contains('token_reset_hour')) {
+      await db.execute('ALTER TABLE kiosk_settings ADD COLUMN token_reset_hour INTEGER NOT NULL DEFAULT 0');
+    }
+    if (settingNames.isNotEmpty && !settingNames.contains('token_reset_minute')) {
+      await db.execute('ALTER TABLE kiosk_settings ADD COLUMN token_reset_minute INTEGER NOT NULL DEFAULT 0');
     }
     await db.execute('''CREATE TABLE IF NOT EXISTS kiosk_token_sequences (
       outlet_id TEXT NOT NULL,
