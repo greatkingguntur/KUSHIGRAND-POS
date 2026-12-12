@@ -618,8 +618,12 @@ class OrderRepository {
     required AuthSession actor,
     required String orderId,
     required String outletId,
+    required String paymentPreference,
   }) async {
     final cleanOutlet = outletId.trim().isEmpty ? 'default' : outletId.trim();
+    if (!['pay_at_counter', 'cash_at_counter'].contains(paymentPreference)) {
+      throw ArgumentError('Unsupported kiosk payment preference.');
+    }
     final db = await _database.database;
     return db.transaction((txn) async {
       await _requireActiveActor(txn, actor);
@@ -649,6 +653,7 @@ class OrderRepository {
         'kiosk_outlet_id': cleanOutlet,
         'kiosk_business_day': businessDay,
         'source_channel': 'kiosk',
+        'kiosk_payment_preference': paymentPreference,
         'updated_at_utc_ms': now,
       }, where: 'id = ? AND kiosk_token IS NULL', whereArgs: [orderId]);
       await txn.insert('sync_queue', {
@@ -657,7 +662,8 @@ class OrderRepository {
         'payload_json': jsonEncode({
           'id': orderId, 'kiosk_token': token,
           'kiosk_outlet_id': cleanOutlet, 'kiosk_business_day': businessDay,
-          'source_channel': 'kiosk', 'updated_at_utc_ms': now,
+          'source_channel': 'kiosk', 'kiosk_payment_preference': paymentPreference,
+          'updated_at_utc_ms': now,
         }),
         'idempotency_key': 'kiosk-token:$orderId',
         'status': 'pending', 'attempt_count': 0,
@@ -676,8 +682,9 @@ class OrderRepository {
     return db.transaction((txn) async {
       await _requireActiveActor(txn, actor);
       final rows = await txn.rawQuery('''
-        SELECT id, order_number, kiosk_token, status, payment_status,
-          total_paise, created_at_utc_ms
+        SELECT id, order_number, kiosk_token,
+          CASE status WHEN 'placed' THEN 'received' WHEN 'served' THEN 'ready' ELSE status END AS status,
+          payment_status, kiosk_payment_preference, total_paise, created_at_utc_ms
         FROM orders WHERE id = ? AND source_channel = 'kiosk' LIMIT 1
       ''', [orderId]);
       return rows.isEmpty ? null : Map<String, Object?>.from(rows.single);
