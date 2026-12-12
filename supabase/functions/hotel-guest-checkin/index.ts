@@ -52,7 +52,7 @@ Deno.serve(async(req:Request)=>{
   }
   if(action==="upload"){
    const {hotel,reservation}=await resolveBooking();
-   if(!["confirmed","checked_in"].includes(reservation.status))return json(409,{error:"reservation_not_eligible"});
+   if(reservation.status!=="confirmed")return json(409,{error:"reservation_not_eligible"});
    const mime=clean(body.content_type,80),base64=clean(body.file_base64,15000000),filename=clean(body.file_name,160);
    if(!["application/pdf","image/jpeg","image/png"].includes(mime)||!base64||!filename)return json(400,{error:"invalid_document"});
    const bytes=Uint8Array.from(atob(base64.replace(/^data:[^,]+,/,"")),c=>c.charCodeAt(0));
@@ -68,7 +68,7 @@ Deno.serve(async(req:Request)=>{
    if(!["confirmed","checked_in"].includes(reservation.status))return json(409,{error:"reservation_not_eligible"});
    const fullName=clean(body.full_legal_name,160),email=clean(body.email,254).toLowerCase(),phone=clean(body.phone,25),address=clean(body.address,1000),nationality=clean(body.nationality,100);
    const documentType=clean(body.document_type,40),storagePath=clean(body.document_storage_path,500),lastFour=clean(body.document_last_four,4);
-   if(fullName.length<2||!/^\S+@\S+\.\S+$/.test(email)||phone.replace(/\D/g,"").length<7||address.length<5||!types.includes(documentType)||!storagePath.startsWith(hotel.id+"/"+reservation.guest_id+"/")||!uuid.test(clean(body.upload_id,36))&&storagePath.length<20)
+   if(fullName.length<2||!/^\S+@\S+\.\S+$/.test(email)||phone.replace(/\D/g,"").length<7||address.length<5||!types.includes(documentType)||!storagePath.startsWith(hotel.id+"/"+reservation.guest_id+"/")||storagePath.length<20||(lastFour!==""&&!/^[A-Za-z0-9]{4}$/.test(lastFour)))
     return json(400,{error:"invalid_guest_registration"});
    const guests=Array.isArray(body.additional_guests)?body.additional_guests:[];
    if(guests.length>19||guests.some((g:any)=>!g||clean(g.full_legal_name,160).length<2||!types.includes(clean(g.document_type,40))))return json(400,{error:"invalid_additional_guests"});
@@ -108,7 +108,7 @@ Deno.serve(async(req:Request)=>{
    if(!uuid.test(hotelId)||!uuid.test(submissionId)||!["approve","reject"].includes(decision))return json(400,{error:"invalid_review"});
    const identity=await requireStaff(hotelId);
    const {data:submission,error}=await admin.from("hotel_guest_checkin_submissions").select("*").eq("hotel_id",hotelId).eq("id",submissionId).maybeSingle();
-   if(error)throw error;if(!submission)return json(404,{error:"submission_not_found"});
+   if(error)throw error;if(!submission)return json(404,{error:"submission_not_found"});if(submission.status!=="pending")return json(409,{error:"submission_already_reviewed"});
    const {data:reservation,error:reservationError}=await admin.from("hotel_reservations").select("id,status,room_id,reservation_number").eq("hotel_id",hotelId).eq("id",submission.reservation_id).maybeSingle();
    if(reservationError)throw reservationError;if(!reservation||reservation.status!=="confirmed")return json(409,{error:"reservation_not_eligible_for_checkin"});
    if(decision==="approve"){
@@ -120,7 +120,7 @@ Deno.serve(async(req:Request)=>{
     status:decision==="approve"?"approved":"rejected",staff_notes:staffNotes||null,reviewed_by:identity.id,reviewed_at:new Date().toISOString(),updated_at:new Date().toISOString()
    }).eq("hotel_id",hotelId).eq("id",submissionId).select("id,status").single();
    if(updateSubmissionError)throw updateSubmissionError;
-   await admin.from("hotel_audit_events").insert({hotel_id:hotelId,actor_user_id:identity.id,action:"guest_digital_checkin_"+decision,entity_type:"guest_checkin_submission",entity_id:submissionId,details:{reservation_id:submission.reservation_id,reservation_number:reservation.reservation_number}});
+   const {error:auditError}=await admin.from("hotel_audit_events").insert({hotel_id:hotelId,actor_user_id:identity.id,action:"guest_digital_checkin_"+decision,entity_type:"guest_checkin_submission",entity_id:submissionId,details:{reservation_id:submission.reservation_id,reservation_number:reservation.reservation_number}});if(auditError)throw auditError;
    return json(200,{submission:updated,reservation_status:decision==="approve"?"checked_in":"confirmed"});
   }
   return json(400,{error:"unsupported_action"});
