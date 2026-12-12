@@ -79,3 +79,4 @@ jobs:
 # Manual main-branch verification refresh: comment-only commit to publish the main-branch public site.
 
 # Republish restored main baseline after branch reset.
+# CI refresh for kiosk merge verification; the existing build and deploy jobs are unchanged.
