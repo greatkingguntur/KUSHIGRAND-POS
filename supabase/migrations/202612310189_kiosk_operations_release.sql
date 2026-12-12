@@ -223,6 +223,7 @@ as $publish_token$
 declare
   v_device_id uuid;
   v_actor_id uuid;
+  v_order_source_id text;
   v_now_ms bigint;
 begin
   select d.id into v_device_id
@@ -246,16 +247,21 @@ begin
       new.restaurant_id, 'Web POS Sync', 'master', 'web', 'active', v_actor_id
     ) returning id into v_device_id;
   end if;
+  select coalesce(o.sync_source_id, replace(o.id::text, '-', ''))
+    into v_order_source_id
+    from public.restaurant_orders o
+   where o.restaurant_id = new.restaurant_id and o.id = new.order_id;
+  v_order_source_id := coalesce(v_order_source_id, replace(new.order_id::text, '-', ''));
   v_now_ms := (extract(epoch from now()) * 1000)::bigint;
   insert into public.cloud_change_events(
     restaurant_id, source_device_id, entity_type, entity_id,
     operation, schema_version, payload
   ) values (
-    new.restaurant_id, v_device_id, 'kiosk_order_token', new.order_id::text,
+    new.restaurant_id, v_device_id, 'kiosk_order_token', v_order_source_id,
     'upsert', 1,
     jsonb_build_object(
-      'id', new.order_id::text,
-      'order_id', new.order_id::text,
+      'id', v_order_source_id,
+      'order_id', v_order_source_id,
       'kiosk_token', new.token_number,
       'outlet_id', new.outlet_id,
       'business_day', new.business_day::text,
