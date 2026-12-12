@@ -84,6 +84,8 @@ export async function mountMasterWorkspace({ client, restaurant }) {
   const groupRequired=el("optionGroupRequired");if(groupRequired.dataset.bound!=="true"){groupRequired.dataset.bound="true";groupRequired.addEventListener("change",()=>{if(groupRequired.checked&&Number(el("optionGroupMin").value)<1)el("optionGroupMin").value="1";});}
   const refreshButton=el("refreshMaster");if(refreshButton.dataset.bound!=="true"){refreshButton.dataset.bound="true";refreshButton.addEventListener("click",refresh);}
   const unsubscribe=subscribeRestaurantChanges(client,restaurant.id,change=>{if(!state.disposed&&["menu_categories","menu_items","menu_item_options","dining_tables"].includes(change.table))void refresh();},["menu_categories","menu_items","menu_item_options","dining_tables"]);
+  const { mountHotelChannelManagerEntry } = await import("./hotel-channel-manager-workspace.js");
+  const disposeChannelManager = await mountHotelChannelManagerEntry({ client, restaurant });
   await refresh();
-  return()=>{state.disposed=true;unsubscribe();};
+  return()=>{state.disposed=true;unsubscribe();disposeChannelManager?.();};
 }
