@@ -1,15 +1,17 @@
 begin;
-select plan(10);
+select plan(11);
 
 select has_function('public','hotel_guest_portal_catalogue',array['text','date','date','integer','uuid']);
 select has_function('public','hotel_guest_portal_book',array['text','uuid','date','date','integer','integer','text','text','text','text','uuid']);
 select has_function('public','hotel_guest_portal_lookup',array['text','text','text']);
 select has_function('public','hotel_guest_portal_cancel',array['text','text','text','text']);
+select has_function('public','hotel_guest_portal_modify',array['text','text','text','date','date']);
 
 select ok(has_function_privilege('anon','public.hotel_guest_portal_catalogue(text,date,date,integer,uuid)','EXECUTE')
   and has_function_privilege('anon','public.hotel_guest_portal_book(text,uuid,date,date,integer,integer,text,text,text,text,uuid)','EXECUTE')
   and has_function_privilege('anon','public.hotel_guest_portal_lookup(text,text,text)','EXECUTE')
-  and has_function_privilege('anon','public.hotel_guest_portal_cancel(text,text,text,text)','EXECUTE'),
+  and has_function_privilege('anon','public.hotel_guest_portal_cancel(text,text,text,text)','EXECUTE')
+  and has_function_privilege('anon','public.hotel_guest_portal_modify(text,text,text,date,date)','EXECUTE'),
   'public portal RPCs are executable by anonymous guests');
 
 select ok(not has_function_privilege('authenticated','public.hotel_guest_portal_book(text,uuid,date,date,integer,integer,text,text,text,text,uuid)','EXECUTE'),
