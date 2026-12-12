@@ -1,5 +1,5 @@
 (()=>{"use strict";
-const root=document.querySelector('[data-pos-workspace="master"]');if(!root)return;
+const root=document.querySelector('[data-pos-workspace="delivery"]');if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},db=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
 const $=s=>root.querySelector(s),esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=p=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((Number(p)||0)/100),paise=v=>Math.round((Number(v)||0)*100);
