@@ -125,13 +125,14 @@ void main() {
   test('allocates sequential outlet-specific kiosk tokens once and keeps payment unpaid', () async {
     final first = await orders.createOrder(
       actor: owner, idempotencyKey: 'kiosk-token-first',
-      orderType: 'takeaway',
+      orderType: 'takeaway', kioskOrder: true,
       lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
     );
     final firstToken = await orders.assignKioskToken(
       actor: owner, orderId: first.id, outletId: 'outlet-a', paymentPreference: 'pay_at_counter',
     );
     expect(firstToken, 1);
+    expect(first.orderNumber, isNotEmpty);
     expect(await orders.assignKioskToken(
       actor: owner, orderId: first.id, outletId: 'outlet-a', paymentPreference: 'pay_at_counter',
     ), 1);
@@ -141,16 +142,17 @@ void main() {
 
     final second = await orders.createOrder(
       actor: owner, idempotencyKey: 'kiosk-token-second',
-      orderType: 'takeaway',
+      orderType: 'takeaway', kioskOrder: true,
       lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
     );
+    expect(first.orderNumber, isNot(second.orderNumber));
     expect(await orders.assignKioskToken(
       actor: owner, orderId: second.id, outletId: 'outlet-a', paymentPreference: 'cash_at_counter',
     ), 2);
 
     final otherOutlet = await orders.createOrder(
       actor: owner, idempotencyKey: 'kiosk-token-other-outlet',
-      orderType: 'takeaway',
+      orderType: 'takeaway', kioskOrder: true,
       lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
     );
     expect(await orders.assignKioskToken(
