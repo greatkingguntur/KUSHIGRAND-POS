@@ -446,7 +446,7 @@ class _KioskPageState extends State<KioskPage> {
                           return Card(
                             clipBehavior: Clip.antiAlias,
                             child: InkWell(
-                              onTap: _busy ? null : () => _addItem(item),
+                              onTap: () => _addItem(item),
                               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                                 Expanded(child: item.imageUrl != null && item.imageUrl!.isNotEmpty
                                   ? Image.network(item.imageUrl!, fit: BoxFit.cover,
