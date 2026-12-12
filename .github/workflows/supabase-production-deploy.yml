@@ -39,6 +39,7 @@ jobs:
       RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
       RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
       RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET }}
+      INTEGRATION_CREDENTIALS_ENCRYPTION_KEY: ${{ secrets.INTEGRATION_CREDENTIALS_ENCRYPTION_KEY }}
 
     steps:
       - name: Check out main
@@ -82,7 +83,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          test -n "$INTEGRATION_CREDENTIALS_ENCRYPTION_KEY" || { echo "::error::Missing repository secret INTEGRATION_CREDENTIALS_ENCRYPTION_KEY (generate with openssl rand -base64 32)"; exit 1; }
+          supabase secrets set "INTEGRATION_CREDENTIALS_ENCRYPTION_KEY=$INTEGRATION_CREDENTIALS_ENCRYPTION_KEY" --project-ref "$SUPABASE_PROJECT_REF" --yes
           functions=(
+            hotel-channel-manager
             hospitality-room-management
             hospitality-guest-management
             hospitality-room-reservations
@@ -105,7 +109,7 @@ jobs:
           )
           for function in "${functions[@]}"; do
             echo "Deploying $function"
-            if [[ "$function" == "public-subscription-plans" || "$function" == "hospitality-room-management" || "$function" == "hospitality-guest-management" || "$function" == "hospitality-room-reservations" || "$function" == "hospitality-hall-management" || "$function" == "hospitality-event-bookings" || "$function" == "hospitality-event-packages" || "$function" == "hospitality-kitchen-context" || "$function" == "hospitality-room-service" || "$function" == "hospitality-folio-transfer" ]]; then
+            if [[ "$function" == "public-subscription-plans" || "$function" == "hotel-channel-manager" || "$function" == "hospitality-room-management" || "$function" == "hospitality-guest-management" || "$function" == "hospitality-room-reservations" || "$function" == "hospitality-hall-management" || "$function" == "hospitality-event-bookings" || "$function" == "hospitality-event-packages" || "$function" == "hospitality-kitchen-context" || "$function" == "hospitality-room-service" || "$function" == "hospitality-folio-transfer" ]]; then
               # These functions handle CORS preflight before validating the caller JWT themselves.
               # The Hospitality handlers verify the bearer token and active owner/manager membership server-side.
               supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
