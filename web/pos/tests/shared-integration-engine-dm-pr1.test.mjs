@@ -31,7 +31,7 @@ test("delivery provider contracts do not claim Swiggy/Zomato live activation", (
   assert.match(adapter, /swiggy/);
   assert.match(adapter, /zomato/);
   assert.match(adapter, /funtastik_direct/);
-  assert.match(adapter, /liveActivationAllowed:false/);
+  assert.match(adapter, /liveActivationAllowed:\s*false/);
   assert.match(adapter, /class MockDeliveryAdapter/);
 });
 test("hotel and marketplace webhooks share the same verified inbox", () => {
