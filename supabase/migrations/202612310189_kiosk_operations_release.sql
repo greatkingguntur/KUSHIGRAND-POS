@@ -180,6 +180,65 @@ begin
 end;
 $status$;
 
+-- Publish the allocated token as a durable cloud change event so every
+-- enrolled Billing/Kitchen/Kiosk terminal can decorate the same KOT.
+create or replace function public.publish_kiosk_order_token_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $publish_token$
+declare
+  v_device_id uuid;
+  v_actor_id uuid;
+  v_now_ms bigint;
+begin
+  select d.id into v_device_id
+    from public.pos_devices d
+   where d.restaurant_id = new.restaurant_id
+     and d.platform = 'web'
+     and d.display_name = 'Web POS Sync'
+     and d.status = 'active'
+   order by d.created_at, d.id
+   limit 1;
+  if v_device_id is null then
+    select r.created_by into v_actor_id
+      from public.restaurants r
+     where r.id = new.restaurant_id and r.status = 'active';
+    if v_actor_id is null then
+      raise exception 'Active restaurant owner is required for kiosk token sync' using errcode = '42501';
+    end if;
+    insert into public.pos_devices(
+      restaurant_id, display_name, app_role, platform, status, registered_by
+    ) values (
+      new.restaurant_id, 'Web POS Sync', 'master', 'web', 'active', v_actor_id
+    ) returning id into v_device_id;
+  end if;
+  v_now_ms := (extract(epoch from now()) * 1000)::bigint;
+  insert into public.cloud_change_events(
+    restaurant_id, source_device_id, entity_type, entity_id,
+    operation, schema_version, payload
+  ) values (
+    new.restaurant_id, v_device_id, 'kiosk_order_token', new.order_id::text,
+    'upsert', 1,
+    jsonb_build_object(
+      'id', new.order_id::text,
+      'order_id', new.order_id::text,
+      'kiosk_token', new.token_number,
+      'outlet_id', new.outlet_id,
+      'business_day', new.business_day::text,
+      'updated_at_utc_ms', v_now_ms
+    )
+  );
+  return new;
+end;
+$publish_token$;
+
+drop trigger if exists kiosk_order_token_cloud_change on public.kiosk_order_tokens;
+create trigger kiosk_order_token_cloud_change
+  after insert on public.kiosk_order_tokens
+  for each row execute function public.publish_kiosk_order_token_change();
+
 create or replace function public.get_kiosk_customer_order_status(
   p_restaurant_id uuid,
   p_order_id uuid
