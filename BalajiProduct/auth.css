@@ -535,3 +535,35 @@ button.quiet,.quiet {
   border-color:#f0cbd0 !important;
 }
 a { color:#326fc5 !important; }
+
+
+/* Sign-in page brand lockup: official logo with ownership tagline. */
+.shell > .brand {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:2px;
+  width:210px;
+  margin:0 auto 26px;
+  text-decoration:none;
+}
+.shell > .brand img {
+  display:block;
+  width:100%;
+  max-width:210px;
+  height:48px;
+  max-height:48px;
+  object-fit:contain;
+}
+.shell > .brand .brand-tagline {
+  display:block;
+  color:#718096;
+  font:700 10px/14px Arial,Helvetica,sans-serif;
+  letter-spacing:.45px;
+  text-align:center;
+}
+@media(max-width:420px){
+  .shell > .brand { width:190px; margin-bottom:18px; }
+  .shell > .brand img { width:190px; }
+}
