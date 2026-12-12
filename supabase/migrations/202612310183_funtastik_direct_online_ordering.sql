@@ -210,6 +210,111 @@ revoke all on function public.get_direct_order_tracking(text) from public;
 grant execute on function public.get_direct_order_tracking(text) to anon,authenticated;
 
 
+
+-- Preserve the complete selected variant/add-on snapshot in the existing Billing POS item row.
+create or replace function public.copy_direct_delivery_customizations_to_pos()
+returns trigger language plpgsql security definer set search_path='' as $
+begin
+ if new.sync_source_id like 'delivery:%:item:%' then
+  update public.restaurant_order_items oi set options=coalesce(di.customizations,'[]'::jsonb)
+  from public.delivery_orders d
+  join public.delivery_order_items di on di.restaurant_id=d.restaurant_id and di.delivery_order_id=d.id
+  where d.restaurant_id=new.restaurant_id
+   and new.sync_source_id='delivery:'||d.id::text||':item:'||di.id::text
+   and oi.restaurant_id=new.restaurant_id and oi.id=new.id;
+ end if;
+ return new;
+end $;
+drop trigger if exists direct_delivery_customization_pos_projection on public.restaurant_order_items;
+create trigger direct_delivery_customization_pos_projection
+ after insert on public.restaurant_order_items for each row
+ execute function public.copy_direct_delivery_customizations_to_pos();
+revoke all on function public.copy_direct_delivery_customizations_to_pos() from public,anon,authenticated;
+
+-- Audited, idempotent stock consumption when a direct order is successfully delivered.
+create table if not exists public.direct_order_inventory_movements(
+ id uuid primary key default gen_random_uuid(),
+ restaurant_id uuid not null references public.restaurants(id) on delete restrict,
+ delivery_order_id uuid not null,
+ order_item_id uuid not null,
+ inventory_type text not null check(inventory_type in ('menu_item','ingredient')),
+ menu_item_id uuid,
+ ingredient_id uuid,
+ quantity_consumed_milli bigint not null check(quantity_consumed_milli>0),
+ stock_before_milli bigint not null check(stock_before_milli>=0),
+ stock_after_milli bigint not null check(stock_after_milli>=0),
+ stock_shortfall_milli bigint not null default 0 check(stock_shortfall_milli>=0),
+ created_at timestamptz not null default now(),
+ unique(restaurant_id,delivery_order_id,order_item_id,inventory_type,menu_item_id,ingredient_id),
+ foreign key(restaurant_id,delivery_order_id) references public.delivery_orders(restaurant_id,id) on delete restrict,
+ foreign key(restaurant_id,order_item_id) references public.restaurant_order_items(restaurant_id,id) on delete restrict,
+ foreign key(restaurant_id,menu_item_id) references public.menu_items(restaurant_id,id) on delete restrict,
+ foreign key(restaurant_id,ingredient_id) references public.ingredients(restaurant_id,id) on delete restrict,
+ check((inventory_type='menu_item' and menu_item_id is not null and ingredient_id is null)
+    or (inventory_type='ingredient' and ingredient_id is not null and menu_item_id is null))
+);
+create index if not exists direct_order_inventory_history_idx
+ on public.direct_order_inventory_movements(restaurant_id,delivery_order_id,created_at desc);
+alter table public.direct_order_inventory_movements enable row level security;
+revoke all on public.direct_order_inventory_movements from anon;
+grant select on public.direct_order_inventory_movements to authenticated;
+create policy direct_order_inventory_admin_read on public.direct_order_inventory_movements
+ for select to authenticated using(public.has_restaurant_role(restaurant_id,array['owner','manager']));
+
+create or replace function public.consume_direct_order_inventory_on_delivery()
+returns trigger language plpgsql security definer set search_path='' as $
+declare v_item record; v_menu public.menu_items%rowtype; v_component record;
+ v_qty bigint; v_after bigint; v_shortfall bigint;
+begin
+ if new.source<>'direct' or new.status<>'delivered' or old.status='delivered' or new.restaurant_order_id is null then return new; end if;
+ for v_item in select oi.id,oi.menu_item_id,oi.quantity from public.restaurant_order_items oi
+  where oi.restaurant_id=new.restaurant_id and oi.order_id=new.restaurant_order_id and oi.menu_item_id is not null
+ loop
+  select * into v_menu from public.menu_items m where m.restaurant_id=new.restaurant_id and m.id=v_item.menu_item_id for update;
+  if not found then continue; end if;
+  if v_menu.inventory_enabled then
+   v_qty:=greatest(1,round(v_item.quantity*1000)::bigint);
+   if not exists(select 1 from public.direct_order_inventory_movements x where x.restaurant_id=new.restaurant_id
+    and x.delivery_order_id=new.id and x.order_item_id=v_item.id and x.inventory_type='menu_item'
+    and x.menu_item_id=v_item.menu_item_id) then
+    v_after:=greatest(0,v_menu.stock_quantity_milli-v_qty);
+    v_shortfall:=greatest(0,v_qty-v_menu.stock_quantity_milli);
+    update public.menu_items set stock_quantity_milli=v_after,updated_at=now()
+     where restaurant_id=new.restaurant_id and id=v_item.menu_item_id;
+    insert into public.direct_order_inventory_movements(restaurant_id,delivery_order_id,order_item_id,inventory_type,
+     menu_item_id,quantity_consumed_milli,stock_before_milli,stock_after_milli,stock_shortfall_milli)
+    values(new.restaurant_id,new.id,v_item.id,'menu_item',v_item.menu_item_id,v_qty,v_menu.stock_quantity_milli,v_after,v_shortfall)
+    on conflict do nothing;
+   end if;
+  end if;
+  for v_component in select rc.ingredient_id,rc.quantity_per_menu_unit_milli,i.stock_quantity_milli
+   from public.recipe_components rc join public.ingredients i
+    on i.restaurant_id=rc.restaurant_id and i.id=rc.ingredient_id and i.is_active
+   where rc.restaurant_id=new.restaurant_id and rc.menu_item_id=v_item.menu_item_id
+   for update of i
+  loop
+   v_qty:=greatest(1,round(v_item.quantity*v_component.quantity_per_menu_unit_milli)::bigint);
+   if exists(select 1 from public.direct_order_inventory_movements x where x.restaurant_id=new.restaurant_id
+    and x.delivery_order_id=new.id and x.order_item_id=v_item.id and x.inventory_type='ingredient'
+    and x.ingredient_id=v_component.ingredient_id) then continue; end if;
+   v_after:=greatest(0,v_component.stock_quantity_milli-v_qty);
+   v_shortfall:=greatest(0,v_qty-v_component.stock_quantity_milli);
+   update public.ingredients set stock_quantity_milli=v_after,updated_at=now()
+    where restaurant_id=new.restaurant_id and id=v_component.ingredient_id;
+   insert into public.direct_order_inventory_movements(restaurant_id,delivery_order_id,order_item_id,inventory_type,
+    ingredient_id,quantity_consumed_milli,stock_before_milli,stock_after_milli,stock_shortfall_milli)
+   values(new.restaurant_id,new.id,v_item.id,'ingredient',v_component.ingredient_id,v_qty,
+    v_component.stock_quantity_milli,v_after,v_shortfall) on conflict do nothing;
+  end loop;
+ end loop;
+ return new;
+end $;
+drop trigger if exists direct_order_inventory_delivery_consumption on public.delivery_orders;
+create trigger direct_order_inventory_delivery_consumption
+ after update of status on public.delivery_orders for each row
+ execute function public.consume_direct_order_inventory_on_delivery();
+revoke all on function public.consume_direct_order_inventory_on_delivery() from public,anon,authenticated;
+
 -- Customer cancellation is token-authorized and limited to orders not yet in preparation.
 create or replace function public.cancel_direct_order_by_token(p_tracking_token text,p_reason text default 'Customer requested cancellation')
 returns jsonb language plpgsql security definer set search_path='' as $
