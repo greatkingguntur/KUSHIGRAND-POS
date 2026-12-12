@@ -95,7 +95,7 @@
       });
       sessionStorage.removeItem(requestKey);
       $('bookingResult').innerHTML='<strong>Booking confirmed</strong><p>Your reservation is recorded in the Hotel POS.</p><p>Reference: <code>'+esc(result.booking_reference)+'</code></p><p>Private access code: <code>'+esc(result.access_code)+'</code></p><p>Save both values to look up or cancel this booking later.</p><p>Room: '+esc(result.room_type)+' · '+esc(result.room_number)+'<br>Total: '+money(result.total_amount)+'</p>';
-      $('bookingResult').insertAdjacentHTML('beforeend','<p><a class="btn" href="hotel-guest-checkin.html?property='+encodeURIComponent(slug)+'&reference='+encodeURIComponent(result.booking_reference)+'&code='+encodeURIComponent(result.access_code)+'">Continue to digital check-in</a></p>');
+      $('bookingResult').insertAdjacentHTML('beforeend','<p><a class="btn" href="hotel-guest-checkin.html?property='+encodeURIComponent(slug)+'&reference='+encodeURIComponent(result.booking_reference)+' +'">Continue to digital check-in</a></p>');
       $('bookingResult').classList.remove('hidden');$('bookingNotice').className='notice success';$('bookingNotice').textContent='Reservation confirmed successfully.';
       $('confirmBooking').textContent='Confirmed';
       await search();
