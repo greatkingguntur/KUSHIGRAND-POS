@@ -60,6 +60,52 @@ Deno.serve(async req => {
   };
 
   try {
+    if (action === "sync_event") {
+      const connectionId=String(body.connection_id||"");
+      const eventId=String(body.event_id||"").trim();
+      const eventType=String(body.event_type||"");
+      const payload=body.payload;
+      if(!connectionId||!eventId||!["reservation.created","reservation.modified","reservation.cancelled"].includes(eventType)||!payload||typeof payload!=="object"||Array.isArray(payload))
+        return json({error:"Provide a channel, unique event ID, supported reservation event type and normalized reservation payload."},400);
+      const {data:connection,error:connectionError}=await admin.from("hotel_channel_connections")
+        .select("id,provider,connection_mode").eq("hotel_id",property.id).eq("id",connectionId).maybeSingle();
+      if(connectionError) throw connectionError;
+      if(!connection) return json({error:"Channel connection not found for this hotel."},404);
+      if(connection.connection_mode==="live") return json({error:"Live provider payloads must arrive through the verified provider webhook adapter. Manual import is limited to mock and sandbox connections."},400);
+      const {data,error}=await admin.rpc("hotel_process_channel_reservation_event",{
+        p_connection_id:connectionId,p_provider_event_id:eventId,p_event_type:eventType,p_payload:payload,p_actor_user_id:authData.user.id
+      });
+      if(error) throw error;
+      return json({result:data});
+    }
+
+    if (action === "retry_event") {
+      const eventId=String(body.event_id||"");
+      if(!eventId) return json({error:"Choose a failed synchronization event."},400);
+      const {data:event,error:eventError}=await admin.from("integration_webhook_events")
+        .select("id,connection_id,provider_event_id,event_type,payload,status")
+        .eq("hotel_id",property.id).eq("id",eventId).maybeSingle();
+      if(eventError) throw eventError;
+      if(!event) return json({error:"Synchronization event not found for this hotel."},404);
+      if(event.status==="processed") return json({result:{ok:true,duplicate:true,event_id:event.id},message:"This event has already been processed."});
+      const {data,error}=await admin.rpc("hotel_process_channel_reservation_event",{
+        p_connection_id:event.connection_id,p_provider_event_id:event.provider_event_id,p_event_type:event.event_type,
+        p_payload:event.payload,p_actor_user_id:authData.user.id
+      });
+      if(error) throw error;
+      return json({result:data});
+    }
+
+    if (action === "sync_history") {
+      const [events,jobs,notifications]=await Promise.all([
+        admin.from("integration_webhook_events").select("id,connection_id,provider,provider_event_id,event_type,status,attempts,last_error,received_at,processed_at").eq("hotel_id",property.id).order("received_at",{ascending:false}).limit(100),
+        admin.from("integration_sync_jobs").select("id,event_id,connection_id,status,attempts,next_attempt_at,last_error,updated_at").eq("hotel_id",property.id).order("updated_at",{ascending:false}).limit(100),
+        admin.from("hotel_channel_notifications").select("id,reservation_id,event_id,audience,notification_type,title,message,read_at,created_at").eq("hotel_id",property.id).order("created_at",{ascending:false}).limit(50)
+      ]);
+      for(const result of [events,jobs,notifications]) if(result.error) throw result.error;
+      return json({events:events.data||[],jobs:jobs.data||[],notifications:notifications.data||[]});
+    }
+
     if (action === "list") {
       const [connections, mappings, logs, roomTypes, tariffs, rateMappings] = await Promise.all([
         admin.from("hotel_channel_connections").select("id,provider,connection_mode,external_property_id,status,last_error,last_tested_at,metadata,created_at,updated_at").eq("hotel_id", property.id).order("provider"),
