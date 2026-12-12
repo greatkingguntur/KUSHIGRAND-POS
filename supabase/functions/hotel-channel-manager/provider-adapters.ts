@@ -24,11 +24,17 @@ export interface ProviderCredentials {
   api_key?: string;
   username?: string;
   password?: string;
+  webhook_secret?: string;
   [key: string]: unknown;
 }
 
 export interface ProviderContext {
   connectionId: string;
+  tenantKind?: "hotel" | "restaurant";
+  tenantId?: string;
+  outletId?: string;
+  eventVersion?: number;
+  domain?: ProviderDomain;
   externalPropertyId: string;
   mode: Exclude<ConnectionMode, "mock">;
   credentials: ProviderCredentials;
@@ -36,7 +42,7 @@ export interface ProviderContext {
 
 export interface ProviderResult<T = Record<string, unknown>> {
   ok: boolean;
-  provider: ChannelProvider;
+  provider: UnifiedProvider;
   operation: ProviderOperation;
   requestId?: string;
   data?: T;
@@ -44,7 +50,8 @@ export interface ProviderResult<T = Record<string, unknown>> {
 }
 
 export interface ProviderAdapter {
-  provider: ChannelProvider;
+  provider: UnifiedProvider;
+  domain?: ProviderDomain;
   validateCredentials(credentials: ProviderCredentials): void;
   execute<T = Record<string, unknown>>(
     operation: ProviderOperation,
