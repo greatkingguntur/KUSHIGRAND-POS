@@ -53,6 +53,20 @@ grant select on public.direct_order_payment_attempts to authenticated;
 create policy direct_payment_attempts_admin_read on public.direct_order_payment_attempts
  for select to authenticated using(public.has_restaurant_role(restaurant_id,array['owner','manager']));
 
+-- Keep the raw bearer token in a private table so idempotent retries can recover
+-- the same tracking link without exposing it through delivery_orders or staff reads.
+create table if not exists public.direct_order_tracking_secrets(
+ restaurant_id uuid not null,
+ delivery_order_id uuid not null,
+ tracking_token text not null,
+ created_at timestamptz not null default now(),
+ primary key(restaurant_id,delivery_order_id),
+ unique(tracking_token),
+ foreign key(restaurant_id,delivery_order_id) references public.delivery_orders(restaurant_id,id) on delete cascade
+);
+alter table public.direct_order_tracking_secrets enable row level security;
+revoke all on public.direct_order_tracking_secrets from public,anon,authenticated;
+
 -- Public menu projection: only active/available items and active option groups/options are exposed.
 create or replace function public.get_direct_order_menu(p_restaurant_id uuid)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
@@ -106,7 +120,8 @@ begin
  select id into v_existing from public.delivery_orders where restaurant_id=p_restaurant_id and customer_idempotency_key=p_idempotency_key;
  if v_existing is not null then
   select d.id,d.order_number,d.total_paise into delivery_order_id,order_number,total_paise from public.delivery_orders d where d.id=v_existing and d.restaurant_id=p_restaurant_id;
-  tracking_token:=null; return next; return;
+  select s.tracking_token into tracking_token from public.direct_order_tracking_secrets s where s.restaurant_id=p_restaurant_id and s.delivery_order_id=v_existing;
+  return next; return;
  end if;
  select * into v_zone from public.delivery_zones z where z.restaurant_id=p_restaurant_id and z.id=p_zone_id and z.is_active for share;
  if not found then raise exception 'delivery_zone_unavailable' using errcode='P0002'; end if;
@@ -160,6 +175,7 @@ begin
   case when p_payment_method='cod' then 'pending' else 'pending' end,encode(extensions.digest(v_token,'sha256'),'hex'),
   now()+make_interval(mins=>v_zone.estimated_delivery_minutes))
  returning id,delivery_orders.order_number into v_id,v_number;
+ insert into public.direct_order_tracking_secrets(restaurant_id,delivery_order_id,tracking_token) values(p_restaurant_id,v_id,v_token);
  for v_line in select value from jsonb_array_elements(p_items) loop
   select * into v_item from public.menu_items m where m.restaurant_id=p_restaurant_id and m.id=(v_line->>'menu_item_id')::uuid;
   select coalesce(sum(o.price_delta_paise),0) into v_delta from public.menu_item_options o where o.restaurant_id=p_restaurant_id and o.menu_item_id=v_item.id and o.is_active
