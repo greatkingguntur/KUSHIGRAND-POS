@@ -37,7 +37,7 @@ Deno.serve(async(req:Request)=>{
   const {data:membership,error:memberError}=await admin.from("restaurant_memberships").select("role")
    .eq("restaurant_id",hotel.restaurant_id).eq("user_id",identity.id).eq("status","active").maybeSingle();
   if(memberError)throw memberError;if(!membership||!["owner","manager"].includes(membership.role))throw new Error("owner_or_manager_required");
-  return identity;
+  return {identity,user};
  };
  try{
   if(action==="lookup"){
@@ -106,22 +106,12 @@ Deno.serve(async(req:Request)=>{
   if(action==="staff_review"){
    const hotelId=clean(body.hotel_id,36),submissionId=clean(body.submission_id,36),decision=clean(body.decision,20),staffNotes=clean(body.staff_notes,1000);
    if(!uuid.test(hotelId)||!uuid.test(submissionId)||!["approve","reject"].includes(decision))return json(400,{error:"invalid_review"});
-   const identity=await requireStaff(hotelId);
-   const {data:submission,error}=await admin.from("hotel_guest_checkin_submissions").select("*").eq("hotel_id",hotelId).eq("id",submissionId).maybeSingle();
-   if(error)throw error;if(!submission)return json(404,{error:"submission_not_found"});if(submission.status!=="pending")return json(409,{error:"submission_already_reviewed"});
-   const {data:reservation,error:reservationError}=await admin.from("hotel_reservations").select("id,status,room_id,reservation_number").eq("hotel_id",hotelId).eq("id",submission.reservation_id).maybeSingle();
-   if(reservationError)throw reservationError;if(!reservation||reservation.status!=="confirmed")return json(409,{error:"reservation_not_eligible_for_checkin"});
-   if(decision==="approve"){
-    if(!reservation.room_id)return json(409,{error:"room_assignment_required_before_checkin"});
-    const {error:updateError}=await admin.from("hotel_reservations").update({status:"checked_in",checked_in_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("hotel_id",hotelId).eq("id",reservation.id).eq("status","confirmed");
-    if(updateError)throw updateError;
-   }
-   const {data:updated,error:updateSubmissionError}=await admin.from("hotel_guest_checkin_submissions").update({
-    status:decision==="approve"?"approved":"rejected",staff_notes:staffNotes||null,reviewed_by:identity.id,reviewed_at:new Date().toISOString(),updated_at:new Date().toISOString()
-   }).eq("hotel_id",hotelId).eq("id",submissionId).select("id,status").single();
-   if(updateSubmissionError)throw updateSubmissionError;
-   const {error:auditError}=await admin.from("hotel_audit_events").insert({hotel_id:hotelId,actor_user_id:identity.id,action:"guest_digital_checkin_"+decision,entity_type:"guest_checkin_submission",entity_id:submissionId,details:{reservation_id:submission.reservation_id,reservation_number:reservation.reservation_number}});if(auditError)throw auditError;
-   return json(200,{submission:updated,reservation_status:decision==="approve"?"checked_in":"confirmed"});
+   const {identity,user}=await requireStaff(hotelId);
+   const {data:result,error:reviewError}=await user.rpc("hotel_review_guest_checkin",{
+    p_submission_id:submissionId,p_decision:decision,p_staff_notes:staffNotes||null
+   });
+   if(reviewError)throw reviewError;
+   return json(200,{submission:{id:result.submission_id,status:result.status},reservation_status:result.reservation_status});
   }
   return json(400,{error:"unsupported_action"});
  }catch(error){
