@@ -59,8 +59,18 @@ export async function mountHotelChannelManagerEntry({client,restaurant}){
  rateForm.append(field("Channel",rateConnection),field("Funtastik rate plan",rateTariff),field("Start date",rateStart),field("End date",rateEnd),field("Apply to",ratePattern),field("Nightly rate (₹)",nightlyRate),field("Extra adult (₹)",extraAdult),field("Extra child (₹)",extraChild),field("Minimum stay (nights)",rateMin),field("Maximum stay (nights)",rateMax),field("Season label (optional)",seasonLabel),field("Refundable rate plan",rateRefund),field("Closed to arrival",rateCta),field("Closed to departure",rateCtd),rateSubmit);rateCard.append(rateForm);section.append(rateCard);
  const rateListCard=el("div",undefined,"workspace");rateListCard.append(el("h2","Saved rate calendar"));const rateList=el("div");rateListCard.append(rateList);section.append(rateListCard);
  const logsCard=el("div",undefined,"workspace");logsCard.append(el("h2","Integration activity"));const logsList=el("div");logsCard.append(logsList);section.append(logsCard);
+ const syncCard=el("div",undefined,"workspace");syncCard.append(el("h2","Reservation import and synchronization"));
+ const syncForm=document.createElement("form"),syncConnection=document.createElement("select"),syncEventId=document.createElement("input"),syncEventType=document.createElement("select"),syncPayload=document.createElement("textarea"),syncSubmit=el("button","Import / synchronize reservation");syncSubmit.type="submit";
+ syncEventId.required=true;syncEventId.maxLength=200;syncEventId.value="manual-"+crypto.randomUUID();syncEventId.placeholder="Unique external event ID";
+ for(const [v,l] of [["reservation.created","New booking"],["reservation.modified","Booking modification"],["reservation.cancelled","Booking cancellation"]])syncEventType.append(new Option(l,v));
+ syncPayload.rows=10;syncPayload.required=true;syncPayload.maxLength=50000;syncPayload.style.width="100%";syncPayload.style.padding="12px";syncPayload.style.border="1px solid #d5e0d9";syncPayload.style.borderRadius="10px";
+ syncPayload.placeholder=JSON.stringify({external_reservation_id:"BOOKING-123",external_room_type_id:"EXT-ROOM-1",check_in_date:"2027-01-10",check_out_date:"2027-01-12",adults:2,children:0,rooms_count:1,nightly_rate:2500,guest:{full_name:"Guest Name",email:"guest@example.com",phone:"+919876543210"},special_requests:"Late arrival"},null,2);
+ syncForm.append(field("Channel (mock / sandbox)",syncConnection),field("Unique event ID",syncEventId),field("Event type",syncEventType),field("Normalized reservation JSON",syncPayload),syncSubmit);
+ syncCard.append(syncForm,el("p","Manual import is intended for mock and sandbox testing. Live channel events must use the signed webhook endpoint.","muted"));section.append(syncCard);
+ const syncHistoryCard=el("div",undefined,"workspace");syncHistoryCard.append(el("h2","Synchronization history and retries"));const syncHistoryList=el("div");syncHistoryCard.append(syncHistoryList);section.append(syncHistoryCard);
+ const channelNotificationsCard=el("div",undefined,"workspace");channelNotificationsCard.append(el("h2","Reception and housekeeping notifications"));const channelNotificationsList=el("div");channelNotificationsCard.append(channelNotificationsList);section.append(channelNotificationsCard);
  const refresh=button("Refresh");heading.append(refresh);master.after(section);
- const state={connections:[],mappings:[],logs:[],roomTypes:[],tariffs:[],rateMappings:[],rooms:[],calendar:[],rates:[],editingId:null,disposed:false,loading:false,calendarLoading:false};
+ const state={connections:[],mappings:[],logs:[],roomTypes:[],tariffs:[],rateMappings:[],rooms:[],calendar:[],rates:[],syncEvents:[],syncJobs:[],channelNotifications:[],editingId:null,disposed:false,loading:false,calendarLoading:false,syncLoading:false};
  const setNotice=(text,kind="notice")=>{notice.className=kind;notice.textContent=text;};
  const invoke=async(action,values={})=>{const {data,error}=await client.functions.invoke("hotel-channel-manager",{body:{restaurant_id:restaurant.id,action,...values}});if(error){let detail="";try{detail=(await error.context?.json?.())?.error||"";}catch{}throw new Error(detail||error.message||"Channel Manager request failed.");}if(!data||data.error)throw new Error(data?.error||"Channel Manager returned no data.");return data;};
  const resetForm=()=>{state.editingId=null;form.reset();provider.value="booking_com";mode.value="mock";save.textContent="Save connection";};
@@ -90,7 +100,7 @@ export async function mountHotelChannelManagerEntry({client,restaurant}){
  };
  const fillSelect=(select,items,label,value,placeholder)=>{const previous=select.value;select.replaceChildren();if(placeholder)select.append(new Option(placeholder,""));for(const item of items)select.append(new Option(label(item),item[value]));if(items.some(item=>item[value]===previous))select.value=previous;};
  const syncSelectors=()=>{
-  for(const select of [calendarConnection,inventoryConnection,rateMappingConnection,rateConnection])fillSelect(select,state.connections,c=>providers.find(x=>x[0]===c.provider)?.[1]||c.provider,"id","Select channel");
+  for(const select of [calendarConnection,inventoryConnection,rateMappingConnection,rateConnection])fillSelect(select,state.connections,c=>providers.find(x=>x[0]===c.provider)?.[1]||c.provider,"id","Select channel");fillSelect(syncConnection,state.connections,c=>(providers.find(x=>x[0]===c.provider)?.[1]||c.provider)+" · "+c.connection_mode,"id","Select channel");
   for(const select of [inventoryType])fillSelect(select,state.roomTypes,t=>t.name+" · "+t.code,"id","Select room type");
   for(const select of [rateMappingTariff,rateTariff])fillSelect(select,state.tariffs,t=>t.name+" · "+t.rate_plan+" · ₹"+Number(t.base_rate).toFixed(2),"id","Select rate plan");
   fillSelect(inventoryRoom,state.rooms,r=>r.room_number+" · "+(state.roomTypes.find(t=>t.id===r.room_type_id)?.name||"Room"),"id","Select individual room");
@@ -112,6 +122,23 @@ export async function mountHotelChannelManagerEntry({client,restaurant}){
   const table=document.createElement("table");const head=document.createElement("tr");for(const title of ["Date","Rate plan","Nightly rate","Extra adult","Extra child","Refundable","Min stay","Max stay","Season"])head.append(el("th",title));table.append(head);
   for(const rate of state.rates){const tariff=state.tariffs.find(t=>t.id===rate.tariff_id);const row=document.createElement("tr");for(const value of [rate.stay_date,tariff?.name||"Rate plan","₹"+Number(rate.nightly_rate).toFixed(2),"₹"+Number(rate.extra_adult_rate).toFixed(2),"₹"+Number(rate.extra_child_rate).toFixed(2),rate.is_refundable?"Yes":"No",rate.minimum_stay_nights,rate.maximum_stay_nights??"—",rate.season_label||"—"])row.append(el("td",String(value)));table.append(row);}rateList.append(table);
  };
+ const renderSyncHistory=()=>{
+  syncHistoryList.replaceChildren();
+  if(!state.syncEvents.length){syncHistoryList.append(el("p","No external reservation events received yet.","muted"));return;}
+  const table=document.createElement("table"),head=document.createElement("tr");
+  for(const title of ["Received","Provider","External event","Type","Status","Attempts","Error","Action"])head.append(el("th",title));table.append(head);
+  for(const item of state.syncEvents){const row=document.createElement("tr");for(const value of [new Date(item.received_at).toLocaleString(),item.provider,item.provider_event_id,item.event_type,item.status,item.attempts,item.last_error||"—"])row.append(el("td",String(value)));
+   const actionCell=el("td");if(item.status==="failed"){const retry=button("Retry",false);retry.addEventListener("click",async()=>{retry.disabled=true;await run("Retrying failed reservation event",async()=>{const result=await invoke("retry_event",{event_id:item.id});await loadSyncHistory();if(result.result?.ok===false)setNotice(result.result.error||"Retry failed; event remains queued for retry.","error");else setNotice("Reservation event retry completed.","success");});retry.disabled=false;});actionCell.append(retry);}else actionCell.append(el("span",item.status==="processed"?"Complete":"Queued","muted"));row.append(actionCell);table.append(row);
+  }syncHistoryList.append(table);
+  const failed=state.syncEvents.filter(x=>x.status==="failed").length;const pending=state.syncEvents.filter(x=>["pending","processing"].includes(x.status)).length;
+  syncHistoryList.prepend(el("p",failed+" failed · "+pending+" pending/processing · "+state.syncEvents.filter(x=>x.status==="processed").length+" processed","muted"));
+ };
+ const renderChannelNotifications=()=>{
+  channelNotificationsList.replaceChildren();
+  if(!state.channelNotifications.length){channelNotificationsList.append(el("p","No channel reservation notifications yet.","muted"));return;}
+  for(const item of state.channelNotifications){const row=el("div",undefined,"row between");const copy=el("div");copy.append(el("strong",item.title),el("p",item.message,"muted"),el("small",item.audience+" · "+new Date(item.created_at).toLocaleString()));row.append(copy,el("span",item.read_at?"Read":"Unread","muted"));channelNotificationsList.append(row);}
+ };
+ const loadSyncHistory=async()=>{if(state.syncLoading||state.disposed)return;state.syncLoading=true;try{const data=await invoke("sync_history");state.syncEvents=data.events||[];state.syncJobs=data.jobs||[];state.channelNotifications=data.notifications||[];renderSyncHistory();renderChannelNotifications();}catch(error){setNotice(error.message||"Unable to load synchronization history.","error");}finally{state.syncLoading=false;}};
  const load=async()=>{if(state.loading||state.disposed)return;state.loading=true;setNotice("Loading hotel channel configuration…");try{const data=await invoke("list");state.connections=data.connections||[];state.mappings=data.mappings||[];state.logs=data.logs||[];state.roomTypes=data.room_types||[];state.tariffs=data.tariffs||[];state.rateMappings=data.rate_mappings||[];render();syncSelectors();setNotice("Channel Manager configuration is up to date.","success");}catch(error){setNotice(error.message||"Unable to load channel connections.","error");}finally{state.loading=false;}};
  const run=async(label,work)=>{setNotice(label+"…");try{await work();}catch(error){setNotice(error.message||"The operation failed.","error");}};
  form.addEventListener("submit",async event=>{event.preventDefault();if(!form.reportValidity())return;save.disabled=true;await run("Saving channel connection",async()=>{
@@ -137,9 +164,19 @@ export async function mountHotelChannelManagerEntry({client,restaurant}){
   const result=await invoke("bulk_rates",{connection_id:rateConnection.value,tariff_id:rateTariff.value,start_date:rateStart.value,end_date:rateEnd.value,day_pattern:ratePattern.value,nightly_rate:Number(nightlyRate.value),extra_adult_rate:extraAdult.value===""?0:Number(extraAdult.value),extra_child_rate:extraChild.value===""?0:Number(extraChild.value),minimum_stay_nights:rateMin.value===""?1:Number(rateMin.value),maximum_stay_nights:rateMax.value===""?null:Number(rateMax.value),season_label:seasonLabel.value,is_refundable:rateRefund.checked,closed_to_arrival:rateCta.checked,closed_to_departure:rateCtd.checked});
   setNotice(result.message||"Rates saved.","success");await loadCalendar();
  });rateSubmit.disabled=false;});
+ syncForm.addEventListener("submit",async event=>{event.preventDefault();if(!syncForm.reportValidity())return;syncSubmit.disabled=true;await run("Validating and importing external reservation",async()=>{
+  let payload;try{payload=JSON.parse(syncPayload.value);}catch{throw new Error("Reservation payload must be valid JSON.");}
+  if(!payload||Array.isArray(payload)||typeof payload!=="object")throw new Error("Reservation payload must be a JSON object.");
+  const result=await invoke("sync_event",{connection_id:syncConnection.value,event_id:syncEventId.value.trim(),event_type:syncEventType.value,payload});
+  await loadSyncHistory();await loadCalendar();
+  if(result.result?.ok===false)setNotice("Import failed and was saved to the retry queue: "+(result.result.error||"Unknown error"),"error");
+  else if(result.result?.duplicate)setNotice("Duplicate event detected. Existing reservation was retained; no duplicate was created.","success");
+  else setNotice("External reservation "+result.result.action+" successfully. Reception and housekeeping notifications were created.","success");
+  syncEventId.value="manual-"+crypto.randomUUID();
+ });syncSubmit.disabled=false;});
  mappingForm.addEventListener("submit",async event=>{event.preventDefault();if(!mappingForm.reportValidity())return;mapSave.disabled=true;await run("Saving room type mapping",async()=>{await invoke("save_mapping",{connection_id:mappingConnection.value,room_type_id:roomType.value,external_room_type_id:externalRoomId.value.trim(),external_room_type_name:externalRoomName.value.trim()});mappingForm.reset();await load();setNotice("Room type mapping saved.","success");});mapSave.disabled=false;});
- const showSection=async()=>{section.classList.remove("hidden");master.classList.add("hidden");await load();await loadCalendar();};
- open.addEventListener("click",showSection);back.addEventListener("click",()=>{section.classList.add("hidden");master.classList.remove("hidden");});refresh.addEventListener("click",async()=>{await load();await loadCalendar();});
- await load();await loadCalendar();
+ const showSection=async()=>{section.classList.remove("hidden");master.classList.add("hidden");await load();await loadSyncHistory();await loadCalendar();};
+ open.addEventListener("click",showSection);back.addEventListener("click",()=>{section.classList.add("hidden");master.classList.remove("hidden");});refresh.addEventListener("click",async()=>{await load();await loadSyncHistory();await loadCalendar();});
+ await load();await loadSyncHistory();await loadCalendar();
  return()=>{state.disposed=true;moreCard.remove();section.remove();};
 }
