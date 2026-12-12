@@ -69,6 +69,33 @@ export async function mountHotelChannelManagerEntry({client,restaurant}){
  syncCard.append(syncForm,el("p","Manual import is intended for mock and sandbox testing. Live channel events must use the signed webhook endpoint.","muted"));section.append(syncCard);
  const syncHistoryCard=el("div",undefined,"workspace");syncHistoryCard.append(el("h2","Synchronization history and retries"));const syncHistoryList=el("div");syncHistoryCard.append(syncHistoryList);section.append(syncHistoryCard);
  const channelNotificationsCard=el("div",undefined,"workspace");channelNotificationsCard.append(el("h2","Reception and housekeeping notifications"));const channelNotificationsList=el("div");channelNotificationsCard.append(channelNotificationsList);section.append(channelNotificationsCard);
+ const revenueCard=el("div",undefined,"workspace");revenueCard.append(el("h2","Revenue intelligence and forecast"));
+ const revenueControls=el("div",undefined,"row"),revenueFrom=document.createElement("input"),revenueTo=document.createElement("input"),revenueLoad=button("Load revenue report",false),revenueExport=button("Export report CSV");
+ revenueFrom.type=revenueTo.type="date";revenueTo.value=new Date().toISOString().slice(0,10);revenueFrom.value=new Date(Date.now()-29*86400000).toISOString().slice(0,10);
+ revenueControls.append(field("From",revenueFrom),field("To",revenueTo),revenueLoad,revenueExport);
+ const revenueSummary=el("div"),revenueChannels=el("div"),revenueForecast=el("div"),revenueRecommendation=el("div");
+ revenueCard.append(revenueControls,revenueSummary,el("h3","Revenue by booking channel"),revenueChannels,el("h3","7 / 30 / 90-day forecast (estimates)"),revenueForecast,el("h3","Rate recommendation"),revenueRecommendation);section.append(revenueCard);
+ let revenueReport=null;
+ const loadRevenue=async()=>{
+  if(!revenueFrom.value||!revenueTo.value||revenueTo.value<revenueFrom.value){setNotice("Choose a valid revenue report date range.","error");return;}
+  revenueLoad.disabled=true;
+  try{
+   const response=await invoke("revenue_intelligence",{from_date:revenueFrom.value,to_date:revenueTo.value});revenueReport=response.report||{};
+   const a=revenueReport.actual||{},fmt=n=>"₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:2});
+   revenueSummary.replaceChildren();const metrics=[["Occupancy",Number(a.occupancy_percent||0).toFixed(1)+"%"],["ADR",fmt(a.adr)],["RevPAR",fmt(a.revpar)],["Room revenue",fmt(a.room_revenue)],["Payments collected",fmt(a.collected_payments)],["Folio outstanding",fmt(a.folio_outstanding)],["Cancellations",String(a.cancelled||0)],["No-shows",String(a.no_shows||0)]];
+   for(const [label,value] of metrics){const item=el("div",undefined,"metric");item.append(el("span",label),el("strong",value));revenueSummary.append(item);}
+   revenueChannels.replaceChildren();for(const item of revenueReport.channels||[]){revenueChannels.append(el("p",item.channel+" · "+item.reservations+" bookings · "+fmt(item.booked_revenue)+" booked · "+(item.cancelled||0)+" cancelled · "+(item.no_shows||0)+" no-shows"));}
+   revenueForecast.replaceChildren();for(const item of revenueReport.forecast||[]){revenueForecast.append(el("p",item.horizon_days+" days · "+Number(item.estimated_occupancy_percent||0).toFixed(1)+"% estimated occupancy · "+fmt(item.estimated_adr)+" estimated ADR · "+fmt(item.estimated_room_revenue)+" estimated room revenue · "+item.classification));}
+   const rec=revenueReport.rate_recommendation||{};revenueRecommendation.textContent=(rec.action||"hold").replaceAll("_"," ")+" · "+Number(rec.suggested_adjustment_percent||0)+"% suggested adjustment · "+(rec.basis||"");
+   setNotice("Revenue report loaded. Forecast values are estimates; actual collections are reported separately from booked room revenue.","success");
+  }catch(error){setNotice(error.message||"Unable to load revenue intelligence.","error");}
+  finally{revenueLoad.disabled=false;}
+ };
+ revenueLoad.addEventListener("click",loadRevenue);
+ revenueExport.addEventListener("click",()=>{
+  if(!revenueReport)return;const rows=[["Section","Metric","Value"],...Object.entries(revenueReport.actual||{}).map(([k,v])=>["Actual",k,v]),...(revenueReport.channels||[]).map(x=>["Channel",x.channel,JSON.stringify(x)]),...(revenueReport.forecast||[]).map(x=>["Forecast",x.horizon_days+" days",JSON.stringify(x)]),["Direct versus OTA","counts",JSON.stringify(revenueReport.direct_vs_ota||{})],["Recommendation","rate",JSON.stringify(revenueReport.rate_recommendation||{})]];
+  const csv=rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n"),blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="hotel-revenue-intelligence.csv";a.click();URL.revokeObjectURL(url);
+ });
  const reconciliationCard=el("div",undefined,"workspace");reconciliationCard.append(el("h2","Inventory reconciliation and conflict recovery"));
  const reconcileControls=el("div",undefined,"row"),reconcileStart=document.createElement("input"),reconcileDays=document.createElement("input"),reconcileButton=button("Run reconciliation",false),reloadRecovery=button("Refresh recovery queues");
  reconcileStart.type="date";reconcileStart.value=new Date().toISOString().slice(0,10);reconcileDays.type="number";reconcileDays.min="1";reconcileDays.max="366";reconcileDays.value="90";
@@ -203,8 +230,8 @@ export async function mountHotelChannelManagerEntry({client,restaurant}){
  mappingForm.addEventListener("submit",async event=>{event.preventDefault();if(!mappingForm.reportValidity())return;mapSave.disabled=true;await run("Saving room type mapping",async()=>{await invoke("save_mapping",{connection_id:mappingConnection.value,room_type_id:roomType.value,external_room_type_id:externalRoomId.value.trim(),external_room_type_name:externalRoomName.value.trim()});mappingForm.reset();await load();setNotice("Room type mapping saved.","success");});mapSave.disabled=false;});
  reconcileButton.addEventListener("click",async()=>{if(!reconcileStart.value||!Number.isInteger(Number(reconcileDays.value))||Number(reconcileDays.value)<1||Number(reconcileDays.value)>366){setNotice("Choose a valid reconciliation start date and 1–366 days.","error");return;}reconcileButton.disabled=true;await run("Reconciling room inventory",async()=>{const result=await invoke("reconcile_inventory",{start_date:reconcileStart.value,days:Number(reconcileDays.value)});setNotice("Reconciliation completed. "+(result.result?.open_conflicts_detected||0)+" open conflict(s) detected.","success");await loadRecovery();});reconcileButton.disabled=false;});
  reloadRecovery.addEventListener("click",loadRecovery);
- const showSection=async()=>{section.classList.remove("hidden");master.classList.add("hidden");await load();await loadSyncHistory();await loadCalendar();await loadRecovery();};
- open.addEventListener("click",showSection);back.addEventListener("click",()=>{section.classList.add("hidden");master.classList.remove("hidden");});refresh.addEventListener("click",async()=>{await load();await loadSyncHistory();await loadCalendar();await loadRecovery();});
+ const showSection=async()=>{section.classList.remove("hidden");master.classList.add("hidden");await load();await loadSyncHistory();await loadCalendar();await loadRecovery();await loadRevenue();};
+ open.addEventListener("click",showSection);back.addEventListener("click",()=>{section.classList.add("hidden");master.classList.remove("hidden");});refresh.addEventListener("click",async()=>{await load();await loadSyncHistory();await loadCalendar();await loadRecovery();await loadRevenue();});
  await load();await loadSyncHistory();await loadCalendar();
  return()=>{state.disposed=true;moreCard.remove();section.remove();};
 }
