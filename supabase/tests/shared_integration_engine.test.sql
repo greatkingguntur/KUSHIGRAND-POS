@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(20);
 select has_table('public','integration_engine_connections','shared connection registry');
 select has_table('public','integration_engine_credentials','encrypted credential vault');
 select has_table('public','integration_engine_inbox','shared webhook inbox');
@@ -18,5 +18,7 @@ select ok(position('attempts>=8' in pg_get_functiondef('public.integration_engin
 select ok(position('attempts>=8' in pg_get_functiondef('public.integration_engine_finish_outbox(uuid,boolean,text)'::regprocedure))>0,'outbox retries dead-letter after eight attempts');
 select ok(position('failure_count+1>=5' in pg_get_functiondef('public.integration_engine_finish_outbox(uuid,boolean,text)'::regprocedure))>0,'five outbound failures open circuit breaker');
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='integration_engine_inbox_due_idx') and exists(select 1 from pg_indexes where schemaname='public' and indexname='integration_engine_outbox_due_idx'),'shared queues have due indexes');
+select ok(exists(select 1 from pg_trigger where tgrelid='public.delivery_orders'::regclass and tgname='delivery_status_shared_integration_outbox' and not tgisinternal),'delivery status events use the shared provider outbox');
+select ok(exists(select 1 from pg_trigger where tgrelid='public.hotel_reservations'::regclass and tgname='hotel_availability_shared_integration_outbox' and not tgisinternal),'hotel availability events use the shared provider outbox');
 select * from finish();
 rollback;
