@@ -106,7 +106,7 @@ create or replace function public.create_direct_order(
 language plpgsql security definer set search_path='' as $$
 declare
  v_zone public.delivery_zones%rowtype; v_id uuid; v_number bigint; v_existing uuid;
- v_subtotal bigint:=0; v_fee integer; v_total bigint; v_postal text; v_line jsonb;
+ v_subtotal bigint:=0; v_tax bigint:=0; v_fee integer; v_total bigint; v_postal text; v_line jsonb;
  v_item public.menu_items%rowtype; v_qty numeric; v_delta bigint; v_unit bigint; v_line_total bigint;
  v_selected integer; v_group record; v_options jsonb; v_token text;
 begin
