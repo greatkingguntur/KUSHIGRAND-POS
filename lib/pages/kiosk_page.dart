@@ -13,6 +13,7 @@ import '../data/menu_repository.dart';
 import '../data/order_repository.dart';
 import '../services/receipt_service.dart';
 import 'package:printing/printing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 /// Customer-facing kiosk catalogue, cart and checkout. Staff navigation is
 /// never exposed from the dedicated customer kiosk surface.
@@ -312,9 +313,28 @@ class _KioskPageState extends State<KioskPage> {
           notes: line.notes, selectedModifierOptionIds: line.optionIds,
         )).toList(),
       );
+      final restaurantId = widget.actor.restaurantId;
+      if (restaurantId == null || sb.Supabase.instance.client.auth.currentUser == null) {
+        throw StateError('Reconnect this kiosk to its restaurant account to issue a globally unique token.');
+      }
+      final now = DateTime.now();
+      final businessDay = '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final allocated = await sb.Supabase.instance.client.rpc(
+        'allocate_kiosk_order_token',
+        params: {
+          'p_restaurant_id': restaurantId,
+          'p_outlet_id': _outletId,
+          'p_business_day': businessDay,
+          'p_order_id': created.id,
+        },
+      );
+      if (allocated is! num || allocated <= 0) {
+        throw StateError('The server did not return a valid customer token.');
+      }
       final token = await _orders.assignKioskToken(
         actor: widget.actor, orderId: created.id, outletId: _outletId,
         paymentPreference: _paymentChoice,
+        authoritativeToken: allocated.toInt(), businessDayOverride: businessDay,
       );
       final status = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
       await _orders.completeCheckoutAttempt();
