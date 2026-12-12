@@ -346,10 +346,10 @@ class _KioskPageState extends State<KioskPage> {
       if (restaurantId == null || sb.Supabase.instance.client.auth.currentUser == null) {
         throw StateError('Reconnect this kiosk to its restaurant account to validate prices and issue a globally unique token.');
       }
-      final priorAttempt = await _orders.getCheckoutAttempt();
+      final priorAttempt = await _orders.getKioskCheckoutAttempt();
       final key = (priorAttempt?['idempotency_key'] as String?) ??
           'kiosk-${widget.actor.user.id}-${DateTime.now().microsecondsSinceEpoch}';
-      await _orders.saveCheckoutAttempt({'idempotency_key': key});
+      await _orders.saveKioskCheckoutAttempt({'idempotency_key': key});
       final serverSubtotal = await sb.Supabase.instance.client.rpc(
         'validate_kiosk_order_prices',
         params: {
@@ -362,7 +362,7 @@ class _KioskPageState extends State<KioskPage> {
         },
       );
       if (serverSubtotal is! num || serverSubtotal.toInt() != _cartTotal) {
-        await _orders.completeCheckoutAttempt();
+        await _orders.completeKioskCheckoutAttempt();
         throw StateError('The menu price or availability changed. Please refresh the menu and review your cart.');
       }
       final created = await _orders.createOrder(
