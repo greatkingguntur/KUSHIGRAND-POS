@@ -122,7 +122,7 @@ begin
     'direct_vs_ota',jsonb_build_object(
       'direct',(select count(*) from res where lower(coalesce(source,'')) in ('direct','walk_in','phone','website') and not exists(select 1 from public.hotel_external_reservations er where er.hotel_id=res.hotel_id and er.reservation_id=res.id)),
       'ota',(select count(*) from res where lower(coalesce(source,'')) in ('ota','booking_com','expedia','agoda') or exists(select 1 from public.hotel_external_reservations er where er.hotel_id=res.hotel_id and er.reservation_id=res.id)),
-      'other',(select count(*) from res where lower(coalesce(source,'')) not in ('direct','walk_in','phone','website','ota','booking_com','expedia','agoda') and not exists(select 1 from public.hotel_external_reservations er where er.hotel_id=res.hotel_id and er.reservation_id=res.id) or source is null)
+      'other',(select count(*) from res where (source is null or lower(source) not in ('direct','walk_in','phone','website','ota','booking_com','expedia','agoda')) and not exists(select 1 from public.hotel_external_reservations er where er.hotel_id=res.hotel_id and er.reservation_id=res.id))
     ),
     'forecast',(
       select jsonb_agg(jsonb_build_object(
