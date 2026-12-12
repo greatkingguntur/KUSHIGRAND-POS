@@ -72,3 +72,16 @@ test("customer-facing pages contain no Supabase service-role or provider secret"
     assert.doesNotMatch(content, /SUPABASE_SERVICE_ROLE_KEY|RAZORPAY_KEY_SECRET|RAZORPAY_WEBHOOK_SECRET/);
   }
 });
+
+test("customer cancellation and refund require the private tracking token", async () => {
+  const [tracking, sql, fn] = await Promise.all([
+    read("BalajiProduct/direct-order-tracking.js"),
+    read("supabase/migrations/202612310183_funtastik_direct_online_ordering.sql"),
+    read("supabase/functions/direct-order-payments/index.ts"),
+  ]);
+  assert.match(tracking, /cancel_direct_order_by_token/);
+  assert.match(tracking, /action:"refund",tracking_token:token/);
+  assert.match(sql, /get_direct_order_refund_context/);
+  assert.match(fn, /action === "refund"/);
+  assert.match(fn, /record_delivery_refund/);
+});
