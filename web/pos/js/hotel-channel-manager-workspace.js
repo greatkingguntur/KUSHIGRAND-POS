@@ -93,8 +93,8 @@ export async function mountHotelChannelManagerEntry({client,restaurant}){
  };
  revenueLoad.addEventListener("click",loadRevenue);
  revenueExport.addEventListener("click",()=>{
-  if(!revenueReport)return;const rows=[["Section","Metric","Value"],...Object.entries(revenueReport.actual||{}).map(([k,v])=>["Actual",k,v]),...(revenueReport.channels||[]).map(x=>["Channel",x.channel,JSON.stringify(x)]),...(revenueReport.forecast||[]).map(x=>["Forecast",x.horizon_days+" days",JSON.stringify(x)]),["Recommendation","rate",JSON.stringify(revenueReport.rate_recommendation||{})]];
-  const csv=rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\\n"),blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="hotel-revenue-intelligence.csv";a.click();URL.revokeObjectURL(url);
+  if(!revenueReport)return;const rows=[["Section","Metric","Value"],...Object.entries(revenueReport.actual||{}).map(([k,v])=>["Actual",k,v]),...(revenueReport.channels||[]).map(x=>["Channel",x.channel,JSON.stringify(x)]),...(revenueReport.forecast||[]).map(x=>["Forecast",x.horizon_days+" days",JSON.stringify(x)]),["Direct versus OTA","counts",JSON.stringify(revenueReport.direct_vs_ota||{})],["Recommendation","rate",JSON.stringify(revenueReport.rate_recommendation||{})]];
+  const csv=rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n"),blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="hotel-revenue-intelligence.csv";a.click();URL.revokeObjectURL(url);
  });
  const reconciliationCard=el("div",undefined,"workspace");reconciliationCard.append(el("h2","Inventory reconciliation and conflict recovery"));
  const reconcileControls=el("div",undefined,"row"),reconcileStart=document.createElement("input"),reconcileDays=document.createElement("input"),reconcileButton=button("Run reconciliation",false),reloadRecovery=button("Refresh recovery queues");
