@@ -55,6 +55,7 @@ const requiredWorkspaces = [
   ["master-pos.html", "Master POS"],
   ["online-orders.html", "Online Orders"],
   ["hotel-dashboard.html", "Hotel Room Dashboard"],
+  ["hotel-guest-portal.html", "Hotel Guest Portal"],
   ["hotel-master-pos.html", "Hotel administration overview"],
   ["hotel-inventory.html", "Inventory & Advanced Operations"],
   ["reports.html", "Reports & Analytics"],
