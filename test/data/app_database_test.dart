@@ -55,10 +55,13 @@ void main() {
       'kot_items',
       'sync_queue',
       'cloud_sync_cursors',
+      'kiosk_settings',
       'audit_logs',
     ]));
 
     expect(await db.getVersion(), AppDatabase.schemaVersion);
+    final menuColumns = await db.rawQuery('PRAGMA table_info(menu_items)');
+    expect(menuColumns.map((row) => row['name']), contains('image_url'));
     final orderColumns = await db.rawQuery('PRAGMA table_info(orders)');
     expect(orderColumns.map((row) => row['name']), contains('service_charge_paise'));
     final paymentColumns = await db.rawQuery('PRAGMA table_info(payments)');

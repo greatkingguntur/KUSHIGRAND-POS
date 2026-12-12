@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 26;
+  static const int schemaVersion = 27;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -52,6 +52,8 @@ class AppDatabase {
     await _createCloudSyncSchema(db);
     await _upgradeCloudSyncOperationsSchema(db);
     await _createPaymentRefundSchema(db);
+    await _ensureMenuImageColumn(db);
+    await _createKioskSchema(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -210,8 +212,31 @@ class AppDatabase {
           ON menu_modifier_groups(name COLLATE NOCASE, modifier_type)''');
       }
     }
+    if (oldVersion < 27) {
+      await _ensureMenuImageColumn(db);
+    }
+    await _createKioskSchema(db);
   }
 
+
+  Future<void> _ensureMenuImageColumn(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(menu_items)');
+    if (columns.isNotEmpty && !columns.any((column) => column['name'] == 'image_url')) {
+      await db.execute('ALTER TABLE menu_items ADD COLUMN image_url TEXT');
+    }
+  }
+
+  /// Per-terminal kiosk preferences. These settings do not grant access to
+  /// staff workspaces and are stored locally on the assigned kiosk device.
+  Future<void> _createKioskSchema(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS kiosk_settings (
+      id TEXT PRIMARY KEY CHECK (id = 'default'),
+      restaurant_id TEXT,
+      outlet_label TEXT NOT NULL DEFAULT 'Restaurant',
+      is_enabled INTEGER NOT NULL DEFAULT 1 CHECK (is_enabled IN (0, 1)),
+      updated_at_utc_ms INTEGER NOT NULL
+    )''');
+  }
 
   Future<void> _createPaymentRefundSchema(Database db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS payment_refund_records (

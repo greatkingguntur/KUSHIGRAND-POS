@@ -97,6 +97,7 @@ class _MenuPageState extends State<MenuPage> {
     final name = TextEditingController(text: item?.name ?? '');
     final desc = TextEditingController(text: item?.description ?? '');
     final sku = TextEditingController(text: item?.sku ?? '');
+    final imageUrl = TextEditingController(text: item?.imageUrl ?? '');
     final initialPrice = item == null ? '' : '${item.pricePaise ~/ 100}.${(item.pricePaise % 100).toString().padLeft(2, '0')}';
     final price = TextEditingController(text: initialPrice);
     final active = categories.where((c) => c.isActive).toList();
@@ -112,6 +113,8 @@ class _MenuPageState extends State<MenuPage> {
         content: SizedBox(width: PosResponsive.dialogWidth(context, maxWidth: 420), child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: name, decoration: const InputDecoration(labelText: 'Item name')),
           TextField(controller: desc, decoration: const InputDecoration(labelText: 'Description'), maxLines: 2),
+          TextField(controller: imageUrl, keyboardType: TextInputType.url,
+            decoration: const InputDecoration(labelText: 'Food photo URL (HTTPS)', helperText: 'Use a publicly accessible image URL.')),
           TextField(controller: sku, textCapitalization: TextCapitalization.characters,
             decoration: const InputDecoration(labelText: 'SKU / shared item code',
               helperText: 'Optional, but required to map this item across POS devices. Use the same code on every device.')),
@@ -142,14 +145,14 @@ class _MenuPageState extends State<MenuPage> {
               return;
             }
             try {
-              await repo.saveMenuItem(actor: widget.actor, id: item?.id, categoryId: categoryId, name: name.text, description: desc.text, sku: sku.text, pricePaise: paise, taxRateBasisPoints: tax, isVegetarian: veg, isAvailable: available);
+              await repo.saveMenuItem(actor: widget.actor, id: item?.id, categoryId: categoryId, name: name.text, description: desc.text, sku: sku.text, imageUrl: imageUrl.text, pricePaise: paise, taxRateBasisPoints: tax, isVegetarian: veg, isAvailable: available);
               if (ctx.mounted) Navigator.pop(ctx, true);
             } catch (e) { setDialog(() => validation = e.toString()); }
           }, child: const Text('Save item')),
         ],
       ),
     ));
-    name.dispose(); desc.dispose(); sku.dispose(); price.dispose();
+    name.dispose(); desc.dispose(); sku.dispose(); imageUrl.dispose(); price.dispose();
     if (saved == true) await load();
   }
 

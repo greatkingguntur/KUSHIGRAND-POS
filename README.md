@@ -77,3 +77,22 @@ Money is stored as integer paise to avoid floating-point rounding. Dates are sto
 - Test calculations and persistence before production use.
 
 The application includes offline billing and order workflows, secure LAN synchronization, verified local backups with retention and owner-managed restore, and receipt/KOT PDF generation. ESC/POS Bluetooth and LAN thermal printing is implemented, but real printer model compatibility, physical printer reliability testing and remaining production hardening still require device testing.
+
+
+## Self-service kiosk (PR1 foundation)
+
+The kiosk customer screen can run as a dedicated workspace so customers do not see
+the Master POS navigation or staff pages. Build/run the Flutter web or Android
+application with:
+
+`--dart-define=POS_APP=kiosk`
+
+Sign in with the restaurant owner account to initialize the assigned restaurant
+workspace. The owner can enable or disable the kiosk and set its outlet display
+label from Kiosk Settings. The kiosk reads the active menu and available
+customizations from the same local POS catalogue. Food photo URLs are managed
+from Menu > Edit item and must be publicly reachable over HTTPS.
+
+Kiosk PR1 includes menu browsing, customization, cart review and dine-in /
+takeaway selection. Order submission, token generation and Kitchen KOT handoff
+are intentionally delivered in the following kiosk PRs.

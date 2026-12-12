@@ -201,4 +201,27 @@ void main() {
     final logs = await db.query('audit_logs', where: 'entity_id = ?', whereArgs: [review.id]);
     expect(logs.single['action'], 'menu_item_approved');
   });
+
+  test('stores secure menu photo URLs and rejects insecure photo URLs', () async {
+    final id = await repository.saveMenuItem(
+      actor: owner,
+      name: 'Masala Dosa',
+      pricePaise: 8500,
+      imageUrl: 'https://cdn.example.test/masala-dosa.jpg',
+    );
+    final item = (await repository.getMenuItems(actor: owner))
+        .singleWhere((value) => value.id == id);
+    expect(item.imageUrl, 'https://cdn.example.test/masala-dosa.jpg');
+
+    await expectLater(
+      repository.saveMenuItem(
+        actor: owner,
+        name: 'Unsafe photo',
+        pricePaise: 1000,
+        imageUrl: 'http://example.test/photo.jpg',
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
+  });
+
 }
