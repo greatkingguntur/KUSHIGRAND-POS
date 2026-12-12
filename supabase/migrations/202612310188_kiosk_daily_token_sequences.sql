@@ -10,6 +10,15 @@ create table if not exists public.kiosk_order_token_sequences (
   primary key (restaurant_id, outlet_id, business_day)
 );
 
+create table if not exists public.kiosk_outlet_settings (
+  restaurant_id uuid not null references public.restaurants(id) on delete cascade,
+  outlet_id text not null check (char_length(trim(outlet_id)) between 1 and 100),
+  token_reset_time time not null default time '00:00',
+  updated_by uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now(),
+  primary key (restaurant_id, outlet_id)
+);
+
 create table if not exists public.kiosk_order_tokens (
   id uuid primary key default gen_random_uuid(),
   restaurant_id uuid not null,
@@ -21,49 +30,103 @@ create table if not exists public.kiosk_order_tokens (
   foreign key (restaurant_id, outlet_id, business_day)
     references public.kiosk_order_token_sequences(restaurant_id, outlet_id, business_day)
     on delete cascade,
-  unique (restaurant_id, outlet_id, business_day, order_id),
+  unique (restaurant_id, outlet_id, order_id),
   unique (restaurant_id, outlet_id, business_day, token_number)
 );
 
 alter table public.kiosk_order_token_sequences enable row level security;
 alter table public.kiosk_order_tokens enable row level security;
+alter table public.kiosk_outlet_settings enable row level security;
 revoke all on public.kiosk_order_token_sequences from public, anon, authenticated;
 revoke all on public.kiosk_order_tokens from public, anon, authenticated;
+revoke all on public.kiosk_outlet_settings from public, anon, authenticated;
+
+create or replace function public.configure_kiosk_outlet_settings(
+  p_restaurant_id uuid,
+  p_outlet_id text,
+  p_token_reset_time time
+) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $configure$
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if p_restaurant_id is null
+     or nullif(trim(coalesce(p_outlet_id,'')), '') is null
+     or char_length(p_outlet_id) > 100
+     or p_token_reset_time is null then
+    raise exception 'Invalid kiosk outlet settings' using errcode = '22023';
+  end if;
+  if not public.has_restaurant_role(p_restaurant_id, array['owner','manager']) then
+    raise exception 'Owner or manager access required' using errcode = '42501';
+  end if;
+  insert into public.kiosk_outlet_settings(
+    restaurant_id, outlet_id, token_reset_time, updated_by, updated_at
+  ) values (
+    p_restaurant_id, trim(p_outlet_id), p_token_reset_time, auth.uid(), now()
+  )
+  on conflict (restaurant_id, outlet_id) do update
+    set token_reset_time = excluded.token_reset_time,
+        updated_by = excluded.updated_by,
+        updated_at = now();
+end;
+$configure$;
 
 create or replace function public.allocate_kiosk_order_token(
   p_restaurant_id uuid,
   p_outlet_id text,
-  p_business_day date,
   p_order_id uuid
-) returns bigint
+) returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $allocate$
 declare
   v_token bigint;
+  v_business_day date;
+  v_reset_time time;
+  v_business_now timestamp without time zone;
 begin
   if auth.uid() is null then
     raise exception 'Authentication required' using errcode = '28000';
   end if;
   if p_restaurant_id is null or p_order_id is null
      or nullif(trim(coalesce(p_outlet_id, '')), '') is null
-     or char_length(p_outlet_id) > 100 or p_business_day is null then
+     or char_length(p_outlet_id) > 100 then
     raise exception 'Invalid kiosk token request' using errcode = '22023';
   end if;
   if not public.has_restaurant_role(p_restaurant_id, array['owner','manager']) then
     raise exception 'Owner or manager access required' using errcode = '42501';
   end if;
 
-  select token_number into v_token
+  insert into public.kiosk_outlet_settings(restaurant_id, outlet_id)
+  values (p_restaurant_id, trim(p_outlet_id))
+  on conflict (restaurant_id, outlet_id) do nothing;
+
+  select token_reset_time into v_reset_time
+    from public.kiosk_outlet_settings
+   where restaurant_id = p_restaurant_id and outlet_id = trim(p_outlet_id);
+  v_business_now := now() at time zone 'Asia/Kolkata';
+  v_business_day := case
+    when v_business_now::time < v_reset_time then v_business_now::date - 1
+    else v_business_now::date
+  end;
+
+  select token_number, business_day into v_token, v_business_day
     from public.kiosk_order_tokens
-   where restaurant_id = p_restaurant_id and outlet_id = trim(p_outlet_id)
-     and business_day = p_business_day and order_id = p_order_id;
-  if v_token is not null then return v_token; end if;
+   where restaurant_id = p_restaurant_id
+     and outlet_id = trim(p_outlet_id)
+     and order_id = p_order_id;
+  if v_token is not null then
+    return jsonb_build_object('token', v_token, 'business_day', v_business_day::text);
+  end if;
 
   insert into public.kiosk_order_token_sequences(
     restaurant_id, outlet_id, business_day, last_token
-  ) values (p_restaurant_id, trim(p_outlet_id), p_business_day, 1)
+  ) values (p_restaurant_id, trim(p_outlet_id), v_business_day, 1)
   on conflict (restaurant_id, outlet_id, business_day)
   do update set last_token = public.kiosk_order_token_sequences.last_token + 1,
                 updated_at = now()
@@ -71,19 +134,17 @@ begin
 
   insert into public.kiosk_order_tokens(
     restaurant_id, outlet_id, business_day, order_id, token_number
-  ) values (p_restaurant_id, trim(p_outlet_id), p_business_day, p_order_id, v_token);
+  ) values (p_restaurant_id, trim(p_outlet_id), v_business_day, p_order_id, v_token);
 
-  return v_token;
+  return jsonb_build_object('token', v_token, 'business_day', v_business_day::text);
 end;
-$$;
+$allocate$;
 
-revoke all on function public.allocate_kiosk_order_token(uuid,text,date,uuid) from public, anon;
-grant execute on function public.allocate_kiosk_order_token(uuid,text,date,uuid) to authenticated;
+revoke all on function public.configure_kiosk_outlet_settings(uuid,text,time) from public, anon;
+grant execute on function public.configure_kiosk_outlet_settings(uuid,text,time) to authenticated;
+revoke all on function public.allocate_kiosk_order_token(uuid,text,uuid) from public, anon;
+grant execute on function public.allocate_kiosk_order_token(uuid,text,uuid) to authenticated;
 
-
--- Re-price the kiosk cart against the tenant's live cloud catalogue before
--- local order creation. Android modifier source IDs are resolved through the
--- PR4 sync_source_id bridge; direct Web option UUIDs are also accepted.
 create or replace function public.validate_kiosk_order_prices(
   p_restaurant_id uuid,
   p_items jsonb
