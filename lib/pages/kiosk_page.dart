@@ -394,7 +394,7 @@ class _KioskPageState extends State<KioskPage> {
         authoritativeToken: (allocated['token'] as num).toInt(), businessDayOverride: businessDay,
       );
       final status = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
-      await _orders.completeCheckoutAttempt();
+      await _orders.completeKioskCheckoutAttempt();
       if (!mounted) return;
       setState(() { _cart.clear(); _customerName.clear(); _customerPhone.clear(); _tableId = null; _orderType = 'takeaway'; });
       await showDialog<void>(
