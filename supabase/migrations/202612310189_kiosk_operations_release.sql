@@ -429,8 +429,40 @@ begin
   ) on conflict (restaurant_id, terminal_id, idempotency_key) do nothing;
   get diagnostics v_inserted = row_count;
   if v_inserted = 1 and p_event_type = 'checkout_completed' then
+    if coalesce(p_details->>'total_paise', '') ~ '^[0-9]{1,12}
+  if v_inserted = 1 then
+    update public.kiosk_terminal_registry
+       set last_order_at = case when p_event_type = 'checkout_completed' then now() else last_order_at end,
+           orders_total = orders_total + case when p_event_type = 'checkout_completed' then 1 else 0 end,
+           sales_total_paise = sales_total_paise + v_sales_paise,
+           failed_checkouts_total = failed_checkouts_total + case when p_event_type = 'checkout_failed' then 1 else 0 end,
+           abandoned_sessions_total = abandoned_sessions_total + case when p_event_type = 'session_abandoned' then 1 else 0 end,
+           updated_at = now()
+     where restaurant_id = p_restaurant_id and terminal_id = trim(p_terminal_id);
+  end if;
+end;
+$event$;
+
+revoke all on function public.get_kiosk_customer_order_status(uuid,uuid) from public, anon;
+grant execute on function public.get_kiosk_customer_order_status(uuid,uuid) to authenticated;
+revoke all on function public.set_kiosk_outlet_availability(uuid,text,boolean,boolean) from public, anon;
+revoke all on function public.get_kiosk_outlet_availability(uuid,text) from public, anon;
+revoke all on function public.upsert_kiosk_terminal(uuid,text,text,text,boolean,boolean) from public, anon;
+revoke all on function public.get_kiosk_terminal_status(uuid) from public, anon;
+revoke all on function public.record_kiosk_operational_event(uuid,text,text,text,text,uuid,jsonb) from public, anon;
+grant execute on function public.set_kiosk_outlet_availability(uuid,text,boolean,boolean) to authenticated;
+grant execute on function public.get_kiosk_outlet_availability(uuid,text) to authenticated;
+grant execute on function public.upsert_kiosk_terminal(uuid,text,text,text,boolean,boolean) to authenticated;
+grant execute on function public.get_kiosk_terminal_status(uuid) to authenticated;
+grant execute on function public.record_kiosk_operational_event(uuid,text,text,text,text,uuid,jsonb) to authenticated;
+
+commit;
+notify pgrst, 'reload schema';
+ then
+      v_sales_paise := (p_details->>'total_paise')::bigint;
+    end if;
     if p_order_id is not null then
-      select coalesce(o.total_paise, 0) into v_sales_paise
+      select coalesce(max(o.total_paise), v_sales_paise) into v_sales_paise
         from public.restaurant_orders o
        where o.restaurant_id = p_restaurant_id and o.id = p_order_id;
     end if;
