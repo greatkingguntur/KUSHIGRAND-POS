@@ -63,12 +63,19 @@ begin
   where lower(public_booking_slug)=lower(trim(p_slug)) and is_active and public_booking_enabled limit 1;
  if v_restaurant is null then raise exception 'property_not_found' using errcode='P0002'; end if;
  select coalesce(jsonb_agg(
-   (to_jsonb(mi) - 'restaurant_id' - 'created_by' - 'updated_by') ||
-   jsonb_build_object('options',coalesce((
-     select jsonb_agg(to_jsonb(mo) - 'restaurant_id' order by mo.sort_order,mo.name)
+   jsonb_build_object(
+    'id',mi.id,'name',mi.name,'price_paise',mi.price_paise,
+    'description',to_jsonb(mi)->>'description',
+    'image_url',coalesce(to_jsonb(mi)->>'image_url',to_jsonb(mi)->>'photo_url',to_jsonb(mi)->>'image_path'),
+    'category_id',mi.category_id,
+    'options',coalesce((
+     select jsonb_agg(jsonb_build_object('id',mo.id,'name',mo.name,
+       'option_type',mo.option_type,'price_delta_paise',mo.price_delta_paise)
+       order by mo.sort_order,mo.name)
      from public.menu_item_options mo where mo.restaurant_id=v_restaurant
        and mo.menu_item_id=mi.id and mo.is_active
-   ),'[]'::jsonb))
+    ),'[]'::jsonb)
+   )
    order by mi.sort_order,mi.name
  ),'[]'::jsonb) into v_result
  from public.menu_items mi
