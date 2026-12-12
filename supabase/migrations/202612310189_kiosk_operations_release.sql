@@ -281,7 +281,12 @@ begin
    where k.restaurant_id = p_restaurant_id and k.order_id = p_order_id
    order by k.created_at desc
    limit 1;
-  if v_order.status in ('cancelled','voided') or v_kot_status = 'cancelled' then
+  if v_order.status in ('cancelled','voided')
+     or (exists (select 1 from public.kitchen_tickets k
+           where k.restaurant_id = p_restaurant_id and k.order_id = p_order_id)
+         and not exists (select 1 from public.kitchen_tickets k
+           where k.restaurant_id = p_restaurant_id and k.order_id = p_order_id
+             and k.status <> 'cancelled')) then
     v_customer_status := 'cancelled';
   elsif v_order.status = 'completed' then
     v_customer_status := 'completed';
@@ -289,16 +294,35 @@ begin
     select 1 from public.restaurant_order_items i
      where i.restaurant_id = p_restaurant_id and i.order_id = p_order_id
        and i.status = 'preparing'
-  ) or v_kot_status = 'preparing' then
+  ) or exists (
+    select 1 from public.kitchen_tickets k
+     where k.restaurant_id = p_restaurant_id and k.order_id = p_order_id
+       and k.status = 'preparing'
+  ) then
     v_customer_status := 'preparing';
-  elsif v_kot_status = 'ready' or (
-    exists (select 1 from public.restaurant_order_items i
-      where i.restaurant_id = p_restaurant_id and i.order_id = p_order_id)
-    and not exists (select 1 from public.restaurant_order_items i
-      where i.restaurant_id = p_restaurant_id and i.order_id = p_order_id
-        and i.status in ('pending','preparing'))
+  elsif exists (
+    select 1 from public.kitchen_tickets k
+     where k.restaurant_id = p_restaurant_id and k.order_id = p_order_id
+  ) and not exists (
+    select 1 from public.kitchen_tickets k
+     where k.restaurant_id = p_restaurant_id and k.order_id = p_order_id
+       and k.status not in ('ready','served','cancelled')
+  ) and not exists (
+    select 1 from public.restaurant_order_items i
+     where i.restaurant_id = p_restaurant_id and i.order_id = p_order_id
+       and i.status in ('pending','preparing')
   ) then
     v_customer_status := 'ready';
+  elsif exists (
+    select 1 from public.restaurant_order_items i
+     where i.restaurant_id = p_restaurant_id and i.order_id = p_order_id
+       and i.status in ('ready','served')
+  ) or exists (
+    select 1 from public.kitchen_tickets k
+     where k.restaurant_id = p_restaurant_id and k.order_id = p_order_id
+       and k.status in ('ready','served')
+  ) then
+    v_customer_status := 'preparing';
   elsif v_kot_status is not null then
     v_customer_status := 'accepted';
   else
