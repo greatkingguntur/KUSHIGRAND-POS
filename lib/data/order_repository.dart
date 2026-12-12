@@ -619,6 +619,8 @@ class OrderRepository {
     required String orderId,
     required String outletId,
     required String paymentPreference,
+    int? authoritativeToken,
+    String? businessDayOverride,
   }) async {
     final cleanOutlet = outletId.trim().isEmpty ? 'default' : outletId.trim();
     if (!['pay_at_counter', 'cash_at_counter'].contains(paymentPreference)) {
@@ -634,20 +636,36 @@ class OrderRepository {
       if (existingToken != null) return existingToken;
 
       final localNow = DateTime.now();
-      final businessDay = '${localNow.year.toString().padLeft(4, '0')}-${localNow.month.toString().padLeft(2, '0')}-${localNow.day.toString().padLeft(2, '0')}';
+      final businessDay = businessDayOverride ??
+          '${localNow.year.toString().padLeft(4, '0')}-${localNow.month.toString().padLeft(2, '0')}-${localNow.day.toString().padLeft(2, '0')}';
       final now = _now();
-      await txn.insert('kiosk_token_sequences', {
-        'outlet_id': cleanOutlet, 'business_day': businessDay,
-        'last_token': 0, 'updated_at_utc_ms': now,
-      }, conflictAlgorithm: ConflictAlgorithm.ignore);
-      await txn.rawUpdate('''UPDATE kiosk_token_sequences
-        SET last_token = last_token + 1, updated_at_utc_ms = ?
-        WHERE outlet_id = ? AND business_day = ?''', [now, cleanOutlet, businessDay]);
-      final sequence = await txn.query('kiosk_token_sequences',
-        columns: ['last_token'],
-        where: 'outlet_id = ? AND business_day = ?',
-        whereArgs: [cleanOutlet, businessDay], limit: 1);
-      final token = sequence.single['last_token'] as int;
+      late final int token;
+      if (authoritativeToken != null) {
+        if (authoritativeToken <= 0) throw ArgumentError('Invalid server-issued kiosk token.');
+        token = authoritativeToken;
+        await txn.insert('kiosk_token_sequences', {
+          'outlet_id': cleanOutlet, 'business_day': businessDay,
+          'last_token': token, 'updated_at_utc_ms': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        await txn.rawUpdate('''UPDATE kiosk_token_sequences
+          SET last_token = CASE WHEN last_token < ? THEN ? ELSE last_token END,
+              updated_at_utc_ms = ?
+          WHERE outlet_id = ? AND business_day = ?''',
+          [token, token, now, cleanOutlet, businessDay]);
+      } else {
+        await txn.insert('kiosk_token_sequences', {
+          'outlet_id': cleanOutlet, 'business_day': businessDay,
+          'last_token': 0, 'updated_at_utc_ms': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        await txn.rawUpdate('''UPDATE kiosk_token_sequences
+          SET last_token = last_token + 1, updated_at_utc_ms = ?
+          WHERE outlet_id = ? AND business_day = ?''', [now, cleanOutlet, businessDay]);
+        final sequence = await txn.query('kiosk_token_sequences',
+          columns: ['last_token'],
+          where: 'outlet_id = ? AND business_day = ?',
+          whereArgs: [cleanOutlet, businessDay], limit: 1);
+        token = sequence.single['last_token'] as int;
+      }
       await txn.update('orders', {
         'kiosk_token': token,
         'kiosk_outlet_id': cleanOutlet,
