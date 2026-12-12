@@ -595,8 +595,9 @@ class _KioskPageState extends State<KioskPage> {
       );
       final status = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
       final submittedOrderType = _orderType;
-      final submittedTableName = _orderType == 'dine_in'
-          ? _availableTables.where((t) => t['id'] == _tableId).map((t) => t['name'] as String).firstOrNull
+      final submittedTableRows = _availableTables.where((t) => t['id'] == _tableId).toList();
+      final submittedTableName = _orderType == 'dine_in' && submittedTableRows.isNotEmpty
+          ? submittedTableRows.first['name'] as String
           : null;
       final submittedPaymentChoice = _paymentChoice;
       await _orders.completeKioskCheckoutAttempt();
