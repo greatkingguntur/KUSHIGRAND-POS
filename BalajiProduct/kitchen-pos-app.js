@@ -20,6 +20,9 @@ async function load(){
   .eq("restaurant_id",rid).in("status",["new","accepted","preparing"]).order("received_at",{ascending:true});
  if(ticketResult.error)throw ticketResult.error;
  const tickets=ticketResult.data||[];
+ const deliveryByOrder=new Map();
+ const orderIds=tickets.filter(t=>t.restaurant_orders?.source==="delivery").map(t=>t.restaurant_orders.id);
+ if(orderIds.length){const dr=await client.from("delivery_orders").select("restaurant_order_id,delivery_address,priority").eq("restaurant_id",rid).in("restaurant_order_id",orderIds);if(dr.error)throw dr.error;(dr.data||[]).forEach(d=>deliveryByOrder.set(d.restaurant_order_id,d));}
  let routingWarning="";
  const [routeResult,stationResult]=await Promise.all([
   client.from("menu_item_kitchen_stations").select("menu_item_id,station_id").eq("restaurant_id",rid),
@@ -45,12 +48,12 @@ async function load(){
    (!items.some(i=>stationRoutes.has(i.menu_item_id))&&String(t.station||"Main")===filter.value);
  }):tickets;
  $("[data-kitchen-queue]").innerHTML=visible.map(t=>{
-  const o=t.restaurant_orders,items=(o.restaurant_order_items||[]).filter(i=>{
+  const o=t.restaurant_orders,delivery=deliveryByOrder.get(o.id),items=(o.restaurant_order_items||[]).filter(i=>{
    if(!filter.value)return true;
    const routed=stationNames.get(stationRoutes.get(i.menu_item_id));
    return routed?routed===filter.value:String(t.station||"Main")===filter.value;
   });
-  return '<article class="ticket" data-ticket="'+t.id+'"><header><div><span class="eyebrow">KOT #'+t.ticket_number+'</span><h2>Order #'+o.order_number+'</h2><p>'+esc(o.source==="room_service"?"Hotel / Room Service":(o.dining_tables?.name||"Takeaway"))+" · "+esc(t.station)+' · '+label(t.status)+'</p></div><time>'+new Date(t.received_at).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})+'</time></header>'+(o.customer_name?'<p><b>Customer:</b> '+esc(o.customer_name)+'</p>':'')+(o.notes?'<p><b>Order notes:</b> '+esc(o.notes)+'</p>':'')+'<div class="ticket-items">'+items.map(i=>'<div class="ticket-item"><div><b>'+esc(i.item_name)+' × '+Number(i.quantity)+'</b><small>'+esc(i.special_instructions||"")+'</small><span class="item-state">'+label(i.status)+'</span></div><div class="item-actions">'+(i.status==="pending"?'<button data-item="'+i.id+'" data-status="preparing">Start</button>':"")+(i.status==="preparing"?'<button data-item="'+i.id+'" data-status="ready">Ready</button>':"")+(["pending","preparing"].includes(i.status)?'<button class="quiet" data-item="'+i.id+'" data-status="cancelled">Cancel</button>':"")+'</div></div>').join("")+'</div></article>';
+  return '<article class="ticket" data-ticket="'+t.id+'"><header><div><span class="eyebrow">KOT #'+t.ticket_number+'</span><h2>Order #'+o.order_number+'</h2><p>'+esc(o.source==="delivery"?"Delivery":o.source==="room_service"?"Hotel / Room Service":(o.dining_tables?.name||"Takeaway"))+" · "+esc(t.station)+(delivery?" · "+esc((delivery.priority||"normal").toUpperCase())+" priority":"")+' · '+label(t.status)+'</p></div><time>'+new Date(t.received_at).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})+'</time></header>'+(o.customer_name?'<p><b>Customer:</b> '+esc(o.customer_name)+'</p>':'')+(delivery?'<p><b>Delivery address:</b> '+esc(delivery.delivery_address?.address_line||'')+', '+esc(delivery.delivery_address?.area||'')+' '+esc(delivery.delivery_address?.postal_code||'')+'</p>':'')+(o.notes?'<p><b>Order notes:</b> '+esc(o.notes)+'</p>':'')+'<div class="ticket-items">'+items.map(i=>'<div class="ticket-item"><div><b>'+esc(i.item_name)+' × '+Number(i.quantity)+'</b><small>'+esc(i.special_instructions||"")+'</small><span class="item-state">'+label(i.status)+'</span></div><div class="item-actions">'+(i.status==="pending"?'<button data-item="'+i.id+'" data-status="preparing">Start</button>':"")+(i.status==="preparing"?'<button data-item="'+i.id+'" data-status="ready">Ready</button>':"")+(["pending","preparing"].includes(i.status)?'<button class="quiet" data-item="'+i.id+'" data-status="cancelled">Cancel</button>':"")+'</div></div>').join("")+'</div></article>';
  }).join("")||'<div class="empty"><h2>Kitchen is clear</h2><p>New waiter and billing orders will appear here automatically.</p></div>';
  $("[data-kitchen-count]").textContent=String(visible.length)+" / "+String(tickets.length);
  if(routingWarning)message(routingWarning,false);
