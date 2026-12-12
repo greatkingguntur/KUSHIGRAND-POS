@@ -61,17 +61,16 @@ Deno.serve(async req => {
 
   try {
     if (action === "list") {
-      const [connections, mappings, logs] = await Promise.all([
+      const [connections, mappings, logs, roomTypes, tariffs, rateMappings] = await Promise.all([
         admin.from("hotel_channel_connections").select("id,provider,connection_mode,external_property_id,status,last_error,last_tested_at,metadata,created_at,updated_at").eq("hotel_id", property.id).order("provider"),
         admin.from("hotel_channel_room_mappings").select("id,connection_id,room_type_id,external_room_type_id,external_room_type_name,updated_at").eq("hotel_id", property.id),
         admin.from("integration_sync_logs").select("id,connection_id,provider,event_type,status,message,created_at").eq("hotel_id", property.id).order("created_at", { ascending: false }).limit(50),
+        admin.from("hotel_room_types").select("id,name,code,base_occupancy,max_adults,max_children").eq("hotel_id", property.id).eq("is_active", true).order("name"),
+        admin.from("hotel_tariffs").select("id,room_type_id,name,code,rate_plan,base_rate,extra_adult_rate,extra_child_rate,is_refundable,minimum_stay_nights,maximum_stay_nights,closed_to_arrival,closed_to_departure,valid_from,valid_to,days_of_week").eq("hotel_id", property.id).eq("is_active", true).order("name"),
+        admin.from("hotel_channel_rate_mappings").select("id,connection_id,tariff_id,external_rate_plan_id,external_rate_plan_name").eq("hotel_id", property.id),
       ]);
-      if (connections.error) throw connections.error;
-      if (mappings.error) throw mappings.error;
-      if (logs.error) throw logs.error;
-      const { data: roomTypes, error: roomError } = await admin.from("hotel_room_types").select("id,name,code").eq("hotel_id", property.id).eq("is_active", true).order("name");
-      if (roomError) throw roomError;
-      return json({ property, connections: connections.data || [], mappings: mappings.data || [], logs: logs.data || [], room_types: roomTypes || [] });
+      for (const result of [connections,mappings,logs,roomTypes,tariffs,rateMappings]) if (result.error) throw result.error;
+      return json({ property, connections: connections.data || [], mappings: mappings.data || [], logs: logs.data || [], room_types: roomTypes.data || [], tariffs: tariffs.data || [], rate_mappings: rateMappings.data || [] });
     }
 
     if (action === "save_connection") {
@@ -124,6 +123,185 @@ Deno.serve(async req => {
       if (error) throw error;
       await log(connection.provider, connectionId, "room_mapping_saved", "success", "Room type mapping saved.");
       return json({ mapping: data });
+    }
+
+    if (action === "calendar") {
+      const start = String(body.start_date || "");
+      const end = String(body.end_date || "");
+      const connectionId = String(body.connection_id || "");
+      const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z"));
+      if (!validDate(start) || !validDate(end) || end < start) return json({ error: "Choose a valid calendar date range." }, 400);
+      const span = Math.round((Date.parse(end + "T00:00:00Z") - Date.parse(start + "T00:00:00Z")) / 86400000) + 1;
+      if (span > 62) return json({ error: "Calendar views are limited to 62 days at a time." }, 400);
+      const { data: connection, error: connectionError } = await admin.from("hotel_channel_connections")
+        .select("id,provider").eq("hotel_id", property.id).eq("id", connectionId).maybeSingle();
+      if (connectionError) throw connectionError;
+      if (!connection) return json({ error: "Choose a channel connection for this inventory calendar." }, 400);
+      const endExclusive = new Date(Date.parse(end + "T00:00:00Z") + 86400000).toISOString().slice(0,10);
+      const [rooms, reservations, allocations, inventory, rates, tariffs] = await Promise.all([
+        admin.from("hotel_rooms").select("id,room_number,room_type_id,operational_status,housekeeping_status,is_active").eq("hotel_id", property.id).eq("is_active", true),
+        admin.from("hotel_reservations").select("id,room_id,room_type_id,status,check_in_date,check_out_date,rooms_count").eq("hotel_id", property.id).in("status", ["pending","confirmed","checked_in"]).lt("check_in_date", endExclusive).gt("check_out_date", start),
+        admin.from("hotel_reservation_room_allocations").select("id,reservation_id,room_id,check_in_date,check_out_date").eq("hotel_id", property.id).eq("is_active", true).lt("check_in_date", endExclusive).gt("check_out_date", start),
+        admin.from("hotel_channel_inventory").select("id,room_type_id,scope_type,scope_id,room_id,stay_date,allotment,stop_sell,status_override,minimum_stay_nights,maximum_stay_nights,closed_to_arrival,closed_to_departure").eq("hotel_id", property.id).eq("connection_id", connectionId).gte("stay_date", start).lte("stay_date", end),
+        admin.from("hotel_rate_calendar").select("id,tariff_id,stay_date,nightly_rate,extra_adult_rate,extra_child_rate,is_refundable,minimum_stay_nights,maximum_stay_nights,closed_to_arrival,closed_to_departure,season_label").eq("hotel_id", property.id).gte("stay_date", start).lte("stay_date", end),
+        admin.from("hotel_tariffs").select("id,room_type_id,name,rate_plan,base_rate,extra_adult_rate,extra_child_rate,is_refundable,minimum_stay_nights,maximum_stay_nights,closed_to_arrival,closed_to_departure,valid_from,valid_to,days_of_week").eq("hotel_id", property.id).eq("is_active", true),
+      ]);
+      for (const result of [rooms,reservations,allocations,inventory,rates,tariffs]) if (result.error) throw result.error;
+      const reservationById = new Map((reservations.data || []).map(r => [r.id,r]));
+      const days: Record<string, unknown>[] = [];
+      for (let offset=0; offset<span; offset++) {
+        const day = new Date(Date.parse(start + "T00:00:00Z") + offset*86400000).toISOString().slice(0,10);
+        const dayAllocations = (allocations.data || []).filter(a => a.check_in_date <= day && a.check_out_date > day);
+        const dayReservations = (reservations.data || []).filter(r => r.check_in_date <= day && r.check_out_date > day);
+        const roomRows = (rooms.data || []).map(room => {
+          const reservation = dayReservations.find(r => r.room_id === room.id) ||
+            (() => { const a=dayAllocations.find(x=>x.room_id===room.id); return a ? reservationById.get(a.reservation_id) : null; })();
+          const override = (inventory.data || []).find(i => i.stay_date===day && i.scope_type==="room" && i.scope_id===room.id);
+          let status = "available";
+          if (reservation) status = reservation.status==="checked_in" ? "occupied" : "reserved";
+          else if (override?.status_override) status = override.status_override;
+          else if (override?.stop_sell) status = "blocked";
+          else if (room.operational_status==="blocked") status = "blocked";
+          else if (["maintenance","cleaning"].includes(room.operational_status) || ["out_of_order","dirty","in_progress"].includes(room.housekeeping_status)) status = "out_of_service";
+          return { id:room.id,room_number:room.room_number,room_type_id:room.room_type_id,status };
+        });
+        const unassignedByType = new Map<string,number>();
+        for (const reservation of dayReservations) {
+          const assignedRoomIds=new Set(dayAllocations.filter(a=>a.reservation_id===reservation.id).map(a=>a.room_id));
+          if(reservation.room_id) assignedRoomIds.add(reservation.room_id);
+          const unassigned=Math.max(0,Number(reservation.rooms_count||1)-assignedRoomIds.size);
+          if(unassigned) unassignedByType.set(reservation.room_type_id,(unassignedByType.get(reservation.room_type_id)||0)+unassigned);
+        }
+        const types = (roomRows.reduce((acc: Map<string,any>,room:any) => {
+          if (!acc.has(room.room_type_id)) acc.set(room.room_type_id,{room_type_id:room.room_type_id,date:day,total_units:0,available_units:0,reserved_units:0,occupied_units:0,blocked_units:0,out_of_service_units:0,rooms:[]});
+          const item=acc.get(room.room_type_id);item.total_units++;item[room.status+"_units"]=(item[room.status+"_units"]||0)+1;item.rooms.push(room);return acc;
+        },new Map())).values();
+        for (const item of types) {
+          const unassigned=unassignedByType.get(item.room_type_id)||0;
+          item.available_units=Math.max(0,item.available_units-unassigned);
+          const override=(inventory.data||[]).find(i=>i.stay_date===day&&i.scope_type==="room_type"&&i.scope_id===item.room_type_id);
+          item.unassigned_reservations=unassigned;
+          item.allotment=override?.allotment??null;
+          item.stop_sell=Boolean(override?.stop_sell);
+          item.minimum_stay_nights=override?.minimum_stay_nights??null;
+          item.maximum_stay_nights=override?.maximum_stay_nights??null;
+          item.closed_to_arrival=Boolean(override?.closed_to_arrival);
+          item.closed_to_departure=Boolean(override?.closed_to_departure);
+          item.effective_available= item.stop_sell ? 0 : item.allotment===null ? item.available_units : Math.min(item.available_units,item.allotment);
+          item.channel_status=item.stop_sell ? "blocked" : "available";
+          days.push(item);
+        }
+      }
+      const overrides = new Map((rates.data||[]).map(rate => [rate.tariff_id+"|"+rate.stay_date,rate]));
+      const effectiveRates: Record<string, unknown>[] = [];
+      for(let offset=0;offset<span;offset++){
+        const day=new Date(Date.parse(start+"T00:00:00Z")+offset*86400000).toISOString().slice(0,10);
+        const weekday=new Date(day+"T00:00:00Z").getUTCDay();
+        for(const tariff of tariffs.data||[]){
+          if(tariff.valid_from&&day<tariff.valid_from || tariff.valid_to&&day>tariff.valid_to) continue;
+          if(Array.isArray(tariff.days_of_week)&&!tariff.days_of_week.includes(weekday)) continue;
+          const override=overrides.get(tariff.id+"|"+day);
+          effectiveRates.push({
+            id:override?.id||null,tariff_id:tariff.id,stay_date:day,
+            nightly_rate:override?.nightly_rate??tariff.base_rate,
+            extra_adult_rate:override?.extra_adult_rate??tariff.extra_adult_rate,
+            extra_child_rate:override?.extra_child_rate??tariff.extra_child_rate,
+            is_refundable:override?.is_refundable??tariff.is_refundable,
+            minimum_stay_nights:override?.minimum_stay_nights??tariff.minimum_stay_nights,
+            maximum_stay_nights:override?.maximum_stay_nights??tariff.maximum_stay_nights,
+            closed_to_arrival:override?.closed_to_arrival??tariff.closed_to_arrival,
+            closed_to_departure:override?.closed_to_departure??tariff.closed_to_departure,
+            season_label:override?.season_label??(tariff.rate_plan==="seasonal"?"Seasonal base tariff":null),
+            rate_source:override?"calendar_override":"base_tariff"
+          });
+        }
+      }
+      return json({ connection, start_date:start, end_date:end, inventory:days, rooms:rooms.data||[], rates:effectiveRates });
+    }
+
+    if (action === "bulk_inventory") {
+      const connectionId=String(body.connection_id||""), roomTypeId=String(body.room_type_id||"");
+      const scopeType=String(body.scope_type||"room_type"), roomId=String(body.room_id||"");
+      const start=String(body.start_date||""), end=String(body.end_date||"");
+      const validDate=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
+      if(!providers.has(String(body.provider||"")) && !connectionId) return json({error:"Choose a channel connection."},400);
+      if(!validDate(start)||!validDate(end)||end<start) return json({error:"Choose a valid inventory date range."},400);
+      const span=Math.round((Date.parse(end+"T00:00:00Z")-Date.parse(start+"T00:00:00Z"))/86400000)+1;
+      if(span>365) return json({error:"Bulk inventory updates are limited to 365 days."},400);
+      if(!["room_type","room"].includes(scopeType)) return json({error:"Invalid inventory scope."},400);
+      const {data:connection}=await admin.from("hotel_channel_connections").select("id,provider").eq("hotel_id",property.id).eq("id",connectionId).maybeSingle();
+      const {data:roomType}=await admin.from("hotel_room_types").select("id").eq("hotel_id",property.id).eq("id",roomTypeId).maybeSingle();
+      if(!connection||!roomType) return json({error:"Channel and room type must belong to this hotel."},403);
+      if(scopeType==="room"){
+        const {data:room}=await admin.from("hotel_rooms").select("id,room_type_id").eq("hotel_id",property.id).eq("id",roomId).eq("is_active",true).maybeSingle();
+        if(!room||room.room_type_id!==roomTypeId) return json({error:"The selected room does not belong to this room type and hotel."},403);
+      }
+      const allotment=body.allotment===""||body.allotment===null||body.allotment===undefined?null:Number(body.allotment);
+      const minimum=body.minimum_stay_nights===""||body.minimum_stay_nights===null?null:Number(body.minimum_stay_nights);
+      const maximum=body.maximum_stay_nights===""||body.maximum_stay_nights===null?null:Number(body.maximum_stay_nights);
+      if(allotment!==null&&(!Number.isInteger(allotment)||allotment<0||allotment>10000)) return json({error:"Allotment must be a whole number between 0 and 10,000."},400);
+      if(minimum!==null&&(!Number.isInteger(minimum)||minimum<1||minimum>365)) return json({error:"Minimum stay must be between 1 and 365 nights."},400);
+      if(maximum!==null&&(!Number.isInteger(maximum)||maximum<1||maximum>365||(minimum!==null&&maximum<minimum))) return json({error:"Maximum stay must be greater than or equal to minimum stay."},400);
+      if(body.status_override&&!["blocked","out_of_service"].includes(String(body.status_override))) return json({error:"Invalid room status override."},400);
+      const rows=[];
+      for(let offset=0;offset<span;offset++){
+        const day=new Date(Date.parse(start+"T00:00:00Z")+offset*86400000).toISOString().slice(0,10);
+        rows.push({hotel_id:property.id,connection_id:connectionId,room_type_id:roomTypeId,scope_type:scopeType,scope_id:scopeType==="room"?roomId:roomTypeId,room_id:scopeType==="room"?roomId:null,stay_date:day,allotment,stop_sell:Boolean(body.stop_sell),status_override:body.status_override||null,minimum_stay_nights:minimum,maximum_stay_nights:maximum,closed_to_arrival:Boolean(body.closed_to_arrival),closed_to_departure:Boolean(body.closed_to_departure),updated_by:authData.user.id,updated_at:new Date().toISOString()});
+      }
+      const {error}=await admin.from("hotel_channel_inventory").upsert(rows,{onConflict:"hotel_id,connection_id,room_type_id,scope_type,scope_id,stay_date"});
+      if(error) throw error;
+      await log(connection.provider,connectionId,"inventory_bulk_updated","success","Channel inventory controls updated.",{room_type_id:roomTypeId,scope_type:scopeType,start_date:start,end_date:end,days:span});
+      return json({updated_days:span,message:"Inventory controls saved. Available room counts remain calculated from live hotel rooms and active reservations."});
+    }
+
+    if (action === "save_rate_mapping") {
+      const connectionId=String(body.connection_id||""),tariffId=String(body.tariff_id||"");
+      const externalId=String(body.external_rate_plan_id||"").trim();
+      if(!connectionId||!tariffId||!externalId) return json({error:"Choose a channel, rate plan and external rate plan ID."},400);
+      const [{data:connection},{data:tariff}] = await Promise.all([
+        admin.from("hotel_channel_connections").select("id,provider").eq("hotel_id",property.id).eq("id",connectionId).maybeSingle(),
+        admin.from("hotel_tariffs").select("id,room_type_id").eq("hotel_id",property.id).eq("id",tariffId).eq("is_active",true).maybeSingle()
+      ]);
+      if(!connection||!tariff) return json({error:"Channel or active rate plan not found for this hotel."},403);
+      const {data:roomMapping}=await admin.from("hotel_channel_room_mappings").select("id").eq("hotel_id",property.id).eq("connection_id",connectionId).eq("room_type_id",tariff.room_type_id).maybeSingle();
+      if(!roomMapping) return json({error:"Map this rate plan's room type to the selected channel before mapping the rate plan."},400);
+      const {data,error}=await admin.from("hotel_channel_rate_mappings").upsert({hotel_id:property.id,connection_id:connectionId,tariff_id:tariffId,external_rate_plan_id:externalId,external_rate_plan_name:String(body.external_rate_plan_name||"").trim()||null,updated_at:new Date().toISOString()},{onConflict:"connection_id,tariff_id"}).select("id,connection_id,tariff_id,external_rate_plan_id,external_rate_plan_name").single();
+      if(error) throw error;
+      await log(connection.provider,connectionId,"rate_mapping_saved","success","Rate plan mapping validated and saved.");
+      return json({mapping:data,message:"Rate plan mapping validated against the channel room-type mapping."});
+    }
+
+    if (action === "bulk_rates") {
+      const connectionId=String(body.connection_id||""),tariffId=String(body.tariff_id||"");
+      const start=String(body.start_date||""),end=String(body.end_date||"");
+      const validDate=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
+      if(!validDate(start)||!validDate(end)||end<start) return json({error:"Choose a valid rate date range."},400);
+      const span=Math.round((Date.parse(end+"T00:00:00Z")-Date.parse(start+"T00:00:00Z"))/86400000)+1;
+      if(span>365) return json({error:"Bulk rate updates are limited to 365 days."},400);
+      const {data:connection}=await admin.from("hotel_channel_connections").select("id,provider").eq("hotel_id",property.id).eq("id",connectionId).maybeSingle();
+      const {data:tariff}=await admin.from("hotel_tariffs").select("id,room_type_id,base_rate,rate_plan").eq("hotel_id",property.id).eq("id",tariffId).eq("is_active",true).maybeSingle();
+      if(!connection||!tariff) return json({error:"Channel or active rate plan not found for this hotel."},403);
+      const {data:roomMapping}=await admin.from("hotel_channel_room_mappings").select("id").eq("hotel_id",property.id).eq("connection_id",connectionId).eq("room_type_id",tariff.room_type_id).maybeSingle();
+      const {data:rateMapping}=await admin.from("hotel_channel_rate_mappings").select("id").eq("hotel_id",property.id).eq("connection_id",connectionId).eq("tariff_id",tariffId).maybeSingle();
+      if(!roomMapping||!rateMapping) return json({error:"Rate publishing validation failed: map the room type and rate plan to this channel first."},400);
+      if(tariff.rate_plan==="non_refundable"&&Boolean(body.is_refundable)) return json({error:"A non-refundable base rate plan cannot be published as refundable."},400);
+      const rate=Number(body.nightly_rate),extraAdult=Number(body.extra_adult_rate||0),extraChild=Number(body.extra_child_rate||0);
+      if(!Number.isFinite(rate)||rate<0||rate>100000000||!Number.isFinite(extraAdult)||extraAdult<0||extraAdult>100000000||!Number.isFinite(extraChild)||extraChild<0||extraChild>100000000) return json({error:"Nightly and extra guest rates must be valid non-negative amounts."},400);
+      const minimum=Number(body.minimum_stay_nights||1),maximum=body.maximum_stay_nights===""||body.maximum_stay_nights===null?null:Number(body.maximum_stay_nights);
+      if(!Number.isInteger(minimum)||minimum<1||minimum>365||(maximum!==null&&(!Number.isInteger(maximum)||maximum<minimum||maximum>365))) return json({error:"Stay restrictions are invalid. Maximum stay must be at least minimum stay."},400);
+      const pattern=String(body.day_pattern||"all");
+      if(!["all","weekdays","weekends"].includes(pattern)) return json({error:"Invalid weekday/weekend rate pattern."},400);
+      const rows=[];
+      for(let offset=0;offset<span;offset++){
+        const dayDate=new Date(Date.parse(start+"T00:00:00Z")+offset*86400000),day=dayDate.toISOString().slice(0,10),weekday=dayDate.getUTCDay();
+        if(pattern==="weekdays"&&(weekday===0||weekday===6)||pattern==="weekends"&&weekday!==0&&weekday!==6) continue;
+        rows.push({hotel_id:property.id,tariff_id:tariffId,stay_date:day,nightly_rate:rate,extra_adult_rate:extraAdult,extra_child_rate:extraChild,is_refundable:Boolean(body.is_refundable),minimum_stay_nights:minimum,maximum_stay_nights:maximum,closed_to_arrival:Boolean(body.closed_to_arrival),closed_to_departure:Boolean(body.closed_to_departure),season_label:String(body.season_label||"").trim()||null,updated_by:authData.user.id,updated_at:new Date().toISOString()});
+      }
+      if(!rows.length) return json({error:"No dates in the selected range match the weekday/weekend pattern."},400);
+      const {error}=await admin.from("hotel_rate_calendar").upsert(rows,{onConflict:"hotel_id,tariff_id,stay_date"});
+      if(error) throw error;
+      await log(connection.provider,connectionId,"rate_calendar_updated","success","Rate calendar validated and saved locally. OTA publishing is handled by the channel sync phase.",{tariff_id:tariffId,start_date:start,end_date:end,updated_days:rows.length,day_pattern:pattern});
+      return json({updated_days:rows.length,message:"Rate calendar validated and saved. This does not push rates to the OTA yet."});
     }
 
     if (action === "test_connection" || action === "reconnect") {
