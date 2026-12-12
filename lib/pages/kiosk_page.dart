@@ -1,4 +1,5 @@
 import 'dart:async';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
@@ -156,6 +157,7 @@ class _KioskPageState extends State<KioskPage> {
       );
     }
 
+    if (!mounted) return;
     final result = await showDialog<Map<String, Object?>>(
       context: context,
       builder: (_) => _KioskCustomizeDialog(item: item, groups: groups, options: options),
