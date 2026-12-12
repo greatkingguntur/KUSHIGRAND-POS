@@ -164,7 +164,7 @@ begin
     select * into v_reservation from public.hotel_reservations
      where hotel_id=v_hotel.id and guest_portal_request_id=p_request_id limit 1;
     if found then
-      v_code := upper(substr(encode(extensions.gen_random_bytes(8),'hex'),1,10));
+      v_code := upper(encode(extensions.gen_random_bytes(8),'hex'));
       update public.hotel_reservations
          set guest_portal_access_hash=encode(extensions.digest(v_code,'sha256'),'hex')
        where hotel_id=v_hotel.id and id=v_reservation.id;
@@ -215,7 +215,7 @@ begin
   returning * into v_guest;
 
   v_reference := 'WEB-' || upper(substr(replace(gen_random_uuid()::text,'-',''),1,10));
-  v_code := upper(substr(encode(extensions.gen_random_bytes(8),'hex'),1,10));
+  v_code := upper(encode(extensions.gen_random_bytes(8),'hex'));
   insert into public.hotel_reservations(
     hotel_id,reservation_number,guest_id,room_id,room_type_id,tariff_id,source,status,
     check_in_date,check_out_date,adults,children,rooms_count,nightly_rate,
