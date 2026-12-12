@@ -102,6 +102,7 @@ begin
   or jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items) not between 1 and 50
   or p_payment_method not in ('cod','razorpay') or nullif(trim(coalesce(p_idempotency_key,'')),'') is null
   or char_length(p_idempotency_key)>120 then raise exception 'invalid_direct_order' using errcode='22023'; end if;
+ perform pg_advisory_xact_lock(hashtextextended(p_restaurant_id::text||':direct:'||p_idempotency_key,0));
  select id into v_existing from public.delivery_orders where restaurant_id=p_restaurant_id and customer_idempotency_key=p_idempotency_key;
  if v_existing is not null then
   select d.id,d.order_number,d.total_paise into delivery_order_id,order_number,total_paise from public.delivery_orders d where d.id=v_existing and d.restaurant_id=p_restaurant_id;
@@ -141,11 +142,12 @@ begin
   v_unit:=v_item.price_paise+v_delta;
   if v_unit<0 or v_unit>100000000 then raise exception 'invalid_direct_order_price' using errcode='22023'; end if;
   v_line_total:=round(v_unit*v_qty);
+  v_tax:=v_tax+round(v_line_total*v_item.tax_rate_basis_points/10000.0);
   v_subtotal:=v_subtotal+v_line_total;
   if v_subtotal>100000000 then raise exception 'direct_order_total_too_large' using errcode='22003'; end if;
  end loop;
  if v_subtotal<v_zone.minimum_order_paise then raise exception 'delivery_minimum_order_not_met' using errcode='22023'; end if;
- v_fee:=v_zone.delivery_fee_paise; v_total:=v_subtotal+v_fee;
+ v_fee:=v_zone.delivery_fee_paise; v_total:=v_subtotal+v_tax+v_fee;
  if v_total>2147483647 then raise exception 'direct_order_total_out_of_range' using errcode='22003'; end if;
  v_token:=encode(gen_random_bytes(32),'hex');
  insert into public.delivery_orders(restaurant_id,zone_id,source,status,customer_name,customer_phone,customer_email,
@@ -153,7 +155,7 @@ begin
   created_by,customer_idempotency_key,payment_method,payment_status,customer_tracking_token_hash,promised_at)
  values(p_restaurant_id,p_zone_id,'direct','pending',trim(p_customer_name),trim(p_customer_phone),
   nullif(trim(coalesce(p_customer_email,'')),''),p_delivery_address,left(coalesce(p_delivery_instructions,''),500),
-  (select r.name from public.restaurants r where r.id=p_restaurant_id),v_subtotal::integer,0,0,v_fee,v_total::integer,
+  (select r.name from public.restaurants r where r.id=p_restaurant_id),v_subtotal::integer,v_tax::integer,0,v_fee,v_total::integer,
   auth.uid(),trim(p_idempotency_key),p_payment_method,
   case when p_payment_method='cod' then 'pending' else 'pending' end,encode(digest(v_token,'sha256'),'hex'),
   now()+make_interval(mins=>v_zone.estimated_delivery_minutes))
