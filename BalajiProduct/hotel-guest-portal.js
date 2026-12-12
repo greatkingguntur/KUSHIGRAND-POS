@@ -30,6 +30,8 @@
   const showProperty = p => {
     property=p;
     $('propertyName').textContent=p.name||'Discover your next stay';
+    const logo=$('propertyLogo');
+    if(typeof p.logo_path==='string'&&/^https:\/\//i.test(p.logo_path)){logo.src=p.logo_path;logo.classList.remove('hidden');}else{logo.classList.add('hidden');}
     $('propertyDescription').textContent=p.description||'Explore comfortable rooms, check live availability and book directly with the hotel.';
     $('propertyAddress').textContent=p.address||'';
     $('footerContact').textContent=[p.phone,p.email].filter(Boolean).join(' · ')||p.name||'Funtastik Guest Portal';
