@@ -231,8 +231,8 @@ class MenuRepository {
     final cleanImageUrl = imageUrl?.trim().isEmpty ?? true ? null : imageUrl!.trim();
     if (cleanImageUrl != null) {
       final uri = Uri.tryParse(cleanImageUrl);
-      if (uri == null || !['http', 'https'].contains(uri.scheme) || uri.host.isEmpty) {
-        throw ArgumentError('Photo URL must be a valid HTTPS or HTTP image URL.');
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+        throw ArgumentError('Photo URL must be a valid HTTPS image URL.');
       }
     }
     if (pricePaise < 0) throw ArgumentError('Price cannot be negative.');
