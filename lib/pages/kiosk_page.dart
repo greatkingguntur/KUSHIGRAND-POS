@@ -72,11 +72,18 @@ class _KioskPageState extends State<KioskPage> {
   bool _loading = true;
   String? _error;
   Timer? _idleTimer;
+  Timer? _heartbeatTimer;
+  String? _terminalId;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _load().then((_) {
+      if (!mounted) return;
+      _sendKioskHeartbeat();
+      _heartbeatTimer?.cancel();
+      _heartbeatTimer = Timer.periodic(const Duration(seconds: 45), (_) => _sendKioskHeartbeat());
+    });
     _search.addListener(() { if (mounted) setState(() {}); });
     _resetIdleTimer();
   }
@@ -84,10 +91,57 @@ class _KioskPageState extends State<KioskPage> {
   @override
   void dispose() {
     _idleTimer?.cancel();
+    _heartbeatTimer?.cancel();
     _search.dispose();
     _customerName.dispose();
     _customerPhone.dispose();
     super.dispose();
+  }
+
+  Future<void> _sendKioskHeartbeat() async {
+    final restaurantId = widget.actor.restaurantId;
+    final terminalId = _terminalId;
+    if (restaurantId == null || terminalId == null ||
+        sb.Supabase.instance.client.auth.currentUser == null) return;
+    try {
+      await sb.Supabase.instance.client.rpc('upsert_kiosk_terminal', params: {
+        'p_restaurant_id': restaurantId,
+        'p_outlet_id': _outletId,
+        'p_terminal_id': terminalId,
+        'p_terminal_name': _outletLabel,
+        'p_is_enabled': _enabled,
+        'p_maintenance_mode': _maintenanceMode,
+      });
+    } catch (_) {
+      // Keep the customer flow usable during a temporary heartbeat outage.
+    }
+  }
+
+  Future<void> _recordOperationalEvent(
+    String eventType, {
+    Map<String, Object?> details = const {},
+  }) async {
+    try {
+      await _orders.recordKioskOperationalEvent(
+        actor: widget.actor, eventType: eventType, details: details,
+      );
+    } catch (_) {}
+    final restaurantId = widget.actor.restaurantId;
+    final terminalId = _terminalId;
+    if (restaurantId == null || terminalId == null ||
+        sb.Supabase.instance.client.auth.currentUser == null) return;
+    final eventKey = '$eventType-${DateTime.now().microsecondsSinceEpoch}';
+    try {
+      await sb.Supabase.instance.client.rpc('record_kiosk_operational_event', params: {
+        'p_restaurant_id': restaurantId,
+        'p_outlet_id': _outletId,
+        'p_terminal_id': terminalId,
+        'p_event_type': eventType,
+        'p_idempotency_key': eventKey,
+        'p_details': details,
+        'p_order_id': details['order_id'],
+      });
+    } catch (_) {}
   }
 
   Future<void> _clearCustomerSession({bool abandoned = false}) async {
@@ -97,9 +151,8 @@ class _KioskPageState extends State<KioskPage> {
         _tableId != null;
     if (hasCustomerData) {
       try {
-        await _orders.recordKioskOperationalEvent(
-          actor: widget.actor,
-          eventType: abandoned ? 'session_abandoned' : 'session_cleared',
+        await _recordOperationalEvent(
+          abandoned ? 'session_abandoned' : 'session_cleared',
           details: {'cart_line_count': _cart.length, 'order_type': _orderType},
         );
       } catch (_) {
@@ -138,6 +191,7 @@ class _KioskPageState extends State<KioskPage> {
       if (settings.isNotEmpty) {
         _enabled = settings.single['is_enabled'] == 1;
         _maintenanceMode = settings.single['maintenance_mode'] == 1;
+        _terminalId = settings.single['terminal_id'] as String?;
         _outletLabel = (settings.single['outlet_label'] as String?)?.trim().isNotEmpty == true
             ? settings.single['outlet_label'] as String
             : (widget.actor.restaurantName ?? 'Restaurant');
@@ -149,6 +203,22 @@ class _KioskPageState extends State<KioskPage> {
         _tokenResetTime = '${resetHour.toString().padLeft(2, '0')}:${resetMinute.toString().padLeft(2, '0')}';
       } else {
         _outletLabel = widget.actor.restaurantName ?? 'Restaurant';
+      }
+      if (_terminalId == null || _terminalId!.trim().isEmpty) {
+        _terminalId = 'kiosk-${widget.actor.user.id}-${DateTime.now().microsecondsSinceEpoch}';
+        await db.insert('kiosk_settings', {
+          'id': 'default',
+          'restaurant_id': widget.actor.restaurantId,
+          'outlet_label': _outletLabel,
+          'outlet_id': _outletId,
+          'terminal_id': _terminalId,
+          'is_enabled': _enabled ? 1 : 0,
+          'maintenance_mode': _maintenanceMode ? 1 : 0,
+          'updated_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      } else {
+        await db.update('kiosk_settings', {'terminal_id': _terminalId},
+          where: "id = 'default' AND terminal_id IS NULL");
       }
       final categories = await _menu.getCategories(actor: widget.actor, activeOnly: true);
       final items = await _menu.getMenuItems(
@@ -313,6 +383,12 @@ class _KioskPageState extends State<KioskPage> {
           'p_outlet_id': cleanOutletId,
           'p_token_reset_time': resetTime.text.trim(),
         });
+        await sb.Supabase.instance.client.rpc('set_kiosk_outlet_availability', params: {
+          'p_restaurant_id': restaurantId,
+          'p_outlet_id': cleanOutletId,
+          'p_is_enabled': enabled,
+          'p_maintenance_mode': maintenance,
+        });
       } catch (error) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save cloud outlet settings: $error')));
         label.dispose(); outlet.dispose(); resetTime.dispose();
@@ -332,22 +408,18 @@ class _KioskPageState extends State<KioskPage> {
         'updated_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
       if (!mounted) return;
-      try {
-        if (_maintenanceMode != maintenance) {
-          await _orders.recordKioskOperationalEvent(
-            actor: widget.actor,
-            eventType: maintenance ? 'maintenance_enabled' : 'maintenance_disabled',
-            details: {'outlet_id': cleanOutletId},
-          );
-        }
-        if (_enabled != enabled) {
-          await _orders.recordKioskOperationalEvent(
-            actor: widget.actor,
-            eventType: enabled ? 'kiosk_enabled' : 'kiosk_disabled',
-            details: {'outlet_id': cleanOutletId},
-          );
-        }
-      } catch (_) {}
+      if (_maintenanceMode != maintenance) {
+        await _recordOperationalEvent(
+          maintenance ? 'maintenance_enabled' : 'maintenance_disabled',
+          details: {'outlet_id': cleanOutletId},
+        );
+      }
+      if (_enabled != enabled) {
+        await _recordOperationalEvent(
+          enabled ? 'kiosk_enabled' : 'kiosk_disabled',
+          details: {'outlet_id': cleanOutletId},
+        );
+      }
       setState(() {
         _enabled = enabled;
         _maintenanceMode = maintenance;
@@ -356,6 +428,7 @@ class _KioskPageState extends State<KioskPage> {
         _tokenResetTime = '${resetHour.toString().padLeft(2, '0')}:${resetMinute.toString().padLeft(2, '0')}';
         if (!enabled || maintenance) _cart.clear();
       });
+      await _sendKioskHeartbeat();
     }
     label.dispose();
     outlet.dispose();
@@ -365,6 +438,18 @@ class _KioskPageState extends State<KioskPage> {
   Future<void> _showOperationsDashboard() async {
     try {
       final summary = await _orders.getKioskOperationsSummary(actor: widget.actor);
+      List<Map<String, dynamic>> terminals = [];
+      final restaurantId = widget.actor.restaurantId;
+      if (restaurantId != null && sb.Supabase.instance.client.auth.currentUser != null) {
+        try {
+          final response = await sb.Supabase.instance.client.rpc(
+            'get_kiosk_terminal_status', params: {'p_restaurant_id': restaurantId},
+          );
+          if (response is List) {
+            terminals = response.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+          }
+        } catch (_) {}
+      }
       if (!mounted) return;
       showDialog<void>(
         context: context,
@@ -390,6 +475,20 @@ class _KioskPageState extends State<KioskPage> {
               _KioskMetricRow(label: 'Active orders', value: '${summary['active_orders']}'),
               _KioskMetricRow(label: 'Failed checkouts', value: '${summary['failed_checkouts']}'),
               _KioskMetricRow(label: 'Abandoned sessions', value: '${summary['abandoned_sessions']}'),
+              if (terminals.isNotEmpty) ...[
+                const Divider(),
+                Align(alignment: Alignment.centerLeft,
+                  child: Text('Registered kiosks', style: Theme.of(ctx).textTheme.titleSmall)),
+                for (final terminal in terminals)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.tablet_android),
+                    title: Text(terminal['terminal_name']?.toString() ?? 'Self-Service Kiosk'),
+                    subtitle: Text('Outlet ${terminal['outlet_id']} · Last seen ${terminal['last_seen_at']}'),
+                    trailing: Text((terminal['terminal_status'] ?? 'unknown').toString().toUpperCase()),
+                  ),
+              ],
               const SizedBox(height: 8),
               const Text('Metrics are local to this kiosk device. Cross-device live monitoring requires each terminal to be online and reporting.',
                 style: TextStyle(fontSize: 12)),
@@ -576,9 +675,8 @@ class _KioskPageState extends State<KioskPage> {
       );
     } catch (error) {
       try {
-        await _orders.recordKioskOperationalEvent(
-          actor: widget.actor,
-          eventType: 'checkout_failed',
+        await _recordOperationalEvent(
+          'checkout_failed',
           details: {'message': error.toString().substring(0, error.toString().length.clamp(0, 500))},
         );
       } catch (_) {}
