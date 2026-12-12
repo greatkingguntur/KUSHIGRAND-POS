@@ -85,3 +85,17 @@ test("customer cancellation and refund require the private tracking token", asyn
   assert.match(fn, /action === "refund"/);
   assert.match(fn, /record_delivery_refund/);
 });
+
+test("KOT customization projection and inventory consumption are part of delivery completion", async () => {
+  const sql = await read("supabase/migrations/202612310183_funtastik_direct_online_ordering.sql");
+  assert.match(sql, /direct_delivery_customization_pos_projection/);
+  assert.match(sql, /consume_direct_order_inventory_on_delivery/);
+  assert.match(sql, /direct_order_inventory_movements/);
+  assert.match(sql, /recipe_components/);
+});
+
+test("customer tracking refreshes status and supports opt-in browser notifications", async () => {
+  const js = await read("BalajiProduct/direct-order-tracking.js");
+  assert.match(js, /setInterval\(\(\)=>load\(\)/);
+  assert.match(js, /Notification\.requestPermission/);
+});
