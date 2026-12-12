@@ -13,6 +13,7 @@
   const terminalList = $('[data-more-terminal-list]');
   const message = $('[data-device-admin-message]');
   let restaurantId = null;
+  let currentRole = null;
   let busy = false;
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c =>
     ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
@@ -53,7 +54,7 @@
       '<tr data-invitation-row="' + esc(row.id) + '">' +
       '<td>' + esc(row.email) + '</td><td>' + esc(row.role) + '</td><td>' + esc(row.status) + '</td>' +
       '<td>' + esc(formatDate(row.expires_at)) + '</td><td>' +
-      (row.status === "pending" ? '<button type="button" data-delete-invitation="' + esc(row.id) + '" aria-label="Permanently delete invitation" title="Permanently delete invitation and history" style="padding:5px 10px;background:#a52828;color:white">X</button>' : row.status === "accepted" && row.accepted_by ? '<button type="button" data-remove-staff="' + esc(row.accepted_by) + '" aria-label="Remove registered staff member" title="Remove staff access from this restaurant" style="padding:5px 10px;background:#a52828;color:white">Remove</button>' : "—") +
+      (row.status === "pending" ? '<button type="button" data-delete-invitation="' + esc(row.id) + '" aria-label="Permanently delete invitation" title="Permanently delete invitation and history" style="padding:5px 10px;background:#a52828;color:white">X</button>' : row.status === "accepted" && row.accepted_by && currentRole === "owner" ? '<button type="button" data-remove-staff="' + esc(row.accepted_by) + '" aria-label="Remove registered staff member" title="Remove staff access from this restaurant" style="padding:5px 10px;background:#a52828;color:white">Remove</button>' : "—") +
       '</td></tr>').join("") : '<tr><td colspan="5">No staff invitations found.</td></tr>';
   }
   async function loadTerminals() {
@@ -90,6 +91,7 @@
       return;
     }
     restaurantId = membership.data.restaurant_id;
+    currentRole = membership.data.role;
     await refresh();
   }
   $('[data-more-invite-form]').addEventListener("submit", async event => {
