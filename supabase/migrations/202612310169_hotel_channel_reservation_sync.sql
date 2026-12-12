@@ -35,7 +35,7 @@ create table if not exists public.integration_webhook_events (
   received_at timestamptz not null default now(),
   processed_at timestamptz,
   updated_at timestamptz not null default now(),
-  unique (provider,provider_event_id),
+  unique (connection_id,provider_event_id),
   unique (hotel_id,id),
   foreign key (hotel_id,connection_id) references public.hotel_channel_connections(hotel_id,id) on delete cascade
 );
@@ -142,12 +142,12 @@ begin
 
  insert into public.integration_webhook_events(hotel_id,connection_id,provider,provider_event_id,event_type,payload,status)
  values(v_connection.hotel_id,v_connection.id,v_connection.provider,p_provider_event_id,p_event_type,p_payload,'processing')
- on conflict(provider,provider_event_id) do nothing
+ on conflict(connection_id,provider_event_id) do nothing
  returning * into v_event;
 
  if v_event.id is null then
   select * into v_event from public.integration_webhook_events
-   where provider=v_connection.provider and provider_event_id=p_provider_event_id for update;
+   where connection_id=v_connection.id and provider_event_id=p_provider_event_id for update;
   if v_event.hotel_id<>v_connection.hotel_id or v_event.connection_id<>v_connection.id then
    raise exception 'Webhook event identifier is already used by another channel connection' using errcode='23505';
   end if;
