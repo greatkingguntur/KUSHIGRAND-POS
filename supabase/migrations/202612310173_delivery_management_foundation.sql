@@ -53,7 +53,7 @@ create table if not exists public.delivery_orders (
   unique (restaurant_id,id),
   unique (restaurant_id,order_number),
   foreign key (restaurant_id,zone_id) references public.delivery_zones(restaurant_id,id) on delete restrict,
-  foreign key (restaurant_id,restaurant_order_id) references public.restaurant_orders(restaurant_id,id) on delete set null
+  foreign key (restaurant_id,restaurant_order_id) references public.restaurant_orders(restaurant_id,id) on delete restrict
 );
 
 create table if not exists public.delivery_order_items (
@@ -125,6 +125,7 @@ revoke all on public.delivery_zones,public.delivery_orders,public.delivery_order
   public.delivery_tracking_events,public.delivery_partner_connections from anon;
 grant select,insert,update,delete on public.delivery_zones to authenticated;
 grant select on public.delivery_orders,public.delivery_order_items,public.delivery_tracking_events to authenticated;
+revoke insert,update,delete on public.delivery_orders,public.delivery_order_items,public.delivery_tracking_events from authenticated;
 grant select,insert,update,delete on public.delivery_partner_connections to authenticated;
 grant usage,select on sequence public.delivery_orders_order_number_seq to authenticated;
 
@@ -136,36 +137,10 @@ create policy delivery_zones_manage_admins on public.delivery_zones
 
 create policy delivery_orders_read_members on public.delivery_orders
   for select to authenticated using (public.is_restaurant_member(restaurant_id));
-create policy delivery_orders_create_service_team on public.delivery_orders
-  for insert to authenticated with check (
-    public.has_restaurant_role(restaurant_id,array['owner','manager','server','cashier'])
-    and created_by=(select auth.uid())
-  );
-create policy delivery_orders_update_service_team on public.delivery_orders
-  for update to authenticated
-  using (public.has_restaurant_role(restaurant_id,array['owner','manager','server','cashier']))
-  with check (public.has_restaurant_role(restaurant_id,array['owner','manager','server','cashier']));
-create policy delivery_orders_delete_admins on public.delivery_orders
-  for delete to authenticated using (public.has_restaurant_role(restaurant_id,array['owner','manager']));
-
 create policy delivery_items_read_members on public.delivery_order_items
   for select to authenticated using (public.is_restaurant_member(restaurant_id));
-create policy delivery_items_create_service_team on public.delivery_order_items
-  for insert to authenticated with check (public.has_restaurant_role(restaurant_id,array['owner','manager','server','cashier']));
-create policy delivery_items_update_service_team on public.delivery_order_items
-  for update to authenticated using (public.has_restaurant_role(restaurant_id,array['owner','manager','server','cashier']))
-  with check (public.has_restaurant_role(restaurant_id,array['owner','manager','server','cashier']));
-create policy delivery_items_delete_service_team on public.delivery_order_items
-  for delete to authenticated using (public.has_restaurant_role(restaurant_id,array['owner','manager','server','cashier']));
-
 create policy delivery_tracking_read_members on public.delivery_tracking_events
   for select to authenticated using (public.is_restaurant_member(restaurant_id));
-create policy delivery_tracking_insert_service_team on public.delivery_tracking_events
-  for insert to authenticated with check (
-    public.has_restaurant_role(restaurant_id,array['owner','manager','server','cashier'])
-    and (actor_user_id is null or actor_user_id=(select auth.uid()))
-  );
-
 create policy delivery_partners_read_admins on public.delivery_partner_connections
   for select to authenticated using (public.has_restaurant_role(restaurant_id,array['owner','manager']));
 create policy delivery_partners_manage_admins on public.delivery_partner_connections
@@ -220,6 +195,7 @@ declare
   v_postal text;
   v_item_count integer;
   v_inserted integer;
+  v_items_total bigint;
 begin
   if auth.uid() is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager','server','cashier']) then
     raise exception 'delivery_access_denied' using errcode='42501';
@@ -246,6 +222,11 @@ begin
   if v_total>2147483647 then raise exception 'delivery_total_out_of_range' using errcode='22003'; end if;
   select count(*) into v_item_count from jsonb_array_elements(p_items);
   if v_item_count<1 or v_item_count>100 then raise exception 'invalid_delivery_items' using errcode='22023'; end if;
+  select coalesce(sum(round(item.quantity*item.unit_price_paise)::bigint),0) into v_items_total
+    from jsonb_to_recordset(p_items) as item(menu_item_id uuid,item_name text,quantity numeric,unit_price_paise integer,notes text)
+   where item.item_name is not null and char_length(trim(item.item_name)) between 1 and 160
+     and item.quantity>0 and item.quantity<=10000 and item.unit_price_paise>=0;
+  if v_items_total<>p_subtotal_paise then raise exception 'delivery_items_subtotal_mismatch' using errcode='22023'; end if;
   insert into public.delivery_orders(
     restaurant_id,zone_id,source,customer_name,customer_phone,customer_email,delivery_address,
     delivery_instructions,outlet_name,outlet_reference,subtotal_paise,tax_paise,discount_paise,
