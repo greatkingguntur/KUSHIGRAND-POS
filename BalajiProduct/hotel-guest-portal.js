@@ -103,9 +103,20 @@
     $('lookupResult').textContent='Looking up booking…';
     try{
       const result=await rpc('hotel_guest_portal_lookup',{p_slug:slug,p_booking_reference:$('lookupReference').value.trim(),p_access_code:$('lookupCode').value.trim()});
-      $('lookupResult').innerHTML='<div class="booking-result"><strong>'+esc(result.booking_reference)+'</strong><p>Status: '+esc(result.status)+'</p><p>'+esc(result.check_in)+' → '+esc(result.check_out)+'</p><p>Guests: '+esc(Number(result.adults)+Number(result.children))+' · Total: '+money(result.total_amount)+'</p>'+(result.status==='confirmed'&&result.check_in>iso(today)?'<button class="btn secondary" id="cancelOwnBooking">Cancel reservation</button>':'')+'</div>';
+      $('lookupResult').innerHTML='<div class="booking-result"><strong>'+esc(result.booking_reference)+'</strong><p>Status: '+esc(result.status)+'</p><p>'+esc(result.check_in)+' → '+esc(result.check_out)+'</p><p>Guests: '+esc(Number(result.adults)+Number(result.children))+' · Total: '+money(result.total_amount)+'</p>'+(result.status==='confirmed'&&result.check_in>iso(today)?'<div class="form"><div class="field"><label>NEW CHECK-IN</label><input type="date" id="modifyCheckIn" value="'+esc(result.check_in)+'" min="'+iso(today)+'"></div><div class="field"><label>NEW CHECK-OUT</label><input type="date" id="modifyCheckOut" value="'+esc(result.check_out)+'" min="'+esc(result.check_out)+'"></div></div><div class="actions"><button class="btn secondary" id="modifyOwnBooking">Update dates</button><button class="btn secondary" id="cancelOwnBooking">Cancel reservation</button></div>':'')+'</div>';
       $('cancelOwnBooking')?.addEventListener('click',cancelBooking);
+      $('modifyOwnBooking')?.addEventListener('click',modifyBooking);
+      $('modifyCheckIn')?.addEventListener('change',()=>{const d=$('modifyCheckIn').value;$('modifyCheckOut').min=iso(addDays(new Date(d+'T00:00:00'),1));if($('modifyCheckOut').value<=d)$('modifyCheckOut').value=$('modifyCheckOut').min;});
     }catch(e){$('lookupResult').innerHTML='<div class="notice error">Booking could not be verified. Check the reference and access code.</div>';}
+  };
+  const modifyBooking = async () => {
+    const checkIn=$('modifyCheckIn').value,checkOut=$('modifyCheckOut').value;
+    if(!checkIn||!checkOut||checkOut<=checkIn){$('lookupResult').insertAdjacentHTML('beforeend','<div class="notice error">Choose a valid date range.</div>');return;}
+    try{
+      const result=await rpc('hotel_guest_portal_modify',{p_slug:slug,p_booking_reference:$('lookupReference').value.trim(),p_access_code:$('lookupCode').value.trim(),p_check_in:checkIn,p_check_out:checkOut});
+      $('lookupResult').innerHTML='<div class="notice success">Reservation '+esc(result.booking_reference)+' updated: '+esc(result.check_in)+' → '+esc(result.check_out)+'.</div>';
+      await search();
+    }catch(e){$('lookupResult').insertAdjacentHTML('beforeend','<div class="notice error">Dates could not be changed. The selected room may no longer be available.</div>');}
   };
   const cancelBooking = async () => {
     if(!confirm('Cancel this reservation? This action cannot be undone.'))return;
