@@ -37,7 +37,8 @@ Deno.serve(async req=>{
   if(action==="save_connection"){
    const provider=String(body.provider||"");
    if(!["swiggy","zomato","funtastik_direct"].includes(provider))return json({error:"unsupported_delivery_provider"},400);
-   const outlet=String(body.external_outlet_reference||"").trim();
+   const outlet=String(body.external_outlet_reference||"").trim()||"default";
+   if(provider!=="funtastik_direct"&&outlet==="default")return json({error:"external_outlet_reference_required"},400);
    const credentials=body.credentials&&typeof body.credentials==="object"&&!Array.isArray(body.credentials)?body.credentials as Record<string,unknown>:{};
    if(provider!=="funtastik_direct"&&(!credentials.partner_client_id||!credentials.partner_client_secret||!credentials.webhook_secret))
     return json({error:"partner_client_id_partner_client_secret_and_webhook_secret_required"},400);
