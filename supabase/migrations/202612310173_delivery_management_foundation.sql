@@ -207,7 +207,7 @@ begin
      or p_discount_paise>p_subtotal_paise then
     raise exception 'invalid_delivery_order' using errcode='22023';
   end if;
-  v_postal:=nullif(regexp_replace(coalesce(p_delivery_address->>'postal_code',''), '\\s','','g'),'');
+  v_postal:=nullif(regexp_replace(coalesce(p_delivery_address->>'postal_code',''), '\s','','g'),'');
   select * into v_zone from public.delivery_zones z
    where z.id=p_zone_id and z.restaurant_id=p_restaurant_id and z.is_active for share;
   if not found then raise exception 'delivery_zone_unavailable' using errcode='P0002'; end if;
