@@ -173,6 +173,48 @@ void main() {
   });
 
 
+  test('syncs kiosk customer status from KOT progress and records operations metrics', () async {
+    final created = await orders.createOrder(
+      actor: owner, idempotencyKey: 'kiosk-pr3-status',
+      orderType: 'takeaway', kioskOrder: true,
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    await orders.assignKioskToken(
+      actor: owner, orderId: created.id, outletId: 'outlet-pr3',
+      paymentPreference: 'pay_at_counter', authoritativeToken: 17,
+      businessDayOverride: '2026-12-13',
+    );
+
+    expect((await orders.getKioskOrderStatus(actor: owner, orderId: created.id))?['status'], 'accepted');
+    final tickets = await orders.getKitchenTickets(actor: owner, kioskOnly: true);
+    expect(tickets, hasLength(1));
+    expect(tickets.single['source_channel'], 'kiosk');
+    expect(tickets.single['kiosk_token'], 17);
+
+    final items = await orders.getKitchenTicketItems(
+      actor: owner, ticketId: tickets.single['id'] as String,
+    );
+    expect(items, hasLength(1));
+    final itemId = items.single['id'] as String;
+    await orders.updateKitchenItemStatus(actor: owner, kotItemId: itemId, status: 'preparing');
+    expect((await orders.getKioskOrderStatus(actor: owner, orderId: created.id))?['status'], 'preparing');
+    await orders.updateKitchenItemStatus(actor: owner, kotItemId: itemId, status: 'ready');
+    expect((await orders.getKioskOrderStatus(actor: owner, orderId: created.id))?['status'], 'ready');
+    await orders.updateKitchenItemStatus(actor: owner, kotItemId: itemId, status: 'served');
+    expect((await orders.getKioskOrderStatus(actor: owner, orderId: created.id))?['status'], 'completed');
+
+    await orders.recordKioskOperationalEvent(
+      actor: owner, eventType: 'checkout_failed', details: {'reason': 'test'},
+    );
+    await orders.recordKioskOperationalEvent(
+      actor: owner, eventType: 'session_abandoned',
+    );
+    final summary = await orders.getKioskOperationsSummary(actor: owner);
+    expect(summary['order_count'], 1);
+    expect(summary['failed_checkouts'], 1);
+    expect(summary['abandoned_sessions'], 1);
+  });
+
   test('stores a cloud-issued token without allocating a conflicting local sequence', () async {
     final created = await orders.createOrder(
       actor: owner, idempotencyKey: 'kiosk-cloud-token-order',
