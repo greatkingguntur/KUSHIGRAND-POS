@@ -256,8 +256,10 @@ class AppDatabase {
       await db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_kiosk_token_unique
         ON orders(kiosk_outlet_id, kiosk_business_day, kiosk_token)
         WHERE kiosk_token IS NOT NULL""");
-      await db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_kiosk_order_number_unique
-        ON orders(order_number) WHERE source_channel = 'kiosk'""");
+      if (orderNames.contains('order_number')) {
+        await db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_kiosk_order_number_unique
+          ON orders(order_number) WHERE source_channel = 'kiosk'""");
+      }
     }
     final settingColumns = await db.rawQuery('PRAGMA table_info(kiosk_settings)');
     final settingNames = settingColumns.map((row) => row['name'] as String).toSet();
