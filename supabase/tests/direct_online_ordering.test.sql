@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(16);
 select ok(to_regclass('public.direct_order_payment_attempts') is not null,'Direct payment attempt ledger exists');
 select ok((select relrowsecurity from pg_class where oid='public.direct_order_payment_attempts'::regclass),'Payment attempts enable RLS');
 select ok(not has_table_privilege('anon','public.delivery_orders','SELECT')
@@ -40,5 +40,14 @@ select ok(has_function_privilege('anon','public.cancel_direct_order_by_token(tex
 select ok(position('status not in' in pg_get_functiondef('public.cancel_direct_order_by_token(text,text)'::regprocedure))>0
  and position('payment_status' in pg_get_functiondef('public.get_direct_order_refund_context(text)'::regprocedure))>0,
  'cancellation is status-gated and refund context is token-scoped');
+select ok(exists(select 1 from pg_trigger where tgrelid='public.restaurant_order_items'::regclass
+ and tgname='direct_delivery_customization_pos_projection' and not tgisinternal)
+ and position('customizations' in pg_get_functiondef('public.copy_direct_delivery_customizations_to_pos()'::regprocedure))>0,
+ 'selected add-ons and variants are projected into Billing POS/Kitchen item snapshots');
+select ok(to_regclass('public.direct_order_inventory_movements') is not null
+ and exists(select 1 from pg_trigger where tgrelid='public.delivery_orders'::regclass
+  and tgname='direct_order_inventory_delivery_consumption' and not tgisinternal)
+ and position('recipe_components' in pg_get_functiondef('public.consume_direct_order_inventory_on_delivery()'::regprocedure))>0,
+ 'delivery completion records idempotent menu and ingredient inventory consumption');
 select * from finish();
 rollback;
