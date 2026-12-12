@@ -262,6 +262,10 @@ create table if not exists public.direct_order_inventory_movements(
 );
 create index if not exists direct_order_inventory_history_idx
  on public.direct_order_inventory_movements(restaurant_id,delivery_order_id,created_at desc);
+create unique index if not exists direct_order_inventory_idempotency_uidx
+ on public.direct_order_inventory_movements(restaurant_id,delivery_order_id,order_item_id,inventory_type,
+  coalesce(menu_item_id,'00000000-0000-0000-0000-000000000000'::uuid),
+  coalesce(ingredient_id,'00000000-0000-0000-0000-000000000000'::uuid));
 alter table public.direct_order_inventory_movements enable row level security;
 revoke all on public.direct_order_inventory_movements from anon;
 grant select on public.direct_order_inventory_movements to authenticated;
