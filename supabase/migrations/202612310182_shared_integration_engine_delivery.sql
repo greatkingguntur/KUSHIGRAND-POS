@@ -124,3 +124,46 @@ grant execute on function public.integration_engine_claim_outbox(integer) to ser
 grant execute on function public.integration_engine_finish_outbox(uuid,boolean,text) to service_role;
 commit;
 notify pgrst,'reload schema';
+
+-- Register existing Hotel Channel Manager and Delivery connections in the same engine.
+insert into public.integration_engine_connections(connection_kind,connection_id,tenant_kind,tenant_id,provider_key,connection_status,adapter_version)
+select 'hotel_channel',h.id,'hotel',h.hotel_id,h.provider,
+ case when h.status='connected' then 'active' when h.status='error' then 'error' when h.status='disconnected' then 'disconnected' else 'pending' end,
+ 'v1'
+from public.hotel_channel_connections h
+on conflict(connection_kind,connection_id) do update set tenant_id=excluded.tenant_id,provider_key=excluded.provider_key,
+ connection_status=excluded.connection_status,updated_at=now();
+
+insert into public.integration_engine_connections(connection_kind,connection_id,tenant_kind,tenant_id,provider_key,connection_status,adapter_version)
+select 'delivery_partner',d.id,'restaurant',d.restaurant_id,d.provider_key,
+ case when d.connection_status='active' then 'active' when d.connection_status='paused' then 'paused'
+ when d.connection_status='error' then 'error' when d.connection_status='disconnected' then 'disconnected' else 'pending' end,
+ coalesce(d.adapter_version,'v1')
+from public.delivery_partner_connections d
+on conflict(connection_kind,connection_id) do update set tenant_id=excluded.tenant_id,provider_key=excluded.provider_key,
+ connection_status=excluded.connection_status,updated_at=now();
+
+create or replace function public.integration_engine_sync_connection_registry()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare v_kind text; v_tenant_kind text; v_tenant_id uuid; v_provider text; v_status text; v_version text;
+begin
+ if tg_table_name='hotel_channel_connections' then
+  v_kind:='hotel_channel'; v_tenant_kind:='hotel'; v_tenant_id:=new.hotel_id; v_provider:=new.provider;
+  v_status:=case when new.status='connected' then 'active' when new.status='error' then 'error' when new.status='disconnected' then 'disconnected' else 'pending' end;
+  v_version:='v1';
+ else
+  v_kind:='delivery_partner'; v_tenant_kind:='restaurant'; v_tenant_id:=new.restaurant_id; v_provider:=new.provider_key;
+  v_status:=new.connection_status; v_version:=coalesce(new.adapter_version,'v1');
+ end if;
+ insert into public.integration_engine_connections(connection_kind,connection_id,tenant_kind,tenant_id,provider_key,connection_status,adapter_version,updated_at)
+ values(v_kind,new.id,v_tenant_kind,v_tenant_id,v_provider,v_status,v_version,now())
+ on conflict(connection_kind,connection_id) do update set tenant_id=excluded.tenant_id,provider_key=excluded.provider_key,
+  connection_status=excluded.connection_status,adapter_version=excluded.adapter_version,updated_at=now();
+ return new;
+end; $$;
+drop trigger if exists hotel_channel_engine_registry_sync on public.hotel_channel_connections;
+create trigger hotel_channel_engine_registry_sync after insert or update of status,provider on public.hotel_channel_connections
+ for each row execute function public.integration_engine_sync_connection_registry();
+drop trigger if exists delivery_partner_engine_registry_sync on public.delivery_partner_connections;
+create trigger delivery_partner_engine_registry_sync after insert or update of connection_status,provider_key,adapter_version on public.delivery_partner_connections
+ for each row execute function public.integration_engine_sync_connection_registry();
