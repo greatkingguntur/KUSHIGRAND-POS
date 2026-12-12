@@ -179,7 +179,8 @@ begin
   );
   select * into v_room_type from public.hotel_room_types rt
    where rt.hotel_id=v_hotel.id and rt.id=p_room_type_id and rt.is_active
-     and rt.base_occupancy >= p_adults + p_children;
+     and rt.base_occupancy >= p_adults + p_children
+     and rt.max_adults >= p_adults and rt.max_children >= p_children;
   if not found then raise exception 'room_type_unavailable' using errcode='P0001'; end if;
 
   select * into v_room from public.hotel_rooms r
