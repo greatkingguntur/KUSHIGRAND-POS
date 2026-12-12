@@ -220,7 +220,7 @@ grant execute on function public.get_direct_order_tracking(text) to anon,authent
 
 -- Preserve the complete selected variant/add-on snapshot in the existing Billing POS item row.
 create or replace function public.copy_direct_delivery_customizations_to_pos()
-returns trigger language plpgsql security definer set search_path='' as $
+returns trigger language plpgsql security definer set search_path='' as $$
 begin
  if new.sync_source_id like 'delivery:%:item:%' then
   update public.restaurant_order_items oi set options=coalesce(di.customizations,'[]'::jsonb)
@@ -231,7 +231,7 @@ begin
    and oi.restaurant_id=new.restaurant_id and oi.id=new.id;
  end if;
  return new;
-end $;
+end $$;
 drop trigger if exists direct_delivery_customization_pos_projection on public.restaurant_order_items;
 create trigger direct_delivery_customization_pos_projection
  after insert on public.restaurant_order_items for each row
@@ -273,7 +273,7 @@ create policy direct_order_inventory_admin_read on public.direct_order_inventory
  for select to authenticated using(public.has_restaurant_role(restaurant_id,array['owner','manager']));
 
 create or replace function public.consume_direct_order_inventory_on_delivery()
-returns trigger language plpgsql security definer set search_path='' as $
+returns trigger language plpgsql security definer set search_path='' as $$
 declare v_item record; v_menu public.menu_items%rowtype; v_component record;
  v_qty bigint; v_after bigint; v_shortfall bigint;
 begin
@@ -319,7 +319,7 @@ begin
   end loop;
  end loop;
  return new;
-end $;
+end $$;
 drop trigger if exists direct_order_inventory_delivery_consumption on public.delivery_orders;
 create trigger direct_order_inventory_delivery_consumption
  after update of status on public.delivery_orders for each row
@@ -328,7 +328,7 @@ revoke all on function public.consume_direct_order_inventory_on_delivery() from 
 
 -- Never allow an unpaid Razorpay order to enter the restaurant acceptance/KOT lifecycle.
 create or replace function public.guard_direct_order_payment_before_acceptance()
-returns trigger language plpgsql security definer set search_path='' as $
+returns trigger language plpgsql security definer set search_path='' as $$
 begin
  if new.source='direct' and new.payment_method='razorpay'
   and new.status in ('confirmed','preparing','ready','assigned','picked_up','delivered')
@@ -336,7 +336,7 @@ begin
   raise exception 'direct_online_payment_not_verified' using errcode='55000';
  end if;
  return new;
-end $;
+end $$;
 drop trigger if exists direct_order_verified_payment_gate on public.delivery_orders;
 create trigger direct_order_verified_payment_gate before update of status on public.delivery_orders
  for each row execute function public.guard_direct_order_payment_before_acceptance();
@@ -344,7 +344,7 @@ revoke all on function public.guard_direct_order_payment_before_acceptance() fro
 
 -- Customer cancellation is token-authorized and limited to orders not yet in preparation.
 create or replace function public.cancel_direct_order_by_token(p_tracking_token text,p_reason text default 'Customer requested cancellation')
-returns jsonb language plpgsql security definer set search_path='' as $
+returns jsonb language plpgsql security definer set search_path='' as $$
 declare v_order public.delivery_orders%rowtype;
 begin
  if length(coalesce(p_tracking_token,''))<48 or length(p_tracking_token)>128
@@ -363,13 +363,13 @@ begin
     and status not in ('completed','voided','cancelled');
  end if;
  return jsonb_build_object('cancelled',true,'payment_status',v_order.payment_status,'refund_required',v_order.payment_status='captured');
-end $;
+end $$;
 revoke all on function public.cancel_direct_order_by_token(text,text) from public;
 grant execute on function public.cancel_direct_order_by_token(text,text) to anon,authenticated;
 
 -- Returns payment/refund context only to the unguessable customer tracking token.
 create or replace function public.get_direct_order_refund_context(p_tracking_token text)
-returns jsonb language plpgsql stable security definer set search_path='' as $
+returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare v_result jsonb;
 begin
  select jsonb_build_object('restaurant_id',d.restaurant_id,'delivery_order_id',d.id,'order_status',d.status,
@@ -381,7 +381,7 @@ begin
  where d.source='direct' and d.customer_tracking_token_hash=encode(extensions.digest(coalesce(p_tracking_token,''),'sha256'),'hex');
  if v_result is null or v_result->>'order_status'<>'cancelled' then raise exception 'cancelled_direct_order_not_found' using errcode='P0002'; end if;
  return v_result;
-end $;
+end $$;
 revoke all on function public.get_direct_order_refund_context(text) from public;
 grant execute on function public.get_direct_order_refund_context(text) to anon,authenticated;
 
