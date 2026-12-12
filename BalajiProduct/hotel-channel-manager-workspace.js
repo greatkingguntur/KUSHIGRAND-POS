@@ -15,7 +15,7 @@ export async function mountHotelChannelManagerEntry({client,restaurant}){
  const moreCard=el("div",undefined,"workspace");
  let open;
  if(hotelNav){open=hotelNav;}else{moreCard.append(el("strong","More"),el("span","Additional hotel operations and integrations."));open=button("Hotel Channel Manager",false);open.style.marginTop="12px";open.style.width="100%";moreCard.append(open);grid.append(moreCard);}
- const section=el("section",undefined,"card hidden");section.id="hotelChannelManagerWorkspace";
+ const section=el("section",undefined,"panel hidden");section.id="hotelChannelManagerWorkspace";
  const heading=el("div",undefined,"row between");
  const intro=el("div");intro.append(el("div","HOTEL MANAGEMENT · INTEGRATIONS","eyebrow"),el("h1",restaurant.name+" · Channel Manager"),el("p","Connect Booking.com, Expedia and Agoda. Mock connections are clearly labelled and never presented as live OTA links."));
  const back=button("Back to Hotel Dashboard");heading.append(intro,back);section.append(heading);
@@ -102,7 +102,7 @@ export async function mountHotelChannelManagerEntry({client,restaurant}){
  reconcileStart.type="date";reconcileStart.value=new Date().toISOString().slice(0,10);reconcileDays.type="number";reconcileDays.min="1";reconcileDays.max="366";reconcileDays.value="90";
  reconcileControls.append(field("Start date",reconcileStart),field("Days to check",reconcileDays),reconcileButton,reloadRecovery);
  const conflictsList=el("div"),availabilityJobsList=el("div");reconciliationCard.append(reconcileControls,el("h3","Open inventory conflicts"),conflictsList,el("h3","Outbound availability queue"),availabilityJobsList);section.append(reconciliationCard);
- const refresh=button("Refresh");heading.append(refresh);master.after(section);
+ const refresh=button("Refresh");heading.append(refresh);section.style.gridColumn="2 / -1";master.after(section);
  const state={connections:[],mappings:[],logs:[],roomTypes:[],tariffs:[],rateMappings:[],rooms:[],calendar:[],rates:[],syncEvents:[],syncJobs:[],channelNotifications:[],editingId:null,disposed:false,loading:false,calendarLoading:false,syncLoading:false};
  const setNotice=(text,kind="notice")=>{notice.className=kind;notice.textContent=text;};
  const invoke=async(action,values={})=>{const {data,error}=await client.functions.invoke("hotel-channel-manager",{body:{restaurant_id:restaurant.id,action,...values}});if(error){let detail="";try{detail=(await error.context?.json?.())?.error||"";}catch{}throw new Error(detail||error.message||"Channel Manager request failed.");}if(!data||data.error)throw new Error(data?.error||"Channel Manager returned no data.");return data;};
