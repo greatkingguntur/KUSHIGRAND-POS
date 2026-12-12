@@ -65,7 +65,6 @@ class _KioskPageState extends State<KioskPage> {
   String _outletId = 'default';
   String _paymentChoice = 'pay_at_counter';
   bool _submitting = false;
-  String? _checkoutKey;
   bool _enabled = true;
   bool _loading = true;
   String? _error;
@@ -302,7 +301,6 @@ class _KioskPageState extends State<KioskPage> {
       final priorAttempt = await _orders.getCheckoutAttempt();
       final key = (priorAttempt?['idempotency_key'] as String?) ??
           'kiosk-${widget.actor.user.id}-${DateTime.now().microsecondsSinceEpoch}';
-      _checkoutKey = key;
       await _orders.saveCheckoutAttempt({'idempotency_key': key});
       final created = await _orders.createOrder(
         actor: widget.actor, idempotencyKey: key, orderType: _orderType,
@@ -317,7 +315,6 @@ class _KioskPageState extends State<KioskPage> {
       final token = await _orders.assignKioskToken(actor: widget.actor, orderId: created.id, outletId: _outletId);
       final status = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
       await _orders.completeCheckoutAttempt();
-      _checkoutKey = null;
       if (!mounted) return;
       setState(() { _cart.clear(); _customerName.clear(); _customerPhone.clear(); _tableId = null; _orderType = 'takeaway'; });
       await showDialog<void>(
