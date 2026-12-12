@@ -129,7 +129,7 @@ Deno.serve(async req => {
       const start = String(body.start_date || "");
       const end = String(body.end_date || "");
       const connectionId = String(body.connection_id || "");
-      const validDate = (value: string) => /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z"));
+      const validDate = (value: string) => /^\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z"));
       if (!validDate(start) || !validDate(end) || end < start) return json({ error: "Choose a valid calendar date range." }, 400);
       const span = Math.round((Date.parse(end + "T00:00:00Z") - Date.parse(start + "T00:00:00Z")) / 86400000) + 1;
       if (span > 62) return json({ error: "Calendar views are limited to 62 days at a time." }, 400);
@@ -138,14 +138,15 @@ Deno.serve(async req => {
       if (connectionError) throw connectionError;
       if (!connection) return json({ error: "Choose a channel connection for this inventory calendar." }, 400);
       const endExclusive = new Date(Date.parse(end + "T00:00:00Z") + 86400000).toISOString().slice(0,10);
-      const [rooms, reservations, allocations, inventory, rates] = await Promise.all([
+      const [rooms, reservations, allocations, inventory, rates, tariffs] = await Promise.all([
         admin.from("hotel_rooms").select("id,room_number,room_type_id,operational_status,housekeeping_status,is_active").eq("hotel_id", property.id).eq("is_active", true),
         admin.from("hotel_reservations").select("id,room_id,room_type_id,status,check_in_date,check_out_date,rooms_count").eq("hotel_id", property.id).in("status", ["pending","confirmed","checked_in"]).lt("check_in_date", endExclusive).gt("check_out_date", start),
         admin.from("hotel_reservation_room_allocations").select("id,reservation_id,room_id,check_in_date,check_out_date").eq("hotel_id", property.id).eq("is_active", true).lt("check_in_date", endExclusive).gt("check_out_date", start),
         admin.from("hotel_channel_inventory").select("id,room_type_id,scope_type,scope_id,room_id,stay_date,allotment,stop_sell,status_override,minimum_stay_nights,maximum_stay_nights,closed_to_arrival,closed_to_departure").eq("hotel_id", property.id).eq("connection_id", connectionId).gte("stay_date", start).lte("stay_date", end),
         admin.from("hotel_rate_calendar").select("id,tariff_id,stay_date,nightly_rate,extra_adult_rate,extra_child_rate,is_refundable,minimum_stay_nights,maximum_stay_nights,closed_to_arrival,closed_to_departure,season_label").eq("hotel_id", property.id).gte("stay_date", start).lte("stay_date", end),
+        admin.from("hotel_tariffs").select("id,room_type_id,name,rate_plan,base_rate,extra_adult_rate,extra_child_rate,is_refundable,minimum_stay_nights,maximum_stay_nights,closed_to_arrival,closed_to_departure,valid_from,valid_to,days_of_week").eq("hotel_id", property.id).eq("is_active", true),
       ]);
-      for (const result of [rooms,reservations,allocations,inventory,rates]) if (result.error) throw result.error;
+      for (const result of [rooms,reservations,allocations,inventory,rates,tariffs]) if (result.error) throw result.error;
       const reservationById = new Map((reservations.data || []).map(r => [r.id,r]));
       const allocatedReservationIds = new Set((allocations.data || []).map(a => a.reservation_id));
       const days: Record<string, unknown>[] = [];
@@ -191,14 +192,38 @@ Deno.serve(async req => {
           days.push(item);
         }
       }
-      return json({ connection, start_date:start, end_date:end, inventory:days, rooms:rooms.data||[], rates:rates.data||[] });
+      const overrides = new Map((rates.data||[]).map(rate => [rate.tariff_id+"|"+rate.stay_date,rate]));
+      const effectiveRates: Record<string, unknown>[] = [];
+      for(let offset=0;offset<span;offset++){
+        const day=new Date(Date.parse(start+"T00:00:00Z")+offset*86400000).toISOString().slice(0,10);
+        const weekday=new Date(day+"T00:00:00Z").getUTCDay();
+        for(const tariff of tariffs.data||[]){
+          if(tariff.valid_from&&day<tariff.valid_from || tariff.valid_to&&day>tariff.valid_to) continue;
+          if(Array.isArray(tariff.days_of_week)&&!tariff.days_of_week.includes(weekday)) continue;
+          const override=overrides.get(tariff.id+"|"+day);
+          effectiveRates.push({
+            id:override?.id||null,tariff_id:tariff.id,stay_date:day,
+            nightly_rate:override?.nightly_rate??tariff.base_rate,
+            extra_adult_rate:override?.extra_adult_rate??tariff.extra_adult_rate,
+            extra_child_rate:override?.extra_child_rate??tariff.extra_child_rate,
+            is_refundable:override?.is_refundable??tariff.is_refundable,
+            minimum_stay_nights:override?.minimum_stay_nights??tariff.minimum_stay_nights,
+            maximum_stay_nights:override?.maximum_stay_nights??tariff.maximum_stay_nights,
+            closed_to_arrival:override?.closed_to_arrival??tariff.closed_to_arrival,
+            closed_to_departure:override?.closed_to_departure??tariff.closed_to_departure,
+            season_label:override?.season_label??(tariff.rate_plan==="seasonal"?"Seasonal base tariff":null),
+            rate_source:override?"calendar_override":"base_tariff"
+          });
+        }
+      }
+      return json({ connection, start_date:start, end_date:end, inventory:days, rooms:rooms.data||[], rates:effectiveRates });
     }
 
     if (action === "bulk_inventory") {
       const connectionId=String(body.connection_id||""), roomTypeId=String(body.room_type_id||"");
       const scopeType=String(body.scope_type||"room_type"), roomId=String(body.room_id||"");
       const start=String(body.start_date||""), end=String(body.end_date||"");
-      const validDate=(value:string)=>/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
+      const validDate=(value:string)=>/^\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
       if(!providers.has(String(body.provider||"")) && !connectionId) return json({error:"Choose a channel connection."},400);
       if(!validDate(start)||!validDate(end)||end<start) return json({error:"Choose a valid inventory date range."},400);
       const span=Math.round((Date.parse(end+"T00:00:00Z")-Date.parse(start+"T00:00:00Z"))/86400000)+1;
@@ -249,7 +274,7 @@ Deno.serve(async req => {
     if (action === "bulk_rates") {
       const connectionId=String(body.connection_id||""),tariffId=String(body.tariff_id||"");
       const start=String(body.start_date||""),end=String(body.end_date||"");
-      const validDate=(value:string)=>/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
+      const validDate=(value:string)=>/^\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
       if(!validDate(start)||!validDate(end)||end<start) return json({error:"Choose a valid rate date range."},400);
       const span=Math.round((Date.parse(end+"T00:00:00Z")-Date.parse(start+"T00:00:00Z"))/86400000)+1;
       if(span>365) return json({error:"Bulk rate updates are limited to 365 days."},400);
