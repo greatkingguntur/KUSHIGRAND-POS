@@ -20,9 +20,12 @@ openssl rand -base64 32
 supabase secrets set INTEGRATION_CREDENTIALS_ENCRYPTION_KEY='<generated-base64-value>'
 ```
 
-Do not commit the generated key or paste it into browser configuration. If the
-secret is absent or malformed, credential writes fail closed. Connection setup
-without credentials and mock adapter testing remain available.
+Add the generated value as the GitHub repository Actions secret named
+`INTEGRATION_CREDENTIALS_ENCRYPTION_KEY`. The Supabase Production Deployment
+workflow transfers that secret to Supabase before deploying the function. Do not
+commit the generated key or paste it into browser configuration. If the secret
+is absent or malformed, credential writes fail closed. Connection setup without
+credentials and mock adapter testing remain available.
 
 ## Connection modes
 
