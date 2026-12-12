@@ -122,6 +122,17 @@ void main() {
   tearDown(() async => database.close());
 
 
+
+  test('keeps kiosk retry keys isolated from ordinary POS checkout attempts', () async {
+    await orders.saveCheckoutAttempt({'idempotency_key': 'regular-pos-checkout'});
+    await orders.saveKioskCheckoutAttempt({'idempotency_key': 'kiosk-checkout'});
+    expect((await orders.getCheckoutAttempt())?['idempotency_key'], 'regular-pos-checkout');
+    expect((await orders.getKioskCheckoutAttempt())?['idempotency_key'], 'kiosk-checkout');
+    await orders.completeKioskCheckoutAttempt();
+    expect(await orders.getKioskCheckoutAttempt(), isNull);
+    expect((await orders.getCheckoutAttempt())?['idempotency_key'], 'regular-pos-checkout');
+  });
+
   test('allocates sequential outlet-specific kiosk tokens once and keeps payment unpaid', () async {
     final first = await orders.createOrder(
       actor: owner, idempotencyKey: 'kiosk-token-first',
