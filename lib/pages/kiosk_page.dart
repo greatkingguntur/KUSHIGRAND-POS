@@ -312,14 +312,20 @@ class _KioskPageState extends State<KioskPage> {
           notes: line.notes, selectedModifierOptionIds: line.optionIds,
         )).toList(),
       );
-      final token = await _orders.assignKioskToken(actor: widget.actor, orderId: created.id, outletId: _outletId);
+      final token = await _orders.assignKioskToken(
+        actor: widget.actor, orderId: created.id, outletId: _outletId,
+        paymentPreference: _paymentChoice,
+      );
       final status = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
       await _orders.completeCheckoutAttempt();
       if (!mounted) return;
       setState(() { _cart.clear(); _customerName.clear(); _customerPhone.clear(); _tableId = null; _orderType = 'takeaway'; });
       await showDialog<void>(
         context: context, barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) {
+          var currentStatus = status?['status'] as String? ?? 'received';
+          var currentPayment = status?['payment_status'] as String? ?? 'unpaid';
+          return StatefulBuilder(builder: (dialogContext, refreshStatus) => AlertDialog(
           title: const Text('Order received'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.check_circle_outline, size: 52, color: Colors.green),
@@ -330,8 +336,18 @@ class _KioskPageState extends State<KioskPage> {
             Text('Order ${created.orderNumber}'),
             Text('Amount ${_money(created.totalPaise)}'),
             const SizedBox(height: 8),
-            Text('Order status: ${status?['status'] ?? 'placed'}'),
-            const Text('Payment: UNPAID · Pay at counter'),
+            Text('Order status: $currentStatus'),
+            Text('Payment: ${currentPayment.toUpperCase()} · ${_paymentChoice == 'cash_at_counter' ? 'Cash at counter' : 'Pay at counter'}'),
+            TextButton.icon(
+              onPressed: () async {
+                final latest = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
+                refreshStatus(() {
+                  currentStatus = latest?['status'] as String? ?? currentStatus;
+                  currentPayment = latest?['payment_status'] as String? ?? currentPayment;
+                });
+              },
+              icon: const Icon(Icons.refresh), child: const Text('Refresh order status'),
+            ),
           ]),
           actions: [
             TextButton(onPressed: () async {
@@ -348,7 +364,8 @@ class _KioskPageState extends State<KioskPage> {
             }, child: const Text('Print receipt')),
             FilledButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Done')),
           ],
-        ),
+        ));
+        },
       );
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not place order: $error')));
