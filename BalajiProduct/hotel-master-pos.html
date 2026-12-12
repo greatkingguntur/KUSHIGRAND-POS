@@ -93,4 +93,5 @@ $("saveRolePermissions").addEventListener("click",async()=>{try{const role_id=re
 $("assignStaffRole").addEventListener("click",async()=>{try{const staff_id=required("assignmentStaff","Staff member"),role_id=required("assignmentRole","Role");const r=await db.from("hotel_staff_role_assignments").upsert({hotel_id:hotel.id,staff_id,role_id,assigned_by:user.id});if(r.error)throw r.error;await loadHotel();msg("Role assigned to staff member.","success")}catch(e){msg(e.message,"error")}});
 init().then(()=>{const requested=new URLSearchParams(location.search).get("view")||(location.hash==="#roomsView"?"rooms":null);if(requested&&["overview","property","buildings","types","amenities","rooms","tariffs","staff","roles"].includes(requested))view(requested)}).catch(e=>msg(e.message||"Could not initialise Hotel Master POS.","error"));
 })();
-</script></body></html>
+</script><script src="workspace-header-nav.js?v=20261212-medium-header-nav" defer></script>
+</body></html>
