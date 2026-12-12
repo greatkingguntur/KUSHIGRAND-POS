@@ -664,7 +664,7 @@ class _KioskPageState extends State<KioskPage> {
       await _orders.completeKioskCheckoutAttempt();
       await _recordOperationalEvent(
         'checkout_completed',
-        details: {'order_id': created.id, 'order_number': created.orderNumber, 'token': token},
+        details: {'order_id': created.id, 'order_number': created.orderNumber, 'token': token, 'total_paise': created.totalPaise},
       );
       if (!mounted) return;
       setState(() { _cart.clear(); _customerName.clear(); _customerPhone.clear(); _tableId = null; _orderType = 'takeaway'; _paymentChoice = 'pay_at_counter'; });
