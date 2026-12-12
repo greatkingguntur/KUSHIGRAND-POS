@@ -88,6 +88,37 @@ Deno.serve(async (req) => {
       const result = await verifyAndRecord(db, providerPaymentId, providerOrderId, keyId, keySecret);
       return json(result);
     }
+
+    if (body.action === "refund") {
+      const token = String(body.tracking_token || "");
+      if (token.length < 48 || token.length > 128) return json({ error: "invalid_tracking_token" }, 400);
+      const { data: context, error: contextError } = await db.rpc("get_direct_order_refund_context", { p_tracking_token: token });
+      if (contextError || !context?.provider_payment_id) return json({ error: "captured_payment_not_found" }, 404);
+      const refundKey = "direct-refund:" + context.provider_payment_id;
+      const { data: prior } = await db.from("delivery_payment_refunds").select("id,refund_status,provider_refund_id")
+        .eq("restaurant_id", context.restaurant_id).eq("idempotency_key", refundKey).maybeSingle();
+      if (prior) return json({ refund_status: prior.refund_status, provider_refund_id: prior.provider_refund_id, already_recorded: true });
+      const response = await fetch("https://api.razorpay.com/v1/payments/" + encodeURIComponent(context.provider_payment_id) + "/refund", {
+        method: "POST", headers: { Authorization: "Basic " + btoa(keyId + ":" + keySecret), "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: context.amount_paise, notes: { delivery_order_id: context.delivery_order_id, source: "funtastik-direct-cancellation" } }),
+      });
+      const remote = await response.json();
+      if (!response.ok || !remote.id) return json({ error: "razorpay_refund_request_failed" }, 502);
+      const refundStatus = remote.status === "processed" ? "processed" : remote.status === "failed" ? "failed" : "pending";
+      const { data: refundId, error: ledgerError } = await db.rpc("record_delivery_refund", {
+        p_restaurant_id: context.restaurant_id,
+        p_payment_id: (await db.from("delivery_payments").select("id").eq("restaurant_id", context.restaurant_id)
+          .eq("delivery_order_id", context.delivery_order_id).eq("provider_payment_id", context.provider_payment_id).single()).data?.id,
+        p_idempotency_key: refundKey, p_amount_paise: context.amount_paise,
+        p_reason: "Customer cancellation through Funtastik Direct", p_refund_status: refundStatus, p_provider_refund_id: remote.id,
+      });
+      if (ledgerError || !refundId) return json({ error: "refund_ledger_write_failed" }, 500);
+      if (refundStatus === "processed") {
+        await db.from("delivery_orders").update({ payment_status: "refunded", updated_at: new Date().toISOString() })
+          .eq("restaurant_id", context.restaurant_id).eq("id", context.delivery_order_id);
+      }
+      return json({ refund_status: refundStatus, provider_refund_id: remote.id });
+    }
     return json({ error: "unsupported_action" }, 400);
   } catch (_error) {
     return json({ error: "payment_processing_failed" }, 500);
