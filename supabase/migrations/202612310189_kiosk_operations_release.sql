@@ -300,6 +300,8 @@ declare
   v_table_name text;
   v_kot_status text;
   v_customer_status text;
+  v_paid_paise bigint := 0;
+  v_payment_status text := 'unpaid';
 begin
   if auth.uid() is null then
     raise exception 'Authentication required' using errcode = '28000';
@@ -375,13 +377,23 @@ begin
   else
     v_customer_status := 'received';
   end if;
+  select coalesce(sum(p.amount_paise), 0) into v_paid_paise
+    from public.payment_transactions p
+   where p.restaurant_id = p_restaurant_id
+     and p.order_id = p_order_id
+     and p.status in ('paid','partially_refunded');
+  v_payment_status := case
+    when v_paid_paise >= v_order.total_paise then 'paid'
+    when v_paid_paise > 0 then 'partial'
+    else 'unpaid'
+  end;
   return jsonb_build_object(
     'order_id', p_order_id,
     'status', v_customer_status,
     'kiosk_token', v_token,
     'table_name', v_table_name,
     'order_type', case when v_order.table_id is null then 'takeaway' else 'dine_in' end,
-    'payment_status', 'unpaid'
+    'payment_status', v_payment_status
   );
 end;
 $customer_status$;
