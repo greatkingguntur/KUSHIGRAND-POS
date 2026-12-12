@@ -222,7 +222,7 @@ body:not(.public-home) .hotel-app .room-card .room-guest {
 body:not(.public-home) .hotel-app {
   --hotel-ink: #26364c;
   --hotel-blue-tint: #e6f0ff;
-  --hotel-mint-tint: #e2f8ef;
+  --hotel-mint-tint: #f1eaff;
   --hotel-peach-tint: #fff0e3;
   --hotel-lilac-tint: #f1eaff;
   --hotel-rose-tint: #ffe9ef;
@@ -237,23 +237,23 @@ body:not(.public-home) .hotel-app :is(.page-heading p, .metric-top, .metric smal
   font-style: italic !important;
 }
 body:not(.public-home) .hotel-app .hotel-nav a:nth-child(6n+1) { background:#e6f0ff !important; border-color:#cbdcff !important; }
-body:not(.public-home) .hotel-app .hotel-nav a:nth-child(6n+2) { background:#e2f8ef !important; border-color:#bfead7 !important; }
+body:not(.public-home) .hotel-app .hotel-nav a:nth-child(6n+2) { background:#f1eaff !important; border-color:#ddcdf9 !important; }
 body:not(.public-home) .hotel-app .hotel-nav a:nth-child(6n+3) { background:#fff0e3 !important; border-color:#f5d7b9 !important; }
 body:not(.public-home) .hotel-app .hotel-nav a:nth-child(6n+4) { background:#f1eaff !important; border-color:#ddcdf9 !important; }
 body:not(.public-home) .hotel-app .hotel-nav a:nth-child(6n+5) { background:#ffe9ef !important; border-color:#f4cbd8 !important; }
 body:not(.public-home) .hotel-app .hotel-nav a:nth-child(6n+6) { background:#e2f7fb !important; border-color:#bee9f0 !important; }
 body:not(.public-home) .hotel-app .hotel-nav a.active { color:#174f9a !important; background:#d6e7ff !important; border:2px solid #80aef0 !important; }
 body:not(.public-home) .hotel-app .metric:nth-child(6n+1) { background:#eaf2ff !important; border-color:#cbdcff !important; }
-body:not(.public-home) .hotel-app .metric:nth-child(6n+2) { background:#e5f8f0 !important; border-color:#c4ead9 !important; }
+body:not(.public-home) .hotel-app .metric:nth-child(6n+2) { background:#f1eaff !important; border-color:#ddcdf9 !important; }
 body:not(.public-home) .hotel-app .metric:nth-child(6n+3) { background:#fff3e6 !important; border-color:#f4dec2 !important; }
 body:not(.public-home) .hotel-app .metric:nth-child(6n+4) { background:#f2edff !important; border-color:#ded3fa !important; }
 body:not(.public-home) .hotel-app .metric:nth-child(6n+5) { background:#ffeef1 !important; border-color:#f2d0d8 !important; }
 body:not(.public-home) .hotel-app .metric:nth-child(6n+6) { background:#e7f8fb !important; border-color:#c8eaf0 !important; }
 body:not(.public-home) .hotel-app .room-panel { background:#f0f5ff !important; border-color:#d3e0f8 !important; }
-body:not(.public-home) .hotel-app .side-panel:nth-child(3n+1) { background:#e9f8f1 !important; border-color:#c8ead9 !important; }
+body:not(.public-home) .hotel-app .side-panel:nth-child(3n+1) { background:#f1eaff !important; border-color:#ddcdf9 !important; }
 body:not(.public-home) .hotel-app .side-panel:nth-child(3n+2) { background:#fff2e7 !important; border-color:#f2ddc8 !important; }
 body:not(.public-home) .hotel-app .side-panel:nth-child(3n+3) { background:#f2edff !important; border-color:#ded4f6 !important; }
-body:not(.public-home) .hotel-app .room-card.available { background:#e5f8ef !important; border-color:#bfe9d5 !important; }
+body:not(.public-home) .hotel-app .room-card.available { background:#f1eaff !important; border-color:#ddcdf9 !important; }
 body:not(.public-home) .hotel-app .room-card.occupied { background:#e7f0ff !important; border-color:#c6d9fb !important; }
 body:not(.public-home) .hotel-app .room-card.reserved { background:#f1eaff !important; border-color:#d9c9f6 !important; }
 body:not(.public-home) .hotel-app .room-card.cleaning { background:#fff3df !important; border-color:#f0d9ad !important; }
@@ -263,7 +263,7 @@ body:not(.public-home) .hotel-app :is(.room-card, .metric, .room-panel, .side-pa
   color:#26364c !important;
 }
 body:not(.public-home) .hotel-app .btn:not(.primary):nth-child(6n+1) { background:#e6f0ff !important; border-color:#bfd4fa !important; }
-body:not(.public-home) .hotel-app .btn:not(.primary):nth-child(6n+2) { background:#e2f8ef !important; border-color:#bde8d4 !important; }
+body:not(.public-home) .hotel-app .btn:not(.primary):nth-child(6n+2) { background:#f1eaff !important; border-color:#bde8d4 !important; }
 body:not(.public-home) .hotel-app .btn:not(.primary):nth-child(6n+3) { background:#fff0e3 !important; border-color:#f0d3b5 !important; }
 body:not(.public-home) .hotel-app .btn:not(.primary):nth-child(6n+4) { background:#f1eaff !important; border-color:#d8c9f4 !important; }
 body:not(.public-home) .hotel-app .btn:not(.primary):nth-child(6n+5) { background:#ffe9ef !important; border-color:#f0cbd6 !important; }
@@ -850,7 +850,7 @@ body.restaurant-app .more-header nav a.dashboard-link {
   border:1px solid #d5e0ef !important;
   box-shadow:0 2px 7px rgba(37,55,82,.055) !important;
 }
-body.restaurant-app .more-header nav a:nth-child(2n) { background:#e6f8f0 !important; border-color:#c8ead9 !important; }
+body.restaurant-app .more-header nav a:nth-child(2n) { background:#e6f8f0 !important; border-color:#ddcdf9 !important; }
 body.restaurant-app .more-header nav a:nth-child(3n) { background:#fff3e5 !important; border-color:#f1dfc7 !important; }
 body.restaurant-app .more-header nav a:hover,
 body.restaurant-app .more-header nav a:focus-visible {
@@ -863,7 +863,7 @@ body.restaurant-app .more-tile-grid a {
   border:1px solid #cbdcff !important;
   box-shadow:0 3px 12px rgba(36,50,71,.05) !important;
 }
-body.restaurant-app .more-tile-grid a:nth-child(6n+2) { background:#e6f8f0 !important; border-color:#c4ead9 !important; }
+body.restaurant-app .more-tile-grid a:nth-child(6n+2) { background:#e6f8f0 !important; border-color:#ddcdf9 !important; }
 body.restaurant-app .more-tile-grid a:nth-child(6n+3) { background:#fff3e5 !important; border-color:#f2dfc8 !important; }
 body.restaurant-app .more-tile-grid a:nth-child(6n+4) { background:#f2edff !important; border-color:#ded3fa !important; }
 body.restaurant-app .more-tile-grid a:nth-child(6n+5) { background:#ffedf1 !important; border-color:#f2d0d8 !important; }
