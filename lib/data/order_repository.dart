@@ -123,6 +123,81 @@ class OrderRepository {
     await db.delete('kiosk_checkout_attempts', where: 'id = ?', whereArgs: ['active']);
   }
 
+  Future<void> recordKioskOperationalEvent({
+    required AuthSession actor,
+    required String eventType,
+    Map<String, Object?> details = const {},
+  }) async {
+    const allowed = {
+      'session_started', 'session_cleared', 'session_abandoned',
+      'checkout_failed', 'checkout_completed', 'maintenance_enabled',
+      'maintenance_disabled', 'kiosk_enabled', 'kiosk_disabled',
+    };
+    if (!allowed.contains(eventType)) throw ArgumentError('Unsupported kiosk event.');
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireActiveActor(txn, actor);
+      await txn.insert('kiosk_operational_events', {
+        'id': _id(),
+        'event_type': eventType,
+        'details_json': jsonEncode(details),
+        'actor_user_id': actor.user.id,
+        'created_at_utc_ms': _now(),
+      });
+      await txn.insert('audit_logs', {
+        'id': _id(),
+        'actor_user_id': actor.user.id,
+        'action': 'kiosk_$eventType',
+        'entity_type': 'kiosk',
+        'entity_id': 'default',
+        'details_json': jsonEncode(details),
+        'created_at_utc_ms': _now(),
+      });
+    });
+  }
+
+  Future<Map<String, Object?>> getKioskOperationsSummary({
+    required AuthSession actor,
+  }) async {
+    if (!actor.isOwner) {
+      throw const AuthException('Only the restaurant owner can view kiosk operations.');
+    }
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireActiveActor(txn, actor);
+      final now = DateTime.now();
+      final start = DateTime(now.year, now.month, now.day).toUtc().millisecondsSinceEpoch;
+      final rows = await txn.rawQuery('''
+        SELECT COUNT(*) AS order_count,
+          COALESCE(SUM(total_paise), 0) AS order_sales_paise,
+          COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN total_paise ELSE 0 END), 0) AS collected_paise,
+          COALESCE(SUM(CASE WHEN status NOT IN ('completed','cancelled') THEN 1 ELSE 0 END), 0) AS active_orders
+        FROM orders
+        WHERE source_channel = 'kiosk' AND created_at_utc_ms >= ?
+      ''', [start]);
+      final failures = await txn.rawQuery('''
+        SELECT COUNT(*) AS n FROM kiosk_operational_events
+        WHERE event_type = 'checkout_failed' AND created_at_utc_ms >= ?
+      ''', [start]);
+      final abandoned = await txn.rawQuery('''
+        SELECT COUNT(*) AS n FROM kiosk_operational_events
+        WHERE event_type = 'session_abandoned' AND created_at_utc_ms >= ?
+      ''', [start]);
+      final settings = await txn.query('kiosk_settings', where: "id = 'default'", limit: 1);
+      final enabled = settings.isEmpty || settings.single['is_enabled'] == 1;
+      final maintenance = settings.isNotEmpty && settings.single['maintenance_mode'] == 1;
+      return {
+        ...Map<String, Object?>.from(rows.single),
+        'failed_checkouts': failures.single['n'] as int,
+        'abandoned_sessions': abandoned.single['n'] as int,
+        'enabled': enabled,
+        'maintenance_mode': maintenance,
+        'active_kiosks': enabled && !maintenance ? 1 : 0,
+        'kiosk_status': !enabled ? 'disabled' : maintenance ? 'maintenance' : 'active',
+      };
+    });
+  }
+
   Future<CreatedOrder> createOrder({
     required AuthSession actor,
     required String idempotencyKey,
@@ -735,10 +810,22 @@ class OrderRepository {
     return db.transaction((txn) async {
       await _requireActiveActor(txn, actor);
       final rows = await txn.rawQuery('''
-        SELECT id, order_number, kiosk_token,
-          CASE status WHEN 'placed' THEN 'received' WHEN 'served' THEN 'ready' ELSE status END AS status,
-          payment_status, kiosk_payment_preference, total_paise, created_at_utc_ms
-        FROM orders WHERE id = ? AND source_channel = 'kiosk' LIMIT 1
+        SELECT o.id, o.order_number, o.kiosk_token, o.order_type,
+          o.payment_status, o.kiosk_payment_preference, o.total_paise,
+          o.created_at_utc_ms, t.name AS table_name,
+          CASE
+            WHEN o.status = 'cancelled' THEN 'cancelled'
+            WHEN o.status IN ('completed','served') THEN 'completed'
+            WHEN EXISTS (SELECT 1 FROM kot_tickets k WHERE k.order_id = o.id AND k.status = 'preparing') THEN 'preparing'
+            WHEN EXISTS (SELECT 1 FROM kot_tickets k WHERE k.order_id = o.id)
+              AND NOT EXISTS (SELECT 1 FROM kot_tickets k WHERE k.order_id = o.id AND k.status IN ('queued','preparing'))
+              THEN 'ready'
+            WHEN EXISTS (SELECT 1 FROM kot_tickets k WHERE k.order_id = o.id) THEN 'accepted'
+            ELSE 'received'
+          END AS status
+        FROM orders o
+        LEFT JOIN dining_tables t ON t.id = o.table_id
+        WHERE o.id = ? AND o.source_channel = 'kiosk' LIMIT 1
       ''', [orderId]);
       return rows.isEmpty ? null : Map<String, Object?>.from(rows.single);
     });
@@ -863,7 +950,7 @@ class OrderRepository {
           k.completed_at_utc_ms, k.prep_target_minutes, k.station_id,
           s.name AS station_name, o.order_number, o.order_type,
           o.status AS order_status, o.notes AS order_notes, o.table_id,
-          t.name AS table_name
+          o.source_channel, o.kiosk_token, t.name AS table_name
         FROM kot_tickets k
         JOIN orders o ON o.id = k.order_id
         LEFT JOIN kitchen_stations s ON s.id = k.station_id
