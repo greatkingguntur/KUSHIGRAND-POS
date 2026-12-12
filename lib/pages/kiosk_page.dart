@@ -114,7 +114,43 @@ class _KioskPageState extends State<KioskPage> {
     return _orders.getKioskOrderStatus(actor: widget.actor, orderId: orderId);
   }
 
+  Future<void> _refreshOutletAvailability() async {
+    final restaurantId = widget.actor.restaurantId;
+    if (restaurantId == null ||
+        sb.Supabase.instance.client.auth.currentUser == null) {
+      throw StateError('Reconnect this kiosk to verify outlet availability.');
+    }
+    final response = await sb.Supabase.instance.client.rpc(
+      'get_kiosk_outlet_availability',
+      params: {'p_restaurant_id': restaurantId, 'p_outlet_id': _outletId},
+    );
+    if (response is! Map ||
+        response['is_enabled'] is! bool ||
+        response['maintenance_mode'] is! bool) {
+      throw StateError('The server returned invalid kiosk availability settings.');
+    }
+    final enabled = response['is_enabled'] as bool;
+    final maintenance = response['maintenance_mode'] as bool;
+    final changed = enabled != _enabled || maintenance != _maintenanceMode;
+    if (!changed) return;
+    final db = await AppDatabase.instance.database;
+    await db.update('kiosk_settings', {
+      'is_enabled': enabled ? 1 : 0,
+      'maintenance_mode': maintenance ? 1 : 0,
+      'updated_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+    }, where: "id = 'default'");
+    if (!mounted) return;
+    setState(() {
+      _enabled = enabled;
+      _maintenanceMode = maintenance;
+    });
+    if (!enabled || maintenance) {
+      await _clearCustomerSession(abandoned: true);
+    }
+  }
+
   Future<void> _sendKioskHeartbeat() async {
+    try { await _refreshOutletAvailability(); } catch (_) {}
     final restaurantId = widget.actor.restaurantId;
     final terminalId = _terminalId;
     if (restaurantId == null || terminalId == null ||
@@ -558,6 +594,10 @@ class _KioskPageState extends State<KioskPage> {
     }
     setState(() => _submitting = true);
     try {
+      await _refreshOutletAvailability();
+      if (!_enabled || _maintenanceMode) {
+        throw StateError(_maintenanceMode ? 'This kiosk is under maintenance.' : 'Kiosk ordering is disabled by the restaurant.');
+      }
       final restaurantId = widget.actor.restaurantId;
       if (restaurantId == null || sb.Supabase.instance.client.auth.currentUser == null) {
         throw StateError('Reconnect this kiosk to its restaurant account to validate prices and issue a globally unique token.');
