@@ -5,7 +5,7 @@ create extension if not exists pgcrypto;
 
 alter table public.hotel_properties
   add column if not exists public_booking_slug text,
-  add column if not exists public_booking_enabled boolean not null default true,
+  add column if not exists public_booking_enabled boolean not null default false,
   add column if not exists public_gallery_urls jsonb not null default '[]'::jsonb
     check (jsonb_typeof(public_gallery_urls) = 'array');
 
