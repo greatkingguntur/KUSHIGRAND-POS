@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(14);
 
 select ok(to_regclass('public.kiosk_terminal_registry') is not null,
   'kiosk terminal registry exists');
@@ -58,6 +58,16 @@ select ok(has_function_privilege('authenticated',
   and not has_function_privilege('anon',
   'public.get_kiosk_outlet_availability(uuid,text)','EXECUTE'),
   'central outlet availability is authenticated-only');
+
+select ok(exists(select 1 from information_schema.columns
+  where table_schema='public' and table_name='kiosk_terminal_registry' and column_name='orders_total')
+  and exists(select 1 from information_schema.columns
+  where table_schema='public' and table_name='kiosk_terminal_registry' and column_name='sales_total_paise')
+  and exists(select 1 from information_schema.columns
+  where table_schema='public' and table_name='kiosk_terminal_registry' and column_name='failed_checkouts_total')
+  and exists(select 1 from information_schema.columns
+  where table_schema='public' and table_name='kiosk_terminal_registry' and column_name='abandoned_sessions_total'),
+  'per-terminal order, sales, failed checkout and abandonment metrics are persisted');
 
 select * from finish();
 rollback;
