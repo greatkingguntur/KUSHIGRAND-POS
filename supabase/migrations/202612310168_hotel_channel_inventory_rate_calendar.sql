@@ -18,6 +18,21 @@ begin
   end if;
 end $$;
 
+update public.hotel_tariffs set is_refundable=false where rate_plan='non_refundable' and is_refundable=true;
+
+create or replace function public.hotel_enforce_non_refundable_tariff()
+returns trigger language plpgsql set search_path=''
+as $
+begin
+  if new.rate_plan='non_refundable' then new.is_refundable:=false; end if;
+  return new;
+end $;
+
+drop trigger if exists hotel_tariffs_non_refundable_guard on public.hotel_tariffs;
+create trigger hotel_tariffs_non_refundable_guard
+before insert or update of rate_plan,is_refundable on public.hotel_tariffs
+for each row execute function public.hotel_enforce_non_refundable_tariff();
+
 create table if not exists public.hotel_channel_inventory (
   id uuid primary key default gen_random_uuid(),
   hotel_id uuid not null references public.hotel_properties(id) on delete cascade,
