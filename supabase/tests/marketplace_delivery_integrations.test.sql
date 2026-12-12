@@ -10,7 +10,7 @@ select has_function('public','import_marketplace_delivery_order',array['uuid','t
 select ok(not has_function_privilege('anon','public.import_marketplace_delivery_order(uuid,text,text,text,text,text,jsonb,jsonb,integer,integer,integer,text,jsonb)','execute'),'anon cannot import marketplace orders');
 select ok(not has_function_privilege('authenticated','public.import_marketplace_delivery_order(uuid,text,text,text,text,text,jsonb,jsonb,integer,integer,integer,text,jsonb)','execute'),'authenticated users cannot spoof provider imports');
 select ok(has_function_privilege('service_role','public.import_marketplace_delivery_order(uuid,text,text,text,text,text,jsonb,jsonb,integer,integer,integer,text,jsonb)','execute'),'service role can import authenticated webhook payloads');
-select has_index('public','delivery_marketplace_order_links','delivery_marketplace_order_links_connection_id_provider_order_id_key','provider order id idempotency');
-select has_index('public','delivery_marketplace_status_outbox','delivery_marketplace_status_outbox_connection_id_provider_order_id_event_key_key','provider status outbox idempotency');
+select has_index('public','delivery_marketplace_order_links','delivery_marketplace_order_provider_uidx','provider order id idempotency');
+select has_index('public','delivery_marketplace_status_outbox','delivery_marketplace_status_provider_uidx','provider status outbox idempotency');
 select * from finish();
 rollback;
