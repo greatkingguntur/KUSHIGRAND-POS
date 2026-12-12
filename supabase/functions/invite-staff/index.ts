@@ -83,7 +83,7 @@ Deno.serve(async (request: Request) => {
   }
   if (body.action === "list") {
     const { data, error } = await admin.from("restaurant_staff_invitations")
-      .select("id,email,role,status,expires_at,created_at").eq("restaurant_id", restaurantId)
+      .select("id,email,role,status,accepted_by,expires_at,created_at").eq("restaurant_id", restaurantId)
       .order("created_at", { ascending: false }).limit(50);
     if (error) return json(500, { error: "invitation_list_failed" });
     return json(200, { invitations: data ?? [] });
