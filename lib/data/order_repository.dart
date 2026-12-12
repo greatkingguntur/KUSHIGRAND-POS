@@ -611,6 +611,79 @@ class OrderRepository {
     });
   }
 
+
+  /// Allocates an outlet-scoped sequential customer token exactly once.
+  /// Retrying with the same order returns its original token.
+  Future<int> assignKioskToken({
+    required AuthSession actor,
+    required String orderId,
+    required String outletId,
+  }) async {
+    final cleanOutlet = outletId.trim().isEmpty ? 'default' : outletId.trim();
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireActiveActor(txn, actor);
+      final orders = await txn.query('orders', where: 'id = ?', whereArgs: [orderId], limit: 1);
+      if (orders.isEmpty) throw StateError('Kiosk order not found.');
+      final order = orders.single;
+      final existingToken = order['kiosk_token'] as int?;
+      if (existingToken != null) return existingToken;
+
+      final localNow = DateTime.now();
+      final businessDay = '${localNow.year.toString().padLeft(4, '0')}-${localNow.month.toString().padLeft(2, '0')}-${localNow.day.toString().padLeft(2, '0')}';
+      final now = _now();
+      await txn.insert('kiosk_token_sequences', {
+        'outlet_id': cleanOutlet, 'business_day': businessDay,
+        'last_token': 0, 'updated_at_utc_ms': now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      await txn.rawUpdate('''UPDATE kiosk_token_sequences
+        SET last_token = last_token + 1, updated_at_utc_ms = ?
+        WHERE outlet_id = ? AND business_day = ?''', [now, cleanOutlet, businessDay]);
+      final sequence = await txn.query('kiosk_token_sequences',
+        columns: ['last_token'],
+        where: 'outlet_id = ? AND business_day = ?',
+        whereArgs: [cleanOutlet, businessDay], limit: 1);
+      final token = sequence.single['last_token'] as int;
+      await txn.update('orders', {
+        'kiosk_token': token,
+        'kiosk_outlet_id': cleanOutlet,
+        'kiosk_business_day': businessDay,
+        'source_channel': 'kiosk',
+        'updated_at_utc_ms': now,
+      }, where: 'id = ? AND kiosk_token IS NULL', whereArgs: [orderId]);
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'order', 'entity_id': orderId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'id': orderId, 'kiosk_token': token,
+          'kiosk_outlet_id': cleanOutlet, 'kiosk_business_day': businessDay,
+          'source_channel': 'kiosk', 'updated_at_utc_ms': now,
+        }),
+        'idempotency_key': 'kiosk-token:$orderId',
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      return token;
+    });
+  }
+
+  /// Read-only customer-facing status snapshot for the order just placed.
+  Future<Map<String, Object?>?> getKioskOrderStatus({
+    required AuthSession actor,
+    required String orderId,
+  }) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireActiveActor(txn, actor);
+      final rows = await txn.rawQuery('''
+        SELECT id, order_number, kiosk_token, status, payment_status,
+          total_paise, created_at_utc_ms
+        FROM orders WHERE id = ? AND source_channel = 'kiosk' LIMIT 1
+      ''', [orderId]);
+      return rows.isEmpty ? null : Map<String, Object?>.from(rows.single);
+    });
+  }
+
   Future<String> recordPayment({
     required AuthSession actor,
     required String orderId,
