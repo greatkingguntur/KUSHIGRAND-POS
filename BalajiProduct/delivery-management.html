@@ -27,6 +27,29 @@
 <div class="grid"><label class="field">Tax (₹)<input name="tax_rupees" type="number" min="0" step="0.01" value="0"></label><label class="field">Discount (₹)<input name="discount_rupees" type="number" min="0" step="0.01" value="0"></label></div>
 <button type="submit" class="primary">Create delivery order</button>
 </form></section>
+<section class="panel" data-admin-panel><h2>Swiggy & Zomato marketplace integrations</h2>
+<p class="muted">Connect partner accounts, map marketplace catalogue items and monitor inbound events. Connections remain pending and live order import stays disabled until the marketplace authorizes the outlet, credentials and webhook contract are verified.</p>
+<form data-marketplace-connection-form><div class="grid">
+<label class="field">Marketplace<select name="provider_key" required><option value="swiggy">Swiggy</option><option value="zomato">Zomato</option></select></label>
+<label class="field">Connection / outlet name<input name="display_name" maxlength="120" required placeholder="Main outlet · Swiggy"></label>
+<label class="field">Partner outlet reference<input name="external_outlet_reference" maxlength="160" placeholder="Partner-issued outlet ID"></label>
+<label class="field">External account reference<input name="external_account_reference" maxlength="160" placeholder="Partner account ID (optional)"></label>
+</div><button type="submit">Add marketplace connection</button></form>
+<div class="table-scroll"><table><thead><tr><th>Provider</th><th>Outlet</th><th>Connection</th><th>Authorization</th><th>Mode</th><th>Last webhook</th><th>Last error</th></tr></thead><tbody data-marketplace-connections><tr><td colspan="7">Loading connections…</td></tr></tbody></table></div>
+<h3>Menu, modifier & add-on mapping</h3><p class="muted">Map every provider item/variant to a Funtastik menu item before importing orders. Modifier mapping is stored per item variant.</p>
+<form data-marketplace-mapping-form><div class="grid">
+<label class="field">Marketplace connection<select name="connection_id" data-marketplace-connection-select required><option value="">Select connection</option></select></label>
+<label class="field">Funtastik menu item<select name="menu_item_id" data-marketplace-menu-select required><option value="">Select menu item</option></select></label>
+<label class="field">Provider item ID<input name="provider_item_id" maxlength="180" required></label>
+<label class="field">Provider variant ID<input name="provider_variant_id" maxlength="180" placeholder="Leave blank for base item"></label>
+<label class="field">Provider item name<input name="provider_item_name" maxlength="180" required></label>
+<label class="field">Provider price (₹)<input name="provider_price_rupees" type="number" min="0" step="0.01" placeholder="Use mapped menu price"></label>
+<label class="field">Modifier / add-on map (JSON)<textarea name="modifier_map" rows="2" placeholder='{"provider_modifier_id":"funtastik_option_id"}'>{}</textarea></label>
+</div><button type="submit">Save item mapping</button></form>
+<div class="table-scroll"><table><thead><tr><th>Marketplace item</th><th>Funtastik item</th><th>Variant</th><th>Provider price</th><th>State</th></tr></thead><tbody data-marketplace-mappings><tr><td colspan="5">No mappings loaded.</td></tr></tbody></table></div>
+<h3>Webhook & status synchronization monitor</h3>
+<div class="table-scroll"><table><thead><tr><th>Provider</th><th>Event</th><th>Received</th><th>Processing</th><th>Attempts / error</th></tr></thead><tbody data-marketplace-events><tr><td colspan="5">No marketplace events.</td></tr></tbody></table></div>
+</section>
 <section class="panel" data-admin-panel><h2>Delivery zones & serviceability</h2><p class="muted">Set PIN codes, minimum order value, delivery charge and estimated delivery time. Leave PIN codes empty to make a zone available to all addresses.</p>
 <form data-zone-form><div class="grid"><label class="field">Zone name<input name="name" maxlength="100" required placeholder="Central zone"></label><label class="field">PIN codes (comma separated)<input name="postal_codes" placeholder="500001, 500002"></label><label class="field">Delivery fee (₹)<input name="fee" type="number" min="0" step="0.01" value="0"></label><label class="field">Minimum order (₹)<input name="minimum" type="number" min="0" step="0.01" value="0"></label><label class="field">Estimated delivery minutes<input name="eta" type="number" min="1" max="1440" value="45"></label><label class="field">Description<input name="description" maxlength="240"></label></div><button type="submit">Save delivery zone</button></form>
 <div class="table-scroll"><table><thead><tr><th>Zone</th><th>PIN codes</th><th>Delivery fee</th><th>Minimum</th><th>ETA</th><th>State</th><th></th></tr></thead><tbody data-zone-list><tr><td colspan="7">Loading zones…</td></tr></tbody></table></div></section>
