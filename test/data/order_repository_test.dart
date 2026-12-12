@@ -159,6 +159,31 @@ void main() {
     expect(await orders.getOrderPayments(first.id, actor: owner), isEmpty);
   });
 
+
+  test('stores a cloud-issued token without allocating a conflicting local sequence', () async {
+    final created = await orders.createOrder(
+      actor: owner, idempotencyKey: 'kiosk-cloud-token-order',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    expect(await orders.assignKioskToken(
+      actor: owner, orderId: created.id, outletId: 'outlet-cloud',
+      paymentPreference: 'pay_at_counter', authoritativeToken: 42,
+      businessDayOverride: '2026-12-13',
+    ), 42);
+    final status = await orders.getKioskOrderStatus(actor: owner, orderId: created.id);
+    expect(status?['kiosk_token'], 42);
+    final next = await orders.createOrder(
+      actor: owner, idempotencyKey: 'kiosk-cloud-token-next',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    expect(await orders.assignKioskToken(
+      actor: owner, orderId: next.id, outletId: 'outlet-cloud',
+      paymentPreference: 'cash_at_counter', businessDayOverride: '2026-12-13',
+    ), 43);
+  });
+
   test('stores Razorpay partial refunds idempotently and prevents over-refunding locally', () async {
     final created = await orders.createOrder(
       actor: owner, idempotencyKey: 'razorpay-refund-order',
