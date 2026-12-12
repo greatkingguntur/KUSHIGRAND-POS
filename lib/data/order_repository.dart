@@ -932,6 +932,7 @@ class OrderRepository {
     required AuthSession actor,
     bool activeOnly = true,
     String? stationId,
+    bool kioskOnly = false,
   }) async {
     final db = await _database.database;
     return db.transaction((txn) async {
@@ -939,6 +940,7 @@ class OrderRepository {
       final filters = <String>[];
       final args = <Object?>[];
       if (activeOnly) filters.add("k.status NOT IN ('served', 'cancelled')");
+      if (kioskOnly) filters.add("o.source_channel = 'kiosk'");
       if (stationId != null) {
         filters.add('k.station_id = ?');
         args.add(stationId);
