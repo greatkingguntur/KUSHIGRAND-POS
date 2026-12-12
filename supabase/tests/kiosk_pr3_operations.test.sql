@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(13);
 
 select ok(to_regclass('public.kiosk_terminal_registry') is not null,
   'kiosk terminal registry exists');
@@ -52,6 +52,12 @@ select ok(exists(select 1 from pg_trigger
   and position('kiosk_order_token' in pg_get_functiondef(
     'public.publish_kiosk_order_token_change()'::regprocedure)) > 0,
   'token allocation is broadcast to other POS terminals through the cloud change feed');
+
+select ok(has_function_privilege('authenticated',
+  'public.get_kiosk_outlet_availability(uuid,text)','EXECUTE')
+  and not has_function_privilege('anon',
+  'public.get_kiosk_outlet_availability(uuid,text)','EXECUTE'),
+  'central outlet availability is authenticated-only');
 
 select * from finish();
 rollback;
