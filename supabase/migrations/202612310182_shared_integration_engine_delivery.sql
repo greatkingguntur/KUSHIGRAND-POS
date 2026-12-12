@@ -280,8 +280,8 @@ begin
      where hm.hotel_id=old.hotel_id and hm.room_type_id=old.room_type_id
    loop
     insert into public.integration_engine_outbox(tenant_kind,tenant_id,connection_ref,aggregate_type,aggregate_id,event_key,event_type,event_version,payload)
-    values('hotel',m.tenant_id,m.connection_ref,'hotel_room_type_availability',hm.room_type_id,
-     'availability:'||d::text,'hotel.availability_changed',1,jsonb_build_object('room_type_id',hm.room_type_id,'stay_date',d,'reason','reservation_changed'))
+    values('hotel',v_mapping.tenant_id,v_mapping.connection_ref,'hotel_room_type_availability',v_mapping.room_type_id,
+     'availability:'||d::text,'hotel.availability_changed',1,jsonb_build_object('room_type_id',v_mapping.room_type_id,'stay_date',d,'reason','reservation_changed'))
     on conflict(connection_ref,aggregate_type,aggregate_id,event_key) do update
      set status='queued',attempts=0,next_attempt_at=now(),last_error=null,sent_at=null,payload=excluded.payload;
    end loop;
@@ -298,8 +298,8 @@ begin
      where hm.hotel_id=new.hotel_id and hm.room_type_id=new.room_type_id
    loop
     insert into public.integration_engine_outbox(tenant_kind,tenant_id,connection_ref,aggregate_type,aggregate_id,event_key,event_type,event_version,payload)
-    values('hotel',m.tenant_id,m.connection_ref,'hotel_room_type_availability',hm.room_type_id,
-     'availability:'||d::text,'hotel.availability_changed',1,jsonb_build_object('room_type_id',hm.room_type_id,'stay_date',d,'reason','reservation_changed'))
+    values('hotel',v_mapping.tenant_id,v_mapping.connection_ref,'hotel_room_type_availability',v_mapping.room_type_id,
+     'availability:'||d::text,'hotel.availability_changed',1,jsonb_build_object('room_type_id',v_mapping.room_type_id,'stay_date',d,'reason','reservation_changed'))
     on conflict(connection_ref,aggregate_type,aggregate_id,event_key) do update
      set status='queued',attempts=0,next_attempt_at=now(),last_error=null,sent_at=null,payload=excluded.payload;
    end loop;
