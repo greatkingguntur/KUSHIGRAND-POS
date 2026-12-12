@@ -94,7 +94,7 @@
         p_full_name:name,p_mobile:mobile,p_email:email,p_special_requests:$('guestRequests').value.trim()||null,p_request_id:requestId
       });
       sessionStorage.removeItem(requestKey);
-      $('bookingResult').innerHTML='<strong>Booking confirmed</strong><p>Your reservation is recorded in the Hotel POS.</p><p>Reference: <code>'+esc(result.booking_reference)+'</code></p><p>Private access code: <code>'+esc(result.access_code)+'</code></p><p>Save both values to look up or cancel this booking later.</p><p>Room: '+esc(result.room_type)+' · '+esc(result.room_number)+'<br>Total: '+money(result.total_amount)+'</p>';
+      $('bookingResult').innerHTML='<strong>Booking confirmed</strong><p>Your reservation is recorded in the Hotel POS.</p><p>Reference: <code>'+esc(result.booking_reference)+'</code></p><p>Private access code: <code>'+esc(result.access_code)+'</code></p><p>Save both values to look up or cancel this booking later.</p><p>Room: '+esc(result.room_type)+' · '+esc(result.room_number)+'<br>Total: '+money(result.total_amount)+'</p><p>No online payment is required or available. Please pay the hotel directly during your stay or at checkout.</p>';
       $('bookingResult').insertAdjacentHTML('beforeend','<p><a class="btn" href="hotel-guest-checkin.html?property='+encodeURIComponent(slug)+'&reference='+encodeURIComponent(result.booking_reference)+'">Continue to digital check-in</a></p>');
       $('bookingResult').classList.remove('hidden');$('bookingNotice').className='notice success';$('bookingNotice').textContent='Reservation confirmed successfully.';
       $('confirmBooking').textContent='Confirmed';

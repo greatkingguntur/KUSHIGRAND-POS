@@ -1,5 +1,5 @@
 begin;
-select plan(17);
+select plan(18);
 select has_table('public','hotel_guest_checkout_requests','guest checkout requests reuse existing hotel reservations and folios');
 select has_table('public','hotel_guest_feedback','feedback is linked to completed hotel reservations');
 select has_function('public','hotel_guest_portal_folio',array['text','text','text']);
@@ -37,5 +37,7 @@ select ok(not has_table_privilege('authenticated','public.hotel_guest_feedback',
  'staff cannot bypass guest workflow through direct inserts');
 select ok(exists(select 1 from pg_proc where oid='public.hotel_guest_portal_folio(text,text,text)'::regprocedure
  and prosecdef),'guest folio reads execute with a restricted security-definer boundary');
+select ok(position('outstanding_balance_due' in pg_get_functiondef('public.hotel_guest_portal_request_checkout(text,text,text,text)'::regprocedure))=0,
+ 'guests may request checkout with an outstanding balance; hotel staff retain settlement approval control');
 select * from finish();
 rollback;
