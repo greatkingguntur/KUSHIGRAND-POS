@@ -42,7 +42,8 @@
           (active
             ? '<button type="button" data-action="deactivate" data-user="' + escapeHtml(row.user_id) + '">Deactivate</button>'
             : '<button type="button" data-action="reactivate" data-user="' + escapeHtml(row.user_id) + '">Reactivate</button>') +
-          '<button type="button" data-action="delete" data-user="' + escapeHtml(row.user_id) + '" style="background:#a52828;color:white">Delete Staff</button>' +
+          '<button type="button" data-action="delete" data-user="' + escapeHtml(row.user_id) + '" style="background:#a52828;color:white">Remove from Restaurant</button>' +
+          '<button type="button" data-action="permanent-delete" data-user="' + escapeHtml(row.user_id) + '" style="background:#741b1b;color:white">Permanently Delete Login</button>' +
           '</div></article>';
       }).join("");
     } catch (error) {
@@ -59,23 +60,46 @@
     const row = button.closest(".staff-member-row");
     const email = row?.querySelector("strong")?.textContent || "this staff member";
     const remove = action === "delete";
-    const prompt = remove
-      ? "Permanently remove " + email + " from this restaurant? Their Google login and historical records will remain."
-      : action === "deactivate"
-        ? "Deactivate " + email + "? They will immediately lose access to this restaurant."
-        : "Reactivate " + email + "? They will regain access according to their role.";
+    const permanentDelete = action === "permanent-delete";
+    const prompt = permanentDelete
+      ? "PERMANENTLY DELETE the Funtastik login for " + email + "? This removes their Auth account everywhere, not just this restaurant. This is irreversible. Business, order, payment, payroll and audit history will be preserved where database relationships permit. The operation is blocked if they own a restaurant, belong to another restaurant, or have restrictive historical references."
+      : remove
+        ? "Remove " + email + " from this restaurant? Their Funtastik login and historical records will remain."
+        : action === "deactivate"
+          ? "Deactivate " + email + "? They will immediately lose access to this restaurant."
+          : "Reactivate " + email + "? They will regain access according to their role.";
     if (!window.confirm(prompt)) return;
     button.disabled = true;
     try {
-      const { error } = await client.rpc(
-        remove ? "delete_restaurant_staff_membership" : "set_restaurant_staff_membership_status",
-        remove
-          ? { p_restaurant_id: select.value, p_user_id: userId }
-          : { p_restaurant_id: select.value, p_user_id: userId, p_status: action === "deactivate" ? "suspended" : "active" }
-      );
-      if (error) throw error;
-      say(remove ? "Staff membership removed. Historical records and the user's login were retained." :
-        action === "deactivate" ? "Staff access deactivated." : "Staff access reactivated.", "success");
+      if (permanentDelete) {
+        const { data, error } = await client.functions.invoke("delete-staff-auth-user", {
+          body: {
+            restaurant_id: select.value,
+            user_id: userId,
+            confirmation: "DELETE_LOGIN_PERMANENTLY"
+          }
+        });
+        if (error) throw error;
+        if (data?.error) {
+          const detail = Array.isArray(data.blockers)
+            ? " Blocking records: " + data.blockers.map(item => item.table_name + "." + item.column_name + " (" + item.matching_rows + ")").join(", ")
+            : "";
+          throw new Error((data.message || data.error) + detail);
+        }
+      } else {
+        const { error } = await client.rpc(
+          remove ? "delete_restaurant_staff_membership" : "set_restaurant_staff_membership_status",
+          remove
+            ? { p_restaurant_id: select.value, p_user_id: userId }
+            : { p_restaurant_id: select.value, p_user_id: userId, p_status: action === "deactivate" ? "suspended" : "active" }
+        );
+        if (error) throw error;
+      }
+      say(permanentDelete
+        ? "Staff login permanently deleted. Restaurant access was removed and business history was preserved."
+        : remove
+          ? "Staff membership removed. Historical records and the user's login were retained."
+          : action === "deactivate" ? "Staff access deactivated." : "Staff access reactivated.", "success");
       await loadStaff();
     } catch (error) {
       say(error.message || "Unable to update staff access.", "error");
