@@ -129,7 +129,7 @@ Deno.serve(async req => {
       const start = String(body.start_date || "");
       const end = String(body.end_date || "");
       const connectionId = String(body.connection_id || "");
-      const validDate = (value: string) => /^\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z"));
+      const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z"));
       if (!validDate(start) || !validDate(end) || end < start) return json({ error: "Choose a valid calendar date range." }, 400);
       const span = Math.round((Date.parse(end + "T00:00:00Z") - Date.parse(start + "T00:00:00Z")) / 86400000) + 1;
       if (span > 62) return json({ error: "Calendar views are limited to 62 days at a time." }, 400);
@@ -223,7 +223,7 @@ Deno.serve(async req => {
       const connectionId=String(body.connection_id||""), roomTypeId=String(body.room_type_id||"");
       const scopeType=String(body.scope_type||"room_type"), roomId=String(body.room_id||"");
       const start=String(body.start_date||""), end=String(body.end_date||"");
-      const validDate=(value:string)=>/^\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
+      const validDate=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
       if(!providers.has(String(body.provider||"")) && !connectionId) return json({error:"Choose a channel connection."},400);
       if(!validDate(start)||!validDate(end)||end<start) return json({error:"Choose a valid inventory date range."},400);
       const span=Math.round((Date.parse(end+"T00:00:00Z")-Date.parse(start+"T00:00:00Z"))/86400000)+1;
@@ -274,7 +274,7 @@ Deno.serve(async req => {
     if (action === "bulk_rates") {
       const connectionId=String(body.connection_id||""),tariffId=String(body.tariff_id||"");
       const start=String(body.start_date||""),end=String(body.end_date||"");
-      const validDate=(value:string)=>/^\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
+      const validDate=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
       if(!validDate(start)||!validDate(end)||end<start) return json({error:"Choose a valid rate date range."},400);
       const span=Math.round((Date.parse(end+"T00:00:00Z")-Date.parse(start+"T00:00:00Z"))/86400000)+1;
       if(span>365) return json({error:"Bulk rate updates are limited to 365 days."},400);
