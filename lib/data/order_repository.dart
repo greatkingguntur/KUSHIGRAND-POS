@@ -784,19 +784,10 @@ class OrderRepository {
         'kiosk_payment_preference': paymentPreference,
         'updated_at_utc_ms': now,
       }, where: 'id = ? AND kiosk_token IS NULL', whereArgs: [orderId]);
-      await txn.insert('sync_queue', {
-        'id': _id(), 'entity_type': 'order', 'entity_id': orderId,
-        'operation': 'upsert',
-        'payload_json': jsonEncode({
-          'id': orderId, 'kiosk_token': token,
-          'kiosk_outlet_id': cleanOutlet, 'kiosk_business_day': businessDay,
-          'source_channel': 'kiosk', 'kiosk_payment_preference': paymentPreference,
-          'updated_at_utc_ms': now,
-        }),
-        'idempotency_key': 'kiosk-token:$orderId',
-        'status': 'pending', 'attempt_count': 0,
-        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
-      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      // The authoritative token allocator writes kiosk_order_tokens in
+      // Supabase and publishes a dedicated cloud change event. Do not enqueue
+      // a partial 'order' snapshot here: canonical order ingestion requires
+      // the complete immutable item and KOT snapshot from createOrder().
       return token;
     });
   }
