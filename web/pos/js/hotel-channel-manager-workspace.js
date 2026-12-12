@@ -69,6 +69,11 @@ export async function mountHotelChannelManagerEntry({client,restaurant}){
  syncCard.append(syncForm,el("p","Manual import is intended for mock and sandbox testing. Live channel events must use the signed webhook endpoint.","muted"));section.append(syncCard);
  const syncHistoryCard=el("div",undefined,"workspace");syncHistoryCard.append(el("h2","Synchronization history and retries"));const syncHistoryList=el("div");syncHistoryCard.append(syncHistoryList);section.append(syncHistoryCard);
  const channelNotificationsCard=el("div",undefined,"workspace");channelNotificationsCard.append(el("h2","Reception and housekeeping notifications"));const channelNotificationsList=el("div");channelNotificationsCard.append(channelNotificationsList);section.append(channelNotificationsCard);
+ const reconciliationCard=el("div",undefined,"workspace");reconciliationCard.append(el("h2","Inventory reconciliation and conflict recovery"));
+ const reconcileControls=el("div",undefined,"row"),reconcileStart=document.createElement("input"),reconcileDays=document.createElement("input"),reconcileButton=button("Run reconciliation",false),reloadRecovery=button("Refresh recovery queues");
+ reconcileStart.type="date";reconcileStart.value=new Date().toISOString().slice(0,10);reconcileDays.type="number";reconcileDays.min="1";reconcileDays.max="366";reconcileDays.value="90";
+ reconcileControls.append(field("Start date",reconcileStart),field("Days to check",reconcileDays),reconcileButton,reloadRecovery);
+ const conflictsList=el("div"),availabilityJobsList=el("div");reconciliationCard.append(reconcileControls,el("h3","Open inventory conflicts"),conflictsList,el("h3","Outbound availability queue"),availabilityJobsList);section.append(reconciliationCard);
  const refresh=button("Refresh");heading.append(refresh);master.after(section);
  const state={connections:[],mappings:[],logs:[],roomTypes:[],tariffs:[],rateMappings:[],rooms:[],calendar:[],rates:[],syncEvents:[],syncJobs:[],channelNotifications:[],editingId:null,disposed:false,loading:false,calendarLoading:false,syncLoading:false};
  const setNotice=(text,kind="notice")=>{notice.className=kind;notice.textContent=text;};
@@ -138,6 +143,27 @@ export async function mountHotelChannelManagerEntry({client,restaurant}){
   if(!state.channelNotifications.length){channelNotificationsList.append(el("p","No channel reservation notifications yet.","muted"));return;}
   for(const item of state.channelNotifications){const row=el("div",undefined,"row between");const copy=el("div");copy.append(el("strong",item.title),el("p",item.message,"muted"),el("small",item.audience+" · "+new Date(item.created_at).toLocaleString()));row.append(copy,el("span",item.read_at?"Read":"Unread","muted"));channelNotificationsList.append(row);}
  };
+ const loadRecovery=async()=>{
+  try{
+   const [conflicts,jobs]=await Promise.all([invoke("inventory_conflicts"),invoke("availability_queue")]);
+   conflictsList.replaceChildren();availabilityJobsList.replaceChildren();
+   const open=conflicts.conflicts||[],queue=jobs.jobs||[];
+   if(!open.length)conflictsList.append(el("p","No open inventory conflicts detected.","muted"));
+   for(const item of open){
+    const row=el("div",undefined,"row between"),copy=el("div");
+    copy.append(el("strong",item.conflict_type+" · "+item.stay_date),el("p",item.reserved_units+" reserved / "+item.capacity_units+" sellable · "+item.status,"muted"));
+    const resolve=button("Mark resolved");resolve.addEventListener("click",async()=>{resolve.disabled=true;await run("Resolving inventory conflict",async()=>{await invoke("resolve_conflict",{conflict_id:item.id});await loadRecovery();});resolve.disabled=false;});
+    row.append(copy,resolve);conflictsList.append(row);
+   }
+   if(!queue.length)availabilityJobsList.append(el("p","No pending or failed availability updates.","muted"));
+   for(const item of queue){
+    const row=el("div",undefined,"row between"),copy=el("div");
+    copy.append(el("strong",item.status+" · "+item.stay_date),el("p","Attempts: "+item.attempts+" · Next: "+new Date(item.next_attempt_at).toLocaleString()+" · "+(item.last_error||"No error"),"muted"));
+    if(["retry","dead_letter"].includes(item.status)){const retry=button("Requeue");retry.addEventListener("click",async()=>{retry.disabled=true;await run("Requeueing availability update",async()=>{await invoke("retry_availability",{job_id:item.id});await loadRecovery();});retry.disabled=false;});row.append(copy,retry);}else row.append(copy);
+    availabilityJobsList.append(row);
+   }
+  }catch(error){setNotice(error.message||"Unable to load reconciliation queues.","error");}
+ };
  const loadSyncHistory=async()=>{if(state.syncLoading||state.disposed)return;state.syncLoading=true;try{const data=await invoke("sync_history");state.syncEvents=data.events||[];state.syncJobs=data.jobs||[];state.channelNotifications=data.notifications||[];renderSyncHistory();renderChannelNotifications();}catch(error){setNotice(error.message||"Unable to load synchronization history.","error");}finally{state.syncLoading=false;}};
  const load=async()=>{if(state.loading||state.disposed)return;state.loading=true;setNotice("Loading hotel channel configuration…");try{const data=await invoke("list");state.connections=data.connections||[];state.mappings=data.mappings||[];state.logs=data.logs||[];state.roomTypes=data.room_types||[];state.tariffs=data.tariffs||[];state.rateMappings=data.rate_mappings||[];render();syncSelectors();setNotice("Channel Manager configuration is up to date.","success");}catch(error){setNotice(error.message||"Unable to load channel connections.","error");}finally{state.loading=false;}};
  const run=async(label,work)=>{setNotice(label+"…");try{await work();}catch(error){setNotice(error.message||"The operation failed.","error");}};
@@ -175,8 +201,10 @@ export async function mountHotelChannelManagerEntry({client,restaurant}){
   syncEventId.value="manual-"+crypto.randomUUID();
  });syncSubmit.disabled=false;});
  mappingForm.addEventListener("submit",async event=>{event.preventDefault();if(!mappingForm.reportValidity())return;mapSave.disabled=true;await run("Saving room type mapping",async()=>{await invoke("save_mapping",{connection_id:mappingConnection.value,room_type_id:roomType.value,external_room_type_id:externalRoomId.value.trim(),external_room_type_name:externalRoomName.value.trim()});mappingForm.reset();await load();setNotice("Room type mapping saved.","success");});mapSave.disabled=false;});
- const showSection=async()=>{section.classList.remove("hidden");master.classList.add("hidden");await load();await loadSyncHistory();await loadCalendar();};
- open.addEventListener("click",showSection);back.addEventListener("click",()=>{section.classList.add("hidden");master.classList.remove("hidden");});refresh.addEventListener("click",async()=>{await load();await loadSyncHistory();await loadCalendar();});
+ reconcileButton.addEventListener("click",async()=>{if(!reconcileStart.value||!Number.isInteger(Number(reconcileDays.value))||Number(reconcileDays.value)<1||Number(reconcileDays.value)>366){setNotice("Choose a valid reconciliation start date and 1–366 days.","error");return;}reconcileButton.disabled=true;await run("Reconciling room inventory",async()=>{const result=await invoke("reconcile_inventory",{start_date:reconcileStart.value,days:Number(reconcileDays.value)});setNotice("Reconciliation completed. "+(result.result?.open_conflicts_detected||0)+" open conflict(s) detected.","success");await loadRecovery();});reconcileButton.disabled=false;});
+ reloadRecovery.addEventListener("click",loadRecovery);
+ const showSection=async()=>{section.classList.remove("hidden");master.classList.add("hidden");await load();await loadSyncHistory();await loadCalendar();await loadRecovery();};
+ open.addEventListener("click",showSection);back.addEventListener("click",()=>{section.classList.add("hidden");master.classList.remove("hidden");});refresh.addEventListener("click",async()=>{await load();await loadSyncHistory();await loadCalendar();await loadRecovery();});
  await load();await loadSyncHistory();await loadCalendar();
  return()=>{state.disposed=true;moreCard.remove();section.remove();};
 }
