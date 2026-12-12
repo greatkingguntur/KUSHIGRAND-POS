@@ -148,7 +148,6 @@ Deno.serve(async req => {
       ]);
       for (const result of [rooms,reservations,allocations,inventory,rates,tariffs]) if (result.error) throw result.error;
       const reservationById = new Map((reservations.data || []).map(r => [r.id,r]));
-      const allocatedReservationIds = new Set((allocations.data || []).map(a => a.reservation_id));
       const days: Record<string, unknown>[] = [];
       for (let offset=0; offset<span; offset++) {
         const day = new Date(Date.parse(start + "T00:00:00Z") + offset*86400000).toISOString().slice(0,10);
@@ -159,18 +158,19 @@ Deno.serve(async req => {
             (() => { const a=dayAllocations.find(x=>x.room_id===room.id); return a ? reservationById.get(a.reservation_id) : null; })();
           const override = (inventory.data || []).find(i => i.stay_date===day && i.scope_type==="room" && i.scope_id===room.id);
           let status = "available";
-          if (override?.status_override) status = override.status_override;
+          if (reservation) status = reservation.status==="checked_in" ? "occupied" : "reserved";
+          else if (override?.status_override) status = override.status_override;
           else if (override?.stop_sell) status = "blocked";
-          else if (reservation) status = reservation.status==="checked_in" ? "occupied" : "reserved";
           else if (room.operational_status==="blocked") status = "blocked";
           else if (["maintenance","cleaning"].includes(room.operational_status) || ["out_of_order","dirty","in_progress"].includes(room.housekeeping_status)) status = "out_of_service";
           return { id:room.id,room_number:room.room_number,room_type_id:room.room_type_id,status };
         });
         const unassignedByType = new Map<string,number>();
         for (const reservation of dayReservations) {
-          if (!reservation.room_id && !allocatedReservationIds.has(reservation.id)) {
-            unassignedByType.set(reservation.room_type_id,(unassignedByType.get(reservation.room_type_id)||0)+Number(reservation.rooms_count||1));
-          }
+          const assignedRoomIds=new Set(dayAllocations.filter(a=>a.reservation_id===reservation.id).map(a=>a.room_id));
+          if(reservation.room_id) assignedRoomIds.add(reservation.room_id);
+          const unassigned=Math.max(0,Number(reservation.rooms_count||1)-assignedRoomIds.size);
+          if(unassigned) unassignedByType.set(reservation.room_type_id,(unassignedByType.get(reservation.room_type_id)||0)+unassigned);
         }
         const types = (roomRows.reduce((acc: Map<string,any>,room:any) => {
           if (!acc.has(room.room_type_id)) acc.set(room.room_type_id,{room_type_id:room.room_type_id,date:day,total_units:0,available_units:0,reserved_units:0,occupied_units:0,blocked_units:0,out_of_service_units:0,rooms:[]});
