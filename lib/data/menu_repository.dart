@@ -21,7 +21,7 @@ class MenuCategory {
 class MenuItem {
   const MenuItem({required this.id, required this.categoryId, required this.name, required this.description,
     required this.pricePaise, required this.taxRateBasisPoints, required this.isVegetarian,
-    required this.isAvailable, required this.sortOrder, this.sku, this.sourcePage, this.needsReview = false});
+    required this.isAvailable, required this.sortOrder, this.sku, this.imageUrl, this.sourcePage, this.needsReview = false});
   final String id;
   final String? categoryId;
   final String name;
@@ -32,6 +32,7 @@ class MenuItem {
   final bool isAvailable;
   final int sortOrder;
   final String? sku;
+  final String? imageUrl;
   final int? sourcePage;
   final bool needsReview;
   factory MenuItem.fromMap(Map<String, Object?> map) => MenuItem(
@@ -41,6 +42,7 @@ class MenuItem {
     isVegetarian: (map['is_vegetarian']! as int) == 1, isAvailable: (map['is_available']! as int) == 1,
     sortOrder: map['sort_order']! as int, sku: map['sku'] as String?, sourcePage: map['source_page'] as int?,
     needsReview: (map['needs_review'] as int? ?? 0) == 1,
+    imageUrl: map['image_url'] as String?,
   );
 }
 
@@ -210,7 +212,7 @@ class MenuRepository {
   }
 
   Future<String> saveMenuItem({required AuthSession actor, String? id, String? categoryId,
-      required String name, String? description, String? sku, required int pricePaise,
+      required String name, String? description, String? sku, String? imageUrl, required int pricePaise,
       int taxRateBasisPoints = 0, bool isVegetarian = false,
       bool isAvailable = true, int sortOrder = 0}) async {
     final cleanName = name.trim();
@@ -225,6 +227,13 @@ class MenuRepository {
           (unit >= 65 && unit <= 90) || (unit >= 48 && unit <= 57) ||
           unit == 46 || unit == 95 || unit == 45);
       if (!valid) throw ArgumentError('SKU must be 1–64 characters using letters, numbers, dot, underscore or hyphen.');
+    }
+    final cleanImageUrl = imageUrl?.trim().isEmpty ?? true ? null : imageUrl!.trim();
+    if (cleanImageUrl != null) {
+      final uri = Uri.tryParse(cleanImageUrl);
+      if (uri == null || !['http', 'https'].contains(uri.scheme) || uri.host.isEmpty) {
+        throw ArgumentError('Photo URL must be a valid HTTPS or HTTP image URL.');
+      }
     }
     if (pricePaise < 0) throw ArgumentError('Price cannot be negative.');
     if (taxRateBasisPoints < 0 || taxRateBasisPoints > 10000) {
@@ -254,7 +263,7 @@ class MenuRepository {
       }
       final values = {'category_id': categoryId, 'name': cleanName,
         'description': description?.trim().isEmpty ?? true ? null : description!.trim(),
-        'sku': cleanSku, 'price_paise': pricePaise, 'tax_rate_basis_points': taxRateBasisPoints,
+        'sku': cleanSku, 'image_url': cleanImageUrl, 'price_paise': pricePaise, 'tax_rate_basis_points': taxRateBasisPoints,
         'is_vegetarian': isVegetarian ? 1 : 0, 'is_available': isAvailable ? 1 : 0,
         'sort_order': sortOrder, 'updated_at_utc_ms': now};
       if (id == null) {
@@ -268,7 +277,7 @@ class MenuRepository {
       await _enqueueSync(txn, entityType: 'menu_item', entityId: itemId,
         operation: 'upsert', key: 'menu-item', now: now,
         payload: {'id': itemId, 'category_id': categoryId, 'name': cleanName,
-          'description': description?.trim(), 'sku': cleanSku, 'price_paise': pricePaise,
+          'description': description?.trim(), 'sku': cleanSku, 'image_url': cleanImageUrl, 'price_paise': pricePaise,
           'tax_rate_basis_points': taxRateBasisPoints, 'is_vegetarian': isVegetarian,
           'is_available': isAvailable, 'sort_order': sortOrder});
     });
@@ -307,7 +316,7 @@ class MenuRepository {
       await _enqueueSync(txn, entityType: 'menu_item', entityId: id,
         operation: 'upsert', key: 'menu-item', now: now,
         payload: {'id': id, 'category_id': item['category_id'], 'name': item['name'],
-          'description': item['description'], 'sku': item['sku'], 'price_paise': item['price_paise'],
+          'description': item['description'], 'sku': item['sku'], 'image_url': item['image_url'], 'price_paise': item['price_paise'],
           'tax_rate_basis_points': item['tax_rate_basis_points'], 'is_vegetarian': item['is_vegetarian'] == 1,
           'is_available': available, 'sort_order': item['sort_order']});
     });
