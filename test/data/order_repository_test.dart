@@ -121,6 +121,44 @@ void main() {
 
   tearDown(() async => database.close());
 
+
+  test('allocates sequential outlet-specific kiosk tokens once and keeps payment unpaid', () async {
+    final first = await orders.createOrder(
+      actor: owner, idempotencyKey: 'kiosk-token-first',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    final firstToken = await orders.assignKioskToken(
+      actor: owner, orderId: first.id, outletId: 'outlet-a',
+    );
+    expect(firstToken, 1);
+    expect(await orders.assignKioskToken(
+      actor: owner, orderId: first.id, outletId: 'outlet-a',
+    ), 1);
+    final firstStatus = await orders.getKioskOrderStatus(actor: owner, orderId: first.id);
+    expect(firstStatus?['kiosk_token'], 1);
+    expect(firstStatus?['payment_status'], 'unpaid');
+
+    final second = await orders.createOrder(
+      actor: owner, idempotencyKey: 'kiosk-token-second',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    expect(await orders.assignKioskToken(
+      actor: owner, orderId: second.id, outletId: 'outlet-a',
+    ), 2);
+
+    final otherOutlet = await orders.createOrder(
+      actor: owner, idempotencyKey: 'kiosk-token-other-outlet',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    expect(await orders.assignKioskToken(
+      actor: owner, orderId: otherOutlet.id, outletId: 'outlet-b',
+    ), 1);
+    expect(await orders.getOrderPayments(first.id, actor: owner), isEmpty);
+  });
+
   test('stores Razorpay partial refunds idempotently and prevents over-refunding locally', () async {
     final created = await orders.createOrder(
       actor: owner, idempotencyKey: 'razorpay-refund-order',
