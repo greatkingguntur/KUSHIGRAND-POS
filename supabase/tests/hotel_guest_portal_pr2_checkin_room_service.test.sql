@@ -1,10 +1,10 @@
 begin;
 select plan(15);
-select has_table('public','hotel_guest_checkin_submissions');
-select has_table('public','hotel_guest_portal_room_service_requests');
-select has_column('public','hotel_guest_checkin_submissions','document_storage_path');
-select has_column('public','hotel_guest_checkin_submissions','additional_guests');
-select has_column('public','hotel_guest_checkin_submissions','reviewed_by');
+select has_table('public','hotel_guest_checkin_submissions','digital check-in submissions are persisted');
+select has_table('public','hotel_guest_portal_room_service_requests','guest room-service idempotency records are persisted');
+select has_column('public','hotel_guest_checkin_submissions','document_storage_path','identity document is stored as a private object path');
+select has_column('public','hotel_guest_checkin_submissions','additional_guests','additional room occupants are registered');
+select has_column('public','hotel_guest_checkin_submissions','reviewed_by','staff reviewer is audited');
 select has_function('public','hotel_guest_portal_menu',array['text']);
 select has_function('public','hotel_guest_portal_room_service',array['text','text','text','jsonb','text','uuid']);
 select has_function('public','hotel_guest_portal_room_service_status',array['text','text','text']);
