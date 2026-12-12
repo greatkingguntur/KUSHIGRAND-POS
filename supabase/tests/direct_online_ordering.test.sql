@@ -26,7 +26,7 @@ select ok(position('customer_tracking_token_hash' in pg_get_functiondef('public.
  and position('extensions.digest' in pg_get_functiondef('public.get_direct_order_tracking(text)'::regprocedure))>0,
  'Tracking uses a hashed high-entropy bearer token');
 select ok(position('delivery_order_items' in pg_get_functiondef('public.create_direct_order(uuid,uuid,text,text,text,jsonb,text,jsonb,text,text)'::regprocedure))>0
- and position('customizations' in pg_get_functiondef('public.create_direct_order(uuid,uuid,text,text,text,jsonb,text,jsonb,text,text)'::regprocedure))=0,
+ and position('customizations' in pg_get_functiondef('public.create_direct_order(uuid,uuid,text,text,text,jsonb,text,jsonb,text,text)'::regprocedure))>0,
  'Order lines persist customization snapshots for downstream POS/KOT handoff');
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='direct_payment_provider_payment_uidx')
  and exists(select 1 from pg_indexes where schemaname='public' and indexname='direct_payment_provider_order_uidx'),
