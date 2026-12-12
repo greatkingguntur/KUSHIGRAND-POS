@@ -12,8 +12,9 @@ import '../data/menu_repository.dart';
 /// Customer-facing kiosk catalogue and cart. Order submission is intentionally
 /// deferred to the ordering PR; this screen never exposes staff navigation.
 class KioskPage extends StatefulWidget {
-  const KioskPage({super.key, required this.actor});
+  const KioskPage({super.key, required this.actor, this.dedicatedMode = false});
   final AuthSession actor;
+  final bool dedicatedMode;
 
   @override
   State<KioskPage> createState() => _KioskPageState();
@@ -368,7 +369,7 @@ class _KioskPageState extends State<KioskPage> {
             ])),
           ]),
           actions: [
-            if (widget.actor.isOwner)
+            if (widget.actor.isOwner && !widget.dedicatedMode)
               IconButton(tooltip: 'Kiosk settings', onPressed: _configure, icon: const Icon(Icons.settings_outlined)),
             IconButton(
               tooltip: 'View cart',
@@ -383,7 +384,7 @@ class _KioskPageState extends State<KioskPage> {
               const Icon(Icons.pause_circle_outline, size: 56),
               const SizedBox(height: 12),
               Text('Kiosk is currently unavailable', style: Theme.of(context).textTheme.titleLarge),
-              if (widget.actor.isOwner) TextButton(onPressed: _configure, child: const Text('Configure kiosk')),
+              if (widget.actor.isOwner && !widget.dedicatedMode) TextButton(onPressed: _configure, child: const Text('Configure kiosk')),
             ]))
           : _loading
             ? const Center(child: CircularProgressIndicator())
