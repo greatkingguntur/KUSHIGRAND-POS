@@ -150,7 +150,7 @@ end $$;
 
 create or replace function public.set_delivery_tracking_preferences(
  p_restaurant_id uuid,p_delivery_order_id uuid,p_enabled boolean,p_location_consent boolean
-) returns boolean language plpgsql security definer set search_path='' as $
+) returns boolean language plpgsql security definer set search_path='' as $$
 begin
  if auth.uid() is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then
   raise exception 'delivery_tracking_access_denied' using errcode='42501';
@@ -164,10 +164,10 @@ begin
   delete from public.delivery_rider_location_pings where restaurant_id=p_restaurant_id and delivery_order_id=p_delivery_order_id;
  end if;
  return true;
-end $;
+end $$;
 
 create or replace function public.queue_delivery_customer_notifications()
-returns trigger language plpgsql security definer set search_path='' as $
+returns trigger language plpgsql security definer set search_path='' as $$
 declare v_key text;
 begin
  if new.status is not distinct from old.status then return new; end if;
@@ -185,7 +185,7 @@ begin
   on conflict(restaurant_id,delivery_order_id,event_key,channel) do nothing;
  end if;
  return new;
-end $;
+end $$;
 drop trigger if exists delivery_customer_notification_queue on public.delivery_orders;
 create trigger delivery_customer_notification_queue after update of status on public.delivery_orders
  for each row execute function public.queue_delivery_customer_notifications();
