@@ -71,7 +71,7 @@ Deno.serve(async(req:Request)=>{
    if(fullName.length<2||!/^\S+@\S+\.\S+$/.test(email)||phone.replace(/\D/g,"").length<7||address.length<5||!types.includes(documentType)||!storagePath.startsWith(hotel.id+"/"+reservation.guest_id+"/")||storagePath.length<20||(lastFour!==""&&!/^[A-Za-z0-9]{4}$/.test(lastFour)))
     return json(400,{error:"invalid_guest_registration"});
    const guests=Array.isArray(body.additional_guests)?body.additional_guests:[];
-   if(guests.length>19||guests.some((g:any)=>!g||clean(g.full_legal_name,160).length<2||!types.includes(clean(g.document_type,40))))return json(400,{error:"invalid_additional_guests"});
+   if(guests.length>Math.max(0,Number(reservation.adults)+Number(reservation.children)-1)||guests.some((g:any)=>!g||clean(g.full_legal_name,160).length<2||!types.includes(clean(g.document_type,40))||(clean(g.document_last_four,4)!==""&&!/^[A-Za-z0-9]{4}$/.test(clean(g.document_last_four,4)))))return json(400,{error:"invalid_additional_guests"});
    const {data:stored,error:storedError}=await admin.storage.from("hotel-guest-identity").createSignedUrl(storagePath,60);
    if(storedError||!stored?.signedUrl)return json(400,{error:"uploaded_document_missing"});
    const {error:guestError}=await admin.from("hotel_guests").update({full_name:fullName,email,phone,address,nationality,id_document_type:documentType,id_document_reference:lastFour||null,updated_at:new Date().toISOString()})
