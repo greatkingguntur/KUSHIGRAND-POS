@@ -90,7 +90,7 @@ begin
      'delivery_fee_paise',z.delivery_fee_paise,'minimum_order_paise',z.minimum_order_paise,
      'estimated_delivery_minutes',z.estimated_delivery_minutes) order by z.name)
     from public.delivery_zones z where z.restaurant_id=r.id and z.is_active),'[]'::jsonb)
- ) into v_result from public.restaurants r where r.id=p_restaurant_id;
+ ) into v_result from public.restaurants r where r.id=p_restaurant_id and r.status='active';
  if v_result is null then raise exception 'restaurant_not_found' using errcode='P0002'; end if;
  return v_result;
 end $$;
@@ -112,9 +112,9 @@ declare
 begin
  if p_restaurant_id is null or p_zone_id is null or nullif(trim(coalesce(p_customer_name,'')),'') is null
   or char_length(p_customer_name)>160 or nullif(trim(coalesce(p_customer_phone,'')),'') is null
-  or char_length(p_customer_phone)>40 or jsonb_typeof(p_delivery_address)<>'object'
-  or jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items) not between 1 and 50
-  or p_payment_method not in ('cod','razorpay') or nullif(trim(coalesce(p_idempotency_key,'')),'') is null
+  or char_length(p_customer_phone)>40 or coalesce(jsonb_typeof(p_delivery_address),'')<>'object'
+  or coalesce(jsonb_typeof(p_items),'')<>'array' or coalesce(jsonb_array_length(p_items),0) not between 1 and 50
+  or coalesce(p_payment_method,'') not in ('cod','razorpay') or nullif(trim(coalesce(p_idempotency_key,'')),'') is null
   or char_length(p_idempotency_key)>120 then raise exception 'invalid_direct_order' using errcode='22023'; end if;
  perform pg_advisory_xact_lock(hashtextextended(p_restaurant_id::text||':direct:'||p_idempotency_key,0));
  select id into v_existing from public.delivery_orders where restaurant_id=p_restaurant_id and customer_idempotency_key=p_idempotency_key;
