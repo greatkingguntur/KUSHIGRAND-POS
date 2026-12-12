@@ -27,6 +27,7 @@ on:
       - "BalajiProduct/hotel-guest-folio-management.js"
       - "supabase/migrations/202612310194_hotel_guest_portal_pr3_folio_checkout_feedback.sql"
       - "supabase/migrations/202612310195_hotel_guest_portal_pr3_checkout_review_policy.sql"
+      - "supabase/migrations/202612310196_hotel_guest_portal_pr3_folio_checkout_update_policy.sql"
       - "supabase/tests/hotel_guest_portal_pr3_folio_checkout_feedback.test.sql"
       - "BalajiProduct/hotel-guest-checkin-review.html"
       - "BalajiProduct/hotel-guest-checkin-review.js"
