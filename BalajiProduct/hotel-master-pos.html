@@ -41,6 +41,8 @@
 <button type="button" onclick="location.href='hotel-linen.html'">🧺 Linen & Replenishment</button>
 <button type="button" onclick="location.href='hotel-laundry-vendors.html'">🚚 Laundry Vendors</button>
 <button type="button" onclick="location.href='hotel-inventory.html'">📦 Inventory, Ingredients & Purchases</button>
+<div class="nav-section-label">Channel management</div>
+<button type="button" id="hotelChannelManagerNav">🌐 Hotel Channel Manager</button>
 <div class="nav-section-label">Administration</div>
 <button data-view="tariffs">₹ Tariffs</button>
 <button data-view="staff">♙ Staff</button>
@@ -91,7 +93,7 @@ $("createHotelRole").addEventListener("click",async()=>{try{await save("hotel_ro
 $("permissionRole").addEventListener("change",async()=>{const r=await db.from("hotel_role_permissions").select("permission_id").eq("hotel_id",hotel.id).eq("role_id",val("permissionRole"));if(r.error){msg(r.error.message,"error");return}Array.from($("rolePermissionChoices").options).forEach(o=>o.selected=(r.data||[]).some(x=>x.permission_id===o.value))});
 $("saveRolePermissions").addEventListener("click",async()=>{try{const role_id=required("permissionRole","Role");const ids=Array.from($("rolePermissionChoices").selectedOptions).map(o=>o.value);const d=await db.from("hotel_role_permissions").delete().eq("hotel_id",hotel.id).eq("role_id",role_id);if(d.error)throw d.error;if(ids.length){const i=await db.from("hotel_role_permissions").insert(ids.map(permission_id=>({hotel_id:hotel.id,role_id,permission_id})));if(i.error)throw i.error}await loadHotel();msg("Role permissions saved.","success")}catch(e){msg(e.message,"error")}});
 $("assignStaffRole").addEventListener("click",async()=>{try{const staff_id=required("assignmentStaff","Staff member"),role_id=required("assignmentRole","Role");const r=await db.from("hotel_staff_role_assignments").upsert({hotel_id:hotel.id,staff_id,role_id,assigned_by:user.id});if(r.error)throw r.error;await loadHotel();msg("Role assigned to staff member.","success")}catch(e){msg(e.message,"error")}});
-init().then(()=>{const requested=new URLSearchParams(location.search).get("view")||(location.hash==="#roomsView"?"rooms":null);if(requested&&["overview","property","buildings","types","amenities","rooms","tariffs","staff","roles"].includes(requested))view(requested)}).catch(e=>msg(e.message||"Could not initialise Hotel Master POS.","error"));
+init().then(async()=>{const requested=new URLSearchParams(location.search).get("view")||(location.hash==="#roomsView"?"rooms":null);if(requested&&["overview","property","buildings","types","amenities","rooms","tariffs","staff","roles"].includes(requested))view(requested);const channelNav=document.getElementById("hotelChannelManagerNav");if(channelNav&&hotel?.restaurant_id){try{const module=await import("./hotel-channel-manager-workspace.js?v=20261212-hcm-nav-fix");await module.mountHotelChannelManagerEntry({client:db,restaurant:{id:hotel.restaurant_id,name:hotel.display_name||hotel.name||"Hotel",role:"owner"}});}catch(error){msg("Hotel Channel Manager could not be loaded: "+(error.message||"Unknown error"),"error");}}}).catch(e=>msg(e.message||"Could not initialise Hotel Master POS.","error"));
 })();
 </script><script src="workspace-header-nav.js?v=20261212-medium-header-nav" defer></script>
 </body></html>
