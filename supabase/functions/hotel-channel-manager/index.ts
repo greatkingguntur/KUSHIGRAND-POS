@@ -106,6 +106,20 @@ Deno.serve(async req => {
       return json({events:events.data||[],jobs:jobs.data||[],notifications:notifications.data||[]});
     }
 
+    if (action === "revenue_intelligence") {
+      const from=String(body.from_date||new Date(Date.now()-29*86400000).toISOString().slice(0,10));
+      const to=String(body.to_date||new Date().toISOString().slice(0,10));
+      const validDate=(value:string)=>/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
+      if(!validDate(from)||!validDate(to)||to<from||Math.round((Date.parse(to+"T00:00:00Z")-Date.parse(from+"T00:00:00Z"))/86400000)>365)
+        return json({error:"Choose a valid revenue report range of up to 366 days."},400);
+      const {data,error}=await admin.rpc("hotel_channel_revenue_intelligence",{
+        p_hotel_id:property.id,p_from_date:from,p_to_date:to
+      });
+      if(error) throw error;
+      await log("internal",null,"revenue_intelligence_viewed","success","Hotel revenue intelligence report generated.",{from_date:from,to_date:to});
+      return json({report:data});
+    }
+
     if (action === "reconcile_inventory") {
       const start=String(body.start_date||new Date().toISOString().slice(0,10));
       const days=Math.max(1,Math.min(366,Number(body.days||90)));
