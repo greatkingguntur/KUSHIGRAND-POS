@@ -84,12 +84,14 @@ begin
       and r.check_in_date<=d.stay_date and r.check_out_date>d.stay_date
     group by d.stay_date,c.rooms
   ), channels as (
-    select coalesce(nullif(source,''),'unknown') channel,count(*) reservations,
-      count(*) filter(where status='cancelled') cancelled,
-      count(*) filter(where status='no_show') no_shows,
-      round(coalesce(sum(total_amount) filter(where status not in ('cancelled','no_show')),0),2) booked_revenue,
-      coalesce(sum(overlap_nights*rooms_count) filter(where status not in ('cancelled','no_show')),0) room_nights
-    from res group by coalesce(nullif(source,''),'unknown')
+    select coalesce(er.provider,nullif(res.source,''),'unknown') channel,count(*) reservations,
+      count(*) filter(where res.status='cancelled') cancelled,
+      count(*) filter(where res.status='no_show') no_shows,
+      round(coalesce(sum(res.total_amount) filter(where res.status not in ('cancelled','no_show')),0),2) booked_revenue,
+      coalesce(sum(res.overlap_nights*res.rooms_count) filter(where res.status not in ('cancelled','no_show')),0) room_nights
+    from res left join public.hotel_external_reservations er
+      on er.hotel_id=res.hotel_id and er.reservation_id=res.id
+    group by coalesce(er.provider,nullif(res.source,''),'unknown')
   ), folio as (
     select coalesce((select sum(p.amount_paise)::numeric/100
       from public.hotel_guest_folio_payments p join public.hotel_guest_folios f on f.id=p.folio_id
@@ -118,9 +120,9 @@ begin
     ),
     'channels',coalesce((select jsonb_agg(to_jsonb(ch) order by ch.booked_revenue desc) from channels ch),'[]'::jsonb),
     'direct_vs_ota',jsonb_build_object(
-      'direct',(select count(*) from res where lower(coalesce(source,'')) in ('direct','walk_in','phone','website')),
-      'ota',(select count(*) from res where lower(coalesce(source,'')) in ('ota','booking_com','expedia','agoda')),
-      'other',(select count(*) from res where lower(coalesce(source,'')) not in ('direct','walk_in','phone','website','ota','booking_com','expedia','agoda') or source is null)
+      'direct',(select count(*) from res where lower(coalesce(source,'')) in ('direct','walk_in','phone','website') and not exists(select 1 from public.hotel_external_reservations er where er.hotel_id=res.hotel_id and er.reservation_id=res.id)),
+      'ota',(select count(*) from res where lower(coalesce(source,'')) in ('ota','booking_com','expedia','agoda') or exists(select 1 from public.hotel_external_reservations er where er.hotel_id=res.hotel_id and er.reservation_id=res.id)),
+      'other',(select count(*) from res where lower(coalesce(source,'')) not in ('direct','walk_in','phone','website','ota','booking_com','expedia','agoda') and not exists(select 1 from public.hotel_external_reservations er where er.hotel_id=res.hotel_id and er.reservation_id=res.id) or source is null)
     ),
     'forecast',(
       select jsonb_agg(jsonb_build_object(
