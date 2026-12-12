@@ -51,12 +51,33 @@ Deno.serve(async (req) => {
   if (!connection || connection.connection_status !== "active" || !connection.live_enabled) {
     return json(409, { error: "marketplace_connection_not_live" });
   }
+  const { data: engineConnection, error: engineConnectionError } = await supabase.from("integration_engine_connections")
+    .select("id,tenant_kind,tenant_id,connection_status")
+    .eq("connection_kind", "delivery_partner").eq("connection_id", connection.id)
+    .eq("tenant_kind", "restaurant").eq("tenant_id", connection.restaurant_id).maybeSingle();
+  if (engineConnectionError || !engineConnection) return json(500, { error: "shared_integration_connection_missing" });
+  const eventVersion = Number(body.event_version || 1);
+  if (!Number.isInteger(eventVersion) || eventVersion < 1 || eventVersion > 100) return json(400, { error: "invalid_event_version" });
+  const { data: engineEvent, error: engineInboxError } = await supabase.from("integration_engine_inbox")
+    .insert({ tenant_kind: "restaurant", tenant_id: connection.restaurant_id, connection_ref: engineConnection.id,
+      provider_key: provider, provider_event_id: eventId, event_type: eventType, event_version: eventVersion,
+      payload: body, signature_verified: true, status: "processing", attempts: 1 })
+    .select("id").maybeSingle();
+  if (engineInboxError?.code === "23505") return json(200, { accepted: true, duplicate: true });
+  if (engineInboxError || !engineEvent) return json(500, { error: "shared_webhook_inbox_write_failed" });
+
   const { data: inserted, error: inboxError } = await supabase.from("delivery_marketplace_webhook_events")
     .insert({ restaurant_id: connection.restaurant_id, connection_id: connection.id, provider_event_id: eventId,
       event_type: eventType, payload: body, processing_status: "received" })
     .select("id").maybeSingle();
-  if (inboxError?.code === "23505") return json(200, { accepted: true, duplicate: true });
-  if (inboxError || !inserted) return json(500, { error: "webhook_inbox_write_failed" });
+  if (inboxError?.code === "23505") {
+    await supabase.rpc("integration_engine_finish_inbox", { p_event_id: engineEvent.id, p_success: true, p_ignore: true });
+    return json(200, { accepted: true, duplicate: true });
+  }
+  if (inboxError || !inserted) {
+    await supabase.rpc("integration_engine_finish_inbox", { p_event_id: engineEvent.id, p_success: false, p_error: "delivery compatibility inbox write failed" });
+    return json(500, { error: "webhook_inbox_write_failed" });
+  }
 
   try {
     if (eventType === "order.created") {
@@ -82,6 +103,7 @@ Deno.serve(async (req) => {
       await supabase.from("delivery_marketplace_webhook_events").update({
         processing_status: "processed", processed_at: new Date().toISOString(), attempt_count: 1,
       }).eq("id", inserted.id);
+      await supabase.rpc("integration_engine_finish_inbox", { p_event_id: engineEvent.id, p_success: true });
       await supabase.from("delivery_partner_connections").update({
         last_webhook_at: new Date().toISOString(), last_error: null,
       }).eq("id", connection.id);
@@ -91,6 +113,7 @@ Deno.serve(async (req) => {
       processing_status: "ignored", processed_at: new Date().toISOString(), attempt_count: 1,
       last_error: "event_type_not_supported_by_current_adapter",
     }).eq("id", inserted.id);
+    await supabase.rpc("integration_engine_finish_inbox", { p_event_id: engineEvent.id, p_success: true, p_ignore: true });
     await supabase.from("delivery_partner_connections").update({ last_webhook_at: new Date().toISOString() })
       .eq("id", connection.id);
     return json(202, { accepted: true, ignored: true });
@@ -99,6 +122,7 @@ Deno.serve(async (req) => {
     await supabase.from("delivery_marketplace_webhook_events").update({
       processing_status: "retry", attempt_count: 1, last_error: message.slice(0, 500),
     }).eq("id", inserted.id);
+    await supabase.rpc("integration_engine_finish_inbox", { p_event_id: engineEvent.id, p_success: false, p_error: message.slice(0, 500) });
     await supabase.from("delivery_partner_connections").update({
       last_webhook_at: new Date().toISOString(), last_error: message.slice(0, 500),
     }).eq("id", connection.id);
