@@ -1,5 +1,5 @@
 begin;
-select plan(20);
+select plan(21);
 select has_table('public','hotel_channel_inventory','per-channel daily inventory controls exist');
 select has_table('public','hotel_rate_calendar','daily hotel rate calendar exists');
 select has_table('public','hotel_channel_rate_mappings','channel rate plan mappings exist');
