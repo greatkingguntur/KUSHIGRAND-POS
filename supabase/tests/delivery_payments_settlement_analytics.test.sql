@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(17);
 select has_table('public','delivery_payments','delivery payment ledger exists');
 select has_table('public','delivery_payment_refunds','delivery refund ledger exists');
 select has_table('public','delivery_settlement_batches','delivery settlement batches exist');
