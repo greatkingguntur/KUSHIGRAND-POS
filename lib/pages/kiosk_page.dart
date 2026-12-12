@@ -183,7 +183,9 @@ class _KioskPageState extends State<KioskPage> {
     final restaurantId = widget.actor.restaurantId;
     final terminalId = _terminalId;
     if (restaurantId == null || terminalId == null ||
-        sb.Supabase.instance.client.auth.currentUser == null) return;
+        sb.Supabase.instance.client.auth.currentUser == null) {
+      return;
+    }
     final eventKey = '$eventType-${DateTime.now().microsecondsSinceEpoch}';
     try {
       await sb.Supabase.instance.client.rpc('record_kiosk_operational_event', params: {
