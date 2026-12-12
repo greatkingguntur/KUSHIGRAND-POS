@@ -68,3 +68,6 @@ verify_jwt = false
 
 [functions.integration-engine-admin]
 verify_jwt = false
+
+[functions.hotel-guest-checkin]
+verify_jwt = false
