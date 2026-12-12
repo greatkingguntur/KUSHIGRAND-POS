@@ -279,11 +279,12 @@ Deno.serve(async req => {
       const span=Math.round((Date.parse(end+"T00:00:00Z")-Date.parse(start+"T00:00:00Z"))/86400000)+1;
       if(span>365) return json({error:"Bulk rate updates are limited to 365 days."},400);
       const {data:connection}=await admin.from("hotel_channel_connections").select("id,provider").eq("hotel_id",property.id).eq("id",connectionId).maybeSingle();
-      const {data:tariff}=await admin.from("hotel_tariffs").select("id,room_type_id,base_rate").eq("hotel_id",property.id).eq("id",tariffId).eq("is_active",true).maybeSingle();
+      const {data:tariff}=await admin.from("hotel_tariffs").select("id,room_type_id,base_rate,rate_plan").eq("hotel_id",property.id).eq("id",tariffId).eq("is_active",true).maybeSingle();
       if(!connection||!tariff) return json({error:"Channel or active rate plan not found for this hotel."},403);
       const {data:roomMapping}=await admin.from("hotel_channel_room_mappings").select("id").eq("hotel_id",property.id).eq("connection_id",connectionId).eq("room_type_id",tariff.room_type_id).maybeSingle();
       const {data:rateMapping}=await admin.from("hotel_channel_rate_mappings").select("id").eq("hotel_id",property.id).eq("connection_id",connectionId).eq("tariff_id",tariffId).maybeSingle();
       if(!roomMapping||!rateMapping) return json({error:"Rate publishing validation failed: map the room type and rate plan to this channel first."},400);
+      if(tariff.rate_plan==="non_refundable"&&Boolean(body.is_refundable)) return json({error:"A non-refundable base rate plan cannot be published as refundable."},400);
       const rate=Number(body.nightly_rate),extraAdult=Number(body.extra_adult_rate||0),extraChild=Number(body.extra_child_rate||0);
       if(!Number.isFinite(rate)||rate<0||rate>100000000||!Number.isFinite(extraAdult)||extraAdult<0||extraAdult>100000000||!Number.isFinite(extraChild)||extraChild<0||extraChild>100000000) return json({error:"Nightly and extra guest rates must be valid non-negative amounts."},400);
       const minimum=Number(body.minimum_stay_nights||1),maximum=body.maximum_stay_nights===""||body.maximum_stay_nights===null?null:Number(body.maximum_stay_nights);
