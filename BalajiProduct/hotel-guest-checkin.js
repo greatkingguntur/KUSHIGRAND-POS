@@ -102,6 +102,5 @@
  $("property").value=slug;$("backLink").href="hotel-guest-portal.html?property="+encodeURIComponent(slug);
  $("verify").addEventListener("click",verify);$("submitRegistration").addEventListener("click",submit);$("addGuest").addEventListener("click",addGuest);$("placeOrder").addEventListener("click",placeOrder);
  if(params.get("reference"))$("reference").value=params.get("reference");
- if(params.get("code"))$("accessCode").value=params.get("code");
- if(params.get("reference")&&params.get("code"))void verify();
+
 })();
