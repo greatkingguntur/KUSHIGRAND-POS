@@ -26,14 +26,16 @@ Deno.serve(async req=>{
  let body:Record<string,unknown>;
  try{body=JSON.parse(new TextDecoder().decode(raw));}catch{return json({error:"Invalid JSON payload."},400);}
  const provider=String(body.provider||""),externalPropertyId=String(body.external_property_id||"").trim();
+ const connectionId=String(body.connection_id||"").trim();
  const eventId=String(body.event_id||"").trim(),eventType=String(body.event_type||"");
  const payload=body.payload;
- if(!["booking_com","expedia","agoda"].includes(provider)||!externalPropertyId||!eventId||
+ if(!["booking_com","expedia","agoda"].includes(provider)||!connectionId||!externalPropertyId||!eventId||
    !["reservation.created","reservation.modified","reservation.cancelled"].includes(eventType)||
    !payload||typeof payload!=="object"||Array.isArray(payload))return json({error:"Invalid normalized channel webhook envelope."},400);
  const admin=createClient(url,serviceKey,{auth:{persistSession:false}});
  const {data:connection,error}=await admin.from("hotel_channel_connections")
-  .select("id,connection_mode").eq("provider",provider).eq("external_property_id",externalPropertyId).maybeSingle();
+  .select("id,connection_mode").eq("id",connectionId).eq("provider",provider)
+  .eq("external_property_id",externalPropertyId).maybeSingle();
  if(error)return json({error:"Unable to resolve channel connection."},500);
  if(!connection)return json({error:"Channel property mapping not found."},404);
  if(connection.connection_mode==="mock")return json({error:"Mock connections accept manual test imports, not external webhook traffic."},409);
