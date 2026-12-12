@@ -53,6 +53,34 @@
 <section class="panel" data-admin-panel><h2>Delivery zones & serviceability</h2><p class="muted">Set PIN codes, minimum order value, delivery charge and estimated delivery time. Leave PIN codes empty to make a zone available to all addresses.</p>
 <form data-zone-form><div class="grid"><label class="field">Zone name<input name="name" maxlength="100" required placeholder="Central zone"></label><label class="field">PIN codes (comma separated)<input name="postal_codes" placeholder="500001, 500002"></label><label class="field">Delivery fee (₹)<input name="fee" type="number" min="0" step="0.01" value="0"></label><label class="field">Minimum order (₹)<input name="minimum" type="number" min="0" step="0.01" value="0"></label><label class="field">Estimated delivery minutes<input name="eta" type="number" min="1" max="1440" value="45"></label><label class="field">Description<input name="description" maxlength="240"></label></div><button type="submit">Save delivery zone</button></form>
 <div class="table-scroll"><table><thead><tr><th>Zone</th><th>PIN codes</th><th>Delivery fee</th><th>Minimum</th><th>ETA</th><th>State</th><th></th></tr></thead><tbody data-zone-list><tr><td colspan="7">Loading zones…</td></tr></tbody></table></div></section>
+<section class="panel" data-admin-panel><h2>Delivery payments, settlements & analytics</h2>
+<p class="muted">Owner/manager financial workspace. Values are INR. Marketplace payouts are reconciled from authorized normalized statements; unmatched lines and payout differences remain visible for review.</p>
+<div class="metrics">
+<div class="metric"><strong data-fin-gross>₹0</strong><span>Gross item sales</span></div>
+<div class="metric"><strong data-fin-captured>₹0</strong><span>Captured payments</span></div>
+<div class="metric"><strong data-fin-refunds>₹0</strong><span>Processed refunds</span></div>
+<div class="metric"><strong data-fin-commission>₹0</strong><span>Marketplace commissions</span></div>
+<div class="metric"><strong data-fin-net>₹0</strong><span>Marketplace net payouts</span></div>
+</div>
+<div class="grid">
+<div><h3>Record COD / UPI collection</h3><form data-delivery-payment-form>
+<label class="field">Delivery order<select name="delivery_order_id" data-payment-order required><option value="">Select delivery order</option></select></label>
+<label class="field">Payment method<select name="payment_method"><option value="cod">Cash on delivery</option><option value="upi">UPI (manual confirmation)</option></select></label>
+<label class="field">Amount (₹)<input name="amount_rupees" type="number" min="0.01" step="0.01" required></label>
+<button type="submit">Record collection</button></form>
+<p class="muted">This records an owner/manager-confirmed collection. Razorpay captures and refunds must be confirmed by a signed provider webhook, never by a browser redirect.</p></div>
+<div><h3>Delivery performance</h3><div class="table-scroll"><table><tbody>
+<tr><th>Average preparation time</th><td data-fin-prep>—</td></tr>
+<tr><th>Average delivery time</th><td data-fin-delivery>—</td></tr>
+<tr><th>Late delivery rate</th><td data-fin-late>—</td></tr>
+<tr><th>Cancellation rate</th><td data-fin-cancel>—</td></tr>
+<tr><th>Repeat customers</th><td data-fin-repeat>—</td></tr>
+<tr><th>Delivery / rider costs</th><td data-fin-cost>—</td></tr>
+</tbody></table></div></div>
+</div>
+<h3>Payment and refund ledger</h3><div class="table-scroll"><table><thead><tr><th>Order</th><th>Method</th><th>Provider</th><th>Amount</th><th>Status</th><th>Reference</th><th>Recorded</th></tr></thead><tbody data-delivery-payments><tr><td colspan="7">Loading…</td></tr></tbody></table></div>
+<h3>Swiggy / Zomato settlement reconciliation</h3><div class="table-scroll"><table><thead><tr><th>Marketplace</th><th>Settlement</th><th>Period end</th><th>Lines</th><th>Gross</th><th>Commission</th><th>Refunds</th><th>Net payout</th><th>Variance</th><th>Status</th></tr></thead><tbody data-delivery-settlements><tr><td colspan="10">No settlement batches.</td></tr></tbody></table></div>
+</section>
 <section class="panel" data-admin-panel><h2>Delivery partner adapter foundation</h2><p class="muted">Provider connection records and capability metadata are ready for approved partner adapters. No third-party delivery provider is represented as connected until credentials and verification are supplied.</p><div class="table-scroll"><table><thead><tr><th>Provider</th><th>Status</th><th>Adapter</th><th>Capabilities</th></tr></thead><tbody data-partner-list><tr><td colspan="4">No delivery partner adapters configured.</td></tr></tbody></table></div></section>
 </section><a data-workspace-dashboard href="dashboard.html" hidden>Dashboard</a></main>
 <script src="supabase-config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="pos-workspace-guard.js" defer></script><script src="delivery-management.js" defer></script><script src="delivery-rider-dispatch.js" defer></script>
