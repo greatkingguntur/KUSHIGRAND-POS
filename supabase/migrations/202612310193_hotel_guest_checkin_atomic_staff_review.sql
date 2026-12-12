@@ -3,7 +3,7 @@ begin;
 grant select,update on public.hotel_guest_checkin_submissions to authenticated;
 drop policy if exists hotel_guest_checkin_staff_read on public.hotel_guest_checkin_submissions;
 create policy hotel_guest_checkin_staff_read on public.hotel_guest_checkin_submissions
- for select to authenticated using(public.is_hotel_member(hotel_id));
+ for select to authenticated using(public.has_hotel_admin_access(hotel_id));
 drop policy if exists hotel_guest_checkin_staff_update on public.hotel_guest_checkin_submissions;
 create policy hotel_guest_checkin_staff_update on public.hotel_guest_checkin_submissions
  for update to authenticated using(public.has_hotel_admin_access(hotel_id))
