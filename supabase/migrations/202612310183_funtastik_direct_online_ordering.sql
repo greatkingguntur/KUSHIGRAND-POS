@@ -164,7 +164,7 @@ begin
  if v_subtotal<v_zone.minimum_order_paise then raise exception 'delivery_minimum_order_not_met' using errcode='22023'; end if;
  v_fee:=v_zone.delivery_fee_paise; v_total:=v_subtotal+v_tax+v_fee;
  if v_total>2147483647 then raise exception 'direct_order_total_out_of_range' using errcode='22003'; end if;
- v_token:=encode(gen_random_bytes(32),'hex');
+ v_token:=encode(extensions.gen_random_bytes(32),'hex');
  insert into public.delivery_orders(restaurant_id,zone_id,source,status,customer_name,customer_phone,customer_email,
   delivery_address,delivery_instructions,outlet_name,subtotal_paise,tax_paise,discount_paise,delivery_fee_paise,total_paise,
   created_by,customer_idempotency_key,payment_method,payment_status,customer_tracking_token_hash,promised_at)
