@@ -199,7 +199,7 @@ returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare v_result jsonb;
 begin
  if length(coalesce(p_tracking_token,''))<48 or length(p_tracking_token)>128 then raise exception 'invalid_tracking_token' using errcode='22023'; end if;
- select jsonb_build_object('order_number',d.order_number,'status',d.status,'promised_at',d.promised_at,
+ select jsonb_build_object('order_number',d.order_number,'status',d.status,'payment_status',d.payment_status,'promised_at',d.promised_at,
   'created_at',d.created_at,'updated_at',d.updated_at,'items',(select coalesce(jsonb_agg(jsonb_build_object('name',i.item_name,'quantity',i.quantity,'customizations',i.customizations) order by i.created_at),'[]'::jsonb)
     from public.delivery_order_items i where i.restaurant_id=d.restaurant_id and i.delivery_order_id=d.id))
  into v_result from public.delivery_orders d where d.customer_tracking_token_hash=encode(extensions.digest(p_tracking_token,'sha256'),'hex');
