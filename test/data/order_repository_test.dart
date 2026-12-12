@@ -208,8 +208,9 @@ void main() {
       amountPaise: created.totalPaise,
     );
     await orders.updateKitchenItemStatus(actor: owner, kotItemId: itemId, status: 'served');
-    expect((await orders.getKioskOrderStatus(actor: owner, orderId: created.id))?['status'], 'completed');
+    expect((await orders.getKioskOrderStatus(actor: owner, orderId: created.id))?['status'], 'ready');
     await orders.completeOrder(actor: owner, orderId: created.id);
+    expect((await orders.getKioskOrderStatus(actor: owner, orderId: created.id))?['status'], 'completed');
     expect((await orders.getOrders(actor: owner)).single['status'], 'completed');
 
     await orders.recordKioskOperationalEvent(
