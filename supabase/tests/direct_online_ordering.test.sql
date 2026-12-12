@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(14);
 select ok(to_regclass('public.direct_order_payment_attempts') is not null,'Direct payment attempt ledger exists');
 select ok((select relrowsecurity from pg_class where oid='public.direct_order_payment_attempts'::regclass),'Payment attempts enable RLS');
 select ok(not has_table_privilege('anon','public.delivery_orders','SELECT')
@@ -34,5 +34,11 @@ select ok(exists(select 1 from pg_indexes where schemaname='public' and indexnam
 select ok(position('payment_status' in pg_get_functiondef('public.create_direct_order(uuid,uuid,text,text,text,jsonb,text,jsonb,text,text)'::regprocedure))>0
  and to_regprocedure('public.record_delivery_payment(uuid,uuid,text,text,text,bigint,text,text,text,text,jsonb)') is not null,
  'Checkout has a payment state and reuses the existing delivery payment ledger');
+select ok(has_function_privilege('anon','public.cancel_direct_order_by_token(text,text)','EXECUTE')
+ and has_function_privilege('anon','public.get_direct_order_refund_context(text)','EXECUTE'),
+ 'customer cancellation and refund context require the opaque tracking token');
+select ok(position('status not in' in pg_get_functiondef('public.cancel_direct_order_by_token(text,text)'::regprocedure))>0
+ and position('payment_status' in pg_get_functiondef('public.get_direct_order_refund_context(text)'::regprocedure))>0,
+ 'cancellation is status-gated and refund context is token-scoped');
 select * from finish();
 rollback;
