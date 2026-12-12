@@ -14,8 +14,8 @@ import '../data/order_repository.dart';
 import '../services/receipt_service.dart';
 import 'package:printing/printing.dart';
 
-/// Customer-facing kiosk catalogue and cart. Order submission is intentionally
-/// deferred to the ordering PR; this screen never exposes staff navigation.
+/// Customer-facing kiosk catalogue, cart and checkout. Staff navigation is
+/// never exposed from the dedicated customer kiosk surface.
 class KioskPage extends StatefulWidget {
   const KioskPage({super.key, required this.actor, this.dedicatedMode = false});
   final AuthSession actor;
