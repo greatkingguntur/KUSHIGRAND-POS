@@ -82,7 +82,8 @@ grant execute on function public.allocate_kiosk_order_token(uuid,text,date,uuid)
 
 
 -- Re-price the kiosk cart against the tenant's live cloud catalogue before
--- local order creation. Client-supplied prices are never accepted.
+-- local order creation. Android modifier source IDs are resolved through the
+-- PR4 sync_source_id bridge; direct Web option UUIDs are also accepted.
 create or replace function public.validate_kiosk_order_prices(
   p_restaurant_id uuid,
   p_items jsonb
@@ -96,7 +97,7 @@ declare
   v_item public.menu_items%rowtype;
   v_item_id_text text;
   v_quantity integer;
-  v_option_ids uuid[];
+  v_option_source_ids text[];
   v_option_total bigint;
   v_line_total bigint;
   v_subtotal bigint := 0;
@@ -147,13 +148,12 @@ begin
     if jsonb_typeof(coalesce(v_line->'option_ids','[]'::jsonb)) <> 'array' then
       raise exception 'Invalid kiosk customizations' using errcode = '22023';
     end if;
-    select coalesce(array_agg(
-      case when length(value) = 29
-        then lpad(value, 32, '0')::uuid else value::uuid end
-    ), array[]::uuid[])
-      into v_option_ids
+    select coalesce(array_agg(value), array[]::text[])
+      into v_option_source_ids
       from jsonb_array_elements_text(coalesce(v_line->'option_ids','[]'::jsonb));
-    if cardinality(v_option_ids) <> (select count(distinct x) from unnest(v_option_ids) x) then
+    if cardinality(v_option_source_ids) <> (
+      select count(distinct x) from unnest(v_option_source_ids) x
+    ) then
       raise exception 'A customization cannot be selected more than once' using errcode = '22023';
     end if;
 
@@ -162,13 +162,15 @@ begin
      where o.restaurant_id = p_restaurant_id
        and o.menu_item_id = v_item.id
        and o.is_active = true
-       and o.id = any(v_option_ids);
-    if cardinality(v_option_ids) <> (
+       and (o.id::text = any(v_option_source_ids)
+            or o.sync_source_id = any(v_option_source_ids));
+    if cardinality(v_option_source_ids) <> (
       select count(*) from public.menu_item_options o
        where o.restaurant_id = p_restaurant_id
          and o.menu_item_id = v_item.id
          and o.is_active = true
-         and o.id = any(v_option_ids)
+         and (o.id::text = any(v_option_source_ids)
+              or o.sync_source_id = any(v_option_source_ids))
     ) then
       raise exception 'A selected customization is no longer available' using errcode = '55000';
     end if;
@@ -186,7 +188,8 @@ begin
          and o.menu_item_id = v_item.id
          and o.option_group_id = v_group.id
          and o.is_active = true
-         and o.id = any(v_option_ids);
+         and (o.id::text = any(v_option_source_ids)
+              or o.sync_source_id = any(v_option_source_ids));
       if v_selected_count < v_group.min_selections
          or v_selected_count > v_group.max_selections then
         raise exception 'Customization selection is invalid for %', v_group.name using errcode = '22023';
