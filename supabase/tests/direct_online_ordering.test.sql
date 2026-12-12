@@ -1,5 +1,5 @@
 begin;
-select plan(16);
+select plan(17);
 select ok(to_regclass('public.direct_order_payment_attempts') is not null,'Direct payment attempt ledger exists');
 select ok((select relrowsecurity from pg_class where oid='public.direct_order_payment_attempts'::regclass),'Payment attempts enable RLS');
 select ok(not has_table_privilege('anon','public.delivery_orders','SELECT')
@@ -49,5 +49,9 @@ select ok(to_regclass('public.direct_order_inventory_movements') is not null
   and tgname='direct_order_inventory_delivery_consumption' and not tgisinternal)
  and position('recipe_components' in pg_get_functiondef('public.consume_direct_order_inventory_on_delivery()'::regprocedure))>0,
  'delivery completion records idempotent menu and ingredient inventory consumption');
+select ok(exists(select 1 from pg_trigger where tgrelid='public.delivery_orders'::regclass
+ and tgname='direct_order_verified_payment_gate' and not tgisinternal)
+ and position('direct_online_payment_not_verified' in pg_get_functiondef('public.guard_direct_order_payment_before_acceptance()'::regprocedure))>0,
+ 'online payment must be captured before restaurant acceptance and Kitchen KOT handoff');
 select * from finish();
 rollback;
