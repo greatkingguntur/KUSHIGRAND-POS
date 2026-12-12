@@ -94,6 +94,35 @@ class OrderRepository {
     await db.delete('checkout_attempts', where: 'id = ?', whereArgs: ['active']);
   }
 
+
+  Future<void> saveKioskCheckoutAttempt(Map<String, Object?> payload) async {
+    final db = await _database.database;
+    final now = _now();
+    await db.insert('kiosk_checkout_attempts', {
+      'id': 'active',
+      'payload_json': jsonEncode(payload),
+      'created_at_utc_ms': now,
+      'updated_at_utc_ms': now,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<Map<String, Object?>?> getKioskCheckoutAttempt() async {
+    final db = await _database.database;
+    final rows = await db.query('kiosk_checkout_attempts',
+      where: 'id = ?', whereArgs: ['active'], limit: 1);
+    if (rows.isEmpty) return null;
+    final decoded = jsonDecode(rows.single['payload_json'] as String);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Saved kiosk checkout attempt is invalid.');
+    }
+    return Map<String, Object?>.from(decoded);
+  }
+
+  Future<void> completeKioskCheckoutAttempt() async {
+    final db = await _database.database;
+    await db.delete('kiosk_checkout_attempts', where: 'id = ?', whereArgs: ['active']);
+  }
+
   Future<CreatedOrder> createOrder({
     required AuthSession actor,
     required String idempotencyKey,
