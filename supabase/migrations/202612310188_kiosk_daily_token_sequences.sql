@@ -87,6 +87,7 @@ as $allocate$
 declare
   v_token bigint;
   v_business_day date;
+  v_existing_day date;
   v_reset_time time;
   v_business_now timestamp without time zone;
 begin
@@ -115,13 +116,13 @@ begin
     else v_business_now::date
   end;
 
-  select token_number, business_day into v_token, v_business_day
+  select token_number, business_day into v_token, v_existing_day
     from public.kiosk_order_tokens
    where restaurant_id = p_restaurant_id
      and outlet_id = trim(p_outlet_id)
      and order_id = p_order_id;
   if v_token is not null then
-    return jsonb_build_object('token', v_token, 'business_day', v_business_day::text);
+    return jsonb_build_object('token', v_token, 'business_day', v_existing_day::text);
   end if;
 
   insert into public.kiosk_order_token_sequences(
