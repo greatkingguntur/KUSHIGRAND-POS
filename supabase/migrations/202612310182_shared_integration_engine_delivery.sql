@@ -92,13 +92,46 @@ create policy integration_engine_breaker_admin_read on public.integration_engine
 create policy integration_engine_activity_admin_read on public.integration_engine_activity_logs for select to authenticated using ((tenant_kind='restaurant' and public.has_restaurant_role(tenant_id,array['owner','manager'])) or (tenant_kind='hotel' and public.has_hotel_admin_access(tenant_id)));
 create policy integration_engine_reconciliation_admin_read on public.integration_engine_reconciliation_runs for select to authenticated using ((tenant_kind='restaurant' and public.has_restaurant_role(tenant_id,array['owner','manager'])) or (tenant_kind='hotel' and public.has_hotel_admin_access(tenant_id)));
 
-create or replace function public.integration_engine_claim_inbox(p_limit integer default 50) returns setof public.integration_engine_inbox language plpgsql security definer set search_path='' as $$
-begin return query with picked as (select id from public.integration_engine_inbox where status in ('received','retry') and next_attempt_at<=now() order by next_attempt_at,received_at for update skip locked limit greatest(1,least(coalesce(p_limit,50),200))), claimed as (update public.integration_engine_inbox i set status='processing',attempts=i.attempts+1 from picked where i.id=picked.id returning i.*) update public.integration_engine_circuit_breakers set state='half_open',updated_at=now() where state='open' and next_probe_at<=now() and connection_ref in (select connection_ref from claimed); return query select * from claimed; end; $;
+create or replace function public.integration_engine_claim_inbox(p_limit integer default 50)
+returns setof public.integration_engine_inbox language plpgsql security definer set search_path=''
+as $$
+begin
+ return query
+ with picked as (
+  select id from public.integration_engine_inbox
+   where status in ('received','retry') and next_attempt_at<=now()
+   order by next_attempt_at,received_at for update skip locked
+   limit greatest(1,least(coalesce(p_limit,50),200))
+ ), claimed as (
+  update public.integration_engine_inbox i set status='processing',attempts=i.attempts+1
+   from picked where i.id=picked.id returning i.*
+ ) select * from claimed;
+end; $$;
 create or replace function public.integration_engine_finish_inbox(p_event_id uuid,p_success boolean,p_error text default null,p_ignore boolean default false) returns jsonb language plpgsql security definer set search_path='' as $$
 declare e public.integration_engine_inbox%rowtype;
 begin update public.integration_engine_inbox set status=case when p_success and p_ignore then 'ignored' when p_success then 'processed' when attempts>=8 then 'dead_letter' else 'retry' end, processed_at=case when p_success then now() else null end, dead_lettered_at=case when not p_success and attempts>=8 then now() else null end, last_error=case when p_success then null else left(coalesce(p_error,'Integration event failed'),1000) end, next_attempt_at=case when p_success then next_attempt_at else now()+make_interval(secs=>least(21600,30*(2^least(attempts,9))::integer)) end where id=p_event_id and status='processing' returning * into e; if not found then raise exception 'Integration inbox event is not processing' using errcode='55000'; end if; return jsonb_build_object('id',e.id,'status',e.status,'attempts',e.attempts,'next_attempt_at',e.next_attempt_at); end; $$;
-create or replace function public.integration_engine_claim_outbox(p_limit integer default 50) returns setof public.integration_engine_outbox language plpgsql security definer set search_path='' as $$
-begin return query with picked as (select o.id from public.integration_engine_outbox o left join public.integration_engine_circuit_breakers b on b.connection_ref=o.connection_ref join public.integration_engine_connections c on c.id=o.connection_ref where o.status in ('queued','retry') and o.next_attempt_at<=now() and c.connection_status='active' and (b.state is distinct from 'open' or b.next_probe_at<=now()) order by o.next_attempt_at,o.created_at for update of o skip locked limit greatest(1,least(coalesce(p_limit,50),200))), claimed as (update public.integration_engine_outbox o set status='processing',attempts=o.attempts+1 from picked where o.id=picked.id returning o.*) select * from claimed; end; $$;
+create or replace function public.integration_engine_claim_outbox(p_limit integer default 50)
+returns setof public.integration_engine_outbox language plpgsql security definer set search_path=''
+as $$
+begin
+ return query
+ with picked as (
+  select o.id from public.integration_engine_outbox o
+   left join public.integration_engine_circuit_breakers b on b.connection_ref=o.connection_ref
+   join public.integration_engine_connections c on c.id=o.connection_ref
+   where o.status in ('queued','retry') and o.next_attempt_at<=now()
+    and c.connection_status='active' and (b.state is distinct from 'open' or b.next_probe_at<=now())
+   order by o.next_attempt_at,o.created_at for update of o skip locked
+   limit greatest(1,least(coalesce(p_limit,50),200))
+ ), claimed as (
+  update public.integration_engine_outbox o set status='processing',attempts=o.attempts+1
+   from picked where o.id=picked.id returning o.*
+ ), probe as (
+  update public.integration_engine_circuit_breakers b set state='half_open',updated_at=now()
+   from claimed c where b.connection_ref=c.connection_ref and b.state='open' and b.next_probe_at<=now()
+   returning b.connection_ref
+ ) select * from claimed;
+end; $$;
 create or replace function public.integration_engine_finish_outbox(p_job_id uuid,p_success boolean,p_error text default null) returns jsonb language plpgsql security definer set search_path='' as $$
 declare o public.integration_engine_outbox%rowtype;
 begin
