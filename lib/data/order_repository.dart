@@ -105,6 +105,7 @@ class OrderRepository {
     String? notes,
     int discountPaise = 0,
     int serviceChargePaise = 0,
+    bool kioskOrder = false,
   }) async {
     final key = idempotencyKey.trim();
     if (key.isEmpty) throw ArgumentError('An idempotency key is required.');
@@ -255,7 +256,11 @@ class OrderRepository {
       final deviceId = await _localDeviceId(txn);
       final now = _now();
       final orderId = _id();
-      final orderNumber = 'KG-${DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toLocal().year.toString().padLeft(4, '0')}${DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toLocal().month.toString().padLeft(2, '0')}${DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toLocal().day.toString().padLeft(2, '0')}-${now.toString().substring(now.toString().length - 6)}';
+      final orderDate = DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toLocal();
+      final orderDateCode = '${orderDate.year.toString().padLeft(4, '0')}${orderDate.month.toString().padLeft(2, '0')}${orderDate.day.toString().padLeft(2, '0')}';
+      final orderNumber = kioskOrder
+          ? 'KG-$orderDateCode-${orderId.substring(0, 8).toUpperCase()}'
+          : 'KG-$orderDateCode-${now.toString().substring(now.toString().length - 6)}';
 
       final profileRows = await txn.query('restaurant_profile', where: "id = 'default'", limit: 1);
       final profile = profileRows.isEmpty ? <String, Object?>{} : profileRows.single;
