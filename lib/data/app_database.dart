@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 28;
+  static const int schemaVersion = 29;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -55,6 +55,7 @@ class AppDatabase {
     await _ensureMenuImageColumn(db);
     await _createKioskSchema(db);
     await _createKioskOrderingSchema(db);
+    await _createKioskOperationsSchema(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -218,6 +219,7 @@ class AppDatabase {
     }
     await _createKioskSchema(db);
     await _createKioskOrderingSchema(db);
+    await _createKioskOperationsSchema(db);
   }
 
 
@@ -285,6 +287,26 @@ class AppDatabase {
       updated_at_utc_ms INTEGER NOT NULL,
       PRIMARY KEY (outlet_id, business_day)
     )''');
+  }
+
+  /// Kiosk operational controls and an append-only local audit stream.
+  Future<void> _createKioskOperationsSchema(Database db) async {
+    final settings = await db.rawQuery('PRAGMA table_info(kiosk_settings)');
+    final names = settings.map((row) => row['name'] as String).toSet();
+    if (names.isNotEmpty && !names.contains('maintenance_mode')) {
+      await db.execute("ALTER TABLE kiosk_settings ADD COLUMN maintenance_mode INTEGER NOT NULL DEFAULT 0 CHECK (maintenance_mode IN (0, 1))");
+    }
+    await db.execute('''CREATE TABLE IF NOT EXISTS kiosk_operational_events (
+      id TEXT PRIMARY KEY,
+      event_type TEXT NOT NULL CHECK (event_type IN
+        ('session_started','session_cleared','session_abandoned','checkout_failed',
+         'checkout_completed','maintenance_enabled','maintenance_disabled','kiosk_enabled','kiosk_disabled')),
+      details_json TEXT NOT NULL DEFAULT '{}',
+      actor_user_id TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_kiosk_events_type_time ON kiosk_operational_events(event_type, created_at_utc_ms)');
   }
 
   Future<void> _createPaymentRefundSchema(Database db) async {
