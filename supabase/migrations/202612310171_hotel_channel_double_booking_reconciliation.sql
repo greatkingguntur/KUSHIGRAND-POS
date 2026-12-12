@@ -41,6 +41,9 @@ create index if not exists hotel_channel_availability_jobs_due_idx
  on public.hotel_channel_availability_jobs(status,next_attempt_at) where status in ('queued','retry');
 create index if not exists hotel_inventory_conflicts_open_idx
  on public.hotel_inventory_conflicts(hotel_id,status,stay_date desc);
+create unique index if not exists hotel_inventory_conflicts_open_unique_idx
+ on public.hotel_inventory_conflicts(hotel_id,room_type_id,stay_date,conflict_type)
+ where status in ('open','investigating');
 
 alter table public.hotel_channel_availability_jobs enable row level security;
 alter table public.hotel_inventory_conflicts enable row level security;
