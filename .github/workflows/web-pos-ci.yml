@@ -18,6 +18,16 @@ on:
       - "BalajiProduct/hotel-dashboard.html"
       - "BalajiProduct/hotel-guest-portal.html"
       - "BalajiProduct/hotel-guest-portal.js"
+      - "BalajiProduct/hotel-guest-checkin.html"
+      - "BalajiProduct/hotel-guest-checkin.js"
+      - "BalajiProduct/hotel-guest-checkin-review.html"
+      - "BalajiProduct/hotel-guest-checkin-review.js"
+      - "BalajiProduct/hotel-guest-documents.html"
+      - "supabase/migrations/202612310191_hotel_guest_portal_digital_checkin_room_service.sql"
+      - "supabase/migrations/202612310192_hotel_guest_portal_room_service_status.sql"
+      - "supabase/tests/hotel_guest_portal_pr2_checkin_room_service.test.sql"
+      - "supabase/functions/hotel-guest-checkin/**"
+      - "supabase/config.toml"
       - "BalajiProduct/hotel-guest-portal-settings.html"
       - "BalajiProduct/hotel-guest-portal-settings.js"
       - "supabase/migrations/202612310140_hotel_linen_replenishment_operations.sql"
@@ -51,6 +61,8 @@ jobs:
         run: |
           node --check BalajiProduct/hotel-guest-portal.js
           node --check BalajiProduct/hotel-guest-portal-settings.js
+          node --check BalajiProduct/hotel-guest-checkin.js
+          node --check BalajiProduct/hotel-guest-checkin-review.js
       - name: Test Web POS menu repositories
         run: node --test web/pos/tests/*.test.mjs
       - name: Install browser test dependency
