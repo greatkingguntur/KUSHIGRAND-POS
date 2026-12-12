@@ -1,0 +1,239 @@
+-- Kiosk terminal presence, outlet availability, and operational audit.
+begin;
+
+alter table public.kiosk_outlet_settings
+  add column if not exists is_enabled boolean not null default true;
+alter table public.kiosk_outlet_settings
+  add column if not exists maintenance_mode boolean not null default false;
+
+create table if not exists public.kiosk_terminal_registry (
+  restaurant_id uuid not null references public.restaurants(id) on delete cascade,
+  outlet_id text not null check (char_length(trim(outlet_id)) between 1 and 100),
+  terminal_id text not null check (char_length(trim(terminal_id)) between 1 and 160),
+  terminal_name text not null default 'Self-Service Kiosk',
+  is_enabled boolean not null default true,
+  maintenance_mode boolean not null default false,
+  last_seen_at timestamptz not null default now(),
+  last_order_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (restaurant_id, terminal_id)
+);
+create index if not exists kiosk_terminal_registry_outlet_seen_idx
+  on public.kiosk_terminal_registry(restaurant_id, outlet_id, last_seen_at desc);
+
+create table if not exists public.kiosk_operational_events (
+  id uuid primary key default gen_random_uuid(),
+  restaurant_id uuid not null references public.restaurants(id) on delete cascade,
+  outlet_id text not null,
+  terminal_id text not null,
+  event_type text not null check (event_type in
+    ('session_started','session_cleared','session_abandoned','checkout_failed',
+     'checkout_completed','maintenance_enabled','maintenance_disabled',
+     'kiosk_enabled','kiosk_disabled')),
+  order_id uuid,
+  details jsonb not null default '{}'::jsonb,
+  idempotency_key text not null,
+  actor_user_id uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  unique (restaurant_id, terminal_id, idempotency_key)
+);
+create index if not exists kiosk_operational_events_restaurant_time_idx
+  on public.kiosk_operational_events(restaurant_id, created_at desc);
+
+alter table public.kiosk_terminal_registry enable row level security;
+alter table public.kiosk_operational_events enable row level security;
+revoke all on public.kiosk_terminal_registry from public, anon, authenticated;
+revoke all on public.kiosk_operational_events from public, anon, authenticated;
+
+create or replace function public.set_kiosk_outlet_availability(
+  p_restaurant_id uuid,
+  p_outlet_id text,
+  p_is_enabled boolean,
+  p_maintenance_mode boolean
+) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $availability$
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if p_restaurant_id is null
+     or nullif(trim(coalesce(p_outlet_id, '')), '') is null
+     or char_length(p_outlet_id) > 100
+     or p_is_enabled is null
+     or p_maintenance_mode is null then
+    raise exception 'Invalid kiosk availability settings' using errcode = '22023';
+  end if;
+  if not public.has_restaurant_role(p_restaurant_id, array['owner','manager']) then
+    raise exception 'Owner or manager access required' using errcode = '42501';
+  end if;
+  insert into public.kiosk_outlet_settings(
+    restaurant_id, outlet_id, is_enabled, maintenance_mode, updated_by, updated_at
+  ) values (
+    p_restaurant_id, trim(p_outlet_id), p_is_enabled, p_maintenance_mode, auth.uid(), now()
+  )
+  on conflict (restaurant_id, outlet_id) do update
+    set is_enabled = excluded.is_enabled,
+        maintenance_mode = excluded.maintenance_mode,
+        updated_by = auth.uid(),
+        updated_at = now();
+  update public.kiosk_terminal_registry
+     set is_enabled = p_is_enabled,
+         maintenance_mode = p_maintenance_mode,
+         updated_at = now()
+   where restaurant_id = p_restaurant_id and outlet_id = trim(p_outlet_id);
+end;
+$availability$;
+
+create or replace function public.upsert_kiosk_terminal(
+  p_restaurant_id uuid,
+  p_outlet_id text,
+  p_terminal_id text,
+  p_terminal_name text,
+  p_is_enabled boolean,
+  p_maintenance_mode boolean
+) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $heartbeat$
+declare
+  v_enabled boolean;
+  v_maintenance boolean;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if p_restaurant_id is null
+     or nullif(trim(coalesce(p_outlet_id, '')), '') is null
+     or nullif(trim(coalesce(p_terminal_id, '')), '') is null
+     or char_length(p_outlet_id) > 100
+     or char_length(p_terminal_id) > 160
+     or p_is_enabled is null
+     or p_maintenance_mode is null then
+    raise exception 'Invalid kiosk terminal heartbeat' using errcode = '22023';
+  end if;
+  if not public.has_restaurant_role(p_restaurant_id, array['owner','manager']) then
+    raise exception 'Owner or manager access required' using errcode = '42501';
+  end if;
+  insert into public.kiosk_outlet_settings(restaurant_id, outlet_id)
+  values (p_restaurant_id, trim(p_outlet_id))
+  on conflict (restaurant_id, outlet_id) do nothing;
+  select is_enabled, maintenance_mode into v_enabled, v_maintenance
+    from public.kiosk_outlet_settings
+   where restaurant_id = p_restaurant_id and outlet_id = trim(p_outlet_id);
+  insert into public.kiosk_terminal_registry(
+    restaurant_id, outlet_id, terminal_id, terminal_name,
+    is_enabled, maintenance_mode, last_seen_at, updated_at
+  ) values (
+    p_restaurant_id, trim(p_outlet_id), trim(p_terminal_id),
+    coalesce(nullif(trim(p_terminal_name), ''), 'Self-Service Kiosk'),
+    p_is_enabled and v_enabled, p_maintenance_mode or v_maintenance,
+    now(), now()
+  )
+  on conflict (restaurant_id, terminal_id) do update
+    set outlet_id = excluded.outlet_id,
+        terminal_name = excluded.terminal_name,
+        is_enabled = excluded.is_enabled,
+        maintenance_mode = excluded.maintenance_mode,
+        last_seen_at = now(),
+        updated_at = now();
+end;
+$heartbeat$;
+
+create or replace function public.get_kiosk_terminal_status(p_restaurant_id uuid)
+returns table (
+  terminal_id text,
+  outlet_id text,
+  terminal_name text,
+  terminal_status text,
+  last_seen_at timestamptz,
+  last_order_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = ''
+as $status$
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if p_restaurant_id is null
+     or not public.has_restaurant_role(p_restaurant_id, array['owner','manager']) then
+    raise exception 'Owner or manager access required' using errcode = '42501';
+  end if;
+  return query
+  select k.terminal_id, k.outlet_id, k.terminal_name,
+    case
+      when not k.is_enabled then 'disabled'
+      when k.maintenance_mode then 'maintenance'
+      when k.last_seen_at < now() - interval '2 minutes' then 'offline'
+      else 'active'
+    end,
+    k.last_seen_at, k.last_order_at
+  from public.kiosk_terminal_registry k
+  where k.restaurant_id = p_restaurant_id
+  order by k.outlet_id, k.terminal_name;
+end;
+$status$;
+
+create or replace function public.record_kiosk_operational_event(
+  p_restaurant_id uuid,
+  p_outlet_id text,
+  p_terminal_id text,
+  p_event_type text,
+  p_idempotency_key text,
+  p_order_id uuid default null,
+  p_details jsonb default '{}'::jsonb
+) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $event$
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if p_restaurant_id is null
+     or nullif(trim(coalesce(p_outlet_id, '')), '') is null
+     or nullif(trim(coalesce(p_terminal_id, '')), '') is null
+     or nullif(trim(coalesce(p_idempotency_key, '')), '') is null
+     or p_event_type not in
+       ('session_started','session_cleared','session_abandoned','checkout_failed',
+        'checkout_completed','maintenance_enabled','maintenance_disabled',
+        'kiosk_enabled','kiosk_disabled')
+     or jsonb_typeof(coalesce(p_details, '{}'::jsonb)) <> 'object' then
+    raise exception 'Invalid kiosk operational event' using errcode = '22023';
+  end if;
+  if not public.has_restaurant_role(p_restaurant_id, array['owner','manager']) then
+    raise exception 'Owner or manager access required' using errcode = '42501';
+  end if;
+  insert into public.kiosk_operational_events(
+    restaurant_id, outlet_id, terminal_id, event_type,
+    idempotency_key, order_id, details, actor_user_id
+  ) values (
+    p_restaurant_id, trim(p_outlet_id), trim(p_terminal_id), p_event_type,
+    trim(p_idempotency_key), p_order_id, coalesce(p_details, '{}'::jsonb), auth.uid()
+  ) on conflict (restaurant_id, terminal_id, idempotency_key) do nothing;
+  if p_event_type = 'checkout_completed' then
+    update public.kiosk_terminal_registry
+       set last_order_at = now(), updated_at = now()
+     where restaurant_id = p_restaurant_id and terminal_id = trim(p_terminal_id);
+  end if;
+end;
+$event$;
+
+revoke all on function public.set_kiosk_outlet_availability(uuid,text,boolean,boolean) from public, anon;
+revoke all on function public.upsert_kiosk_terminal(uuid,text,text,text,boolean,boolean) from public, anon;
+revoke all on function public.get_kiosk_terminal_status(uuid) from public, anon;
+revoke all on function public.record_kiosk_operational_event(uuid,text,text,text,text,uuid,jsonb) from public, anon;
+grant execute on function public.set_kiosk_outlet_availability(uuid,text,boolean,boolean) to authenticated;
+grant execute on function public.upsert_kiosk_terminal(uuid,text,text,text,boolean,boolean) to authenticated;
+grant execute on function public.get_kiosk_terminal_status(uuid) to authenticated;
+grant execute on function public.record_kiosk_operational_event(uuid,text,text,text,text,uuid,jsonb) to authenticated;
+
+commit;
+notify pgrst, 'reload schema';
