@@ -85,7 +85,7 @@ begin
       'options',coalesce((select jsonb_agg(jsonb_build_object('id',o.id,'name',o.name,'price_delta_paise',o.price_delta_paise)
        order by o.sort_order,o.name) from public.menu_item_options o where o.restaurant_id=m.restaurant_id and o.option_group_id=g.id and o.is_active),'[]'::jsonb))
      order by g.sort_order,g.name) from public.menu_option_groups g where g.restaurant_id=m.restaurant_id and g.menu_item_id=m.id and g.is_active),'[]'::jsonb)
-  ) order by m.name) from public.menu_items m where m.restaurant_id=r.id and m.is_available), '[]'::jsonb),
+  ) order by m.name) from public.menu_items m where m.restaurant_id=r.id and m.is_available and (not m.inventory_enabled or m.stock_quantity_milli>0)), '[]'::jsonb),
   'zones',coalesce((select jsonb_agg(jsonb_build_object('id',z.id,'name',z.name,'postal_codes',z.postal_codes,
      'delivery_fee_paise',z.delivery_fee_paise,'minimum_order_paise',z.minimum_order_paise,
      'estimated_delivery_minutes',z.estimated_delivery_minutes) order by z.name)
@@ -134,6 +134,13 @@ begin
   v_qty:=(v_line->>'quantity')::numeric;
   select * into v_item from public.menu_items m where m.restaurant_id=p_restaurant_id and m.id=(v_line->>'menu_item_id')::uuid and m.is_available for share;
   if not found then raise exception 'menu_item_unavailable' using errcode='55000'; end if;
+  if v_item.inventory_enabled and v_item.stock_quantity_milli<round(v_qty*1000)::bigint then
+   raise exception 'menu_item_insufficient_stock' using errcode='55000'; end if;
+  if exists(select 1 from public.recipe_components rc join public.ingredients ing
+   on ing.restaurant_id=rc.restaurant_id and ing.id=rc.ingredient_id and ing.is_active
+   where rc.restaurant_id=p_restaurant_id and rc.menu_item_id=v_item.id
+    and ing.stock_quantity_milli<round(v_qty*rc.quantity_per_menu_unit_milli)::bigint) then
+   raise exception 'menu_ingredient_insufficient_stock' using errcode='55000'; end if;
   v_delta:=0;
   if jsonb_typeof(coalesce(v_line->'option_ids','[]'::jsonb))<>'array' or jsonb_array_length(coalesce(v_line->'option_ids','[]'::jsonb))>20 then
    raise exception 'invalid_direct_order_options' using errcode='22023'; end if;
