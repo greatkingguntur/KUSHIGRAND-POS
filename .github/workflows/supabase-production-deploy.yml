@@ -41,6 +41,11 @@ jobs:
       RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_SUBSCRIPTION_WEBHOOK_SECRET }}
       RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
       INTEGRATION_CREDENTIALS_ENCRYPTION_KEY: ${{ secrets.INTEGRATION_CREDENTIALS_ENCRYPTION_KEY }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      RESEND_FROM_EMAIL: ${{ vars.RESEND_FROM_EMAIL }}
+      TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+      TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
+      TWILIO_FROM_NUMBER: ${{ secrets.TWILIO_FROM_NUMBER }}
 
     steps:
       - name: Check out main
@@ -87,8 +92,15 @@ jobs:
           set -euo pipefail
           test -n "$INTEGRATION_CREDENTIALS_ENCRYPTION_KEY" || { echo "::error::Missing repository secret INTEGRATION_CREDENTIALS_ENCRYPTION_KEY (generate with openssl rand -base64 32)"; exit 1; }
           supabase secrets set "INTEGRATION_CREDENTIALS_ENCRYPTION_KEY=$INTEGRATION_CREDENTIALS_ENCRYPTION_KEY" --project-ref "$SUPABASE_PROJECT_REF" --yes
+          if [[ -n "$RESEND_API_KEY" && -n "$RESEND_FROM_EMAIL" ]]; then
+            supabase secrets set "RESEND_API_KEY=$RESEND_API_KEY" "RESEND_FROM_EMAIL=$RESEND_FROM_EMAIL" --project-ref "$SUPABASE_PROJECT_REF" --yes
+          fi
+          if [[ -n "$TWILIO_ACCOUNT_SID" && -n "$TWILIO_AUTH_TOKEN" && -n "$TWILIO_FROM_NUMBER" ]]; then
+            supabase secrets set "TWILIO_ACCOUNT_SID=$TWILIO_ACCOUNT_SID" "TWILIO_AUTH_TOKEN=$TWILIO_AUTH_TOKEN" "TWILIO_FROM_NUMBER=$TWILIO_FROM_NUMBER" --project-ref "$SUPABASE_PROJECT_REF" --yes
+          fi
           functions=(
             hotel-channel-manager
+            hotel-guest-credentials
             hospitality-room-management
             hospitality-guest-management
             hospitality-room-reservations
@@ -111,7 +123,7 @@ jobs:
           )
           for function in "${functions[@]}"; do
             echo "Deploying $function"
-            if [[ "$function" == "public-subscription-plans" || "$function" == "hotel-channel-manager" || "$function" == "hospitality-room-management" || "$function" == "hospitality-guest-management" || "$function" == "hospitality-room-reservations" || "$function" == "hospitality-hall-management" || "$function" == "hospitality-event-bookings" || "$function" == "hospitality-event-packages" || "$function" == "hospitality-kitchen-context" || "$function" == "hospitality-room-service" || "$function" == "hospitality-folio-transfer" ]]; then
+            if [[ "$function" == "public-subscription-plans" || "$function" == "hotel-guest-credentials" || "$function" == "hotel-channel-manager" || "$function" == "hospitality-room-management" || "$function" == "hospitality-guest-management" || "$function" == "hospitality-room-reservations" || "$function" == "hospitality-hall-management" || "$function" == "hospitality-event-bookings" || "$function" == "hospitality-event-packages" || "$function" == "hospitality-kitchen-context" || "$function" == "hospitality-room-service" || "$function" == "hospitality-folio-transfer" ]]; then
               # These functions handle CORS preflight before validating the caller JWT themselves.
               # The Hospitality handlers verify the bearer token and active owner/manager membership server-side.
               supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
