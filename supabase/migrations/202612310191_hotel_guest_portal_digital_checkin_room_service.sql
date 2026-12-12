@@ -1,6 +1,10 @@
 -- Hotel Guest Portal PR2: digital pre-arrival registration, staff approval and public room service.
 begin;
 
+-- Public guest orders are authenticated by the booking's private access code rather than a POS user.
+-- Keep the creator nullable for these orders; authenticated staff-created orders are unchanged.
+alter table public.restaurant_orders alter column created_by drop not null;
+
 create table if not exists public.hotel_guest_checkin_submissions (
   id uuid primary key default gen_random_uuid(),
   hotel_id uuid not null references public.hotel_properties(id) on delete cascade,
