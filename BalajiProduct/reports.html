@@ -18,4 +18,5 @@
 <section class="panel"><h2>Estimated item contribution</h2><p class="muted">Uses configured recipe ingredient costs. Items without recipe costs are shown with zero estimated ingredient cost; this is not a statutory profit statement.</p><div class="table-wrap" data-profit></div></section>
 <footer>Report values reflect paid order collections and current recipe-cost configuration. Access is scoped to your active restaurant membership.</footer></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script type="module" src="reports.js"></script>
-<script>document.querySelector("[data-signout]")?.addEventListener("click",async()=>{const c=window.funtastikReportsClient;if(c)await c.auth.signOut();location.href="login.html";});</script></body></html>
+<script>document.querySelector("[data-signout]")?.addEventListener("click",async()=>{const c=window.funtastikReportsClient;if(c)await c.auth.signOut();location.href="login.html";});</script><script src="workspace-header-nav.js?v=20261212-medium-header-nav" defer></script>
+</body></html>
