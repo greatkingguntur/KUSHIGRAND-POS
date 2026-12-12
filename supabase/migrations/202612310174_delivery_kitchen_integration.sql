@@ -213,7 +213,7 @@ revoke all on function public.sync_delivery_status_from_pos_order() from public,
 -- Keep the normalized KOT item projection synchronized with the kitchen
 -- application's canonical restaurant_order_items status updates.
 create or replace function public.sync_delivery_kot_item_status()
-returns trigger language plpgsql security definer set search_path='' as $
+returns trigger language plpgsql security definer set search_path='' as $$
 begin
  update public.kitchen_ticket_items kti set
   status=case new.status when 'pending' then 'queued' when 'preparing' then 'preparing'
@@ -222,7 +222,7 @@ begin
  where kti.restaurant_id=new.restaurant_id and kti.order_item_id=new.id
   and new.status in ('pending','preparing','ready','cancelled');
  return new;
-end $;
+end $$;
 drop trigger if exists delivery_kot_item_status_sync on public.restaurant_order_items;
 create trigger delivery_kot_item_status_sync after update of status on public.restaurant_order_items
  for each row execute function public.sync_delivery_kot_item_status();
