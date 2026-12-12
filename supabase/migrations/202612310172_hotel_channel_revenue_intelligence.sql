@@ -85,17 +85,19 @@ begin
     group by d.stay_date,c.rooms
   ), channels as (
     select coalesce(nullif(source,''),'unknown') channel,count(*) reservations,
-      round(coalesce(sum(total_amount),0),2) booked_revenue
-    from res where status not in ('cancelled','no_show')
-    group by coalesce(nullif(source,''),'unknown')
+      count(*) filter(where status='cancelled') cancelled,
+      count(*) filter(where status='no_show') no_shows,
+      round(coalesce(sum(total_amount) filter(where status not in ('cancelled','no_show')),0),2) booked_revenue,
+      coalesce(sum(overlap_nights*rooms_count) filter(where status not in ('cancelled','no_show')),0) room_nights
+    from res group by coalesce(nullif(source,''),'unknown')
   ), folio as (
     select coalesce((select sum(p.amount_paise)::numeric/100
       from public.hotel_guest_folio_payments p join public.hotel_guest_folios f on f.id=p.folio_id
-      where f.hotel_id=p_hotel_id and exists(select 1 from public.hotel_reservations r
+      where f.hotel_id=p_hotel_id and p.received_at::date between p_from_date and p_to_date and exists(select 1 from public.hotel_reservations r
        where r.id=f.reservation_id and r.hotel_id=p_hotel_id and r.check_in_date<=p_to_date and r.check_out_date>=p_from_date)),0) collected,
       coalesce((select sum(ch.amount_paise)::numeric/100
       from public.hotel_guest_folio_charges ch join public.hotel_guest_folios f on f.id=ch.folio_id
-      where f.hotel_id=p_hotel_id and exists(select 1 from public.hotel_reservations r
+      where f.hotel_id=p_hotel_id and ch.created_at::date between p_from_date and p_to_date and exists(select 1 from public.hotel_reservations r
        where r.id=f.reservation_id and r.hotel_id=p_hotel_id and r.check_in_date<=p_to_date and r.check_out_date>=p_from_date)),0) charges
   )
   select jsonb_build_object(
