@@ -383,7 +383,7 @@ begin
      and p.order_id = p_order_id
      and p.status in ('paid','partially_refunded');
   v_payment_status := case
-    when v_paid_paise >= v_order.total_paise then 'paid'
+    when v_order.total_paise > 0 and v_paid_paise >= v_order.total_paise then 'paid'
     when v_paid_paise > 0 then 'partial'
     else 'unpaid'
   end;
