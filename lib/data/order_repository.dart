@@ -806,7 +806,7 @@ class OrderRepository {
           o.created_at_utc_ms, t.name AS table_name,
           CASE
             WHEN o.status = 'cancelled' THEN 'cancelled'
-            WHEN o.status IN ('completed','served') THEN 'completed'
+            WHEN o.status = 'completed' THEN 'completed'
             WHEN EXISTS (SELECT 1 FROM kot_tickets k WHERE k.order_id = o.id AND k.status = 'preparing') THEN 'preparing'
             WHEN EXISTS (SELECT 1 FROM kot_tickets k WHERE k.order_id = o.id)
               AND NOT EXISTS (SELECT 1 FROM kot_tickets k WHERE k.order_id = o.id AND k.status IN ('queued','preparing'))
