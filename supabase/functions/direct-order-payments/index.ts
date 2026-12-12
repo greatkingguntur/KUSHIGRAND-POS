@@ -128,18 +128,34 @@ Deno.serve(async (req) => {
 
 async function verifyAndRecord(db: ReturnType<typeof createClient>, paymentId: string, orderId: string, keyId: string, keySecret: string) {
   const auth = btoa(keyId + ":" + keySecret);
-  const response = await fetch("https://api.razorpay.com/v1/payments/" + encodeURIComponent(paymentId), {
-    headers: { Authorization: "Basic " + auth },
-  });
-  const payment = await response.json();
-  if (!response.ok || payment.order_id !== orderId || payment.status !== "captured" || payment.currency !== "INR") {
-    throw new Error("payment_not_captured");
-  }
   const { data: attempt, error: attemptError } = await db.from("direct_order_payment_attempts")
     .select("restaurant_id,delivery_order_id,amount_paise,payment_status")
     .eq("provider_order_id", orderId).maybeSingle();
   if (attemptError || !attempt) throw new Error("payment_attempt_not_found");
-  if (Number(payment.amount) !== Number(attempt.amount_paise)) throw new Error("payment_amount_mismatch");
+
+  const response = await fetch("https://api.razorpay.com/v1/payments/" + encodeURIComponent(paymentId), {
+    headers: { Authorization: "Basic " + auth },
+  });
+  let payment = await response.json();
+  if (!response.ok || payment.order_id !== orderId || payment.currency !== "INR"
+    || Number(payment.amount) !== Number(attempt.amount_paise)) {
+    throw new Error("payment_details_mismatch");
+  }
+  // Some Razorpay accounts return an authorized payment before capture. Capture
+  // it server-side and only then unlock the restaurant acceptance/KOT workflow.
+  if (payment.status === "authorized") {
+    const captureResponse = await fetch("https://api.razorpay.com/v1/payments/" + encodeURIComponent(paymentId) + "/capture", {
+      method: "POST",
+      headers: { Authorization: "Basic " + auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ amount: Number(attempt.amount_paise), currency: "INR" }),
+    });
+    payment = await captureResponse.json();
+    if (!captureResponse.ok) throw new Error("payment_capture_failed");
+  }
+  if (payment.order_id !== orderId || payment.status !== "captured" || payment.currency !== "INR"
+    || Number(payment.amount) !== Number(attempt.amount_paise)) {
+    throw new Error("payment_not_captured");
+  }
   if (attempt.payment_status === "captured") return { verified: true, already_recorded: true };
   const { error: ledgerError } = await db.rpc("record_delivery_payment", {
     p_restaurant_id: attempt.restaurant_id, p_delivery_order_id: attempt.delivery_order_id,
