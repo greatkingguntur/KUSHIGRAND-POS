@@ -315,6 +315,22 @@ create trigger direct_order_inventory_delivery_consumption
  execute function public.consume_direct_order_inventory_on_delivery();
 revoke all on function public.consume_direct_order_inventory_on_delivery() from public,anon,authenticated;
 
+-- Never allow an unpaid Razorpay order to enter the restaurant acceptance/KOT lifecycle.
+create or replace function public.guard_direct_order_payment_before_acceptance()
+returns trigger language plpgsql security definer set search_path='' as $
+begin
+ if new.source='direct' and new.payment_method='razorpay'
+  and new.status in ('confirmed','preparing','ready','assigned','picked_up','delivered')
+  and new.payment_status<>'captured' then
+  raise exception 'direct_online_payment_not_verified' using errcode='55000';
+ end if;
+ return new;
+end $;
+drop trigger if exists direct_order_verified_payment_gate on public.delivery_orders;
+create trigger direct_order_verified_payment_gate before update of status on public.delivery_orders
+ for each row execute function public.guard_direct_order_payment_before_acceptance();
+revoke all on function public.guard_direct_order_payment_before_acceptance() from public,anon,authenticated;
+
 -- Customer cancellation is token-authorized and limited to orders not yet in preparation.
 create or replace function public.cancel_direct_order_by_token(p_tracking_token text,p_reason text default 'Customer requested cancellation')
 returns jsonb language plpgsql security definer set search_path='' as $
