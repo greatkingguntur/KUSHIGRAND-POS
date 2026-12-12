@@ -321,6 +321,9 @@ begin
     from public.kiosk_order_tokens
    where restaurant_id = p_restaurant_id and order_id = p_order_id
    limit 1;
+  if v_token is null then
+    raise exception 'Kiosk order not found' using errcode = 'P0002';
+  end if;
   select t.name into v_table_name
     from public.dining_tables t
    where t.restaurant_id = p_restaurant_id and t.id = v_order.table_id
