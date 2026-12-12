@@ -15,7 +15,7 @@
  const load=async()=>{
   if(!client)throw new Error('Supabase browser configuration is missing.');
   const {data:{session}}=await client.auth.getSession();if(!session){notice('Please sign in to Hotel POS first, then reopen Guest Portal Settings.',true);return;}
-  const {data,error}=await client.from('hotel_properties').select('id,display_name,public_booking_slug,public_booking_enabled,public_gallery_urls,settings').order('display_name');
+  const {data,error}=await client.from('hotel_properties').select('id,display_name,public_booking_slug,public_booking_enabled,public_gallery_urls,settings,logo_path').order('display_name');
   if(error)throw error;properties=data||[];
   if(!properties.length){notice('No hotel properties are available for this account.',true);return;}
   $('property').innerHTML=properties.map(p=>'<option value="'+p.id+'">'+p.display_name.replace(/[&<>"']/g,'')+'</option>').join('');
@@ -23,7 +23,7 @@
  };
  const render=async()=>{
   const p=selected();if(!p)return;
-  $('slug').value=p.public_booking_slug||'';$('enabled').checked=!!p.public_booking_enabled;
+  $('slug').value=p.public_booking_slug||'';$('enabled').checked=!!p.public_booking_enabled;$('logoUrl').value=p.logo_path||'';
   $('gallery').value=(p.public_gallery_urls||[]).join('\n');$('cancelHours').value=Number(p.settings?.guest_portal?.free_cancellation_hours??24);link();await loadRooms();
  };
  $('property').addEventListener('change',()=>render().catch(e=>notice(e.message,true)));
@@ -31,8 +31,9 @@
   try{const p=selected();if(!p)return;const slug=$('slug').value.trim().toLowerCase();
    if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))throw new Error('Use a URL-friendly slug with lowercase letters, numbers and hyphens.');
    const gallery=validUrls($('gallery').value);
-   const hours=Number($('cancelHours').value);if(!Number.isInteger(hours)||hours<0||hours>720)throw new Error('Cancellation cutoff must be between 0 and 720 hours.');const settings={...(p.settings||{}),guest_portal:{...(p.settings?.guest_portal||{}),free_cancellation_hours:hours}};const {error}=await client.from('hotel_properties').update({public_booking_slug:slug,public_booking_enabled:$('enabled').checked,public_gallery_urls:gallery,settings}).eq('id',p.id);
-   if(error)throw error;p.public_booking_slug=slug;p.public_booking_enabled=$('enabled').checked;p.public_gallery_urls=gallery;p.settings=settings;link();
+   const logoUrl=$('logoUrl').value.trim();if(logoUrl&&new URL(logoUrl).protocol!=='https:')throw new Error('Hotel logo must use an HTTPS URL.');
+   const hours=Number($('cancelHours').value);if(!Number.isInteger(hours)||hours<0||hours>720)throw new Error('Cancellation cutoff must be between 0 and 720 hours.');const settings={...(p.settings||{}),guest_portal:{...(p.settings?.guest_portal||{}),free_cancellation_hours:hours}};const {error}=await client.from('hotel_properties').update({public_booking_slug:slug,public_booking_enabled:$('enabled').checked,public_gallery_urls:gallery,logo_path:logoUrl||null,settings}).eq('id',p.id);
+   if(error)throw error;p.public_booking_slug=slug;p.public_booking_enabled=$('enabled').checked;p.public_gallery_urls=gallery;p.logo_path=logoUrl||null;p.settings=settings;link();
    notice('Guest Portal property settings saved. Share the link shown beside the button.');
   }catch(e){notice(e.message,true);}
  });
