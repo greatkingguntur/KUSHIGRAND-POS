@@ -16,6 +16,6 @@ select ok((select relrowsecurity from pg_class where oid='public.integration_web
 select ok((select relrowsecurity from pg_class where oid='public.integration_sync_jobs'::regclass),'sync jobs enforce RLS');
 select ok((select relrowsecurity from pg_class where oid='public.hotel_channel_notifications'::regclass),'notification outbox enforces RLS');
 select ok(exists(select 1 from pg_proc where oid='public.hotel_process_channel_reservation_event(uuid,text,text,jsonb,uuid)'::regprocedure),'transactional reservation event processor exists');
-select has_index('public','integration_webhook_events','integration_webhook_events_provider_provider_event_id_key','provider event identifiers are unique for duplicate webhook protection');
+select has_index('public','integration_webhook_events','integration_webhook_events_connection_id_provider_event_id_key','provider event identifiers are unique for duplicate webhook protection');
 select * from finish();
 rollback;
