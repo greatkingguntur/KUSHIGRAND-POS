@@ -23,7 +23,7 @@
  };
  const render=async()=>{
   const p=selected();if(!p)return;
-  $('slug').value=p.public_booking_slug||'';$('enabled').checked=!!p.public_booking_enabled;$('logoUrl').value=p.logo_path||'';
+  $('slug').value=p.public_booking_slug||'';$('enabled').checked=!!p.public_booking_enabled;$('logoUrl').value=typeof p.logo_path==='string'&&/^https:\/\//i.test(p.logo_path)?p.logo_path:'';
   $('gallery').value=(p.public_gallery_urls||[]).join('\n');$('cancelHours').value=Number(p.settings?.guest_portal?.free_cancellation_hours??24);link();await loadRooms();
  };
  $('property').addEventListener('change',()=>render().catch(e=>notice(e.message,true)));
@@ -32,8 +32,8 @@
    if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))throw new Error('Use a URL-friendly slug with lowercase letters, numbers and hyphens.');
    const gallery=validUrls($('gallery').value);
    const logoUrl=$('logoUrl').value.trim();if(logoUrl&&new URL(logoUrl).protocol!=='https:')throw new Error('Hotel logo must use an HTTPS URL.');
-   const hours=Number($('cancelHours').value);if(!Number.isInteger(hours)||hours<0||hours>720)throw new Error('Cancellation cutoff must be between 0 and 720 hours.');const settings={...(p.settings||{}),guest_portal:{...(p.settings?.guest_portal||{}),free_cancellation_hours:hours}};const {error}=await client.from('hotel_properties').update({public_booking_slug:slug,public_booking_enabled:$('enabled').checked,public_gallery_urls:gallery,logo_path:logoUrl||null,settings}).eq('id',p.id);
-   if(error)throw error;p.public_booking_slug=slug;p.public_booking_enabled=$('enabled').checked;p.public_gallery_urls=gallery;p.logo_path=logoUrl||null;p.settings=settings;link();
+   const hours=Number($('cancelHours').value);if(!Number.isInteger(hours)||hours<0||hours>720)throw new Error('Cancellation cutoff must be between 0 and 720 hours.');const settings={...(p.settings||{}),guest_portal:{...(p.settings?.guest_portal||{}),free_cancellation_hours:hours}};const {error}=await client.from('hotel_properties').update({public_booking_slug:slug,public_booking_enabled:$('enabled').checked,public_gallery_urls:gallery,logo_path:logoUrl||p.logo_path||null,settings}).eq('id',p.id);
+   if(error)throw error;p.public_booking_slug=slug;p.public_booking_enabled=$('enabled').checked;p.public_gallery_urls=gallery;p.logo_path=logoUrl||p.logo_path||null;p.settings=settings;link();
    notice('Guest Portal property settings saved. Share the link shown beside the button.');
   }catch(e){notice(e.message,true);}
  });
