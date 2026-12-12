@@ -629,7 +629,14 @@ class _KioskPageState extends State<KioskPage> {
           var currentStatus = status?['status'] as String? ?? 'received';
           var currentPayment = status?['payment_status'] as String? ?? 'unpaid';
           Timer? statusRefreshTimer;
+          Timer? statusDismissTimer;
           return StatefulBuilder(builder: (dialogContext, refreshStatus) {
+            statusDismissTimer ??= Timer(const Duration(minutes: 3), () {
+              if (dialogContext.mounted) {
+                statusRefreshTimer?.cancel();
+                Navigator.of(dialogContext).pop();
+              }
+            });
             statusRefreshTimer ??= Timer.periodic(const Duration(seconds: 5), (_) async {
               if (!dialogContext.mounted) {
                 statusRefreshTimer?.cancel();
@@ -683,7 +690,7 @@ class _KioskPageState extends State<KioskPage> {
                 if (dialogContext.mounted) ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('Receipt printing is unavailable: $error')));
               }
             }, child: const Text('Print receipt')),
-            FilledButton(onPressed: () { statusRefreshTimer?.cancel(); Navigator.pop(dialogContext); }, child: const Text('Done')),
+            FilledButton(onPressed: () { statusRefreshTimer?.cancel(); statusDismissTimer?.cancel(); Navigator.pop(dialogContext); }, child: const Text('Done')),
           ],
         );
           });
