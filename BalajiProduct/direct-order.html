@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Order directly from your favourite restaurant with Funtastik Direct.">
+<meta name="theme-color" content="#ffffff"><title>Order Online | Funtastik Direct</title>
+<style>
+:root{color-scheme:light;--bg:#f7f8fa;--panel:#fff;--text:#172033;--muted:#687386;--line:#e2e6ec;--accent:#ed9f24}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}.wrap{max-width:1120px;width:calc(100% - 28px);margin:auto}
+header{position:sticky;top:0;background:#ffffffed;border-bottom:1px solid var(--line);z-index:4;padding:14px 0}.brand{font-size:1.1rem;font-weight:850}.muted{color:var(--muted)}h1{margin:18px 0 4px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+.categories{display:flex;gap:8px;overflow:auto;padding:12px 0}.categories button{border:1px solid var(--line);background:white;border-radius:99px;padding:8px 13px;white-space:nowrap;color:var(--text)}.categories button[aria-pressed=true]{background:#172033;color:white}
+.menu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.item,.cart,.checkout{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:14px}.item h3{margin:0 0 4px}.price{font-weight:800}.item select,.item input,.checkout input,.checkout select,.checkout textarea{width:100%;padding:10px;margin:6px 0;background:white;color:var(--text);border:1px solid var(--line);border-radius:8px;font:inherit}.item button,.primary{border:0;border-radius:9px;background:var(--accent);color:#172033;font-weight:800;padding:10px 13px;cursor:pointer}.item button{width:100%;margin-top:8px}.cart{position:sticky;top:82px}.cart-line{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.cart-line button{border:0;background:none;color:#a23b3b}.checkout{margin-top:12px}.checkout label{display:block;font-weight:650;margin-top:8px}.primary{width:100%;padding:13px;margin-top:10px}.primary:disabled{opacity:.5}.error{color:#b42318}.success{color:#147d42}.item img{width:100%;height:125px;object-fit:cover;border-radius:9px}.pill{font-size:.78rem;color:var(--muted)}[hidden]{display:none!important}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.cart{position:static}}
+</style><link rel="stylesheet" href="brand.css?v=20261211-pastel-global"></head>
+<body><header><div class="wrap"><div class="brand">🍴 Funtastik Direct</div><div class="muted" data-restaurant>Loading restaurant menu…</div></div></header>
+<main class="wrap"><section data-load-error class="error" role="alert"></section><nav class="categories" data-categories aria-label="Menu categories"></nav>
+<div class="layout"><section><div class="menu-grid" data-menu><p class="muted">Loading menu…</p></div></section>
+<aside><section class="cart"><h2>Your cart</h2><div data-cart><p class="muted">Your cart is empty.</p></div><p>Subtotal <strong data-subtotal>₹0.00</strong></p><p>Delivery fee <strong data-fee>Calculated at checkout</strong></p><p>Total <strong data-total>₹0.00</strong></p></section>
+<form class="checkout" data-checkout><h2>Delivery details</h2>
+<label>Name<input name="customer_name" maxlength="160" required autocomplete="name"></label>
+<label>Phone<input name="customer_phone" maxlength="40" required autocomplete="tel"></label>
+<label>Email (optional)<input name="customer_email" type="email" maxlength="254" autocomplete="email"></label>
+<label>Address<textarea name="address" rows="2" required maxlength="500"></textarea></label>
+<label>PIN code<input name="postal_code" inputmode="numeric" maxlength="10" required autocomplete="postal-code"></label>
+<label>Delivery zone<select name="zone_id" required><option value="">Select delivery zone</option></select></label>
+<label>Instructions (optional)<textarea name="instructions" rows="2" maxlength="500"></textarea></label>
+<label>Payment method<select name="payment_method"><option value="cod">Cash on delivery</option><option value="razorpay">Pay online (Razorpay)</option></select></label>
+<button class="primary" type="submit" data-place-order disabled>Place order</button><p data-message role="status" aria-live="polite"></p></form>
+</aside></div></main>
+<script src="supabase-config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="https://checkout.razorpay.com/v1/checkout.js" defer></script><script src="direct-ordering.js" defer></script>
+</body></html>
