@@ -15,6 +15,10 @@ create table if not exists public.kiosk_terminal_registry (
   maintenance_mode boolean not null default false,
   last_seen_at timestamptz not null default now(),
   last_order_at timestamptz,
+  orders_total bigint not null default 0 check (orders_total >= 0),
+  sales_total_paise bigint not null default 0 check (sales_total_paise >= 0),
+  failed_checkouts_total bigint not null default 0 check (failed_checkouts_total >= 0),
+  abandoned_sessions_total bigint not null default 0 check (abandoned_sessions_total >= 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (restaurant_id, terminal_id)
@@ -183,7 +187,11 @@ returns table (
   terminal_name text,
   terminal_status text,
   last_seen_at timestamptz,
-  last_order_at timestamptz
+  last_order_at timestamptz,
+  orders_total bigint,
+  sales_total_paise bigint,
+  failed_checkouts_total bigint,
+  abandoned_sessions_total bigint
 )
 language plpgsql
 security definer
@@ -205,7 +213,8 @@ begin
       when k.last_seen_at < now() - interval '2 minutes' then 'offline'
       else 'active'
     end,
-    k.last_seen_at, k.last_order_at
+    k.last_seen_at, k.last_order_at, k.orders_total, k.sales_total_paise,
+    k.failed_checkouts_total, k.abandoned_sessions_total
   from public.kiosk_terminal_registry k
   where k.restaurant_id = p_restaurant_id
   order by k.outlet_id, k.terminal_name;
@@ -415,9 +424,22 @@ begin
     p_restaurant_id, trim(p_outlet_id), trim(p_terminal_id), p_event_type,
     trim(p_idempotency_key), p_order_id, coalesce(p_details, '{}'::jsonb), auth.uid()
   ) on conflict (restaurant_id, terminal_id, idempotency_key) do nothing;
-  if p_event_type = 'checkout_completed' then
+  get diagnostics v_inserted = row_count;
+  if v_inserted = 1 and p_event_type = 'checkout_completed' then
+    if p_order_id is not null then
+      select coalesce(o.total_paise, 0) into v_sales_paise
+        from public.restaurant_orders o
+       where o.restaurant_id = p_restaurant_id and o.id = p_order_id;
+    end if;
+  end if;
+  if v_inserted = 1 then
     update public.kiosk_terminal_registry
-       set last_order_at = now(), updated_at = now()
+       set last_order_at = case when p_event_type = 'checkout_completed' then now() else last_order_at end,
+           orders_total = orders_total + case when p_event_type = 'checkout_completed' then 1 else 0 end,
+           sales_total_paise = sales_total_paise + v_sales_paise,
+           failed_checkouts_total = failed_checkouts_total + case when p_event_type = 'checkout_failed' then 1 else 0 end,
+           abandoned_sessions_total = abandoned_sessions_total + case when p_event_type = 'session_abandoned' then 1 else 0 end,
+           updated_at = now()
      where restaurant_id = p_restaurant_id and terminal_id = trim(p_terminal_id);
   end if;
 end;
