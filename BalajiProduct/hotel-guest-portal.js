@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const slug = (params.get('property') || '').trim();
-  let property = null, rooms = [], selectedRoom = null, searchArgs = null;
+  let property = null, rooms = [], allRooms = [], selectedRoom = null, searchArgs = null;
   const today = new Date();
   const iso = d => { const x = new Date(d); return new Date(x.getTime()-x.getTimezoneOffset()*60000).toISOString().slice(0,10); };
   const addDays = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
@@ -57,13 +57,14 @@
       const checkIn=$('checkIn').value,checkOut=$('checkOut').value,guests=Number($('guests').value);
       if(!checkIn||!checkOut||checkOut<=checkIn) throw new Error('Choose a valid check-in and check-out date.');
       notice('Checking live availability…');
-      const data=await rpc('hotel_guest_portal_catalogue',{p_slug:slug,p_check_in:checkIn,p_check_out:checkOut,p_guests:guests,p_room_type_id:$('roomType').value||null});
+      const data=await rpc('hotel_guest_portal_catalogue',{p_slug:slug,p_check_in:checkIn,p_check_out:checkOut,p_guests:guests,p_room_type_id:null});
       showProperty(data.property||{});
-      rooms=Array.isArray(data.rooms)?data.rooms:[];
+      allRooms=Array.isArray(data.rooms)?data.rooms:[];
       searchArgs={checkIn,checkOut,guests};
       const current=$('roomType').value;
-      $('roomType').innerHTML='<option value="">All room types</option>'+rooms.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>').join('');
+      $('roomType').innerHTML='<option value="">All room types</option>'+allRooms.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>').join('');
       $('roomType').value=current;
+      rooms=current?allRooms.filter(r=>r.id===current):allRooms;
       renderRooms(); notice('Availability updated directly from Hotel POS. Final availability is rechecked when you confirm a booking.','success');
     }catch(e){rooms=[];renderRooms();notice(e.message||'Could not load availability.','error');}
   };
