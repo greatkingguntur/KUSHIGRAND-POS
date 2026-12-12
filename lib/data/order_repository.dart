@@ -94,6 +94,35 @@ class OrderRepository {
     await db.delete('checkout_attempts', where: 'id = ?', whereArgs: ['active']);
   }
 
+
+  Future<void> saveKioskCheckoutAttempt(Map<String, Object?> payload) async {
+    final db = await _database.database;
+    final now = _now();
+    await db.insert('kiosk_checkout_attempts', {
+      'id': 'active',
+      'payload_json': jsonEncode(payload),
+      'created_at_utc_ms': now,
+      'updated_at_utc_ms': now,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<Map<String, Object?>?> getKioskCheckoutAttempt() async {
+    final db = await _database.database;
+    final rows = await db.query('kiosk_checkout_attempts',
+      where: 'id = ?', whereArgs: ['active'], limit: 1);
+    if (rows.isEmpty) return null;
+    final decoded = jsonDecode(rows.single['payload_json'] as String);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Saved kiosk checkout attempt is invalid.');
+    }
+    return Map<String, Object?>.from(decoded);
+  }
+
+  Future<void> completeKioskCheckoutAttempt() async {
+    final db = await _database.database;
+    await db.delete('kiosk_checkout_attempts', where: 'id = ?', whereArgs: ['active']);
+  }
+
   Future<CreatedOrder> createOrder({
     required AuthSession actor,
     required String idempotencyKey,
@@ -105,6 +134,7 @@ class OrderRepository {
     String? notes,
     int discountPaise = 0,
     int serviceChargePaise = 0,
+    bool kioskOrder = false,
   }) async {
     final key = idempotencyKey.trim();
     if (key.isEmpty) throw ArgumentError('An idempotency key is required.');
@@ -255,7 +285,11 @@ class OrderRepository {
       final deviceId = await _localDeviceId(txn);
       final now = _now();
       final orderId = _id();
-      final orderNumber = 'KG-${DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toLocal().year.toString().padLeft(4, '0')}${DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toLocal().month.toString().padLeft(2, '0')}${DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toLocal().day.toString().padLeft(2, '0')}-${now.toString().substring(now.toString().length - 6)}';
+      final orderDate = DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toLocal();
+      final orderDateCode = '${orderDate.year.toString().padLeft(4, '0')}${orderDate.month.toString().padLeft(2, '0')}${orderDate.day.toString().padLeft(2, '0')}';
+      final orderNumber = kioskOrder
+          ? 'KG-$orderDateCode-${orderId.toUpperCase()}'
+          : 'KG-$orderDateCode-${now.toString().substring(now.toString().length - 6)}';
 
       final profileRows = await txn.query('restaurant_profile', where: "id = 'default'", limit: 1);
       final profile = profileRows.isEmpty ? <String, Object?>{} : profileRows.single;
@@ -447,6 +481,7 @@ class OrderRepository {
       final total = taxableAfterDiscount + (taxMode == 'exclusive' ? adjustedTax : 0) + serviceChargePaise;
       await txn.insert('orders', {
         'id': orderId, 'order_number': orderNumber, 'order_type': orderType,
+        'source_channel': kioskOrder ? 'kiosk' : 'pos',
         'table_id': tableId, 'customer_name': customerName?.trim(), 'customer_phone': customerPhone?.trim(),
         'status': 'placed', 'payment_status': 'unpaid', 'subtotal_paise': subtotal,
         'discount_paise': discountPaise, 'service_charge_paise': serviceChargePaise,
@@ -608,6 +643,104 @@ class OrderRepository {
         'created_at_utc_ms': now,
       });
       return CreatedOrder(id: orderId, orderNumber: orderNumber, totalPaise: total, reused: false);
+    });
+  }
+
+
+  /// Allocates an outlet-scoped sequential customer token exactly once.
+  /// Retrying with the same order returns its original token.
+  Future<int> assignKioskToken({
+    required AuthSession actor,
+    required String orderId,
+    required String outletId,
+    required String paymentPreference,
+    int? authoritativeToken,
+    String? businessDayOverride,
+  }) async {
+    final cleanOutlet = outletId.trim().isEmpty ? 'default' : outletId.trim();
+    if (!['pay_at_counter', 'cash_at_counter'].contains(paymentPreference)) {
+      throw ArgumentError('Unsupported kiosk payment preference.');
+    }
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireActiveActor(txn, actor);
+      final orders = await txn.query('orders', where: 'id = ?', whereArgs: [orderId], limit: 1);
+      if (orders.isEmpty) throw StateError('Kiosk order not found.');
+      final order = orders.single;
+      final existingToken = order['kiosk_token'] as int?;
+      if (existingToken != null) return existingToken;
+
+      final localNow = DateTime.now();
+      final businessDay = businessDayOverride ??
+          '${localNow.year.toString().padLeft(4, '0')}-${localNow.month.toString().padLeft(2, '0')}-${localNow.day.toString().padLeft(2, '0')}';
+      final now = _now();
+      late final int token;
+      if (authoritativeToken != null) {
+        if (authoritativeToken <= 0) throw ArgumentError('Invalid server-issued kiosk token.');
+        token = authoritativeToken;
+        await txn.insert('kiosk_token_sequences', {
+          'outlet_id': cleanOutlet, 'business_day': businessDay,
+          'last_token': token, 'updated_at_utc_ms': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        await txn.rawUpdate('''UPDATE kiosk_token_sequences
+          SET last_token = CASE WHEN last_token < ? THEN ? ELSE last_token END,
+              updated_at_utc_ms = ?
+          WHERE outlet_id = ? AND business_day = ?''',
+          [token, token, now, cleanOutlet, businessDay]);
+      } else {
+        await txn.insert('kiosk_token_sequences', {
+          'outlet_id': cleanOutlet, 'business_day': businessDay,
+          'last_token': 0, 'updated_at_utc_ms': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        await txn.rawUpdate('''UPDATE kiosk_token_sequences
+          SET last_token = last_token + 1, updated_at_utc_ms = ?
+          WHERE outlet_id = ? AND business_day = ?''', [now, cleanOutlet, businessDay]);
+        final sequence = await txn.query('kiosk_token_sequences',
+          columns: ['last_token'],
+          where: 'outlet_id = ? AND business_day = ?',
+          whereArgs: [cleanOutlet, businessDay], limit: 1);
+        token = sequence.single['last_token'] as int;
+      }
+      await txn.update('orders', {
+        'kiosk_token': token,
+        'kiosk_outlet_id': cleanOutlet,
+        'kiosk_business_day': businessDay,
+        'source_channel': 'kiosk',
+        'kiosk_payment_preference': paymentPreference,
+        'updated_at_utc_ms': now,
+      }, where: 'id = ? AND kiosk_token IS NULL', whereArgs: [orderId]);
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'order', 'entity_id': orderId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'id': orderId, 'kiosk_token': token,
+          'kiosk_outlet_id': cleanOutlet, 'kiosk_business_day': businessDay,
+          'source_channel': 'kiosk', 'kiosk_payment_preference': paymentPreference,
+          'updated_at_utc_ms': now,
+        }),
+        'idempotency_key': 'kiosk-token:$orderId',
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      return token;
+    });
+  }
+
+  /// Read-only customer-facing status snapshot for the order just placed.
+  Future<Map<String, Object?>?> getKioskOrderStatus({
+    required AuthSession actor,
+    required String orderId,
+  }) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireActiveActor(txn, actor);
+      final rows = await txn.rawQuery('''
+        SELECT id, order_number, kiosk_token,
+          CASE status WHEN 'placed' THEN 'received' WHEN 'served' THEN 'ready' ELSE status END AS status,
+          payment_status, kiosk_payment_preference, total_paise, created_at_utc_ms
+        FROM orders WHERE id = ? AND source_channel = 'kiosk' LIMIT 1
+      ''', [orderId]);
+      return rows.isEmpty ? null : Map<String, Object?>.from(rows.single);
     });
   }
 

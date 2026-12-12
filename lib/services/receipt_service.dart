@@ -48,6 +48,7 @@ class ReceiptService {
           pw.SizedBox(height: 8),
           pw.Divider(),
           pw.Text('Order: ${order['order_number'] ?? '-'}'),
+          if (order['kiosk_token'] != null) pw.Text('KIOSK TOKEN: ${order['kiosk_token']}', style: const pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
           pw.Text('Date: $dateText'),
           pw.Text('Type: ${(order['order_type'] as String? ?? '').replaceAll('_', ' ').toUpperCase()}'),
           if (order['table_name'] != null) pw.Text('Table: ${order['table_name']}'),

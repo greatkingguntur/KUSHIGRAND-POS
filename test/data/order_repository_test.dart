@@ -121,6 +121,82 @@ void main() {
 
   tearDown(() async => database.close());
 
+
+
+  test('keeps kiosk retry keys isolated from ordinary POS checkout attempts', () async {
+    await orders.saveCheckoutAttempt({'idempotency_key': 'regular-pos-checkout'});
+    await orders.saveKioskCheckoutAttempt({'idempotency_key': 'kiosk-checkout'});
+    expect((await orders.getCheckoutAttempt())?['idempotency_key'], 'regular-pos-checkout');
+    expect((await orders.getKioskCheckoutAttempt())?['idempotency_key'], 'kiosk-checkout');
+    await orders.completeKioskCheckoutAttempt();
+    expect(await orders.getKioskCheckoutAttempt(), isNull);
+    expect((await orders.getCheckoutAttempt())?['idempotency_key'], 'regular-pos-checkout');
+  });
+
+  test('allocates sequential outlet-specific kiosk tokens once and keeps payment unpaid', () async {
+    final first = await orders.createOrder(
+      actor: owner, idempotencyKey: 'kiosk-token-first',
+      orderType: 'takeaway', kioskOrder: true,
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    final firstToken = await orders.assignKioskToken(
+      actor: owner, orderId: first.id, outletId: 'outlet-a', paymentPreference: 'pay_at_counter',
+    );
+    expect(firstToken, 1);
+    expect(first.orderNumber, isNotEmpty);
+    expect(await orders.assignKioskToken(
+      actor: owner, orderId: first.id, outletId: 'outlet-a', paymentPreference: 'pay_at_counter',
+    ), 1);
+    final firstStatus = await orders.getKioskOrderStatus(actor: owner, orderId: first.id);
+    expect(firstStatus?['kiosk_token'], 1);
+    expect(firstStatus?['payment_status'], 'unpaid');
+
+    final second = await orders.createOrder(
+      actor: owner, idempotencyKey: 'kiosk-token-second',
+      orderType: 'takeaway', kioskOrder: true,
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    expect(first.orderNumber, isNot(second.orderNumber));
+    expect(await orders.assignKioskToken(
+      actor: owner, orderId: second.id, outletId: 'outlet-a', paymentPreference: 'cash_at_counter',
+    ), 2);
+
+    final otherOutlet = await orders.createOrder(
+      actor: owner, idempotencyKey: 'kiosk-token-other-outlet',
+      orderType: 'takeaway', kioskOrder: true,
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    expect(await orders.assignKioskToken(
+      actor: owner, orderId: otherOutlet.id, outletId: 'outlet-b', paymentPreference: 'pay_at_counter',
+    ), 1);
+    expect(await orders.getOrderPayments(first.id, actor: owner), isEmpty);
+  });
+
+
+  test('stores a cloud-issued token without allocating a conflicting local sequence', () async {
+    final created = await orders.createOrder(
+      actor: owner, idempotencyKey: 'kiosk-cloud-token-order',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    expect(await orders.assignKioskToken(
+      actor: owner, orderId: created.id, outletId: 'outlet-cloud',
+      paymentPreference: 'pay_at_counter', authoritativeToken: 42,
+      businessDayOverride: '2026-12-13',
+    ), 42);
+    final status = await orders.getKioskOrderStatus(actor: owner, orderId: created.id);
+    expect(status?['kiosk_token'], 42);
+    final next = await orders.createOrder(
+      actor: owner, idempotencyKey: 'kiosk-cloud-token-next',
+      orderType: 'takeaway',
+      lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
+    );
+    expect(await orders.assignKioskToken(
+      actor: owner, orderId: next.id, outletId: 'outlet-cloud',
+      paymentPreference: 'cash_at_counter', businessDayOverride: '2026-12-13',
+    ), 43);
+  });
+
   test('stores Razorpay partial refunds idempotently and prevents over-refunding locally', () async {
     final created = await orders.createOrder(
       actor: owner, idempotencyKey: 'razorpay-refund-order',

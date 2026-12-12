@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -9,9 +10,13 @@ import '../data/auth_repository.dart';
 import '../data/dining_table_repository.dart';
 import '../data/menu_customization_repository.dart';
 import '../data/menu_repository.dart';
+import '../data/order_repository.dart';
+import '../services/receipt_service.dart';
+import 'package:printing/printing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
-/// Customer-facing kiosk catalogue and cart. Order submission is intentionally
-/// deferred to the ordering PR; this screen never exposes staff navigation.
+/// Customer-facing kiosk catalogue, cart and checkout. Staff navigation is
+/// never exposed from the dedicated customer kiosk surface.
 class KioskPage extends StatefulWidget {
   const KioskPage({super.key, required this.actor, this.dedicatedMode = false});
   final AuthSession actor;
@@ -45,6 +50,9 @@ class _KioskPageState extends State<KioskPage> {
   final _menu = MenuRepository(AppDatabase.instance);
   final _customizations = MenuCustomizationRepository(AppDatabase.instance);
   final _tables = DiningTableRepository(AppDatabase.instance);
+  final _orders = OrderRepository(AppDatabase.instance);
+  final _customerName = TextEditingController();
+  final _customerPhone = TextEditingController();
   final _search = TextEditingController();
   final Map<String, _KioskCartLine> _cart = {};
 
@@ -55,6 +63,10 @@ class _KioskPageState extends State<KioskPage> {
   String _orderType = 'takeaway';
   String? _tableId;
   String _outletLabel = 'Restaurant';
+  String _outletId = 'default';
+  String _tokenResetTime = '00:00';
+  String _paymentChoice = 'pay_at_counter';
+  bool _submitting = false;
   bool _enabled = true;
   bool _loading = true;
   String? _error;
@@ -72,6 +84,8 @@ class _KioskPageState extends State<KioskPage> {
   void dispose() {
     _idleTimer?.cancel();
     _search.dispose();
+    _customerName.dispose();
+    _customerPhone.dispose();
     super.dispose();
   }
 
@@ -99,6 +113,12 @@ class _KioskPageState extends State<KioskPage> {
         _outletLabel = (settings.single['outlet_label'] as String?)?.trim().isNotEmpty == true
             ? settings.single['outlet_label'] as String
             : (widget.actor.restaurantName ?? 'Restaurant');
+        _outletId = (settings.single['outlet_id'] as String?)?.trim().isNotEmpty == true
+            ? settings.single['outlet_id'] as String
+            : 'default';
+        final resetHour = settings.single['token_reset_hour'] as int? ?? 0;
+        final resetMinute = settings.single['token_reset_minute'] as int? ?? 0;
+        _tokenResetTime = '${resetHour.toString().padLeft(2, '0')}:${resetMinute.toString().padLeft(2, '0')}';
       } else {
         _outletLabel = widget.actor.restaurantName ?? 'Restaurant';
       }
@@ -183,6 +203,8 @@ class _KioskPageState extends State<KioskPage> {
   Future<void> _configure() async {
     if (!widget.actor.isOwner) return;
     final label = TextEditingController(text: _outletLabel);
+    final outlet = TextEditingController(text: _outletId);
+    final resetTime = TextEditingController(text: _tokenResetTime);
     bool enabled = _enabled;
     final saved = await showDialog<bool>(
       context: context,
@@ -197,6 +219,21 @@ class _KioskPageState extends State<KioskPage> {
                 title: const Text('Enable customer kiosk'),
                 value: enabled,
                 onChanged: (value) => refresh(() => enabled = value),
+              ),
+              TextField(
+                controller: outlet,
+                decoration: const InputDecoration(
+                  labelText: 'Outlet ID for token sequence',
+                  helperText: 'Use a stable unique ID per outlet.',
+                ),
+              ),
+              TextField(
+                controller: resetTime,
+                keyboardType: TextInputType.datetime,
+                decoration: const InputDecoration(
+                  labelText: 'Daily token reset time (HH:mm)',
+                  helperText: 'Shared by all kiosks assigned to this outlet.',
+                ),
               ),
               TextField(
                 controller: label,
@@ -214,13 +251,46 @@ class _KioskPageState extends State<KioskPage> {
         ),
       ),
     );
+    if (!mounted) {
+      label.dispose(); outlet.dispose(); resetTime.dispose();
+      return;
+    }
     if (saved == true) {
+      final resetParts = resetTime.text.trim().split(':');
+      final resetHour = resetParts.length == 2 ? int.tryParse(resetParts[0]) : null;
+      final resetMinute = resetParts.length == 2 ? int.tryParse(resetParts[1]) : null;
+      if (resetHour == null || resetMinute == null || resetHour < 0 || resetHour > 23 || resetMinute < 0 || resetMinute > 59) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a valid reset time in HH:mm format.')));
+        label.dispose(); outlet.dispose(); resetTime.dispose();
+        return;
+      }
+      final restaurantId = widget.actor.restaurantId;
+      if (restaurantId == null || sb.Supabase.instance.client.auth.currentUser == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reconnect this kiosk to save outlet token settings.')));
+        label.dispose(); outlet.dispose(); resetTime.dispose();
+        return;
+      }
+      final cleanOutletId = outlet.text.trim().isEmpty ? 'default' : outlet.text.trim();
+      try {
+        await sb.Supabase.instance.client.rpc('configure_kiosk_outlet_settings', params: {
+          'p_restaurant_id': restaurantId,
+          'p_outlet_id': cleanOutletId,
+          'p_token_reset_time': resetTime.text.trim(),
+        });
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save cloud outlet settings: $error')));
+        label.dispose(); outlet.dispose(); resetTime.dispose();
+        return;
+      }
       final cleanLabel = label.text.trim();
       final db = await AppDatabase.instance.database;
       await db.insert('kiosk_settings', {
         'id': 'default',
         'restaurant_id': widget.actor.restaurantId,
         'outlet_label': cleanLabel.isEmpty ? 'Restaurant' : cleanLabel,
+        'outlet_id': cleanOutletId,
+        'token_reset_hour': resetHour,
+        'token_reset_minute': resetMinute,
         'is_enabled': enabled ? 1 : 0,
         'updated_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -228,10 +298,14 @@ class _KioskPageState extends State<KioskPage> {
       setState(() {
         _enabled = enabled;
         _outletLabel = cleanLabel.isEmpty ? 'Restaurant' : cleanLabel;
+        _outletId = cleanOutletId;
+        _tokenResetTime = '${resetHour.toString().padLeft(2, '0')}:${resetMinute.toString().padLeft(2, '0')}';
         if (!enabled) _cart.clear();
       });
     }
     label.dispose();
+    outlet.dispose();
+    resetTime.dispose();
   }
 
   int get _cartTotal => _cart.values.fold<int>(0, (sum, line) => sum + line.totalPaise);
@@ -264,6 +338,122 @@ class _KioskPageState extends State<KioskPage> {
     if (selected != null && mounted) setState(() => _tableId = selected);
   }
 
+  Future<void> _submitOrder() async {
+    if (_submitting || _cart.isEmpty) return;
+    if (_orderType == 'dine_in' && _tableId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Select and confirm your table before placing the order.')));
+      return;
+    }
+    setState(() => _submitting = true);
+    try {
+      final restaurantId = widget.actor.restaurantId;
+      if (restaurantId == null || sb.Supabase.instance.client.auth.currentUser == null) {
+        throw StateError('Reconnect this kiosk to its restaurant account to validate prices and issue a globally unique token.');
+      }
+      final priorAttempt = await _orders.getKioskCheckoutAttempt();
+      final key = (priorAttempt?['idempotency_key'] as String?) ??
+          'kiosk-${widget.actor.user.id}-${DateTime.now().microsecondsSinceEpoch}';
+      await _orders.saveKioskCheckoutAttempt({'idempotency_key': key});
+      final serverSubtotal = await sb.Supabase.instance.client.rpc(
+        'validate_kiosk_order_prices',
+        params: {
+          'p_restaurant_id': restaurantId,
+          'p_items': _cart.values.map((line) => {
+            'menu_item_id': line.item.id,
+            'quantity_milli': line.quantity * 1000,
+            'option_ids': line.optionIds,
+          }).toList(),
+        },
+      );
+      if (serverSubtotal is! num || serverSubtotal.toInt() != _cartTotal) {
+        await _orders.completeKioskCheckoutAttempt();
+        throw StateError('The menu price or availability changed. Please refresh the menu and review your cart.');
+      }
+      final created = await _orders.createOrder(
+        actor: widget.actor, idempotencyKey: key, orderType: _orderType,
+        kioskOrder: true,
+        tableId: _orderType == 'dine_in' ? _tableId : null,
+        customerName: _customerName.text.trim().isEmpty ? null : _customerName.text.trim(),
+        customerPhone: _customerPhone.text.trim().isEmpty ? null : _customerPhone.text.trim(),
+        lines: _cart.values.map((line) => OrderLineInput(
+          menuItemId: line.item.id, quantityMilli: line.quantity * 1000,
+          notes: line.notes, selectedModifierOptionIds: line.optionIds,
+        )).toList(),
+      );
+      final allocated = await sb.Supabase.instance.client.rpc(
+        'allocate_kiosk_order_token',
+        params: {
+          'p_restaurant_id': restaurantId,
+          'p_outlet_id': _outletId,
+          'p_order_id': created.id,
+        },
+      );
+      if (allocated is! Map || allocated['token'] is! num || allocated['business_day'] is! String) {
+        throw StateError('The server did not return a valid customer token.');
+      }
+      final businessDay = allocated['business_day'] as String;
+      final token = await _orders.assignKioskToken(
+        actor: widget.actor, orderId: created.id, outletId: _outletId,
+        paymentPreference: _paymentChoice,
+        authoritativeToken: (allocated['token'] as num).toInt(), businessDayOverride: businessDay,
+      );
+      final status = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
+      await _orders.completeKioskCheckoutAttempt();
+      if (!mounted) return;
+      setState(() { _cart.clear(); _customerName.clear(); _customerPhone.clear(); _tableId = null; _orderType = 'takeaway'; });
+      await showDialog<void>(
+        context: context, barrierDismissible: false,
+        builder: (dialogContext) {
+          var currentStatus = status?['status'] as String? ?? 'received';
+          var currentPayment = status?['payment_status'] as String? ?? 'unpaid';
+          return StatefulBuilder(builder: (dialogContext, refreshStatus) => AlertDialog(
+          title: const Text('Order received'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.check_circle_outline, size: 52, color: Colors.green),
+            const SizedBox(height: 8),
+            const Text('Your order has been sent to the kitchen.'),
+            const SizedBox(height: 12),
+            Text('TOKEN  $token', style: Theme.of(dialogContext).textTheme.headlineMedium),
+            Text('Order ${created.orderNumber}'),
+            Text('Amount ${_money(created.totalPaise)}'),
+            const SizedBox(height: 8),
+            Text('Order status: $currentStatus'),
+            Text('Payment: ${currentPayment.toUpperCase()} · ${_paymentChoice == 'cash_at_counter' ? 'Cash at counter' : 'Pay at counter'}'),
+            TextButton.icon(
+              onPressed: () async {
+                final latest = await _orders.getKioskOrderStatus(actor: widget.actor, orderId: created.id);
+                refreshStatus(() {
+                  currentStatus = latest?['status'] as String? ?? currentStatus;
+                  currentPayment = latest?['payment_status'] as String? ?? currentPayment;
+                });
+              },
+              icon: const Icon(Icons.refresh), label: const Text('Refresh order status'),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () async {
+              try {
+                final orderRows = await _orders.getOrders(actor: widget.actor);
+                final order = orderRows.firstWhere((row) => row['id'] == created.id);
+                final items = await _orders.getOrderItems(created.id, actor: widget.actor);
+                final payments = await _orders.getOrderPayments(created.id, actor: widget.actor);
+                final bytes = await ReceiptService().buildReceiptPdf(order: {...order, 'kiosk_token': token}, items: items, payments: payments);
+                await Printing.layoutPdf(onLayout: (_) async => Uint8List.fromList(bytes));
+              } catch (error) {
+                if (dialogContext.mounted) ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('Receipt printing is unavailable: $error')));
+              }
+            }, child: const Text('Print receipt')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Done')),
+          ],
+        ));
+        },
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not place order: $error')));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
   void _showCart() {
     _resetIdleTimer();
     showModalBottomSheet<void>(
@@ -311,6 +501,10 @@ class _KioskPageState extends State<KioskPage> {
                         ]),
                       )).toList())),
                   const Divider(),
+                  TextField(controller: _customerName, decoration: const InputDecoration(labelText: 'Customer name (optional)')),
+                  const SizedBox(height: 8),
+                  TextField(controller: _customerPhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile number (optional)')),
+                  const SizedBox(height: 8),
                   SegmentedButton<String>(
                     segments: const [
                       ButtonSegment(value: 'dine_in', label: Text('Dine-in'), icon: Icon(Icons.table_restaurant)),
@@ -333,14 +527,18 @@ class _KioskPageState extends State<KioskPage> {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  Row(children: [
-                    const Expanded(child: Text('Estimated subtotal')),
-                    Text(_money(_cartTotal), style: Theme.of(ctx).textTheme.titleLarge),
-                  ]),
+                  Row(children: [const Expanded(child: Text('Estimated subtotal')), Text(_money(_cartTotal), style: Theme.of(ctx).textTheme.titleLarge)]),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Order submission and payment will be enabled in Kiosk PR2.',
-                    textAlign: TextAlign.center,
+                  SegmentedButton<String>(
+                    segments: const [ButtonSegment(value: 'pay_at_counter', label: Text('Pay at counter')), ButtonSegment(value: 'cash_at_counter', label: Text('Cash at counter'))],
+                    selected: {_paymentChoice}, onSelectionChanged: (values) => refresh(() => _paymentChoice = values.first),
+                  ),
+                  const Padding(padding: EdgeInsets.only(top: 6), child: Text('Payment is not collected here. Your order remains UNPAID until the counter confirms receipt. Online payment is not enabled for this kiosk yet.')),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: _submitting ? null : () async { await _submitOrder(); if (ctx.mounted && !_submitting && _cart.isEmpty) Navigator.pop(ctx); },
+                    icon: _submitting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.check_circle_outline),
+                    label: Text(_submitting ? 'Placing order…' : 'Confirm order'),
                   ),
                 ],
               ),

@@ -56,6 +56,8 @@ void main() {
       'sync_queue',
       'cloud_sync_cursors',
       'kiosk_settings',
+      'kiosk_checkout_attempts',
+      'kiosk_token_sequences',
       'audit_logs',
     ]));
 
@@ -63,7 +65,9 @@ void main() {
     final menuColumns = await db.rawQuery('PRAGMA table_info(menu_items)');
     expect(menuColumns.map((row) => row['name']), contains('image_url'));
     final orderColumns = await db.rawQuery('PRAGMA table_info(orders)');
-    expect(orderColumns.map((row) => row['name']), contains('service_charge_paise'));
+    expect(orderColumns.map((row) => row['name']), containsAll(['service_charge_paise', 'kiosk_token', 'kiosk_outlet_id', 'kiosk_business_day', 'source_channel', 'kiosk_payment_preference']));
+    final kioskSettingsColumns = await db.rawQuery('PRAGMA table_info(kiosk_settings)');
+    expect(kioskSettingsColumns.map((row) => row['name']), containsAll(['outlet_id', 'token_reset_hour', 'token_reset_minute']));
     final paymentColumns = await db.rawQuery('PRAGMA table_info(payments)');
     expect(paymentColumns.map((row) => row['name']), containsAll(['bill_id', 'provider_intent_id']));
     final splitBillColumns = await db.rawQuery('PRAGMA table_info(split_bills)');

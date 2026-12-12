@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 27;
+  static const int schemaVersion = 28;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -54,6 +54,7 @@ class AppDatabase {
     await _createPaymentRefundSchema(db);
     await _ensureMenuImageColumn(db);
     await _createKioskSchema(db);
+    await _createKioskOrderingSchema(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -216,6 +217,7 @@ class AppDatabase {
       await _ensureMenuImageColumn(db);
     }
     await _createKioskSchema(db);
+    await _createKioskOrderingSchema(db);
   }
 
 
@@ -235,6 +237,53 @@ class AppDatabase {
       outlet_label TEXT NOT NULL DEFAULT 'Restaurant',
       is_enabled INTEGER NOT NULL DEFAULT 1 CHECK (is_enabled IN (0, 1)),
       updated_at_utc_ms INTEGER NOT NULL
+    )''');
+  }
+
+
+  /// Outlet/day token sequence and kiosk metadata. Token allocation and order
+  /// assignment happen in one database transaction; the unique index is the
+  /// final guard against duplicate tokens on concurrent terminals.
+  Future<void> _createKioskOrderingSchema(Database db) async {
+    final orderColumns = await db.rawQuery('PRAGMA table_info(orders)');
+    final orderNames = orderColumns.map((row) => row['name'] as String).toSet();
+    if (orderNames.isNotEmpty) {
+      if (!orderNames.contains('kiosk_token')) await db.execute('ALTER TABLE orders ADD COLUMN kiosk_token INTEGER');
+      if (!orderNames.contains('kiosk_outlet_id')) await db.execute('ALTER TABLE orders ADD COLUMN kiosk_outlet_id TEXT');
+      if (!orderNames.contains('kiosk_business_day')) await db.execute('ALTER TABLE orders ADD COLUMN kiosk_business_day TEXT');
+      if (!orderNames.contains('source_channel')) await db.execute("ALTER TABLE orders ADD COLUMN source_channel TEXT NOT NULL DEFAULT 'pos'");
+      if (!orderNames.contains('kiosk_payment_preference')) await db.execute('ALTER TABLE orders ADD COLUMN kiosk_payment_preference TEXT');
+      await db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_kiosk_token_unique
+        ON orders(kiosk_outlet_id, kiosk_business_day, kiosk_token)
+        WHERE kiosk_token IS NOT NULL""");
+      if (orderNames.contains('order_number')) {
+        await db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_kiosk_order_number_unique
+          ON orders(order_number) WHERE source_channel = 'kiosk'""");
+      }
+    }
+    final settingColumns = await db.rawQuery('PRAGMA table_info(kiosk_settings)');
+    final settingNames = settingColumns.map((row) => row['name'] as String).toSet();
+    if (settingNames.isNotEmpty && !settingNames.contains('outlet_id')) {
+      await db.execute("ALTER TABLE kiosk_settings ADD COLUMN outlet_id TEXT NOT NULL DEFAULT 'default'");
+    }
+    if (settingNames.isNotEmpty && !settingNames.contains('token_reset_hour')) {
+      await db.execute('ALTER TABLE kiosk_settings ADD COLUMN token_reset_hour INTEGER NOT NULL DEFAULT 0');
+    }
+    if (settingNames.isNotEmpty && !settingNames.contains('token_reset_minute')) {
+      await db.execute('ALTER TABLE kiosk_settings ADD COLUMN token_reset_minute INTEGER NOT NULL DEFAULT 0');
+    }
+    await db.execute('''CREATE TABLE IF NOT EXISTS kiosk_checkout_attempts (
+      id TEXT PRIMARY KEY CHECK (id = 'active'),
+      payload_json TEXT NOT NULL,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )''');
+    await db.execute('''CREATE TABLE IF NOT EXISTS kiosk_token_sequences (
+      outlet_id TEXT NOT NULL,
+      business_day TEXT NOT NULL,
+      last_token INTEGER NOT NULL DEFAULT 0 CHECK (last_token >= 0),
+      updated_at_utc_ms INTEGER NOT NULL,
+      PRIMARY KEY (outlet_id, business_day)
     )''');
   }
 
