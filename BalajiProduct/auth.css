@@ -127,12 +127,12 @@ body:not(.public-home) :is(.hotel-nav a.active,.nav button.active,.tab.active,.t
 }
 /* Pastel, colourful navigation accents without sacrificing contrast. */
 body:not(.public-home) .workspace-grid > :nth-child(5n+1) { background: #eef4ff !important; border-color: #d7e5ff !important; }
-body:not(.public-home) .workspace-grid > :nth-child(5n+2) { background: #edfaf5 !important; border-color: #d3f0e3 !important; }
+body:not(.public-home) .workspace-grid > :nth-child(5n+2) { background: #f1eaff !important; border-color: #ddcdf9 !important; }
 body:not(.public-home) .workspace-grid > :nth-child(5n+3) { background: #fff5e9 !important; border-color: #f7e4c9 !important; }
 body:not(.public-home) .workspace-grid > :nth-child(5n+4) { background: #f5efff !important; border-color: #e6d9ff !important; }
 body:not(.public-home) .workspace-grid > :nth-child(5n+5) { background: #fff0f2 !important; border-color: #f5d9df !important; }
 body:not(.public-home) :is(.hotel-nav a:nth-child(5n+1),.nav button:nth-child(5n+1)) { --nav-tint:#edf4ff; }
-body:not(.public-home) :is(.hotel-nav a:nth-child(5n+2),.nav button:nth-child(5n+2)) { --nav-tint:#edfaf5; }
+body:not(.public-home) :is(.hotel-nav a:nth-child(5n+2),.nav button:nth-child(5n+2)) { --nav-tint:#f1eaff; }
 body:not(.public-home) :is(.hotel-nav a:nth-child(5n+3),.nav button:nth-child(5n+3)) { --nav-tint:#fff5e9; }
 body:not(.public-home) :is(.hotel-nav a:nth-child(5n+4),.nav button:nth-child(5n+4)) { --nav-tint:#f5efff; }
 body:not(.public-home) :is(.hotel-nav a:nth-child(5n+5),.nav button:nth-child(5n+5)) { --nav-tint:#fff0f2; }
