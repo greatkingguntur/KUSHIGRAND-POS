@@ -19,7 +19,7 @@ select ok((select relrowsecurity from pg_class where oid='public.hotel_rate_cale
 select ok((select relrowsecurity from pg_class where oid='public.hotel_channel_rate_mappings'::regclass),'rate mappings enforce row level security');
 select has_index('public','hotel_channel_inventory','hotel_channel_inventory_calendar_idx','channel inventory calendar index exists');
 select has_index('public','hotel_rate_calendar','hotel_rate_calendar_dates_idx','rate calendar date index exists');
-select has_constraint('public','hotel_reservations','hotel_reservations_room_dates_no_overlap','assigned reservations cannot overlap for the same room');
-select has_constraint('public','hotel_reservation_room_allocations','hotel_reservation_allocations_no_overlap','multi-room allocations cannot overlap for the same room');
+select ok(exists(select 1 from pg_constraint where conrelid='public.hotel_reservations'::regclass and conname='hotel_reservations_room_dates_no_overlap'),'assigned reservations cannot overlap for the same room');
+select ok(exists(select 1 from pg_constraint where conrelid='public.hotel_reservation_room_allocations'::regclass and conname='hotel_reservation_allocations_no_overlap'),'multi-room allocations cannot overlap for the same room');
 select * from finish();
 rollback;
