@@ -34,14 +34,31 @@ Deno.serve(async req=>{
    !payload||typeof payload!=="object"||Array.isArray(payload))return json({error:"Invalid normalized channel webhook envelope."},400);
  const admin=createClient(url,serviceKey,{auth:{persistSession:false}});
  const {data:connection,error}=await admin.from("hotel_channel_connections")
-  .select("id,connection_mode").eq("id",connectionId).eq("provider",provider)
+  .select("id,hotel_id,provider,connection_mode").eq("id",connectionId).eq("provider",provider)
   .eq("external_property_id",externalPropertyId).maybeSingle();
  if(error)return json({error:"Unable to resolve channel connection."},500);
  if(!connection)return json({error:"Channel property mapping not found."},404);
  if(connection.connection_mode==="mock")return json({error:"Mock connections accept manual test imports, not external webhook traffic."},409);
+ const {data:engineConnection,error:engineConnectionError}=await admin.from("integration_engine_connections")
+  .select("id").eq("connection_kind","hotel_channel").eq("connection_id",connection.id)
+  .eq("tenant_kind","hotel").eq("tenant_id",connection.hotel_id).maybeSingle();
+ if(engineConnectionError||!engineConnection)return json({error:"Shared integration connection is not registered."},500);
+ const eventVersion=Number(body.event_version||1);
+ if(!Number.isInteger(eventVersion)||eventVersion<1||eventVersion>100)return json({error:"Invalid event version."},400);
+ const {data:engineEvent,error:engineInboxError}=await admin.from("integration_engine_inbox").insert({
+  tenant_kind:"hotel",tenant_id:connection.hotel_id,connection_ref:engineConnection.id,provider_key:provider,
+  provider_event_id:eventId,event_type:eventType,event_version:eventVersion,payload:payload,
+  signature_verified:true,status:"processing",attempts:1
+ }).select("id").maybeSingle();
+ if(engineInboxError?.code==="23505")return json({result:{ok:true,duplicate:true}});
+ if(engineInboxError||!engineEvent)return json({error:"Shared integration inbox write failed."},500);
  const {data:result,error:syncError}=await admin.rpc("hotel_process_channel_reservation_event",{
   p_connection_id:connection.id,p_provider_event_id:eventId,p_event_type:eventType,p_payload:payload,p_actor_user_id:null
  });
- if(syncError)return json({error:"Reservation synchronization could not be queued.",detail:syncError.message},500);
+ if(syncError){
+  await admin.rpc("integration_engine_finish_inbox",{p_event_id:engineEvent.id,p_success:false,p_error:syncError.message});
+  return json({error:"Reservation synchronization could not be queued.",detail:syncError.message},500);
+ }
+ await admin.rpc("integration_engine_finish_inbox",{p_event_id:engineEvent.id,p_success:result?.ok!==false,p_error:result?.error||null});
  return json({result},result?.ok===false?202:200);
 });
