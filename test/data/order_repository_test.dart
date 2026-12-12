@@ -129,11 +129,11 @@ void main() {
       lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
     );
     final firstToken = await orders.assignKioskToken(
-      actor: owner, orderId: first.id, outletId: 'outlet-a',
+      actor: owner, orderId: first.id, outletId: 'outlet-a', paymentPreference: 'pay_at_counter',
     );
     expect(firstToken, 1);
     expect(await orders.assignKioskToken(
-      actor: owner, orderId: first.id, outletId: 'outlet-a',
+      actor: owner, orderId: first.id, outletId: 'outlet-a', paymentPreference: 'pay_at_counter',
     ), 1);
     final firstStatus = await orders.getKioskOrderStatus(actor: owner, orderId: first.id);
     expect(firstStatus?['kiosk_token'], 1);
@@ -145,7 +145,7 @@ void main() {
       lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
     );
     expect(await orders.assignKioskToken(
-      actor: owner, orderId: second.id, outletId: 'outlet-a',
+      actor: owner, orderId: second.id, outletId: 'outlet-a', paymentPreference: 'cash_at_counter',
     ), 2);
 
     final otherOutlet = await orders.createOrder(
@@ -154,7 +154,7 @@ void main() {
       lines: [OrderLineInput(menuItemId: teaId, quantityMilli: 1000)],
     );
     expect(await orders.assignKioskToken(
-      actor: owner, orderId: otherOutlet.id, outletId: 'outlet-b',
+      actor: owner, orderId: otherOutlet.id, outletId: 'outlet-b', paymentPreference: 'pay_at_counter',
     ), 1);
     expect(await orders.getOrderPayments(first.id, actor: owner), isEmpty);
   });
