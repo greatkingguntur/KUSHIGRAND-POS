@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:math';
-
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
 
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
@@ -55,7 +55,6 @@ class _KioskPageState extends State<KioskPage> {
   String _outletLabel = 'Restaurant';
   bool _enabled = true;
   bool _loading = true;
-  bool _busy = false;
   String? _error;
   Timer? _idleTimer;
 
@@ -360,8 +359,8 @@ class _KioskPageState extends State<KioskPage> {
         appBar: AppBar(
           automaticallyImplyLeading: false,
           title: Row(children: [
-            Image.asset('assets/funtastik_brand_logo.svg', width: 34, height: 34,
-              errorBuilder: (_, __, ___) => const Icon(Icons.restaurant, size: 30)),
+            SvgPicture.asset('assets/funtastik_brand_logo.svg', width: 34, height: 34,
+              placeholderBuilder: (_) => const Icon(Icons.restaurant, size: 30)),
             const SizedBox(width: 10),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(_outletLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
