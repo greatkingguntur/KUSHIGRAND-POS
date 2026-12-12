@@ -49,7 +49,7 @@ test("storefront menu and checkout database functions enforce server-side tenant
   const sql = await read("supabase/migrations/202612310183_funtastik_direct_online_ordering.sql");
   assert.match(sql, /where m\.restaurant_id=r\.id and m\.is_available/);
   assert.match(sql, /where z\.restaurant_id=r\.id and z\.is_active/);
-  assert.match(sql, /hasht?extended/);
+  assert.match(sql, /hashtextextended/);
   assert.match(sql, /tax_rate_basis_points/);
   assert.match(sql, /menu_option_groups/);
 });
