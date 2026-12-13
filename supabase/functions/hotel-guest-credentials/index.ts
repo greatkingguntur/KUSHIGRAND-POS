@@ -99,16 +99,16 @@ Deno.serve(async (req: Request) => {
         }),
       });
       delivery.email = response.ok ? "sent" : "failed";
-    } else if (!resendKey || !fromEmail) {
+    } else if (sendEmail && (!resendKey || !fromEmail)) {
       delivery.email = "not_configured";
-    } else {
+    } else if (sendEmail) {
       delivery.email = "invalid_recipient";
     }
 
     const accountSid = Deno.env.get("TWILIO_ACCOUNT_SID");
     const authToken = Deno.env.get("TWILIO_AUTH_TOKEN");
     const fromNumber = Deno.env.get("TWILIO_FROM_NUMBER");
-    if (accountSid && authToken && fromNumber && phone) {
+    if (sendSms && accountSid && authToken && fromNumber && phone) {
       const normalizedPhone = /^\+/.test(phone) ? phone : (/^\d{10}$/.test(phone) ? "+91" + phone : "+" + phone.replace(/\D/g, ""));
       const sms = "Booking confirmed at " + hotel.display_name + ". Ref: " + reference +
         ". Access code: " + accessCode + ". Guest portal: " + portalUrl;
@@ -123,8 +123,10 @@ Deno.serve(async (req: Request) => {
         body: form,
       });
       delivery.sms = smsResponse.ok ? "sent" : "failed";
-    } else if (accountSid && authToken && fromNumber && !phone) {
+    } else if (sendSms && accountSid && authToken && fromNumber && !phone) {
       delivery.sms = "invalid_recipient";
+    } else if (sendSms && (!accountSid || !authToken || !fromNumber)) {
+      delivery.sms = "not_configured";
     }
 
     return json(200, { delivered: delivery.email === "sent" || delivery.sms === "sent", delivery });
