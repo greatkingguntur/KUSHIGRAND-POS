@@ -62,11 +62,13 @@ Deno.serve(async (req: Request) => {
     const name = clean(guest.full_name, 160) || "Guest";
     const email = clean(guest.email, 254).toLowerCase();
     const phone = clean(guest.phone, 25);
-    const delivery: Record<string, string> = { email: "not_configured", sms: "not_configured" };
+    const sendEmail = body?.send_email === true;
+    const sendSms = body?.send_sms === true;
+    const delivery: Record<string, string> = { email: sendEmail ? "not_configured" : "off", sms: sendSms ? "not_configured" : "off" };
 
     const resendKey = Deno.env.get("RESEND_API_KEY");
     const fromEmail = Deno.env.get("RESEND_FROM_EMAIL");
-    if (resendKey && fromEmail && /^\S+@\S+\.\S+$/.test(email)) {
+    if (sendEmail && resendKey && fromEmail && /^\S+@\S+\.\S+$/.test(email)) {
       const subject = "Your " + hotel.display_name + " booking details";
       const textBody = [
         "Hello " + name + ",",
