@@ -6,6 +6,51 @@ const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"
 let rid="",busy=false,initialized=false,stationRoutes=new Map(),stationNames=new Map(),pollHandle=null;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function message(s,error=false){const e=$("[data-kitchen-message]");e.textContent=s;e.hidden=!s;e.dataset.error=error?"true":"false";}
+const kitchenPrinterKey="funtastik_kitchen_printer_name";
+const kitchenPrintedKey="funtastik_kitchen_printed_tickets";
+let kitchenPrinterName=localStorage.getItem(kitchenPrinterKey)||"",kitchenPrinterReady=false;
+function kitchenKotBytes(ticket){
+ const order=ticket.restaurant_orders||{},items=(order.restaurant_order_items||[]).filter(x=>x.status!=="cancelled");
+ const out=[27,64,27,97,1,27,69,1];
+ const width=48,line=value=>{let v=String(value??"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^\x20-\x7E]/g," ");while(v.length>width){out.push(...v.slice(0,width).split("").map(c=>c.charCodeAt(0)),10);v=v.slice(width);}out.push(...v.split("").map(c=>c.charCodeAt(0)),10);};
+ line("FUNTASTIK POS");line("KITCHEN ORDER TICKET");out.push(27,69,0,27,97,0);
+ line("KOT #"+ticket.ticket_number+"  ORDER #"+order.order_number);
+ line(String(order.source==="delivery"||order.order_type==="delivery"?"DELIVERY":order.order_type==="takeaway"||order.source==="takeaway"?"TAKEAWAY":order.dining_tables?.name||"DINE IN").toUpperCase());
+ if(order.customer_name)line("Customer: "+order.customer_name);
+ line(new Date(ticket.received_at||order.created_at||Date.now()).toLocaleString("en-IN"));line("-----------------------------------------------");
+ for(const item of items){line(String(item.quantity)+" x "+item.item_name);if(item.options?.length)line("  Add-ons: "+item.options.map(x=>x.name).join(", "));if(item.special_instructions)line("  NOTE: "+item.special_instructions);}
+ line("-----------------------------------------------");line("KITCHEN COPY - NO PRICES");out.push(10,10,10,29,86,66,0);return new Uint8Array(out);
+}
+async function connectKitchenPrinter(){
+ if(!window.qz)throw new Error("Install and start QZ Tray on the Kitchen PC, then reload this page.");
+ if(!qz.websocket.isActive())await qz.websocket.connect();
+ const printers=await qz.printers.find();if(!printers?.length)throw new Error("No installed printers were found on this Kitchen PC.");
+ let choice=printers.includes(kitchenPrinterName)?kitchenPrinterName:"";
+ if(!choice){choice=window.prompt("Choose the kitchen thermal printer:\\n"+printers.map((p,i)=>(i+1)+". "+p).join("\\n"),printers[0]);if(choice===null)throw new Error("Printer selection cancelled.");choice=choice.trim();}
+ if(!printers.includes(choice))throw new Error("Select an exact printer name from the available list.");
+ kitchenPrinterName=choice;localStorage.setItem(kitchenPrinterKey,choice);kitchenPrinterReady=true;
+ message("Kitchen printer connected: "+choice);
+}
+async function printKitchenTicket(ticket){
+ if(!kitchenPrinterName)return false;
+ if(!window.qz)throw new Error("QZ Tray is not loaded on this Kitchen PC.");
+ if(!qz.websocket.isActive())await qz.websocket.connect();
+ const config=qz.configs.create(kitchenPrinterName,{encoding:"ISO-8859-1",copies:1});
+ const binary=Array.from(kitchenKotBytes(ticket)).map(x=>String.fromCharCode(x)).join("");
+ await qz.print(config,[{type:"raw",format:"command",data:binary}]);return true;
+}
+async function autoPrintNewKitchenTickets(tickets){
+ let printed=[];try{printed=JSON.parse(localStorage.getItem(kitchenPrintedKey)||"[]");if(!Array.isArray(printed))printed=[];}catch{printed=[];}
+ for(const ticket of tickets){
+  if(printed.includes(ticket.id))continue;
+  try{
+   if(!kitchenPrinterName)break;
+   await printKitchenTicket(ticket);
+   printed.push(ticket.id);printed=printed.slice(-500);
+   localStorage.setItem(kitchenPrintedKey,JSON.stringify(printed));
+  }catch(error){message("KOT is visible on screen, but kitchen printing failed: "+(error.message||error),true);break;}
+ }
+}
 function label(s){return ({new:"New",accepted:"Accepted",preparing:"Preparing",ready:"Ready",served:"Served",cancelled:"Cancelled",pending:"Pending"})[s]||s;}
 function isMissingOptionalTable(error){
  const text=String(error?.message||"")+" "+String(error?.details||"");
@@ -20,6 +65,8 @@ async function load(){
   .eq("restaurant_id",rid).in("status",["new","accepted","preparing"]).order("received_at",{ascending:true});
  if(ticketResult.error)throw ticketResult.error;
  const tickets=ticketResult.data||[];
+ // Print each active KOT once on this kitchen workstation; the on-screen queue remains authoritative.
+ await autoPrintNewKitchenTickets(tickets);
  const deliveryByOrder=new Map();
  const orderIds=tickets.filter(t=>t.restaurant_orders?.source==="delivery").map(t=>t.restaurant_orders.id);
  if(orderIds.length){const dr=await client.from("delivery_orders").select("restaurant_order_id,delivery_address,priority").eq("restaurant_id",rid).in("restaurant_order_id",orderIds);if(dr.error)throw dr.error;(dr.data||[]).forEach(d=>deliveryByOrder.set(d.restaurant_order_id,d));}
@@ -53,7 +100,7 @@ async function load(){
    const routed=stationNames.get(stationRoutes.get(i.menu_item_id));
    return routed?routed===filter.value:String(t.station||"Main")===filter.value;
   });
-  return '<article class="ticket" data-ticket="'+t.id+'"><header><div><span class="eyebrow">KOT #'+t.ticket_number+'</span><h2>Order #'+o.order_number+'</h2><p>'+esc(o.source==="delivery"?"Delivery":o.source==="room_service"?"Hotel / Room Service":(o.dining_tables?.name||"Takeaway"))+" · "+esc(t.station)+(delivery?" · "+esc((delivery.priority||"normal").toUpperCase())+" priority":"")+' · '+label(t.status)+'</p></div><time>'+new Date(t.received_at).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})+'</time></header>'+(o.customer_name?'<p><b>Customer:</b> '+esc(o.customer_name)+'</p>':'')+(delivery?'<p><b>Delivery address:</b> '+esc(delivery.delivery_address?.address_line||'')+', '+esc(delivery.delivery_address?.area||'')+' '+esc(delivery.delivery_address?.postal_code||'')+'</p>':'')+(o.notes?'<p><b>Order notes:</b> '+esc(o.notes)+'</p>':'')+'<div class="ticket-items">'+items.map(i=>'<div class="ticket-item"><div><b>'+esc(i.item_name)+' × '+Number(i.quantity)+'</b><small>'+esc(i.special_instructions||"")+'</small><span class="item-state">'+label(i.status)+'</span></div><div class="item-actions">'+(i.status==="pending"?'<button data-item="'+i.id+'" data-status="preparing">Start</button>':"")+(i.status==="preparing"?'<button data-item="'+i.id+'" data-status="ready">Ready</button>':"")+(["pending","preparing"].includes(i.status)?'<button class="quiet" data-item="'+i.id+'" data-status="cancelled">Cancel</button>':"")+'</div></div>').join("")+'</div></article>';
+  return '<article class="ticket" data-ticket="'+t.id+'"><header><div><span class="eyebrow">KOT #'+t.ticket_number+'</span><h2>Order #'+o.order_number+'</h2><p>'+esc((o.source==="delivery"||o.order_type==="delivery")?"Delivery":o.source==="room_service"?"Hotel / Room Service":(o.order_type==="takeaway"||o.source==="takeaway")?"Takeaway":(o.dining_tables?.name||"Dine In"))+" · "+esc(t.station)+(delivery?" · "+esc((delivery.priority||"normal").toUpperCase())+" priority":"")+' · '+label(t.status)+'</p></div><time>'+new Date(t.received_at).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})+'</time></header>'+(o.customer_name?'<p><b>Customer:</b> '+esc(o.customer_name)+'</p>':'')+(delivery?'<p><b>Delivery address:</b> '+esc(delivery.delivery_address?.address_line||'')+', '+esc(delivery.delivery_address?.area||'')+' '+esc(delivery.delivery_address?.postal_code||'')+'</p>':'')+(o.notes?'<p><b>Order notes:</b> '+esc(o.notes)+'</p>':'')+'<div class="ticket-items">'+items.map(i=>'<div class="ticket-item"><div><b>'+esc(i.item_name)+' × '+Number(i.quantity)+'</b><small>'+esc(i.special_instructions||"")+'</small><span class="item-state">'+label(i.status)+'</span></div><div class="item-actions">'+(i.status==="pending"?'<button data-item="'+i.id+'" data-status="preparing">Start</button>':"")+(i.status==="preparing"?'<button data-item="'+i.id+'" data-status="ready">Ready</button>':"")+(["pending","preparing"].includes(i.status)?'<button class="quiet" data-item="'+i.id+'" data-status="cancelled">Cancel</button>':"")+'</div></div>').join("")+'</div></article>';
  }).join("")||'<div class="empty"><h2>Kitchen is clear</h2><p>New waiter and billing orders will appear here automatically.</p></div>';
  $("[data-kitchen-count]").textContent=String(visible.length)+" / "+String(tickets.length);
  if(routingWarning)message(routingWarning,false);
@@ -69,6 +116,9 @@ function init(){
  if(initialized)return;initialized=true;
  if(!client){message("Account service unavailable.",true);return;}
  rid=root.dataset.restaurantId||"";if(!rid)return;
+ const printerButton=$("[data-kitchen-printer-connect]");
+ if(printerButton)printerButton.onclick=()=>connectKitchenPrinter().catch(e=>message(e.message||"Could not connect kitchen printer.",true));
+ if(kitchenPrinterName)message("Saved kitchen printer: "+kitchenPrinterName+". Connect it if QZ Tray is not already running.");
  window.addEventListener("funtastik:workspace-refresh",()=>load().catch(e=>message(e.message||"Realtime refresh failed.",true)));
  // Realtime is best-effort; poll as a fallback so new KOTs appear even
  // when the Supabase Realtime publication/channel is not configured.
