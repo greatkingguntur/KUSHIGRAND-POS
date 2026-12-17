@@ -283,7 +283,7 @@ function init(){
    table.shape=normalizeTableShape(saved.shape);
    shapeSelect.value=table.shape;
    renderWaiterFloorPlan();
-   const selected=$("[data-waiter-floor-canvas] [data-floor-table][data-floor-table=\\""+id+"\\"]");
+   const selected=[...$("[data-waiter-floor-canvas]").querySelectorAll("[data-floor-table]")].find(el=>el.dataset.floorTable===id);
    if(selected)selected.classList.add("selected");
    msg(table.name+" changed to "+table.shape+".");
   }catch(error){
