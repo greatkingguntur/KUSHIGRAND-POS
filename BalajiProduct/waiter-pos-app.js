@@ -82,9 +82,9 @@ function renderWaiterFloorPlan(){
   return {t,shape,left,top};
  });
  canvas.innerHTML=positions.map(({t,shape,left,top})=>{
-  const size=shape==="rectangle"?"180px; height:84px":shape==="square"?"108px; height:108px":"104px; height:104px";
+  const dimensions=shape==="rectangle"?{w:180,h:84}:shape==="square"?{w:108,h:108}:{w:104,h:104};
   const radius=shape==="round"?"50%":"10px";
-  return '<button type="button" class="waiter-floor-table '+shape+'" data-floor-table="'+t.id+'" style="left:'+left+'px;top:'+top+'px;width:'+size.split(";")[0]+';min-width:'+size.split(";")[0]+';max-width:'+size.split(";")[0]+';height:'+size.split(";")[1].trim()+';min-height:'+size.split(";")[1].trim()+';max-height:'+size.split(";")[1].trim()+';box-sizing:border-box;flex:none;border-radius:'+radius+'"><strong>'+esc(t.name)+'</strong><small>'+Number(t.capacity||0)+' seats</small><span>'+esc(t.status||"available")+'</span></button>';
+  return '<button type="button" class="waiter-floor-table '+shape+'" data-floor-table="'+t.id+'" style="left:'+left+'px;top:'+top+'px;width:'+dimensions.w+'px;min-width:'+dimensions.w+'px;max-width:'+dimensions.w+'px;height:'+dimensions.h+'px;min-height:'+dimensions.h+'px;max-height:'+dimensions.h+'px;box-sizing:border-box;flex:none;border-radius:'+radius+'"><strong>'+esc(t.name)+'</strong><small>'+Number(t.capacity||0)+' seats</small><span>'+esc(t.status||"available")+'</span></button>';
  }).join("")||'<p class="muted" style="padding:18px">No tables configured for this floor.</p>';
  canvas.querySelectorAll("[data-floor-table]").forEach(button=>{
   let drag=null,wasDragged=false;
