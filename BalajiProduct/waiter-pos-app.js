@@ -56,7 +56,15 @@ async function deleteWaiterTables(selected){
  msg(targets.length+" table"+(targets.length===1?"":"s")+" permanently deleted. Completed order history was retained.");
  await refresh();
 }
-function canvasSelectedTableId(){return $(`[data-waiter-floor-canvas] [data-floor-table].selected`)?.dataset.floorTable||"";}
+function normalizeTableShape(value){
+ const shape=String(value||"").trim().toLowerCase();
+ if(["round","circle","circular"].includes(shape))return "round";
+ if(["square"].includes(shape))return "square";
+ return "rectangle";
+}
+function canvasSelectedTableId(){
+ return root.dataset.selectedFloorTableId||$("[data-waiter-floor-canvas] [data-floor-table].selected")?.dataset.floorTable||"";
+}
 function renderWaiterFloorPlan(){
  const canvas=$("[data-waiter-floor-canvas]");if(!canvas)return;
  const floor=$("[data-waiter-floor]").value;
@@ -73,7 +81,11 @@ function renderWaiterFloorPlan(){
   const top=allUnplaced?(24+Math.floor(i/4)*132):legacy?Math.round(storedY*Math.max(1,canvas.clientHeight-shape.h)):Number.isFinite(storedY)&&storedY>=0?storedY:(24+Math.floor(i/4)*132);
   return {t,shape,left,top};
  });
- canvas.innerHTML=positions.map(({t,shape,left,top})=>'<button type="button" class="waiter-floor-table '+shape+'" data-floor-table="'+t.id+'" style="left:'+left+'px;top:'+top+'px"><strong>'+esc(t.name)+'</strong><small>'+Number(t.capacity||0)+' seats</small><span>'+esc(t.status||"available")+'</span></button>').join("")||'<p class="muted" style="padding:18px">No tables configured for this floor.</p>';
+ canvas.innerHTML=positions.map(({t,shape,left,top})=>{
+  const size=shape==="rectangle"?"180px; height:84px":shape==="square"?"108px; height:108px":"104px; height:104px";
+  const radius=shape==="round"?"50%":"10px";
+  return '<button type="button" class="waiter-floor-table '+shape+'" data-floor-table="'+t.id+'" style="left:'+left+'px;top:'+top+'px;width:'+size.split(";")[0]+';min-width:'+size.split(";")[0]+';max-width:'+size.split(";")[0]+';height:'+size.split(";")[1].trim()+';min-height:'+size.split(";")[1].trim()+';max-height:'+size.split(";")[1].trim()+';box-sizing:border-box;flex:none;border-radius:'+radius+'"><strong>'+esc(t.name)+'</strong><small>'+Number(t.capacity||0)+' seats</small><span>'+esc(t.status||"available")+'</span></button>';
+ }).join("")||'<p class="muted" style="padding:18px">No tables configured for this floor.</p>';
  canvas.querySelectorAll("[data-floor-table]").forEach(button=>{
   let drag=null,wasDragged=false;
   button.onclick=()=>{
@@ -82,8 +94,9 @@ function renderWaiterFloorPlan(){
    canvas.querySelectorAll("[data-floor-table]").forEach(x=>x.classList.remove("selected"));
    button.classList.add("selected");
    const id=button.dataset.floorTable,table=tables.find(x=>x.id===id);
+   root.dataset.selectedFloorTableId=id;
    $("[data-floor-selected]").value=table?.name||id;
-   $("[data-floor-shape]").value=["round","square","rectangle"].includes(table?.shape)?table.shape:"rectangle";
+   $("[data-floor-shape]").value=normalizeTableShape(table?.shape);
    const form=$("[data-floor-shape-form]");if(form)form.hidden=false;
   };
   button.onpointerdown=e=>{
@@ -91,12 +104,15 @@ function renderWaiterFloorPlan(){
    if(e.button!==undefined&&e.button!==0)return;
    const canvasRect=canvas.getBoundingClientRect(),tableRect=button.getBoundingClientRect();
    drag={pointerId:e.pointerId,grabX:e.clientX-tableRect.left,grabY:e.clientY-tableRect.top,startX:e.clientX,startY:e.clientY,canvasRect};
-   wasDragged=false;button.setPointerCapture(e.pointerId);e.preventDefault();
+   wasDragged=false;
+   // Do not cancel pointerdown: doing so can suppress the subsequent click on some browsers.
+   // Capture only after the pointer actually starts moving.
   };
   button.onpointermove=e=>{
    if(!drag||e.pointerId!==drag.pointerId)return;
    if(Math.abs(e.clientX-drag.startX)+Math.abs(e.clientY-drag.startY)>2)wasDragged=true;
    if(!wasDragged)return;
+   if(!button.hasPointerCapture(e.pointerId))button.setPointerCapture(e.pointerId);
    const rect=canvas.getBoundingClientRect();
    const left=Math.max(0,Math.min(canvas.clientWidth-button.offsetWidth,e.clientX-rect.left-drag.grabX));
    const top=Math.max(0,Math.min(canvas.clientHeight-button.offsetHeight,e.clientY-rect.top-drag.grabY));
@@ -246,7 +262,21 @@ function init(){
  root.querySelectorAll("[data-order-tab]").forEach(button=>button.onclick=()=>{orderTab=button.dataset.orderTab;const active=orderTab==="active";$("[data-active-orders]").hidden=!active;$("[data-completed-orders]").hidden=active;root.querySelectorAll("[data-order-tab]").forEach(tab=>{const selected=tab.dataset.orderTab===orderTab;tab.classList.toggle("active",selected);tab.setAttribute("aria-selected",String(selected));});});
  $("[data-menu-search]").oninput=renderMenu;
  $("[data-waiter-floor]").onchange=()=>{renderTablePicker();renderWaiterFloorPlan();};
- const shapeForm=$("[data-floor-shape-form]");if(shapeForm)shapeForm.onsubmit=async e=>{e.preventDefault();if(!canManageTables()){msg("Only restaurant owners and managers can change table shapes.",true);return;}const id=canvasSelectedTableId(),shape=$("[data-floor-shape]").value;if(!id){msg("Select a table directly on the floor plan first.",true);return;}const {data:saved,error}=await client.from("dining_tables").update({shape,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("id",id).select("id,shape").maybeSingle();if(error){msg("Table shape was not saved: "+error.message,true);return;}if(!saved){msg("Table shape was not saved. No table row was updated; check owner/manager access and dining-table update permissions.",true);return;}const table=tables.find(t=>t.id===id);if(table)table.shape=saved.shape;msg("Table shape saved as "+saved.shape+".");renderWaiterFloorPlan();};
+ const shapeForm=$("[data-floor-shape-form]");if(shapeForm)shapeForm.onsubmit=async e=>{
+  e.preventDefault();
+  if(!canManageTables()){msg("Only restaurant owners and managers can change table shapes.",true);return;}
+  const id=canvasSelectedTableId(),shape=normalizeTableShape($("[data-floor-shape]").value);
+  if(!id){msg("Select a table on the floor plan first. Click the table once; its name should appear in Selected table.",true);return;}
+  const table=tables.find(t=>t.id===id);
+  if(!table){msg("The selected table could not be found. Refresh the floor plan and select it again.",true);return;}
+  const {data:saved,error}=await client.from("dining_tables").update({shape,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("id",id).select("id,shape").maybeSingle();
+  if(error){msg("Table shape was not saved: "+error.message,true);return;}
+  if(!saved){msg("Table shape was not saved. Supabase did not return an updated row; check dining_tables UPDATE permissions/RLS.",true);return;}
+  table.shape=normalizeTableShape(saved.shape);
+  $("[data-floor-shape]").value=table.shape;
+  msg(table.name+" shape saved as "+table.shape+".");
+  renderWaiterFloorPlan();
+ };
  root.querySelectorAll("[data-waiter-view]").forEach(button=>button.onclick=()=>{tableView=button.dataset.waiterView;root.querySelectorAll("[data-waiter-view]").forEach(x=>x.setAttribute("aria-pressed",String(x===button)));$("[data-waiter-table-grid]").hidden=tableView!=="grid";$("[data-waiter-floor-canvas]").hidden=tableView!=="floor";const shapeForm=$("[data-floor-shape-form]");if(shapeForm)shapeForm.hidden=tableView!=="floor"||!canManageTables();});
  $("[data-table-select]").onchange=()=>{renderCart();msg("Showing a separate cart for "+(tables.find(t=>t.id===selectedTable())?.name||"the selected table")+".");};
  $("[data-menu-select]").onchange=()=>{selectedMenuId=$("[data-menu-select]").value;renderOptionChoices();};
