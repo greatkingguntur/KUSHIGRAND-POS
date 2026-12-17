@@ -23,6 +23,7 @@ create table if not exists public.billing_customers (
   billing_address jsonb not null default '{}'::jsonb check (jsonb_typeof(billing_address)='object'),
   notes text not null default '',
   credit_limit_paise bigint not null default 0 check (credit_limit_paise>=0),
+  discount_percent numeric(5,2) not null default 0 check(discount_percent between 0 and 100),
   opening_balance_paise bigint not null default 0,
   wallet_balance_paise bigint not null default 0 check (wallet_balance_paise>=0),
   loyalty_points bigint not null default 0 check (loyalty_points>=0),
@@ -393,6 +394,63 @@ begin
 end $;
 revoke all on function public.add_items_to_billing_order(uuid,uuid,jsonb,text) from public,anon;
 grant execute on function public.add_items_to_billing_order(uuid,uuid,jsonb,text) to authenticated;
+
+create or replace function public.record_billing_customer_credit(
+ p_restaurant_id uuid,p_customer_id uuid,p_amount_paise bigint,p_entry_type text,p_reference text,p_description text default ''
+) returns jsonb language plpgsql security definer set search_path='' as $
+declare v_customer public.billing_customers%rowtype;v_outstanding bigint;v_user uuid:=auth.uid();v_entry uuid;
+begin
+ if v_user is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Billing access required' using errcode='42501'; end if;
+ if p_amount_paise is null or p_amount_paise<=0 or p_entry_type not in ('charge','payment','advance','refund','adjustment') then raise exception 'Invalid customer ledger entry' using errcode='22023'; end if;
+ select * into v_customer from public.billing_customers where id=p_customer_id and restaurant_id=p_restaurant_id and is_active for update;
+ if not found then raise exception 'Customer not found' using errcode='P0002'; end if;
+ select coalesce(sum(amount_paise),0) into v_outstanding from public.billing_customer_ledger where restaurant_id=p_restaurant_id and customer_id=p_customer_id;
+ if p_entry_type='charge' and v_outstanding+p_amount_paise>v_customer.credit_limit_paise then raise exception 'Customer credit limit would be exceeded' using errcode='22023'; end if;
+ insert into public.billing_customer_ledger(restaurant_id,customer_id,entry_type,amount_paise,reference,description,created_by)
+ values(p_restaurant_id,p_customer_id,p_entry_type,case when p_entry_type in ('charge') then p_amount_paise else -p_amount_paise end,left(coalesce(p_reference,''),160),left(coalesce(p_description,''),500),v_user) returning id into v_entry;
+ select coalesce(sum(amount_paise),0) into v_outstanding from public.billing_customer_ledger where restaurant_id=p_restaurant_id and customer_id=p_customer_id;
+ return jsonb_build_object('entry_id',v_entry,'outstanding_paise',v_outstanding,'credit_limit_paise',v_customer.credit_limit_paise,'available_credit_paise',greatest(0,v_customer.credit_limit_paise-v_outstanding));
+end $;
+revoke all on function public.record_billing_customer_credit(uuid,uuid,bigint,text,text,text) from public,anon;
+grant execute on function public.record_billing_customer_credit(uuid,uuid,bigint,text,text,text) to authenticated;
+
+create or replace function public.adjust_billing_customer_wallet(
+ p_restaurant_id uuid,p_customer_id uuid,p_amount_paise bigint,p_type text,p_reference text
+) returns bigint language plpgsql security definer set search_path='' as $
+declare v_customer public.billing_customers%rowtype;v_new bigint;v_user uuid:=auth.uid();
+begin
+ if v_user is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Billing access required' using errcode='42501'; end if;
+ if p_amount_paise is null or p_amount_paise<=0 or p_type not in ('top_up','payment','refund','adjustment') then raise exception 'Invalid wallet transaction' using errcode='22023'; end if;
+ select * into v_customer from public.billing_customers where id=p_customer_id and restaurant_id=p_restaurant_id and is_active for update;
+ if not found then raise exception 'Customer not found' using errcode='P0002'; end if;
+ v_new:=v_customer.wallet_balance_paise+case when p_type in ('top_up','refund') then p_amount_paise else -p_amount_paise end;
+ if v_new<0 then raise exception 'Insufficient wallet balance' using errcode='22023'; end if;
+ update public.billing_customers set wallet_balance_paise=v_new,updated_at=now() where id=p_customer_id and restaurant_id=p_restaurant_id;
+ insert into public.billing_customer_wallet_transactions(restaurant_id,customer_id,amount_paise,transaction_type,reference,created_by)
+ values(p_restaurant_id,p_customer_id,case when p_type in ('top_up','refund') then p_amount_paise else -p_amount_paise end,p_type,left(coalesce(p_reference,''),160),v_user);
+ return v_new;
+end $;
+revoke all on function public.adjust_billing_customer_wallet(uuid,uuid,bigint,text,text) from public,anon;
+grant execute on function public.adjust_billing_customer_wallet(uuid,uuid,bigint,text,text) to authenticated;
+
+create or replace function public.adjust_billing_customer_loyalty(
+ p_restaurant_id uuid,p_customer_id uuid,p_points bigint,p_type text,p_reference text
+) returns bigint language plpgsql security definer set search_path='' as $
+declare v_customer public.billing_customers%rowtype;v_new bigint;v_user uuid:=auth.uid();
+begin
+ if v_user is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Billing access required' using errcode='42501'; end if;
+ if p_points is null or p_points<=0 or p_type not in ('earn','redeem','adjustment','expire') then raise exception 'Invalid loyalty transaction' using errcode='22023'; end if;
+ select * into v_customer from public.billing_customers where id=p_customer_id and restaurant_id=p_restaurant_id and is_active for update;
+ if not found then raise exception 'Customer not found' using errcode='P0002'; end if;
+ v_new:=v_customer.loyalty_points+case when p_type='earn' then p_points else -p_points end;
+ if v_new<0 then raise exception 'Insufficient loyalty points' using errcode='22023'; end if;
+ update public.billing_customers set loyalty_points=v_new,updated_at=now() where id=p_customer_id and restaurant_id=p_restaurant_id;
+ insert into public.billing_loyalty_transactions(restaurant_id,customer_id,points,transaction_type,reference,created_by)
+ values(p_restaurant_id,p_customer_id,case when p_type='earn' then p_points else -p_points end,p_type,left(coalesce(p_reference,''),160),v_user);
+ return v_new;
+end $;
+revoke all on function public.adjust_billing_customer_loyalty(uuid,uuid,bigint,text,text) from public,anon;
+grant execute on function public.adjust_billing_customer_loyalty(uuid,uuid,bigint,text,text) to authenticated;
 
 commit;
 notify pgrst,'reload schema';
