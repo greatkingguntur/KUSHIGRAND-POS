@@ -3,7 +3,7 @@
 const root=document.querySelector('[data-pos-workspace="waiter"]');if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format(n/100);
-let rid="",tables=[],menu=[],options=[],groups=[],cartsByTable=new Map(),selectedMenuId="",orderTab="active",tableView="grid";
+let rid="",tables=[],menu=[],options=[],groups=[],cartsByTable=new Map(),selectedMenuId="",orderTab="active",tableView="grid",selectedTableIds=new Set();
 function msg(s,bad=false){const el=$("[data-waiter-message]");el.textContent=s;el.dataset.error=bad?"true":"false";el.hidden=!s;}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function selectedTable(){return $("[data-table-select]").value||"";}
@@ -13,26 +13,48 @@ function currentCart(){const id=selectedTable();if(!id)return [];if(!cartsByTabl
 function positionTableMenu(details){const summary=details.querySelector("summary"),menu=details.querySelector(".waiter-table-menu");if(!summary||!menu)return;menu.style.position="fixed";menu.style.visibility="hidden";menu.style.display="grid";menu.style.width=Math.min(260,window.innerWidth-24)+"px";menu.style.maxHeight=Math.max(140,window.innerHeight-32)+"px";menu.style.overflowY="auto";const r=summary.getBoundingClientRect(),w=menu.getBoundingClientRect().width,h=menu.getBoundingClientRect().height;const left=Math.max(12,Math.min(window.innerWidth-w-12,r.right-w));const below=window.innerHeight-r.bottom;const top=below>=Math.min(h,260)?r.bottom+6:Math.max(12,r.top-Math.min(h,window.innerHeight-24)-6);menu.style.left=left+"px";menu.style.top=top+"px";menu.style.right="auto";menu.style.visibility="visible";}
 function naturalTableSort(a,b){const ma=String(a.name||"").match(/^Table\s+(\d+)$/i),mb=String(b.name||"").match(/^Table\s+(\d+)$/i);if(ma&&mb)return Number(ma[1])-Number(mb[1]);if(ma)return -1;if(mb)return 1;return String(a.name||"").localeCompare(String(b.name||""),undefined,{numeric:true,sensitivity:"base"});}
 function canManageTables(){const role=String($("[data-workspace-role]")?.textContent||"").trim().toLowerCase();return /(^|\\b)(owner|manager)(\\b|$)/.test(role);}
-async function deleteWaiterTable(table){
- if(!canManageTables()){msg("Only restaurant owners and managers can delete tables or edit the floor plan.",true);return;}
- if(table.merge_group_id){msg("Split this merged table group before deleting it.",true);return;}
- const orders=await client.from("restaurant_orders").select("id,status").eq("restaurant_id",rid).eq("table_id",table.id);
- if(orders.error){msg(orders.error.message,true);return;}
- const terminal=new Set(["served","completed","cancelled","voided"]);
- const active=(orders.data||[]).filter(order=>!terminal.has(String(order.status||"").toLowerCase()));
- if(active.length){msg("This table has "+active.length+" active order(s). Complete, serve or cancel them before deleting it.",true);return;}
- const assignments=await client.from("dining_table_reservation_assignments").select("reservation_id").eq("restaurant_id",rid).eq("table_id",table.id);
- if(assignments.error){msg(assignments.error.message,true);return;}
- const ids=[...new Set((assignments.data||[]).map(x=>x.reservation_id).filter(Boolean))];
- if(ids.length){const reservations=await client.from("dining_table_reservations").select("id,status").eq("restaurant_id",rid).in("id",ids).in("status",["booked","seated"]);if(reservations.error){msg(reservations.error.message,true);return;}if((reservations.data||[]).length){msg("This table has active reservations. Complete or cancel them before deleting it.",true);return;}}
- if(!window.confirm("Permanently delete "+table.name+"? Completed order history will be kept, but detached from this table."))return;
- // Historical orders retain their records; clear the restrictive table FK so the table can be removed.
- if((orders.data||[]).length){const detached=await client.from("restaurant_orders").update({table_id:null,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("table_id",table.id);if(detached.error){msg("Could not preserve order history while deleting this table: "+detached.error.message,true);return;}}
- if(ids.length){const unassigned=await client.from("dining_table_reservation_assignments").delete().eq("restaurant_id",rid).eq("table_id",table.id);if(unassigned.error){msg("Could not remove old table-reservation links: "+unassigned.error.message,true);return;}}
- const removed=await client.from("dining_tables").delete().eq("restaurant_id",rid).eq("id",table.id).select("id").maybeSingle();
- if(removed.error){msg("Table was not deleted: "+removed.error.message,true);return;}
- if(!removed.data){msg("Supabase did not delete this table. Check that you are signed in as the restaurant owner or manager and that table-delete permission is enabled.",true);return;}
- msg(table.name+" permanently deleted. Completed orders were retained.");await refresh();
+async function deleteWaiterTable(table){return deleteWaiterTables([table]);}
+async function deleteWaiterTables(selected){
+ if(!canManageTables()){msg("Only restaurant owners and managers can delete tables.",true);return;}
+ const targets=[...new Map(selected.filter(Boolean).map(t=>[t.id,t])).values()];
+ if(!targets.length){msg("Select at least one table to delete.",true);return;}
+ const terminal=new Set(["served","completed","cancelled","voided"]),checks=[];
+ msg("Checking selected tables before deletion…");
+ for(const table of targets){
+  if(table.merge_group_id){msg(table.name+" belongs to a merged table group. Split it before deleting selected tables.",true);return;}
+  const orders=await client.from("restaurant_orders").select("id,status").eq("restaurant_id",rid).eq("table_id",table.id);
+  if(orders.error){msg("Could not check "+table.name+": "+orders.error.message,true);return;}
+  const active=(orders.data||[]).filter(order=>!terminal.has(String(order.status||"").toLowerCase()));
+  if(active.length){msg("Cannot delete selected tables. "+table.name+" has "+active.length+" active order(s). Complete, serve or cancel them first.",true);return;}
+  const assignments=await client.from("dining_table_reservation_assignments").select("reservation_id").eq("restaurant_id",rid).eq("table_id",table.id);
+  if(assignments.error){msg("Could not check reservations for "+table.name+": "+assignments.error.message,true);return;}
+  const ids=[...new Set((assignments.data||[]).map(x=>x.reservation_id).filter(Boolean))];
+  if(ids.length){
+   const reservations=await client.from("dining_table_reservations").select("id,status").eq("restaurant_id",rid).in("id",ids).in("status",["booked","seated"]);
+   if(reservations.error){msg("Could not check reservations for "+table.name+": "+reservations.error.message,true);return;}
+   if((reservations.data||[]).length){msg("Cannot delete selected tables. "+table.name+" has active reservations. Complete or cancel them first.",true);return;}
+  }
+  checks.push({table,orders:orders.data||[]});
+ }
+ const names=targets.map(t=>t.name);
+ const prompt=targets.length===1?"Permanently delete "+names[0]+"?":"Permanently delete these "+targets.length+" tables?\n\n"+names.join(", ");
+ if(!window.confirm(prompt+"\n\nCompleted order history will be kept, but detached from these tables."))return;
+ msg("Deleting "+targets.length+" selected table"+(targets.length===1?"":"s")+"…");
+ for(const {table,orders} of checks){
+  if(orders.length){
+   const detached=await client.from("restaurant_orders").update({table_id:null,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("table_id",table.id);
+   if(detached.error){msg("Could not preserve order history for "+table.name+": "+detached.error.message,true);return;}
+  }
+  const unassigned=await client.from("dining_table_reservation_assignments").delete().eq("restaurant_id",rid).eq("table_id",table.id);
+  if(unassigned.error){msg("Could not remove reservation links for "+table.name+": "+unassigned.error.message,true);return;}
+ }
+ const {data:removed,error}=await client.from("dining_tables").delete().eq("restaurant_id",rid).in("id",targets.map(t=>t.id)).select("id");
+ if(error){msg("Selected tables were not deleted: "+error.message,true);return;}
+ const removedIds=new Set((removed||[]).map(x=>x.id));
+ if(removedIds.size!==targets.length){msg("Only "+removedIds.size+" of "+targets.length+" tables were deleted. Check owner/manager permissions and table-delete policies.",true);await refresh();return;}
+ selectedTableIds.clear();
+ msg(targets.length+" table"+(targets.length===1?"":"s")+" permanently deleted. Completed order history was retained.");
+ await refresh();
 }
 function renderWaiterFloorPlan(){
  const canvas=$("[data-waiter-floor-canvas]");if(!canvas)return;
@@ -103,7 +125,10 @@ function renderTablePicker(){
  const filtered=tables.filter(t=>!floorSelect.value||(t.section||"Main")===floorSelect.value).slice().sort(naturalTableSort);
  $("[data-waiter-table-counts]").innerHTML=[["Available","available"],["Occupied","occupied"],["Reserved","reserved"],["Total","total"]].map(([label,key])=>'<span>'+label+'<strong>'+ (key==="total"?tables.length:tables.filter(t=>status(t)===key).length)+'</strong></span>').join("");
  const selected=selectedTable();
- $("[data-waiter-table-grid]").innerHTML=filtered.map(t=>{const s=status(t),disabled=!["available","occupied"].includes(s);return '<article class="waiter-table-card-wrap"><button type="button" class="waiter-table-card" data-pick-table="'+t.id+'" aria-pressed="'+(selected===t.id)+'" '+(disabled?'disabled':'')+'><strong>'+esc(t.name)+'</strong><small>'+esc(t.section||"Main")+' · '+Number(t.capacity||0)+' seats</small><b class="'+s+'">'+s.charAt(0).toUpperCase()+s.slice(1)+'</b></button><details class="waiter-table-actions"><summary aria-label="Table actions for '+esc(t.name)+'" title="Table actions">⋮</summary><div class="waiter-table-menu"><strong>'+esc(t.name)+'</strong>'+(s==="occupied"?'<button type="button" data-table-release="'+t.id+'">Release table</button>':'<button type="button" data-table-status="ready" data-table-id="'+t.id+'">Mark available / cleaned</button>')+'<button type="button" data-table-status="cleaning" data-table-id="'+t.id+'">Mark cleaning</button><button type="button" data-table-status="blocked" data-table-id="'+t.id+'">Block table</button><button type="button" data-table-delete="'+t.id+'">Delete table</button><a href="master-pos.html#table-management">Edit, assign, merge / split or transfer order</a></div></details></article>';}).join("")||'<p class="muted">No tables configured for this floor.</p>';
+ $("[data-waiter-table-grid]").innerHTML='<div class="waiter-bulk-tools"><label><input type="checkbox" data-select-visible-tables> Select all shown</label><span data-selected-table-count>'+selectedTableIds.size+' selected</span><button type="button" class="btn secondary" data-delete-selected-tables '+(selectedTableIds.size?'':'disabled')+'>Delete selected</button></div>'+filtered.map(t=>{const s=status(t),disabled=!["available","occupied"].includes(s);return '<article class="waiter-table-card-wrap"><label class="waiter-table-multi-select"><input type="checkbox" data-select-table="'+t.id+'" '+(selectedTableIds.has(t.id)?'checked':'')+'> Select</label><button type="button" class="waiter-table-card" data-pick-table="'+t.id+'" aria-pressed="'+(selected===t.id)+'" '+(disabled?'disabled':'')+'><strong>'+esc(t.name)+'</strong><small>'+esc(t.section||"Main")+' · '+Number(t.capacity||0)+' seats</small><b class="'+s+'">'+s.charAt(0).toUpperCase()+s.slice(1)+'</b></button><details class="waiter-table-actions"><summary aria-label="Table actions for '+esc(t.name)+'" title="Table actions">⋮</summary><div class="waiter-table-menu"><strong>'+esc(t.name)+'</strong>'+(s==="occupied"?'<button type="button" data-table-release="'+t.id+'">Release table</button>':'<button type="button" data-table-status="ready" data-table-id="'+t.id+'">Mark available / cleaned</button>')+'<button type="button" data-table-status="cleaning" data-table-id="'+t.id+'">Mark cleaning</button><button type="button" data-table-status="blocked" data-table-id="'+t.id+'">Block table</button><button type="button" data-table-delete="'+t.id+'">Delete table</button><a href="master-pos.html#table-management">Edit, assign, merge / split or transfer order</a></div></details></article>';}).join("")||'<p class="muted">No tables configured for this floor.</p>';
+ $("[data-waiter-table-grid]").querySelectorAll("[data-select-table]").forEach(input=>input.onchange=()=>{if(input.checked)selectedTableIds.add(input.dataset.selectTable);else selectedTableIds.delete(input.dataset.selectTable);const count=$("[data-selected-table-count]");if(count)count.textContent=selectedTableIds.size+" selected";const del=$("[data-delete-selected-tables]");if(del)del.disabled=!selectedTableIds.size;});
+ const selectVisible=$("[data-select-visible-tables]");if(selectVisible){selectVisible.checked=filtered.length>0&&filtered.every(t=>selectedTableIds.has(t.id));selectVisible.indeterminate=filtered.some(t=>selectedTableIds.has(t.id))&&!selectVisible.checked;selectVisible.onchange=()=>{filtered.forEach(t=>selectVisible.checked?selectedTableIds.add(t.id):selectedTableIds.delete(t.id));renderTablePicker();};}
+ const deleteSelected=$("[data-delete-selected-tables]");if(deleteSelected)deleteSelected.onclick=()=>deleteWaiterTables(tables.filter(t=>selectedTableIds.has(t.id)));
  $("[data-waiter-table-grid]").querySelectorAll("[data-pick-table]").forEach(button=>button.onclick=()=>{const select=$("[data-table-select]");select.value=button.dataset.pickTable;select.dispatchEvent(new Event("change",{bubbles:true}));renderTablePicker();});
  $("[data-waiter-table-grid]").querySelectorAll(".waiter-table-actions").forEach(details=>details.addEventListener("toggle",()=>{if(!details.open)return;$("[data-waiter-table-grid]").querySelectorAll(".waiter-table-actions[open]").forEach(other=>{if(other!==details)other.open=false;});positionTableMenu(details);}));
  $("[data-waiter-table-grid]").querySelectorAll("[data-table-release]").forEach(button=>button.onclick=async()=>{button.disabled=true;const tableId=button.dataset.tableRelease;try{const {data:orders,error}=await client.from("restaurant_orders").select("id,status").eq("restaurant_id",rid).eq("table_id",tableId);if(error)throw error;const terminal=new Set(["served","completed","cancelled","voided"]);const pending=(orders||[]).filter(order=>!terminal.has(String(order.status||"").toLowerCase()));if(pending.length){const stages=[...new Set(pending.map(order=>String(order.status||"unknown").replaceAll("_"," ").toUpperCase()))];msg("Cannot release this table yet. It has "+pending.length+" order(s) not yet served ("+stages.join(", ")+"). Complete and serve every order from Kitchen / Active Orders first.",true);button.disabled=false;return;}const result=await client.from("dining_tables").update({status:"available",operational_status:"ready",updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("id",tableId).eq("status","occupied");if(result.error)throw result.error;msg("Table released and marked available.");await refresh();}catch(error){msg(error.message||"Could not release table.",true);button.disabled=false;}});
