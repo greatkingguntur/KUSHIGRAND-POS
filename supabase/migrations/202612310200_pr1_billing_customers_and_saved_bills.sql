@@ -279,7 +279,8 @@ begin
  end if;
  update public.restaurant_orders set status='submitted',updated_at=now() where id=p_order_id and restaurant_id=p_restaurant_id;
  insert into public.kitchen_tickets(restaurant_id,order_id,status,station) values(p_restaurant_id,p_order_id,'new','Main');
-end $$;
+ insert into public.billing_order_idempotency(restaurant_id,idempotency_key,order_id,operation) values(p_restaurant_id,p_idempotency_key,p_order_id,'add_items');
+end $;
 revoke all on function public.reopen_billing_order(uuid,uuid) from public,anon;
 grant execute on function public.reopen_billing_order(uuid,uuid) to authenticated;
 
@@ -317,6 +318,19 @@ end $$;
 revoke all on function public.split_billing_order(uuid,uuid,jsonb) from public,anon;
 grant execute on function public.split_billing_order(uuid,uuid,jsonb) to authenticated;
 
+
+create table if not exists public.billing_order_idempotency (
+ restaurant_id uuid not null references public.restaurants(id) on delete restrict,
+ idempotency_key text not null check(char_length(idempotency_key) between 8 and 160),
+ order_id uuid not null,
+ operation text not null check(operation in ('create','add_items')),
+ created_at timestamptz not null default now(),
+ primary key(restaurant_id,idempotency_key),
+ foreign key(restaurant_id,order_id) references public.restaurant_orders(restaurant_id,id) on delete restrict
+);
+alter table public.billing_order_idempotency enable row level security;
+revoke all on public.billing_order_idempotency from public,anon,authenticated;
+
 create unique index if not exists restaurant_orders_billing_reference_uidx
  on public.restaurant_orders(restaurant_id,billing_reference) where billing_reference is not null;
 
@@ -330,7 +344,7 @@ begin
  if not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Billing access required' using errcode='42501'; end if;
  if p_order_type not in ('dine_in','delivery','takeaway','counter') then raise exception 'Invalid order type' using errcode='22023'; end if;
  if p_idempotency_key is null or char_length(p_idempotency_key) not between 8 and 160 then raise exception 'A valid order reference is required' using errcode='22023'; end if;
- select id into v_order from public.restaurant_orders where restaurant_id=p_restaurant_id and billing_reference=p_idempotency_key;
+ select order_id into v_order from public.billing_order_idempotency where restaurant_id=p_restaurant_id and idempotency_key=p_idempotency_key;
  if v_order is not null then return v_order; end if;
  if p_order_type='dine_in' then
   if p_table_id is null or not exists(select 1 from public.dining_tables where id=p_table_id and restaurant_id=p_restaurant_id and status='available') then raise exception 'Select an available table for dine-in' using errcode='55000'; end if;
@@ -359,9 +373,10 @@ begin
  end loop;
  insert into public.kitchen_tickets(restaurant_id,order_id,status,station) values(p_restaurant_id,v_order,'new','Main');
  if p_table_id is not null then update public.dining_tables set status='occupied',updated_at=now() where id=p_table_id and restaurant_id=p_restaurant_id; end if;
+ insert into public.billing_order_idempotency(restaurant_id,idempotency_key,order_id,operation) values(p_restaurant_id,p_idempotency_key,v_order,'create');
  return v_order;
 exception when unique_violation then
- select id into v_order from public.restaurant_orders where restaurant_id=p_restaurant_id and billing_reference=p_idempotency_key;
+ select order_id into v_order from public.billing_order_idempotency where restaurant_id=p_restaurant_id and idempotency_key=p_idempotency_key;
  if v_order is not null then return v_order; end if;
  raise;
 end $$;
@@ -377,7 +392,7 @@ begin
  if p_idempotency_key is null or char_length(p_idempotency_key) not between 8 and 160 then raise exception 'A valid update reference is required' using errcode='22023'; end if;
  select * into v_order from public.restaurant_orders where id=p_order_id and restaurant_id=p_restaurant_id for update;
  if not found or v_order.status in ('completed','cancelled','voided') then raise exception 'Only open bills can be edited' using errcode='55000'; end if;
- if exists(select 1 from public.restaurant_orders where restaurant_id=p_restaurant_id and billing_reference=p_idempotency_key) then return; end if;
+ if exists(select 1 from public.billing_order_idempotency where restaurant_id=p_restaurant_id and idempotency_key=p_idempotency_key) then return; end if;
  if jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items) not between 1 and 100 then raise exception 'Add one or more items' using errcode='22023'; end if;
  for v_item in select value from jsonb_array_elements(p_items) loop
   if coalesce(v_item->>'menu_item_id','') !~* '^[0-9a-f-]{36},'reload schema';
@@ -389,7 +404,7 @@ begin
   insert into public.restaurant_order_items(restaurant_id,order_id,menu_item_id,item_name,quantity,unit_price_paise,options,special_instructions)
   values(p_restaurant_id,p_order_id,v_menu.id,v_menu.name,v_qty,v_menu.price_paise,'[]'::jsonb,left(coalesce(v_item->>'special_instructions',''),500));
  end loop;
- update public.restaurant_orders set subtotal_paise=(select coalesce(sum(quantity*unit_price_paise),0)::integer from public.restaurant_order_items where restaurant_id=p_restaurant_id and order_id=p_order_id and status<>'cancelled'),billing_reference=p_idempotency_key,updated_at=now()
+ update public.restaurant_orders set subtotal_paise=(select coalesce(sum(quantity*unit_price_paise),0)::integer from public.restaurant_order_items where restaurant_id=p_restaurant_id and order_id=p_order_id and status<>'cancelled'),updated_at=now()
  where id=p_order_id and restaurant_id=p_restaurant_id;
  insert into public.kitchen_tickets(restaurant_id,order_id,status,station) values(p_restaurant_id,p_order_id,'new','Main');
 end $$;
