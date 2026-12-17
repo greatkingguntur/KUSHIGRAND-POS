@@ -45,9 +45,46 @@ async function persistSavedBill(state){
  const {data,error}=await client.rpc("save_billing_bill",{p_restaurant_id:rid,p_id:null,p_bill_name:window.prompt("Name this bill:",state==="held"?"Held bill":"Draft bill")|| (state==="held"?"Held bill":"Draft bill"),p_order_type:orderType,p_table_id:orderType==="dine_in"?$("[data-billing-table]").value||null:null,p_customer_id:billingCustomer?.id||null,p_customer_name:billingCustomer?.full_name||"",p_customer_phone:billingCustomer?.phone||"",p_notes:$("[name=billing_notes]")?.value||"",p_items:items,p_state:state});
  if(error){msg("Could not save bill: "+error.message,true);return;}await loadSavedBills();msg(state==="held"?"Bill held successfully.":"Draft bill saved.");
 }
+
+async function editBillingItem(itemId,quantity,instructions,cancel=false){
+ const {error}=await client.rpc("update_billing_order_item",{p_restaurant_id:rid,p_order_item_id:itemId,p_quantity:quantity,p_special_instructions:instructions||"",p_cancel:cancel});
+ if(error)throw error;await refresh();if(selected){selected=orders.find(x=>x.id===selected.id)||null;if(selected)renderItems();}
+}
+async function cancelBillingOrder(orderId){
+ const reason=window.prompt("Reason for cancellation:","Customer request");if(reason===null)return;
+ const {error}=await client.rpc("cancel_billing_order",{p_restaurant_id:rid,p_order_id:orderId,p_reason:reason});
+ if(error)throw error;await refresh();msg("Order cancelled and kitchen notified.");
+}
+async function transferBillingOrder(orderId){
+ const table=window.prompt("Enter target table UUID, or leave blank to unassign the table:","");if(table===null)return;
+ const cashier=window.prompt("Enter target cashier user UUID (optional):","");if(cashier===null)return;
+ const {error}=await client.rpc("transfer_billing_order",{p_restaurant_id:rid,p_order_id:orderId,p_target_table_id:table.trim()||null,p_target_cashier_id:cashier.trim()||null});
+ if(error)throw error;await refresh();msg("Bill transferred.");
+}
+async function mergeBillingOrder(orderId){
+ const candidates=orders.filter(x=>x.id!==orderId&&!["completed","cancelled","voided"].includes(x.status));
+ const choice=window.prompt("Enter the order number to merge into this bill:\n"+candidates.map(x=>x.order_number).join(", "));if(!choice)return;
+ const target=candidates.find(x=>String(x.order_number)===choice.trim());if(!target)throw new Error("Target open bill not found.");
+ const {error}=await client.rpc("merge_billing_orders",{p_restaurant_id:rid,p_target_order_id:target.id,p_source_order_id:orderId});
+ if(error)throw error;await refresh();msg("Bills merged into order #"+target.order_number+".");
+}
+async function splitBillingOrder(orderId){
+ const source=orders.find(x=>x.id===orderId);if(!source)return;
+ const item=activeItems(source).find(x=>x.status!=="cancelled");if(!item)throw new Error("No active item available to split.");
+ const quantity=Number(window.prompt("Quantity to move for "+item.item_name+" (max "+item.quantity+"):",String(item.quantity)));
+ if(!Number.isInteger(quantity)||quantity<1||quantity>item.quantity)return;
+ const {data,error}=await client.rpc("split_billing_order",{p_restaurant_id:rid,p_source_order_id:orderId,p_item_quantities:[{item_id:item.id,quantity}]});
+ if(error)throw error;await refresh();msg("Split bill created: "+data);
+}
+async function reopenBillingOrder(orderId){
+ if(!window.confirm("Reopen this completed bill? Only bills without recorded payments can be reopened."))return;
+ const {error}=await client.rpc("reopen_billing_order",{p_restaurant_id:rid,p_order_id:orderId});
+ if(error)throw error;await refresh();msg("Bill reopened.");
+}
+
 async function loadSavedBills(){
  const el=$("[data-saved-bills]");if(!el)return;
- const {data,error}=await client.from("billing_saved_bills").select("id,bill_name,order_type,customer_name,items,state,updated_at").eq("restaurant_id",rid).order("updated_at",{ascending:false}).limit(50);
+ const {data,error}=await client.from("billing_saved_bills").select("id,bill_name,order_type,customer_id,customer_name,customer_phone,items,state,updated_at").eq("restaurant_id",rid).order("updated_at",{ascending:false}).limit(50);
  if(error){el.innerHTML='<p class="muted">Saved bills unavailable: '+esc(error.message)+'</p>';return;}
  savedBills=data||[];el.innerHTML=savedBills.map(b=>'<article class="saved-bill"><strong>'+esc(b.bill_name)+'</strong><span>'+esc(b.order_type)+' · '+(b.items||[]).length+' lines · '+esc(b.state)+'</span><button type="button" data-resume-bill="'+b.id+'">Resume</button><button type="button" class="secondary" data-delete-bill="'+b.id+'">Delete</button></article>').join("")||'<p class="muted">No held or draft bills.</p>';
  el.querySelectorAll("[data-resume-bill]").forEach(b=>b.onclick=()=>{const draft=savedBills.find(x=>x.id===b.dataset.resumeBill);if(!draft)return;cart=(draft.items||[]).map(x=>({id:x.menu_item_id,name:menuItems.find(m=>m.id===x.menu_item_id)?.name||"Unavailable item",price_paise:Number(x.price_paise),quantity:Number(x.quantity)}));orderType=draft.order_type;root.querySelectorAll("[data-order-type]").forEach(x=>x.classList.toggle("active",x.dataset.orderType===orderType));$("[data-table-picker]").hidden=orderType!=="dine_in";billingCustomer=draft.customer_id?billingCustomer:null;renderBillingCustomer();renderCart();$("[data-billing-cart]").hidden=false;$("[data-menu-browser]").hidden=true;msg("Saved bill resumed. Verify item availability and prices before placing.");});
@@ -235,11 +272,19 @@ async function createBillingOrder(){
  finally{button.disabled=false;}
 }
 function renderOrders(){const el=$("[data-billing-orders]");el.innerHTML=orders.map(o=>'<button type="button" class="order-card '+(selected?.id===o.id?"selected":"")+'" data-order="'+o.id+'"><strong>Order #'+o.order_number+'</strong><span>'+esc(o.dining_tables?.name||({delivery:"Delivery",takeaway:"Takeaway",counter:"Counter"}[o.order_type]||"Dine In"))+' · '+esc(o.status)+'</span><b>'+money(subtotal(o))+'</b></button>').join("")||'<p class="muted">No orders awaiting payment.</p>';el.querySelectorAll("[data-order]").forEach(b=>b.onclick=()=>selectOrder(b.dataset.order));}
-function renderItems(){const el=$("[data-billing-items]");el.innerHTML=activeItems(selected).map(x=>'<div class="line"><span><strong>'+esc(x.item_name)+'</strong><small>'+Number(x.quantity)+' × '+money(x.unit_price_paise)+'</small>'+(optionSummary(x.options)?'<small>Options: '+esc(optionSummary(x.options))+'</small>':'')+(x.special_instructions?'<small>Note: '+esc(x.special_instructions)+'</small>':'')+'</span><b>'+money(Math.round(Number(x.quantity)*x.unit_price_paise))+'</b></div>').join("")||'<p class="muted">No billable items.</p>';updateTotals();}
+function renderItems(){
+ const el=$("[data-billing-items]");
+ el.innerHTML=activeItems(selected).map(x=>'<div class="line"><span><strong>'+esc(x.item_name)+'</strong><small>'+Number(x.quantity)+' × '+money(x.unit_price_paise)+'</small>'+(optionSummary(x.options)?'<small>Options: '+esc(optionSummary(x.options))+'</small>':'')+(x.special_instructions?'<small>Note: '+esc(x.special_instructions)+'</small>':'')+'</span><span><b>'+money(Math.round(Number(x.quantity)*x.unit_price_paise))+'</b><div class="actions"><button type="button" class="secondary" data-edit-line="'+x.id+'">Edit</button><button type="button" class="secondary" data-void-line="'+x.id+'">Void</button></div></span></div>').join("")||'<p class="muted">No billable items.</p>';
+ el.querySelectorAll("[data-edit-line]").forEach(b=>b.onclick=async()=>{const item=activeItems(selected).find(x=>x.id===b.dataset.editLine);if(!item)return;const q=window.prompt("New quantity:",String(item.quantity));if(q===null)return;const qty=Number(q);const note=window.prompt("Special instructions:",item.special_instructions||"");if(note===null)return;try{await editBillingItem(item.id,qty,note);}catch(e){msg(e.message,true);}});
+ el.querySelectorAll("[data-void-line]").forEach(b=>b.onclick=async()=>{if(!window.confirm("Void this item?"))return;try{await editBillingItem(b.dataset.voidLine,1,"",true);}catch(e){msg(e.message,true);}});
+ updateTotals();
+}
 function updateTotals(){const t=taxAndTotal();$("[data-subtotal]").textContent=money(t.sub);$("[data-discount-total]").textContent="−"+money(t.discount);$("[data-tax-total]").textContent=money(t.tax);$("[data-grand-total]").textContent=money(t.total);$("[data-cgst-row]").hidden=$("[name=tax_mode]").value!=="cgst_sgst";$("[data-igst-row]").hidden=$("[name=tax_mode]").value!=="igst";if($("[data-cgst]"))$("[data-cgst]").textContent=money(Math.floor(t.tax/2));if($("[data-sgst]"))$("[data-sgst]").textContent=money(t.tax-Math.floor(t.tax/2));if($("[data-igst]"))$("[data-igst]").textContent=money(t.tax);renderPayments();}
 function renderPayments(){const el=$("[data-payment-list]");if(!el)return;el.innerHTML=paymentMethods.map((p,i)=>'<div class="payment-row"><select data-method="'+i+'" aria-label="Payment method"><option value="cash" '+(p.method==="cash"?"selected":"")+'>Cash</option><option value="upi" '+(p.method==="upi"?"selected":"")+'>UPI</option><option value="card" '+(p.method==="card"?"selected":"")+'>Card</option><option value="other" '+(p.method==="other"?"selected":"")+'>Other</option></select><input data-amount="'+i+'" type="number" min="0" step="0.01" value="'+(p.amount_paise/100).toFixed(2)+'" aria-label="Payment amount in rupees"><button type="button" data-remove-payment="'+i+'">Remove</button></div>').join("");el.querySelectorAll("[data-method]").forEach(x=>x.onchange=()=>paymentMethods[Number(x.dataset.method)].method=x.value);el.querySelectorAll("[data-amount]").forEach(x=>x.oninput=()=>{paymentMethods[Number(x.dataset.amount)].amount_paise=Math.round(Number(x.value||0)*100);paymentBalance();});el.querySelectorAll("[data-remove-payment]").forEach(x=>x.onclick=()=>{paymentMethods.splice(Number(x.dataset.removePayment),1);renderPayments();});paymentBalance();}
 function paymentBalance(){const paid=paymentMethods.reduce((n,p)=>n+p.amount_paise,0),total=taxAndTotal().total;$("[data-payment-balance]").textContent=(paid===total?"Exact payment allocated":paid<total?"Remaining: "+money(total-paid):"Overpayment: "+money(paid-total));$("[data-payment-balance]").dataset.error=paid!==total?"true":"false";}
-function selectOrder(id){selected=orders.find(x=>x.id===id)||null;if(!selected)return;$("[data-selected-order]").hidden=false;$("[data-selected-title]").textContent="Order #"+selected.order_number+" · "+(selected.dining_tables?.name||"Takeaway");$("[name=discount]").value="0";$("[name=tax_mode]").value="none";$("[name=tax_rate]").value="0";paymentMethods=[{method:"cash",amount_paise:subtotal(selected)}];renderOrders();renderItems();renderPayments();msg("");}
+function selectOrder(id){selected=orders.find(x=>x.id===id)||null;if(!selected)return;$("[data-selected-order]").hidden=false;
+ const actions=$("[data-order-management-actions]");if(actions){actions.hidden=false;actions.querySelectorAll("[data-bill-action]").forEach(b=>b.disabled=["completed","cancelled","voided"].includes(selected.status));const reopen=actions.querySelector("[data-reopen-bill]");if(reopen)reopen.disabled=selected.status!=="completed";}
+$("[data-selected-title]").textContent="Order #"+selected.order_number+" · "+(selected.dining_tables?.name||"Takeaway");$("[name=discount]").value="0";$("[name=tax_mode]").value="none";$("[name=tax_rate]").value="0";paymentMethods=[{method:"cash",amount_paise:subtotal(selected)}];renderOrders();renderItems();renderPayments();msg("");}
 async function refresh(){
  const {data,error}=await client.from("restaurant_orders").select("id,order_number,status,table_id,subtotal_paise,discount_paise,tax_paise,total_paise,created_at,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,status,special_instructions,options)").eq("restaurant_id",rid).in("status",["submitted","accepted","preparing","ready","served","completed"]).order("created_at",{ascending:true}).limit(100);
  if(error)throw error;orders=data||[];renderOrders();renderTableManagement();if(selected&&!orders.some(x=>x.id===selected.id))resetWorkspace();else if(selected){selected=orders.find(x=>x.id===selected.id);renderItems();}
@@ -252,6 +297,11 @@ async function init(){if(!client){msg("Account service unavailable.",true);retur
  const customerSearch=$("[data-customer-search]");if(customerSearch)customerSearch.addEventListener("input",()=>searchBillingCustomers().catch(e=>customerMessage(e.message,true)));
  const createCustomer=$("[data-create-customer]");if(createCustomer)createCustomer.onclick=()=>createBillingCustomer().catch(e=>customerMessage(e.message,true));
  const customerHistory=$("[data-customer-history-button]");if(customerHistory)customerHistory.onclick=loadCustomerHistory;
+ const cancel=$("[data-cancel-bill]");if(cancel)cancel.onclick=()=>cancelBillingOrder(selected.id).catch(e=>msg(e.message,true));
+ const transfer=$("[data-transfer-bill]");if(transfer)transfer.onclick=()=>transferBillingOrder(selected.id).catch(e=>msg(e.message,true));
+ const merge=$("[data-merge-bill]");if(merge)merge.onclick=()=>mergeBillingOrder(selected.id).catch(e=>msg(e.message,true));
+ const split=$("[data-split-bill]");if(split)split.onclick=()=>splitBillingOrder(selected.id).catch(e=>msg(e.message,true));
+ const reopen=$("[data-reopen-bill]");if(reopen)reopen.onclick=()=>reopenBillingOrder(selected.id).catch(e=>msg(e.message,true));
  const hold=$("[data-hold-bill]");if(hold)hold.onclick=()=>persistSavedBill("held");
  const draft=$("[data-save-draft]");if(draft)draft.onclick=()=>persistSavedBill("draft");
  const showSaved=$("[data-show-saved-bills]");if(showSaved)showSaved.onclick=loadSavedBills;
