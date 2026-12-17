@@ -262,21 +262,42 @@ function init(){
  root.querySelectorAll("[data-order-tab]").forEach(button=>button.onclick=()=>{orderTab=button.dataset.orderTab;const active=orderTab==="active";$("[data-active-orders]").hidden=!active;$("[data-completed-orders]").hidden=active;root.querySelectorAll("[data-order-tab]").forEach(tab=>{const selected=tab.dataset.orderTab===orderTab;tab.classList.toggle("active",selected);tab.setAttribute("aria-selected",String(selected));});});
  $("[data-menu-search]").oninput=renderMenu;
  $("[data-waiter-floor]").onchange=()=>{renderTablePicker();renderWaiterFloorPlan();};
- const shapeForm=$("[data-floor-shape-form]");if(shapeForm)shapeForm.onsubmit=async e=>{
-  e.preventDefault();
+ const shapeForm=$("[data-floor-shape-form]");
+ const shapeSelect=$("[data-floor-shape]");
+ let shapeSaveInProgress=false;
+ const saveSelectedTableShape=async()=>{
+  if(shapeSaveInProgress)return;
   if(!canManageTables()){msg("Only restaurant owners and managers can change table shapes.",true);return;}
-  const id=canvasSelectedTableId(),shape=normalizeTableShape($("[data-floor-shape]").value);
+  const id=canvasSelectedTableId(),shape=normalizeTableShape(shapeSelect.value);
   if(!id){msg("Select a table on the floor plan first. Click the table once; its name should appear in Selected table.",true);return;}
   const table=tables.find(t=>t.id===id);
   if(!table){msg("The selected table could not be found. Refresh the floor plan and select it again.",true);return;}
-  const {data:saved,error}=await client.from("dining_tables").update({shape,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("id",id).select("id,shape").maybeSingle();
-  if(error){msg("Table shape was not saved: "+error.message,true);return;}
-  if(!saved){msg("Table shape was not saved. Supabase did not return an updated row; check dining_tables UPDATE permissions/RLS.",true);return;}
-  table.shape=normalizeTableShape(saved.shape);
-  $("[data-floor-shape]").value=table.shape;
-  msg(table.name+" shape saved as "+table.shape+".");
-  renderWaiterFloorPlan();
+  if(normalizeTableShape(table.shape)===shape){renderWaiterFloorPlan();return;}
+  const previous=table.shape;
+  shapeSaveInProgress=true;
+  shapeSelect.disabled=true;
+  try{
+   const {data:saved,error}=await client.from("dining_tables").update({shape,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("id",id).select("id,shape").maybeSingle();
+   if(error)throw error;
+   if(!saved)throw new Error("Supabase did not update this table. Check dining_tables UPDATE permissions and RLS policies.");
+   table.shape=normalizeTableShape(saved.shape);
+   shapeSelect.value=table.shape;
+   renderWaiterFloorPlan();
+   const selected=$("[data-waiter-floor-canvas] [data-floor-table][data-floor-table=\\""+id+"\\"]");
+   if(selected)selected.classList.add("selected");
+   msg(table.name+" changed to "+table.shape+".");
+  }catch(error){
+   table.shape=previous;
+   shapeSelect.value=normalizeTableShape(previous);
+   renderWaiterFloorPlan();
+   msg("Table shape could not be changed: "+(error.message||error),true);
+  }finally{
+   shapeSaveInProgress=false;
+   shapeSelect.disabled=false;
+  }
  };
+ if(shapeSelect)shapeSelect.onchange=()=>saveSelectedTableShape();
+ if(shapeForm)shapeForm.onsubmit=async e=>{e.preventDefault();await saveSelectedTableShape();};
  root.querySelectorAll("[data-waiter-view]").forEach(button=>button.onclick=()=>{tableView=button.dataset.waiterView;root.querySelectorAll("[data-waiter-view]").forEach(x=>x.setAttribute("aria-pressed",String(x===button)));$("[data-waiter-table-grid]").hidden=tableView!=="grid";$("[data-waiter-floor-canvas]").hidden=tableView!=="floor";const shapeForm=$("[data-floor-shape-form]");if(shapeForm)shapeForm.hidden=tableView!=="floor"||!canManageTables();});
  $("[data-table-select]").onchange=()=>{renderCart();msg("Showing a separate cart for "+(tables.find(t=>t.id===selectedTable())?.name||"the selected table")+".");};
  $("[data-menu-select]").onchange=()=>{selectedMenuId=$("[data-menu-select]").value;renderOptionChoices();};
