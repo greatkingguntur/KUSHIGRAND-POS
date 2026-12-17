@@ -192,7 +192,7 @@ begin
  select * into v_profile from public.billing_tax_profiles where restaurant_id=p_restaurant_id;
  select gstin,business_name,full_name,phone into v_customer from public.billing_customers
   where restaurant_id=p_restaurant_id and id=v_order.customer_id;
- v_customer_gstin:=coalesce(v_customer.gstin,nullif(v_order.customer_gstin,'')); 
+ v_customer_gstin:=v_customer.gstin; 
  v_customer_name:=coalesce(nullif(v_customer.full_name,''),v_order.customer_name,'');
  v_customer_phone:=coalesce(nullif(v_customer.phone,''),v_order.customer_phone,'');
  v_business_name:=v_customer.business_name;
