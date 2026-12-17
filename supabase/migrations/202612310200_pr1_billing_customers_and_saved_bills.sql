@@ -226,7 +226,7 @@ begin
  update public.restaurant_orders set subtotal_paise=(select coalesce(sum(quantity*unit_price_paise),0)::integer from public.restaurant_order_items where restaurant_id=p_restaurant_id and order_id=v_order_id and status<>'cancelled'),updated_at=now()
  where id=v_order_id and restaurant_id=p_restaurant_id;
  insert into public.kitchen_tickets(restaurant_id,order_id,status,station) values(p_restaurant_id,v_order_id,'new','Main');
-end $;
+end $$;
 revoke all on function public.update_billing_order_item(uuid,uuid,integer,text,boolean) from public,anon;
 grant execute on function public.update_billing_order_item(uuid,uuid,integer,text,boolean) to authenticated;
 
