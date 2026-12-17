@@ -18,7 +18,12 @@ function clearBillingCartStorage(){try{localStorage.removeItem(billingCartStorag
 
 
 function customerMessage(text,bad=false){const el=$("[data-customer-message]");if(el){el.textContent=text;el.dataset.error=bad?"true":"false";el.hidden=!text;}}
-function renderBillingCustomer(){const el=$("[data-selected-customer]");if(!el)return;el.innerHTML=billingCustomer?'<strong>'+esc(billingCustomer.full_name)+'</strong><span>'+esc(billingCustomer.phone)+'</span><button type="button" class="secondary" data-clear-customer>Remove</button>':'<span class="muted">Guest checkout — no customer selected</span>';const clear=el.querySelector("[data-clear-customer]");if(clear)clear.onclick=()=>{billingCustomer=null;renderBillingCustomer();};}
+function renderBillingCustomer(){
+ const el=$("[data-selected-customer]");if(!el)return;
+ el.innerHTML=billingCustomer?'<strong>'+esc(billingCustomer.full_name)+'</strong><span>'+esc(billingCustomer.phone)+'</span><span>Credit limit: '+money(billingCustomer.credit_limit_paise||0)+'</span><span>Wallet: '+money(billingCustomer.wallet_balance_paise||0)+'</span><span>Loyalty: '+Number(billingCustomer.loyalty_points||0)+' pts</span><span>Customer discount: '+Number(billingCustomer.discount_percent||0)+'%</span><button type="button" class="secondary" data-clear-customer>Remove</button>':'<span class="muted">Guest checkout — no customer selected</span>';
+ const clear=el.querySelector("[data-clear-customer]");if(clear)clear.onclick=()=>{billingCustomer=null;renderBillingCustomer();};
+ const controls=$("[data-customer-account-actions]");if(controls)controls.hidden=!billingCustomer;
+}
 async function searchBillingCustomers(){
  const q=String($("[data-customer-search]")?.value||"").trim();const el=$("[data-customer-results]");if(!el)return;
  if(q.length<2){el.innerHTML="";return;}
@@ -30,7 +35,7 @@ async function searchBillingCustomers(){
 async function createBillingCustomer(){
  const name=String($("[name=customer_name]")?.value||"").trim(),phone=String($("[name=customer_phone]")?.value||"").replace(/[\\s()-]/g,""),email=String($("[name=customer_email]")?.value||"").trim(),gstin=String($("[name=customer_gstin]")?.value||"").trim().toUpperCase(),business=String($("[name=customer_business]")?.value||"").trim();
  if(name.length<1||!/^[+]?[0-9]{8,15}$/.test(phone)){customerMessage("Enter a customer name and valid mobile number.",true);return;}
- const {data:user}=await client.auth.getUser();const {data,error}=await client.from("billing_customers").insert({restaurant_id:rid,full_name:name,phone,email:email||null,gstin:gstin||null,business_name:business||null,credit_limit_paise:Math.max(0,Math.round(Number($("[name=customer_credit_limit]")?.value||0)*100)),discount_percent:Math.max(0,Math.min(100,Number($("[name=customer_discount]")?.value||0))),created_by:user.user.id}).select("id,full_name,phone,email,gstin,business_name,credit_limit_paise,wallet_balance_paise,loyalty_points").single();
+ const {data:user}=await client.auth.getUser();const {data,error}=await client.from("billing_customers").insert({restaurant_id:rid,full_name:name,phone,email:email||null,gstin:gstin||null,business_name:business||null,credit_limit_paise:Math.max(0,Math.round(Number($("[name=customer_credit_limit]")?.value||0)*100)),discount_percent:Math.max(0,Math.min(100,Number($("[name=customer_discount]")?.value||0))),created_by:user.user.id}).select("id,full_name,phone,email,gstin,business_name,credit_limit_paise,discount_percent,wallet_balance_paise,loyalty_points").single();
  if(error){customerMessage(error.message,true);return;}billingCustomer=data;renderBillingCustomer();$("[data-customer-results]").innerHTML="";customerMessage("Customer profile created.");
 }
 async function loadCustomerHistory(){
