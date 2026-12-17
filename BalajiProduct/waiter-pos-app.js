@@ -71,18 +71,19 @@ function renderWaiterFloorPlan(){
  const rows=tables.filter(t=>!floor||(t.section||"Main")===floor).slice().sort(naturalTableSort);
  const canvasWidth=canvas.clientWidth||800;
  const allUnplaced=rows.length>0&&rows.every(t=>Number(t.position_x||0)===0&&Number(t.position_y||0)===0);
- const shapes={round:{w:104,h:104},square:{w:104,h:104},rectangle:{w:180,h:84}};
+ const shapes={round:{w:104,h:104},square:{w:108,h:108},rectangle:{w:180,h:84}};
  const positions=rows.map((t,i)=>{
-  const shape=shapes[["round","square","rectangle"].includes(t.shape)?t.shape:"rectangle"];
+  // Keep the normalized shape name separate from its dimensions.
+  const shape=normalizeTableShape(t.shape);
+  const dimensions=shapes[shape];
   const storedX=Number(t.position_x),storedY=Number(t.position_y);
   // Legacy values between 0 and 1 were normalized fractions; convert once to pixel coordinates.
   const legacy=!allUnplaced&&storedX>=0&&storedX<=1&&storedY>=0&&storedY<=1&&(storedX!==0||storedY!==0);
-  const left=allUnplaced?(24+(i%4)*174):legacy?Math.round(storedX*Math.max(1,canvasWidth-shape.w)):Number.isFinite(storedX)&&storedX>=0?storedX:(24+(i%4)*174);
-  const top=allUnplaced?(24+Math.floor(i/4)*132):legacy?Math.round(storedY*Math.max(1,canvas.clientHeight-shape.h)):Number.isFinite(storedY)&&storedY>=0?storedY:(24+Math.floor(i/4)*132);
-  return {t,shape,left,top};
+  const left=allUnplaced?(24+(i%4)*174):legacy?Math.round(storedX*Math.max(1,canvasWidth-dimensions.w)):Number.isFinite(storedX)&&storedX>=0?storedX:(24+(i%4)*174);
+  const top=allUnplaced?(24+Math.floor(i/4)*132):legacy?Math.round(storedY*Math.max(1,canvas.clientHeight-dimensions.h)):Number.isFinite(storedY)&&storedY>=0?storedY:(24+Math.floor(i/4)*132);
+  return {t,shape,dimensions,left,top};
  });
- canvas.innerHTML=positions.map(({t,shape,left,top})=>{
-  const dimensions=shape==="rectangle"?{w:180,h:84}:shape==="square"?{w:108,h:108}:{w:104,h:104};
+ canvas.innerHTML=positions.map(({t,shape,dimensions,left,top})=>{
   const radius=shape==="round"?"50%":"10px";
   return '<button type="button" class="waiter-floor-table '+shape+'" data-floor-table="'+t.id+'" style="left:'+left+'px;top:'+top+'px;width:'+dimensions.w+'px;min-width:'+dimensions.w+'px;max-width:'+dimensions.w+'px;height:'+dimensions.h+'px;min-height:'+dimensions.h+'px;max-height:'+dimensions.h+'px;box-sizing:border-box;flex:none;border-radius:'+radius+'"><strong>'+esc(t.name)+'</strong><small>'+Number(t.capacity||0)+' seats</small><span>'+esc(t.status||"available")+'</span></button>';
  }).join("")||'<p class="muted" style="padding:18px">No tables configured for this floor.</p>';
