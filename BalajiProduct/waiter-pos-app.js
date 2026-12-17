@@ -189,7 +189,7 @@ function init(){
  if(tableForm)tableForm.addEventListener("submit",async event=>{
   event.preventDefault();if(!canManageTables()){msg("Only restaurant owners and managers can create tables.",true);return;}
   const fd=new FormData(tableForm),name=String(fd.get("name")||"").trim(),section=String(fd.get("section")||"Main").trim(),capacity=Number(fd.get("capacity")),count=Number(fd.get("count")||1),startValue=String(fd.get("start_number")||"").trim(),shape=String(fd.get("shape")||"rectangle");
-  if(!name||!section||!Number.isInteger(capacity)||capacity<1||capacity>100||!Number.isInteger(count)||count<1||count>100||!["round","square","rectangle"].includes(shape)){msg("Enter a name, floor, capacity (1–100), table count (1–100) and valid shape.",true);return;}
+  if(!name||name.length>40||!section||!Number.isInteger(capacity)||capacity<1||capacity>100||!Number.isInteger(count)||count<1||count>100||!["round","square","rectangle"].includes(shape)){msg("Table name must be 1–40 characters. Also enter a floor, capacity (1–100), table count (1–100) and valid shape.",true);return;}
   const submit=tableForm.querySelector('button[type="submit"]');submit.disabled=true;msg("Preparing "+count+" table"+(count===1?"":"s")+"…");
   try{
    const existing=await client.from("dining_tables").select("name").eq("restaurant_id",rid);if(existing.error)throw existing.error;
@@ -197,6 +197,7 @@ function init(){
    let first=Number(startValue);if(!startValue){const nums=(existing.data||[]).map(x=>{const m=String(x.name||"").match(/^Table\s+(\d+)$/i);return m?Number(m[1]):0;});first=Math.max(0,...nums)+1;}
    if(!Number.isInteger(first)||first<1){msg("Starting table number must be at least 1.",true);return;}
    const rows=Array.from({length:count},(_,i)=>({restaurant_id:rid,name:count===1?name:(/^Table\s+\d+$/i.test(name)?"Table "+(first+i):name+" "+(i+1)),section,capacity,shape}));
+   const tooLong=rows.find(x=>x.name.length>40);if(tooLong)throw new Error('Generated table name "'+tooLong.name+'" exceeds the database limit of 40 characters. Use a shorter table prefix.');
    const duplicates=rows.filter(x=>used.has(x.name.toLocaleLowerCase()));if(duplicates.length){throw new Error("A table with the name "+duplicates[0].name+" already exists. Choose a different starting number or name.");}
    const {data,error}=await client.from("dining_tables").insert(rows).select("id,name");if(error)throw error;
    await refresh();if(data?.length===1){$("[data-table-select]").value=data[0].id;$("[data-table-select]").dispatchEvent(new Event("change",{bubbles:true}));renderTablePicker();}
