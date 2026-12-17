@@ -257,11 +257,20 @@ function renderTableManagement(){
  const active=orders.filter(o=>["submitted","accepted","preparing","ready","served"].includes(o.status));
  el.innerHTML=tables.map(t=>{const order=active.find(o=>o.table_id===t.id);const status=order?"occupied":String(t.status||"available").toLowerCase();return '<article class="billing-table-card" data-status="'+esc(status)+'"><strong>'+esc(t.name)+'</strong><small>'+esc(t.section||"Main")+' · '+Number(t.capacity||0)+' seats</small><small>Status: '+esc(status)+'</small>'+(order?'<small>Order #'+esc(order.order_number)+'</small>':'')+'</article>';}).join("")||'<p class="muted">No tables configured yet. Add tables in Master POS.</p>';
 }
+async function reprintBillingOrder(orderId){
+ const {data:order,error}=await client.from("restaurant_orders").select("id,order_number,order_type,customer_name,subtotal_paise,discount_paise,tax_paise,total_paise,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,status,options,special_instructions)").eq("restaurant_id",rid).eq("id",orderId).single();
+ if(error)throw error;
+ const {data:payments}=await client.from("payment_transactions").select("method,amount_paise").eq("restaurant_id",rid).eq("order_id",orderId).in("status",["paid","partially_refunded"]);
+ renderReceipt({order,items:activeItems(order),totals:{sub:order.subtotal_paise||0,discount:order.discount_paise||0,tax:order.tax_paise||0,total:order.total_paise||0},paymentMethods:payments||[],reference:""});
+ await printReceipt();
+}
 async function loadOrderHistory(){
  const el=$("[data-billing-history-list]");if(!el)return;el.innerHTML='<p class="muted">Loading order history…</p>';
  const {data,error}=await client.from("restaurant_orders").select("id,order_number,status,table_id,order_type,subtotal_paise,total_paise,created_at,dining_tables(name)").eq("restaurant_id",rid).order("created_at",{ascending:false}).limit(200);
  if(error){el.innerHTML='<p class="muted">Could not load order history: '+esc(error.message)+'</p>';return;}
- const rows=data||[];el.innerHTML=rows.map(o=>'<article class="billing-history-row"><span><strong>Order #'+esc(o.order_number)+'</strong><small>'+esc(o.dining_tables?.name||o.order_type||"Takeaway")+' · '+esc(o.status)+' · '+new Date(o.created_at).toLocaleString('en-IN')+'</small></span><strong>'+money(o.total_paise??o.subtotal_paise)+'</strong></article>').join("")||'<p class="muted">No orders found.</p>';
+ const rows=data||[];
+ el.innerHTML=rows.map(o=>'<article class="billing-history-row"><span><strong>Order #'+esc(o.order_number)+'</strong><small>'+esc(o.dining_tables?.name||o.order_type||"Takeaway")+' · '+esc(o.status)+' · '+new Date(o.created_at).toLocaleString('en-IN')+'</small></span><span><strong>'+money(o.total_paise??o.subtotal_paise)+'</strong><button type="button" class="secondary" data-reprint-order="'+o.id+'">Reprint</button></span></article>').join("")||'<p class="muted">No orders found.</p>';
+ el.querySelectorAll("[data-reprint-order]").forEach(b=>b.onclick=()=>reprintBillingOrder(b.dataset.reprintOrder).catch(e=>msg("Could not reprint bill: "+e.message,true)));
 }
 function setBillingView(view){
  const tablesView=view==="tables",historyView=view==="history";
