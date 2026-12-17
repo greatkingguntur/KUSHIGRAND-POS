@@ -2,6 +2,11 @@
 begin;
 
 alter table public.restaurant_orders
+  drop constraint if exists restaurant_orders_order_type_check;
+alter table public.restaurant_orders
+  add constraint restaurant_orders_order_type_check check(order_type in ('dine_in','delivery','takeaway','counter'));
+
+alter table public.restaurant_orders
   add column if not exists customer_id uuid,
   add column if not exists customer_phone text,
   add column if not exists cashier_user_id uuid references auth.users(id) on delete set null,
@@ -99,7 +104,7 @@ create table if not exists public.billing_saved_bills (
  state text not null default 'held' check(state in ('draft','held')),
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now(),
- foreign key(restaurant_id,customer_id) references public.billing_customers(restaurant_id,id) on delete set null,
+ foreign key(restaurant_id,customer_id) references public.billing_customers(restaurant_id,id) on delete restrict,
  foreign key(restaurant_id,table_id) references public.dining_tables(restaurant_id,id) on delete set null
 );
 create index if not exists billing_saved_bills_restaurant_updated_idx
@@ -198,6 +203,117 @@ begin
 end $$;
 revoke all on function public.set_billing_order_customer(uuid,uuid,uuid,text,text) from public,anon;
 grant execute on function public.set_billing_order_customer(uuid,uuid,uuid,text,text) to authenticated;
+
+
+create or replace function public.update_billing_order_item(
+ p_restaurant_id uuid,p_order_item_id uuid,p_quantity integer,p_special_instructions text,p_cancel boolean default false
+) returns void language plpgsql security definer set search_path='' as $
+declare v_order_id uuid; v_status text;
+begin
+ if not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Billing access required' using errcode='42501'; end if;
+ select order_id,status into v_order_id,v_status from public.restaurant_order_items
+ where id=p_order_item_id and restaurant_id=p_restaurant_id for update;
+ if not found then raise exception 'Order item not found' using errcode='P0002'; end if;
+ if not exists(select 1 from public.restaurant_orders where id=v_order_id and restaurant_id=p_restaurant_id and status not in ('completed','cancelled','voided')) then raise exception 'Only open orders can be edited' using errcode='55000'; end if;
+ if p_cancel then
+  update public.restaurant_order_items set status='cancelled',updated_at=now() where id=p_order_item_id and restaurant_id=p_restaurant_id;
+ elsif p_quantity between 1 and 999 then
+  update public.restaurant_order_items set quantity=p_quantity,special_instructions=left(coalesce(p_special_instructions,''),500),updated_at=now()
+   where id=p_order_item_id and restaurant_id=p_restaurant_id;
+ else raise exception 'Quantity must be between 1 and 999' using errcode='22023';
+ end if;
+ update public.restaurant_orders set subtotal_paise=(select coalesce(sum(quantity*unit_price_paise),0)::integer from public.restaurant_order_items where restaurant_id=p_restaurant_id and order_id=v_order_id and status<>'cancelled'),updated_at=now()
+ where id=v_order_id and restaurant_id=p_restaurant_id;
+end $;
+revoke all on function public.update_billing_order_item(uuid,uuid,integer,text,boolean) from public,anon;
+grant execute on function public.update_billing_order_item(uuid,uuid,integer,text,boolean) to authenticated;
+
+create or replace function public.cancel_billing_order(p_restaurant_id uuid,p_order_id uuid,p_reason text)
+returns void language plpgsql security definer set search_path='' as $
+declare v_table uuid;
+begin
+ if not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Billing access required' using errcode='42501'; end if;
+ select table_id into v_table from public.restaurant_orders where id=p_order_id and restaurant_id=p_restaurant_id and status not in ('completed','cancelled','voided') for update;
+ if not found then raise exception 'Order cannot be cancelled' using errcode='55000'; end if;
+ update public.restaurant_order_items set status='cancelled',updated_at=now() where restaurant_id=p_restaurant_id and order_id=p_order_id and status<>'cancelled';
+ update public.kitchen_tickets set status='cancelled',updated_at=now() where restaurant_id=p_restaurant_id and order_id=p_order_id;
+ update public.restaurant_orders set status='cancelled',notes=concat_ws(E'\\n',nullif(notes,''),'Cancellation: '||left(coalesce(p_reason,'No reason supplied'),300)),updated_at=now()
+ where id=p_order_id and restaurant_id=p_restaurant_id;
+ if v_table is not null and not exists(select 1 from public.restaurant_orders where restaurant_id=p_restaurant_id and table_id=v_table and id<>p_order_id and status not in ('completed','cancelled','voided')) then
+  update public.dining_tables set status='available',updated_at=now() where id=v_table and restaurant_id=p_restaurant_id;
+ end if;
+end $;
+revoke all on function public.cancel_billing_order(uuid,uuid,text) from public,anon;
+grant execute on function public.cancel_billing_order(uuid,uuid,text) to authenticated;
+
+create or replace function public.merge_billing_orders(p_restaurant_id uuid,p_target_order_id uuid,p_source_order_id uuid)
+returns void language plpgsql security definer set search_path='' as $
+declare v_target public.restaurant_orders%rowtype; v_source public.restaurant_orders%rowtype;
+begin
+ if not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Manager approval required to merge bills' using errcode='42501'; end if;
+ if p_target_order_id=p_source_order_id then raise exception 'Choose two different bills' using errcode='22023'; end if;
+ select * into v_target from public.restaurant_orders where id=p_target_order_id and restaurant_id=p_restaurant_id for update;
+ select * into v_source from public.restaurant_orders where id=p_source_order_id and restaurant_id=p_restaurant_id for update;
+ if v_target.id is null or v_source.id is null or v_target.status in ('completed','cancelled','voided') or v_source.status in ('completed','cancelled','voided') then raise exception 'Only open bills can be merged' using errcode='55000'; end if;
+ update public.restaurant_order_items set order_id=p_target_order_id,updated_at=now() where restaurant_id=p_restaurant_id and order_id=p_source_order_id;
+ update public.kitchen_tickets set status='cancelled',updated_at=now() where restaurant_id=p_restaurant_id and order_id=p_source_order_id;
+ update public.restaurant_orders set status='cancelled',notes=concat_ws(E'\\n',nullif(notes,''),'Merged into order '||v_target.order_number),updated_at=now()
+ where id=p_source_order_id and restaurant_id=p_restaurant_id;
+ update public.restaurant_orders set subtotal_paise=(select coalesce(sum(quantity*unit_price_paise),0)::integer from public.restaurant_order_items where restaurant_id=p_restaurant_id and order_id=p_target_order_id and status<>'cancelled'),updated_at=now()
+ where id=p_target_order_id and restaurant_id=p_restaurant_id;
+ insert into public.kitchen_tickets(restaurant_id,order_id,status,station) values(p_restaurant_id,p_target_order_id,'new','Main');
+end $;
+revoke all on function public.merge_billing_orders(uuid,uuid,uuid) from public,anon;
+grant execute on function public.merge_billing_orders(uuid,uuid,uuid) to authenticated;
+
+create or replace function public.reopen_billing_order(p_restaurant_id uuid,p_order_id uuid)
+returns void language plpgsql security definer set search_path='' as $
+begin
+ if not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Only an owner or manager may reopen a bill' using errcode='42501'; end if;
+ perform 1 from public.restaurant_orders where id=p_order_id and restaurant_id=p_restaurant_id and status='completed' for update;
+ if not found then raise exception 'Only completed bills can be reopened' using errcode='55000'; end if;
+ if exists(select 1 from public.payment_transactions where restaurant_id=p_restaurant_id and order_id=p_order_id and status in ('paid','partially_refunded')) then
+  raise exception 'This bill has recorded payments. Process a controlled refund or adjustment before reopening.' using errcode='55000';
+ end if;
+ update public.restaurant_orders set status='submitted',updated_at=now() where id=p_order_id and restaurant_id=p_restaurant_id;
+ insert into public.kitchen_tickets(restaurant_id,order_id,status,station) values(p_restaurant_id,p_order_id,'new','Main');
+end $;
+revoke all on function public.reopen_billing_order(uuid,uuid) from public,anon;
+grant execute on function public.reopen_billing_order(uuid,uuid) to authenticated;
+
+create or replace function public.split_billing_order(p_restaurant_id uuid,p_source_order_id uuid,p_item_quantities jsonb)
+returns uuid language plpgsql security definer set search_path='' as $
+declare v_source public.restaurant_orders%rowtype; v_new uuid; v_line record; v_item public.restaurant_order_items%rowtype; v_quantity integer; v_sub bigint:=0;
+begin
+ if not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Manager approval required to split bills' using errcode='42501'; end if;
+ if jsonb_typeof(p_item_quantities)<>'array' or jsonb_array_length(p_item_quantities)=0 then raise exception 'Select items to move to the new bill' using errcode='22023'; end if;
+ select * into v_source from public.restaurant_orders where id=p_source_order_id and restaurant_id=p_restaurant_id for update;
+ if not found or v_source.status in ('completed','cancelled','voided') then raise exception 'Only open bills can be split' using errcode='55000'; end if;
+ insert into public.restaurant_orders(restaurant_id,table_id,source,status,guest_count,customer_name,customer_id,customer_phone,notes,subtotal_paise,discount_paise,tax_paise,total_paise,tax_mode,tax_rate,created_by,assigned_to,order_type)
+ values(v_source.restaurant_id,v_source.table_id,v_source.source,'submitted',v_source.guest_count,v_source.customer_name,v_source.customer_id,v_source.customer_phone,'Split from order '||v_source.order_number,0,0,0,0,'none',0,auth.uid(),v_source.assigned_to,v_source.order_type)
+ returning id into v_new;
+ for v_line in select value from jsonb_array_elements(p_item_quantities) loop
+  if coalesce(v_line.value->>'item_id','') !~* '^[0-9a-f-]{36},'reload schema';
+ or coalesce(v_line.value->>'quantity','') !~ '^[1-9][0-9]{0,2},'reload schema';
+ then raise exception 'Invalid split item' using errcode='22023'; end if;
+  v_quantity:=(v_line.value->>'quantity')::integer;
+  select * into v_item from public.restaurant_order_items where id=(v_line.value->>'item_id')::uuid and restaurant_id=p_restaurant_id and order_id=p_source_order_id and status<>'cancelled' for update;
+  if not found or v_quantity>v_item.quantity then raise exception 'Split quantity exceeds the remaining item quantity' using errcode='22023'; end if;
+  insert into public.restaurant_order_items(restaurant_id,order_id,menu_item_id,item_name,quantity,unit_price_paise,options,special_instructions,status)
+  values(p_restaurant_id,v_new,v_item.menu_item_id,v_item.item_name,v_quantity,v_item.unit_price_paise,v_item.options,v_item.special_instructions,'pending');
+  if v_quantity=v_item.quantity then update public.restaurant_order_items set status='cancelled',updated_at=now() where id=v_item.id and restaurant_id=p_restaurant_id;
+  else update public.restaurant_order_items set quantity=quantity-v_quantity,updated_at=now() where id=v_item.id and restaurant_id=p_restaurant_id; end if;
+ end loop;
+ select coalesce(sum(quantity*unit_price_paise),0)::bigint into v_sub from public.restaurant_order_items where restaurant_id=p_restaurant_id and order_id=v_new and status<>'cancelled';
+ if v_sub=0 then raise exception 'No billable items were split' using errcode='22023'; end if;
+ update public.restaurant_orders set subtotal_paise=v_sub::integer,total_paise=v_sub::integer where id=v_new and restaurant_id=p_restaurant_id;
+ update public.restaurant_orders set subtotal_paise=(select coalesce(sum(quantity*unit_price_paise),0)::integer from public.restaurant_order_items where restaurant_id=p_restaurant_id and order_id=p_source_order_id and status<>'cancelled'),updated_at=now()
+ where id=p_source_order_id and restaurant_id=p_restaurant_id;
+ insert into public.kitchen_tickets(restaurant_id,order_id,status,station) values(p_restaurant_id,v_new,'new','Main');
+ return v_new;
+end $;
+revoke all on function public.split_billing_order(uuid,uuid,jsonb) from public,anon;
+grant execute on function public.split_billing_order(uuid,uuid,jsonb) to authenticated;
 
 commit;
 notify pgrst,'reload schema';
