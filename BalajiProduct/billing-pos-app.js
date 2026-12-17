@@ -66,10 +66,11 @@ function receiptBytes(r){
  const line=s=>{let v=String(s??"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^\\x20-\\x7E]/g," ");while(v.length>width){out.push(...v.slice(0,width).split("").map(x=>x.charCodeAt(0)),10);v=v.slice(width);}out.push(...v.split("").map(x=>x.charCodeAt(0)),10);};
  const rule=()=>line("-".repeat(width));
  out.push(...escpos.alignCenter,...escpos.boldOn);line("FUNTASTIK POS");out.push(...escpos.boldOff,...escpos.alignLeft);rule();
- line("Order #"+(r.order.order_number??""));line(r.order.dining_tables?.name||"Takeaway");line(new Date().toLocaleString("en-IN"));rule();
- line("Subtotal: "+money(r.totals.sub));line("Discount: -"+money(r.totals.discount));line("Tax: "+money(r.totals.tax));out.push(...escpos.boldOn);line("TOTAL: "+money(r.totals.total));out.push(...escpos.boldOff);rule();
+ line("Order #"+(r.order.order_number??""));line(String(r.order.order_type||"takeaway").replace("_"," ").toUpperCase());line(r.order.dining_tables?.name||"Takeaway / Delivery");if(r.order.customer_name)line("Customer: "+r.order.customer_name);line(new Date().toLocaleString("en-IN"));rule();
+ for(const item of r.items||[])line(String(item.quantity)+" x "+item.item_name+"  "+money(Number(item.quantity)*Number(item.unit_price_paise)));
+ rule();line("Subtotal: "+money(r.totals.sub));line("Discount: -"+money(r.totals.discount));line("Tax: "+money(r.totals.tax));out.push(...escpos.boldOn);line("TOTAL: "+money(r.totals.total));out.push(...escpos.boldOff);rule();
  for(const p of r.paymentMethods||[])line(String(p.method).toUpperCase()+": "+money(p.amount_paise));
- line("Checkout: "+(r.reference||""));out.push(...escpos.alignCenter);line("Thank you! Visit again.");out.push(...escpos.alignLeft,...escpos.feed,...escpos.cut);return new Uint8Array(out);
+ if(r.reference)line("Checkout: "+r.reference);out.push(...escpos.alignCenter);line("Thank you! Visit again.");out.push(...escpos.alignLeft,...escpos.feed,...escpos.cut);return new Uint8Array(out);
 }
 function printerStatus(s){const el=$("[data-web-printer-status]");if(el){el.textContent=s;el.hidden=false;}}
 function saveWebPrinter(){webPrinter.transport=$("[data-web-printer-transport]").value;localStorage.setItem("funtastik_web_printer_transport",webPrinter.transport);localStorage.setItem("funtastik_web_printer_name",webPrinter.name||"");}
@@ -171,14 +172,23 @@ async function createBillingOrder(){
   const {data:userResult,error:userError}=await client.auth.getUser();if(userError||!userResult?.user)throw userError||new Error("Please sign in again.");
   const total=cart.reduce((n,x)=>n+x.quantity*x.price_paise,0);
   msg("Step 2/4: Creating the order…");
-  const {data:order,error}=await client.from("restaurant_orders").insert({restaurant_id:rid,created_by:userResult.user.id,table_id:orderType==="dine_in"?$("[data-billing-table]").value:null,order_type:orderType,source:"billing",status:"submitted",guest_count:1,notes:"",subtotal_paise:total,discount_paise:0,tax_paise:0,total_paise:total,tax_mode:"none",tax_rate:0}).select("id,order_number,status,table_id,subtotal_paise,total_paise,created_at,order_type").single();
+  const orderSource=orderType==="delivery"?"delivery":orderType==="takeaway"?"takeaway":"billing";
+  const {data:order,error}=await client.from("restaurant_orders").insert({restaurant_id:rid,created_by:userResult.user.id,table_id:orderType==="dine_in"?$("[data-billing-table]").value:null,order_type:orderType,source:orderSource,status:"submitted",guest_count:1,notes:"",subtotal_paise:total,discount_paise:0,tax_paise:0,total_paise:total,tax_mode:"none",tax_rate:0}).select("id,order_number,status,table_id,subtotal_paise,total_paise,created_at,order_type,source").single();
   if(error)throw new Error("Order creation failed: "+error.message);
   const lines=cart.map(x=>({restaurant_id:rid,order_id:order.id,menu_item_id:x.id,item_name:x.name,quantity:x.quantity,unit_price_paise:x.price_paise,options:[],special_instructions:""}));
   msg("Step 3/4: Saving order items…");
   const inserted=await client.from("restaurant_order_items").insert(lines);if(inserted.error)throw new Error("Order was created, but saving its items failed: "+inserted.error.message);
   msg("Step 4/4: Sending the order to Kitchen POS…");
   const ticket=await client.from("kitchen_tickets").insert({restaurant_id:rid,order_id:order.id,status:"new",station:"Main"});if(ticket.error)throw new Error("Order and items were saved, but Kitchen KOT creation failed: "+ticket.error.message);
-  selected=null;orders.unshift({...order,dining_tables:tables.find(x=>x.id===$("[data-billing-table]").value)||null,restaurant_order_items:lines.map((x,i)=>({...x,id:"new-"+i,status:"pending"}))});
+  const placedOrder={...order,dining_tables:tables.find(x=>x.id===$("[data-billing-table]").value)||null,restaurant_order_items:lines.map((x,i)=>({...x,id:"new-"+i,status:"pending"}))};
+  selected=null;orders.unshift(placedOrder);
+  // Print a customer-facing order ticket for takeaway and delivery immediately after
+  // both the order lines and the kitchen ticket have been durably created.
+  if(orderType==="takeaway"||orderType==="delivery"){
+   const customerTicket={order:placedOrder,items:placedOrder.restaurant_order_items,totals:{sub:total,discount:0,tax:0,total},paymentMethods:[],reference:""};
+   renderReceipt(customerTicket);
+   try{await printReceipt();}catch(printError){printerStatus("Order saved and sent to Kitchen POS, but customer ticket printing failed: "+(printError.message||printError));}
+  }
   cart=[];clearBillingCartStorage();renderCart();renderOrders();$("[data-selected-order]").hidden=true;$("[data-existing-orders]").hidden=false;
   $("[data-billing-cart]").hidden=true;$("[data-menu-browser]").hidden=false;
   root.querySelectorAll("[data-billing-tab]").forEach(x=>x.classList.toggle("active",x.dataset.billingTab==="menu"));
@@ -215,6 +225,6 @@ $("[data-print-receipt]").onclick=printReceipt;
  const connect=$("[data-web-printer-connect]");if(connect)connect.onclick=async()=>{try{saveWebPrinter();if(webPrinter.transport==="qz")await connectQzPrinter();else if(webPrinter.transport==="usb")await connectUsbPrinter();else if(webPrinter.transport==="ble")await connectBlePrinter();else printerStatus("Browser print dialog selected.");}catch(e){printerStatus(e.message||String(e));}};
  const test=$("[data-web-printer-test]");if(test)test.onclick=async()=>{try{await testThermalPrinter();}catch(e){printerStatus(e.message||String(e));}};
 await refresh();}
-function renderReceipt(r){lastReceipt=r;const el=$("[data-receipt]");el.hidden=false;el.innerHTML='<h2>Funtastik POS · Receipt</h2><p>Order #'+r.order.order_number+'</p><p>'+esc(r.order.dining_tables?.name||"Takeaway")+'</p><hr><p>Subtotal: '+money(r.totals.sub)+'</p><p>Discount: −'+money(r.totals.discount)+'</p><p>Tax: '+money(r.totals.tax)+'</p><h2>Total: '+money(r.totals.total)+'</h2><h3>Payments</h3>'+r.paymentMethods.map(p=>'<p>'+esc(p.method.toUpperCase())+': '+money(p.amount_paise)+'</p>').join("")+'<small>Checkout ref: '+esc(r.reference)+'</small>';}
+function renderReceipt(r){lastReceipt=r;const el=$("[data-receipt]");el.hidden=false;el.innerHTML='<h2>Funtastik POS · '+(r.paymentMethods?.length?'Receipt':'Customer Order Ticket')+'</h2><p>Order #'+r.order.order_number+'</p><p>'+esc(String(r.order.order_type||"takeaway").replace("_"," ").toUpperCase())+' · '+esc(r.order.dining_tables?.name||"Takeaway / Delivery")+'</p>'+(r.order.customer_name?'<p>Customer: '+esc(r.order.customer_name)+'</p>':'')+'<hr>'+(r.items||[]).map(x=>'<p>'+Number(x.quantity)+' × '+esc(x.item_name)+' — '+money(Number(x.quantity)*Number(x.unit_price_paise))+'</p>').join("")+'<hr><p>Subtotal: '+money(r.totals.sub)+'</p><p>Discount: −'+money(r.totals.discount)+'</p><p>Tax: '+money(r.totals.tax)+'</p><h2>Total: '+money(r.totals.total)+'</h2>'+(r.paymentMethods?.length?'<h3>Payments</h3>'+r.paymentMethods.map(p=>'<p>'+esc(p.method.toUpperCase())+': '+money(p.amount_paise)+'</p>').join(""):'')+(r.reference?'<small>Checkout ref: '+esc(r.reference)+'</small>':'');}
 document.addEventListener("funtastik:workspace-ready",()=>init().catch(e=>msg(e.message||"Could not load billing workspace.",true)));if(root.dataset.restaurantId)init().catch(e=>msg(e.message||"Could not load billing workspace.",true));
 })();
