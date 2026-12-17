@@ -130,6 +130,34 @@ function renderCart(){
  $("[data-cart]").querySelectorAll("[data-dec]").forEach(b=>b.onclick=()=>{const x=cart[Number(b.dataset.dec)];x.quantity--;if(x.quantity<=0)cart.splice(Number(b.dataset.dec),1);persistCart(selectedTable());renderCart();});
  $("[data-cart]").querySelectorAll("[data-remove]").forEach(b=>b.onclick=()=>{cart.splice(Number(b.dataset.remove),1);persistCart(selectedTable());renderCart();});
 }
+let chairSyncPromise=null;
+async function ensureFloorPlanChairs(){
+ if(!canManageTables()||!tables.length||chairSyncPromise)return chairSyncPromise;
+ chairSyncPromise=(async()=>{
+  const sections=[...new Set(tables.map(t=>t.section||"Main"))];
+  for(const section of sections){
+   const sectionTables=tables.filter(t=>(t.section||"Main")===section);
+   const {data:existing,error}=await client.from("restaurant_floor_design_elements").select("id,style").eq("restaurant_id",rid).eq("section",section).eq("element_type","chair");
+   if(error)throw error;
+   const keys=new Set((existing||[]).map(x=>String(x.style?.table_id||"")+":"+String(x.style?.seat_index||"")));
+   const rows=[];
+   sectionTables.forEach((t,i)=>{
+    const capacity=Math.max(1,Math.min(100,Number(t.capacity)||1));
+    const shape={round:{w:104,h:104},square:{w:104,h:104},rectangle:{w:150,h:76}}[t.shape]||{w:150,h:76};
+    const x=Number(t.position_x)>0?Number(t.position_x):24+(i%4)*174;
+    const y=Number(t.position_y)>0?Number(t.position_y):24+Math.floor(i/4)*132;
+    const cx=x+shape.w/2,cy=y+shape.h/2,rx=shape.w/2+25,ry=shape.h/2+25;
+    for(let n=0;n<capacity;n++){
+     if(keys.has(t.id+":"+n))continue;
+     const angle=(-Math.PI/2)+(2*Math.PI*n/capacity),px=Math.max(0,Math.round(cx+Math.cos(angle)*rx-16)),py=Math.max(0,Math.round(cy+Math.sin(angle)*ry-16));
+     rows.push({restaurant_id:rid,section,element_type:"chair",label:"Chair "+(n+1),position_x:px,position_y:py,width:32,height:32,rotation:Math.round(angle*180/Math.PI+90+360)%360,style:{table_id:t.id,table_name:t.name,seat_index:n,auto_generated:true}});
+    }
+   });
+   for(let i=0;i<rows.length;i+=100){const {error:insertError}=await client.from("restaurant_floor_design_elements").insert(rows.slice(i,i+100));if(insertError)throw insertError;}
+  }
+ })().catch(error=>{console.warn("Automatic floor-plan chair creation failed:",error);msg("Tables are saved, but automatic chair creation failed: "+(error.message||"check floor-design permissions"),true);}).finally(()=>{chairSyncPromise=null;});
+ return chairSyncPromise;
+}
 async function refresh(){
  const [t,m,o,k,g]=await Promise.all([
  client.from("dining_tables").select("id,name,section,capacity,status,operational_status,shape,position_x,position_y,merge_group_id").eq("restaurant_id",rid).order("section").order("sort_order"),
@@ -140,6 +168,7 @@ async function refresh(){
  ]);
  if(t.error||m.error||o.error||k.error||g.error)throw t.error||m.error||o.error||k.error||g.error;
  tables=t.data||[];menu=m.data||[];options=k.data||[];groups=g.data||[];
+ await ensureFloorPlanChairs();
  const ts=$("[data-table-select]"),previous=ts.value;
  ts.innerHTML='<option value="">Choose available / occupied table</option>'+tables.slice().sort(naturalTableSort).filter(x=>(x.status==="available"||x.status==="occupied")&&(x.operational_status||"ready")==="ready"||x.id===previous).map(x=>'<option value="'+x.id+'">'+esc(x.name)+' · '+esc(x.section)+' · '+x.capacity+' seats'+(x.status==="available"?"":" · occupied")+'</option>').join("");const requestedTable=new URLSearchParams(window.location.search).get("table_id");if(requestedTable&&tables.some(x=>x.id===requestedTable))ts.value=requestedTable;
  if(tables.some(x=>x.id===previous))ts.value=previous;
