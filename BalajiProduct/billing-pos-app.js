@@ -3,7 +3,7 @@
 const root=document.querySelector('[data-pos-workspace="billing"]');if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((n||0)/100);
-let rid="",orders=[],selected=null,paymentMethods=[],menuItems=[],menuCategories=[],tables=[],cart=[],activeCategory="all",orderType="dine_in",printerSettings={receipt_paper_width:"80mm",auto_print_receipt:false,print_receipt_logo:true,printer_name:""};
+let rid="",orders=[],selected=null,paymentMethods=[],menuItems=[],menuCategories=[],tables=[],cart=[],activeCategory="all",orderType="dine_in",billingCustomer=null,savedBills=[],printerSettings={receipt_paper_width:"80mm",auto_print_receipt:false,print_receipt_logo:true,printer_name:""};
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function msg(s,bad=false){const el=$("[data-billing-message]");el.textContent=s;el.dataset.error=bad?"true":"false";el.hidden=!s;}
 function activeItems(o){return (o.restaurant_order_items||[]).filter(x=>x.status!=="cancelled");}
@@ -13,8 +13,46 @@ function taxAndTotal(){if(!selected)return {sub:0,discount:0,tax:0,total:0};cons
 
 function billingCartStorageKey(){return "funtastik_billing_cart_"+rid;}
 function saveBillingCart(){try{localStorage.setItem(billingCartStorageKey(),JSON.stringify({version:1,items:cart,orderType,tableId:$("[data-billing-table]")?.value||""}));}catch(error){console.warn("Could not persist Billing POS cart.",error);}}
-function restoreBillingCart(){try{const raw=localStorage.getItem(billingCartStorageKey());if(!raw)return;const saved=JSON.parse(raw);if(!saved||!Array.isArray(saved.items))return;cart=saved.items.filter(x=>x&&typeof x.id==="string"&&typeof x.name==="string"&&Number.isSafeInteger(Number(x.quantity))&&Number(x.quantity)>0&&Number.isFinite(Number(x.price_paise))&&Number(x.price_paise)>=0).map(x=>({id:x.id,name:x.name,price_paise:Number(x.price_paise),quantity:Math.min(999,Number(x.quantity))}));if(["dine_in","delivery","pickup"].includes(saved.orderType))orderType=saved.orderType;}catch(error){console.warn("Saved Billing POS cart could not be restored.",error);}}
+function restoreBillingCart(){try{const raw=localStorage.getItem(billingCartStorageKey());if(!raw)return;const saved=JSON.parse(raw);if(!saved||!Array.isArray(saved.items))return;cart=saved.items.filter(x=>x&&typeof x.id==="string"&&typeof x.name==="string"&&Number.isSafeInteger(Number(x.quantity))&&Number(x.quantity)>0&&Number.isFinite(Number(x.price_paise))&&Number(x.price_paise)>=0).map(x=>({id:x.id,name:x.name,price_paise:Number(x.price_paise),quantity:Math.min(999,Number(x.quantity))}));if(["dine_in","delivery","takeaway","counter"].includes(saved.orderType))orderType=saved.orderType;}catch(error){console.warn("Saved Billing POS cart could not be restored.",error);}}
 function clearBillingCartStorage(){try{localStorage.removeItem(billingCartStorageKey());}catch(error){console.warn("Could not clear saved Billing POS cart.",error);}}
+
+
+function customerMessage(text,bad=false){const el=$("[data-customer-message]");if(el){el.textContent=text;el.dataset.error=bad?"true":"false";el.hidden=!text;}}
+function renderBillingCustomer(){const el=$("[data-selected-customer]");if(!el)return;el.innerHTML=billingCustomer?'<strong>'+esc(billingCustomer.full_name)+'</strong><span>'+esc(billingCustomer.phone)+'</span><button type="button" class="secondary" data-clear-customer>Remove</button>':'<span class="muted">Guest checkout — no customer selected</span>';const clear=el.querySelector("[data-clear-customer]");if(clear)clear.onclick=()=>{billingCustomer=null;renderBillingCustomer();};}
+async function searchBillingCustomers(){
+ const q=String($("[data-customer-search]")?.value||"").trim();const el=$("[data-customer-results]");if(!el)return;
+ if(q.length<2){el.innerHTML="";return;}
+ const {data,error}=await client.from("billing_customers").select("id,full_name,phone,email,gstin,business_name,credit_limit_paise,wallet_balance_paise,loyalty_points").eq("restaurant_id",rid).eq("is_active",true).or("phone.ilike.%"+q+"%,full_name.ilike.%"+q+"%").order("full_name").limit(12);
+ if(error){customerMessage("Customer search failed: "+error.message,true);return;}
+ el.innerHTML=(data||[]).map(c=>'<button type="button" class="customer-result" data-customer-id="'+c.id+'"><strong>'+esc(c.full_name)+'</strong><span>'+esc(c.phone)+'</span></button>').join("")||'<p class="muted">No matching customer. Create a profile below.</p>';
+ el.querySelectorAll("[data-customer-id]").forEach(b=>b.onclick=()=>{billingCustomer=(data||[]).find(c=>c.id===b.dataset.customerId)||null;renderBillingCustomer();el.innerHTML="";customerMessage("Customer selected.");});
+}
+async function createBillingCustomer(){
+ const name=String($("[name=customer_name]")?.value||"").trim(),phone=String($("[name=customer_phone]")?.value||"").replace(/[\\s()-]/g,""),email=String($("[name=customer_email]")?.value||"").trim(),gstin=String($("[name=customer_gstin]")?.value||"").trim().toUpperCase(),business=String($("[name=customer_business]")?.value||"").trim();
+ if(name.length<1||!/^[+]?[0-9]{8,15}$/.test(phone)){customerMessage("Enter a customer name and valid mobile number.",true);return;}
+ const {data:user}=await client.auth.getUser();const {data,error}=await client.from("billing_customers").insert({restaurant_id:rid,full_name:name,phone,email:email||null,gstin:gstin||null,business_name:business||null,created_by:user.user.id}).select("id,full_name,phone,email,gstin,business_name,credit_limit_paise,wallet_balance_paise,loyalty_points").single();
+ if(error){customerMessage(error.message,true);return;}billingCustomer=data;renderBillingCustomer();$("[data-customer-results]").innerHTML="";customerMessage("Customer profile created.");
+}
+async function loadCustomerHistory(){
+ if(!billingCustomer)return;const el=$("[data-customer-history]");if(!el)return;
+ const {data,error}=await client.from("restaurant_orders").select("id,order_number,status,total_paise,created_at,payment_status,paid_paise").eq("restaurant_id",rid).eq("customer_id",billingCustomer.id).order("created_at",{ascending:false}).limit(50);
+ if(error){el.textContent="Could not load purchase history: "+error.message;return;}
+ el.innerHTML=(data||[]).map(o=>'<p>Order #'+esc(o.order_number)+' · '+esc(o.status)+' · '+money(o.total_paise||0)+' · '+new Date(o.created_at).toLocaleDateString("en-IN")+'</p>').join("")||'<p class="muted">No previous purchases.</p>';
+}
+async function persistSavedBill(state){
+ if(!cart.length){msg("Add items before saving a bill.",true);return;}
+ const items=cart.map(x=>({menu_item_id:x.id,quantity:x.quantity,price_paise:x.price_paise}));
+ const {data,error}=await client.rpc("save_billing_bill",{p_restaurant_id:rid,p_id:null,p_bill_name:window.prompt("Name this bill:",state==="held"?"Held bill":"Draft bill")|| (state==="held"?"Held bill":"Draft bill"),p_order_type:orderType,p_table_id:orderType==="dine_in"?$("[data-billing-table]").value||null:null,p_customer_id:billingCustomer?.id||null,p_customer_name:billingCustomer?.full_name||"",p_customer_phone:billingCustomer?.phone||"",p_notes:$("[name=billing_notes]")?.value||"",p_items:items,p_state:state});
+ if(error){msg("Could not save bill: "+error.message,true);return;}await loadSavedBills();msg(state==="held"?"Bill held successfully.":"Draft bill saved.");
+}
+async function loadSavedBills(){
+ const el=$("[data-saved-bills]");if(!el)return;
+ const {data,error}=await client.from("billing_saved_bills").select("id,bill_name,order_type,customer_name,items,state,updated_at").eq("restaurant_id",rid).order("updated_at",{ascending:false}).limit(50);
+ if(error){el.innerHTML='<p class="muted">Saved bills unavailable: '+esc(error.message)+'</p>';return;}
+ savedBills=data||[];el.innerHTML=savedBills.map(b=>'<article class="saved-bill"><strong>'+esc(b.bill_name)+'</strong><span>'+esc(b.order_type)+' · '+(b.items||[]).length+' lines · '+esc(b.state)+'</span><button type="button" data-resume-bill="'+b.id+'">Resume</button><button type="button" class="secondary" data-delete-bill="'+b.id+'">Delete</button></article>').join("")||'<p class="muted">No held or draft bills.</p>';
+ el.querySelectorAll("[data-resume-bill]").forEach(b=>b.onclick=()=>{const draft=savedBills.find(x=>x.id===b.dataset.resumeBill);if(!draft)return;cart=(draft.items||[]).map(x=>({id:x.menu_item_id,name:menuItems.find(m=>m.id===x.menu_item_id)?.name||"Unavailable item",price_paise:Number(x.price_paise),quantity:Number(x.quantity)}));orderType=draft.order_type;root.querySelectorAll("[data-order-type]").forEach(x=>x.classList.toggle("active",x.dataset.orderType===orderType));$("[data-table-picker]").hidden=orderType!=="dine_in";billingCustomer=draft.customer_id?billingCustomer:null;renderBillingCustomer();renderCart();$("[data-billing-cart]").hidden=false;$("[data-menu-browser]").hidden=true;msg("Saved bill resumed. Verify item availability and prices before placing.");});
+ el.querySelectorAll("[data-delete-bill]").forEach(b=>b.onclick=async()=>{const {error}=await client.from("billing_saved_bills").delete().eq("id",b.dataset.deleteBill).eq("restaurant_id",rid);if(error)msg(error.message,true);else loadSavedBills();});
+}
 
 function addMenuItemToCart(itemId){
  const item=menuItems.find(x=>x.id===itemId);if(!item)return;
@@ -172,8 +210,8 @@ async function createBillingOrder(){
   const {data:userResult,error:userError}=await client.auth.getUser();if(userError||!userResult?.user)throw userError||new Error("Please sign in again.");
   const total=cart.reduce((n,x)=>n+x.quantity*x.price_paise,0);
   msg("Step 2/4: Creating the order…");
-  const orderSource=orderType==="delivery"?"delivery":orderType==="takeaway"?"takeaway":"billing";
-  const {data:order,error}=await client.from("restaurant_orders").insert({restaurant_id:rid,created_by:userResult.user.id,table_id:orderType==="dine_in"?$("[data-billing-table]").value:null,order_type:orderType,source:orderSource,status:"submitted",guest_count:1,notes:"",subtotal_paise:total,discount_paise:0,tax_paise:0,total_paise:total,tax_mode:"none",tax_rate:0}).select("id,order_number,status,table_id,subtotal_paise,total_paise,created_at,order_type,source").single();
+  const orderSource=orderType==="delivery"?"delivery":orderType==="takeaway"?"takeaway":orderType==="counter"?"counter":"billing";
+  const {data:order,error}=await client.from("restaurant_orders").insert({restaurant_id:rid,created_by:userResult.user.id,table_id:orderType==="dine_in"?$("[data-billing-table]").value:null,order_type:orderType,source:orderSource,status:"submitted",guest_count:1,customer_id:billingCustomer?.id||null,customer_name:billingCustomer?.full_name||"",customer_phone:billingCustomer?.phone||"",cashier_user_id:userResult.user.id,notes:$("[name=billing_notes]")?.value||"",subtotal_paise:total,discount_paise:0,tax_paise:0,total_paise:total,tax_mode:"none",tax_rate:0}).select("id,order_number,status,table_id,subtotal_paise,total_paise,created_at,order_type,source").single();
   if(error)throw new Error("Order creation failed: "+error.message);
   const lines=cart.map(x=>({restaurant_id:rid,order_id:order.id,menu_item_id:x.id,item_name:x.name,quantity:x.quantity,unit_price_paise:x.price_paise,options:[],special_instructions:""}));
   msg("Step 3/4: Saving order items…");
@@ -184,7 +222,7 @@ async function createBillingOrder(){
   selected=null;orders.unshift(placedOrder);
   // Print a customer-facing order ticket for takeaway and delivery immediately after
   // both the order lines and the kitchen ticket have been durably created.
-  if(orderType==="takeaway"||orderType==="delivery"){
+  if(orderType==="takeaway"||orderType==="delivery"||orderType==="counter"){
    const customerTicket={order:placedOrder,items:placedOrder.restaurant_order_items,totals:{sub:total,discount:0,tax:0,total},paymentMethods:[],reference:""};
    renderReceipt(customerTicket);
    try{await printReceipt();}catch(printError){printerStatus("Order saved and sent to Kitchen POS, but customer ticket printing failed: "+(printError.message||printError));}
@@ -196,7 +234,7 @@ async function createBillingOrder(){
  }catch(error){msg(error.message||"Could not create billing order.",true);}
  finally{button.disabled=false;}
 }
-function renderOrders(){const el=$("[data-billing-orders]");el.innerHTML=orders.map(o=>'<button type="button" class="order-card '+(selected?.id===o.id?"selected":"")+'" data-order="'+o.id+'"><strong>Order #'+o.order_number+'</strong><span>'+esc(o.dining_tables?.name||"Takeaway")+' · '+esc(o.status)+'</span><b>'+money(subtotal(o))+'</b></button>').join("")||'<p class="muted">No orders awaiting payment.</p>';el.querySelectorAll("[data-order]").forEach(b=>b.onclick=()=>selectOrder(b.dataset.order));}
+function renderOrders(){const el=$("[data-billing-orders]");el.innerHTML=orders.map(o=>'<button type="button" class="order-card '+(selected?.id===o.id?"selected":"")+'" data-order="'+o.id+'"><strong>Order #'+o.order_number+'</strong><span>'+esc(o.dining_tables?.name||({delivery:"Delivery",takeaway:"Takeaway",counter:"Counter"}[o.order_type]||"Dine In"))+' · '+esc(o.status)+'</span><b>'+money(subtotal(o))+'</b></button>').join("")||'<p class="muted">No orders awaiting payment.</p>';el.querySelectorAll("[data-order]").forEach(b=>b.onclick=()=>selectOrder(b.dataset.order));}
 function renderItems(){const el=$("[data-billing-items]");el.innerHTML=activeItems(selected).map(x=>'<div class="line"><span><strong>'+esc(x.item_name)+'</strong><small>'+Number(x.quantity)+' × '+money(x.unit_price_paise)+'</small>'+(optionSummary(x.options)?'<small>Options: '+esc(optionSummary(x.options))+'</small>':'')+(x.special_instructions?'<small>Note: '+esc(x.special_instructions)+'</small>':'')+'</span><b>'+money(Math.round(Number(x.quantity)*x.unit_price_paise))+'</b></div>').join("")||'<p class="muted">No billable items.</p>';updateTotals();}
 function updateTotals(){const t=taxAndTotal();$("[data-subtotal]").textContent=money(t.sub);$("[data-discount-total]").textContent="−"+money(t.discount);$("[data-tax-total]").textContent=money(t.tax);$("[data-grand-total]").textContent=money(t.total);$("[data-cgst-row]").hidden=$("[name=tax_mode]").value!=="cgst_sgst";$("[data-igst-row]").hidden=$("[name=tax_mode]").value!=="igst";if($("[data-cgst]"))$("[data-cgst]").textContent=money(Math.floor(t.tax/2));if($("[data-sgst]"))$("[data-sgst]").textContent=money(t.tax-Math.floor(t.tax/2));if($("[data-igst]"))$("[data-igst]").textContent=money(t.tax);renderPayments();}
 function renderPayments(){const el=$("[data-payment-list]");if(!el)return;el.innerHTML=paymentMethods.map((p,i)=>'<div class="payment-row"><select data-method="'+i+'" aria-label="Payment method"><option value="cash" '+(p.method==="cash"?"selected":"")+'>Cash</option><option value="upi" '+(p.method==="upi"?"selected":"")+'>UPI</option><option value="card" '+(p.method==="card"?"selected":"")+'>Card</option><option value="other" '+(p.method==="other"?"selected":"")+'>Other</option></select><input data-amount="'+i+'" type="number" min="0" step="0.01" value="'+(p.amount_paise/100).toFixed(2)+'" aria-label="Payment amount in rupees"><button type="button" data-remove-payment="'+i+'">Remove</button></div>').join("");el.querySelectorAll("[data-method]").forEach(x=>x.onchange=()=>paymentMethods[Number(x.dataset.method)].method=x.value);el.querySelectorAll("[data-amount]").forEach(x=>x.oninput=()=>{paymentMethods[Number(x.dataset.amount)].amount_paise=Math.round(Number(x.value||0)*100);paymentBalance();});el.querySelectorAll("[data-remove-payment]").forEach(x=>x.onclick=()=>{paymentMethods.splice(Number(x.dataset.removePayment),1);renderPayments();});paymentBalance();}
@@ -211,10 +249,16 @@ async function init(){if(!client){msg("Account service unavailable.",true);retur
  $("[data-menu-search]").addEventListener("input",renderMenu);$("[data-create-billing-order]").onclick=createBillingOrder;
  root.querySelectorAll("[data-billing-view]").forEach(b=>b.addEventListener("click",()=>setBillingView(b.dataset.billingView)));
  const historyRefresh=$("[data-refresh-history]");if(historyRefresh)historyRefresh.onclick=loadOrderHistory;
+ const customerSearch=$("[data-customer-search]");if(customerSearch)customerSearch.addEventListener("input",()=>searchBillingCustomers().catch(e=>customerMessage(e.message,true)));
+ const createCustomer=$("[data-create-customer]");if(createCustomer)createCustomer.onclick=()=>createBillingCustomer().catch(e=>customerMessage(e.message,true));
+ const customerHistory=$("[data-customer-history-button]");if(customerHistory)customerHistory.onclick=loadCustomerHistory;
+ const hold=$("[data-hold-bill]");if(hold)hold.onclick=()=>persistSavedBill("held");
+ const draft=$("[data-save-draft]");if(draft)draft.onclick=()=>persistSavedBill("draft");
+ const showSaved=$("[data-show-saved-bills]");if(showSaved)showSaved.onclick=loadSavedBills;
  root.querySelectorAll("[data-order-type]").forEach(b=>b.onclick=()=>{orderType=b.dataset.orderType;root.querySelectorAll("[data-order-type]").forEach(x=>x.classList.toggle("active",x===b));$("[data-table-picker]").hidden=orderType!=="dine_in";$("[data-payment-note]").textContent=orderType==="dine_in"?"Payment can be collected after the meal.":"Payment can be recorded at the restaurant.";renderCart();});
  $("[data-billing-table]").addEventListener("change",renderCart);
  root.querySelectorAll("[data-billing-tab]").forEach(b=>b.onclick=()=>{const cartMode=b.dataset.billingTab==="cart";$("[data-menu-browser]").hidden=cartMode;$("[data-billing-cart]").hidden=!cartMode;$("[data-existing-orders]").hidden=true;root.querySelectorAll("[data-billing-tab]").forEach(x=>x.classList.toggle("active",x===b));});
- restoreBillingCart();await loadPrinterSettings();await loadMenu();
+ restoreBillingCart();await loadPrinterSettings();await loadMenu();await loadSavedBills();renderBillingCustomer();await loadSavedBills();renderBillingCustomer();
 window.addEventListener("funtastik:workspace-refresh",()=>refresh().catch(e=>msg(e.message||"Realtime refresh failed.",true)));
 $("[name=discount]").oninput=updateTotals;$("[name=tax_mode]").onchange=()=>{$("[name=tax_rate]").disabled=$("[name=tax_mode]").value==="none";updateTotals();};$("[name=tax_rate]").oninput=updateTotals;
 $("[data-add-payment]").onclick=()=>{paymentMethods.push({method:"upi",amount_paise:0});renderPayments();};
