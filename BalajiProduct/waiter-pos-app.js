@@ -56,6 +56,7 @@ async function deleteWaiterTables(selected){
  msg(targets.length+" table"+(targets.length===1?"":"s")+" permanently deleted. Completed order history was retained.");
  await refresh();
 }
+function canvasSelectedTableId(){return $(`[data-waiter-floor-canvas] [data-floor-table].selected`)?.dataset.floorTable||"";}
 function renderWaiterFloorPlan(){
  const canvas=$("[data-waiter-floor-canvas]");if(!canvas)return;
  const floor=$("[data-waiter-floor]").value;
@@ -79,7 +80,11 @@ function renderWaiterFloorPlan(){
    if(wasDragged){wasDragged=false;return;}
    if(!canManageTables()){msg("Floor plan editing is available to restaurant owners and managers.",true);return;}
    canvas.querySelectorAll("[data-floor-table]").forEach(x=>x.classList.remove("selected"));
-   button.classList.add("selected");$("[data-floor-selected]").value=button.dataset.floorTable;
+   button.classList.add("selected");
+   const id=button.dataset.floorTable,table=tables.find(x=>x.id===id);
+   $("[data-floor-selected]").value=table?.name||id;
+   $("[data-floor-shape]").value=["round","square","rectangle"].includes(table?.shape)?table.shape:"rectangle";
+   const form=$("[data-floor-shape-form]");if(form)form.hidden=false;
   };
   button.onpointerdown=e=>{
    if(!canManageTables()){msg("Floor plan editing is available to restaurant owners and managers.",true);return;}
@@ -241,7 +246,7 @@ function init(){
  root.querySelectorAll("[data-order-tab]").forEach(button=>button.onclick=()=>{orderTab=button.dataset.orderTab;const active=orderTab==="active";$("[data-active-orders]").hidden=!active;$("[data-completed-orders]").hidden=active;root.querySelectorAll("[data-order-tab]").forEach(tab=>{const selected=tab.dataset.orderTab===orderTab;tab.classList.toggle("active",selected);tab.setAttribute("aria-selected",String(selected));});});
  $("[data-menu-search]").oninput=renderMenu;
  $("[data-waiter-floor]").onchange=()=>{renderTablePicker();renderWaiterFloorPlan();};
- const shapeForm=$("[data-floor-shape-form]");if(shapeForm)shapeForm.onsubmit=async e=>{e.preventDefault();if(!canManageTables()){msg("Only restaurant owners and managers can change table shapes.",true);return;}const id=$("[data-floor-selected]").value,shape=$("[data-floor-shape]").value;if(!id){msg("Select a table on the floor plan first.",true);return;}const {error}=await client.from("dining_tables").update({shape,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("id",id);if(error){msg(error.message,true);return;}const table=tables.find(t=>t.id===id);if(table)table.shape=shape;msg("Table shape updated.");renderWaiterFloorPlan();};
+ const shapeForm=$("[data-floor-shape-form]");if(shapeForm)shapeForm.onsubmit=async e=>{e.preventDefault();if(!canManageTables()){msg("Only restaurant owners and managers can change table shapes.",true);return;}const id=canvasSelectedTableId(),shape=$("[data-floor-shape]").value;if(!id){msg("Select a table directly on the floor plan first.",true);return;}const {data:saved,error}=await client.from("dining_tables").update({shape,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("id",id).select("id,shape").maybeSingle();if(error){msg("Table shape was not saved: "+error.message,true);return;}if(!saved){msg("Table shape was not saved. No table row was updated; check owner/manager access and dining-table update permissions.",true);return;}const table=tables.find(t=>t.id===id);if(table)table.shape=saved.shape;msg("Table shape saved as "+saved.shape+".");renderWaiterFloorPlan();};
  root.querySelectorAll("[data-waiter-view]").forEach(button=>button.onclick=()=>{tableView=button.dataset.waiterView;root.querySelectorAll("[data-waiter-view]").forEach(x=>x.setAttribute("aria-pressed",String(x===button)));$("[data-waiter-table-grid]").hidden=tableView!=="grid";$("[data-waiter-floor-canvas]").hidden=tableView!=="floor";const shapeForm=$("[data-floor-shape-form]");if(shapeForm)shapeForm.hidden=tableView!=="floor"||!canManageTables();});
  $("[data-table-select]").onchange=()=>{renderCart();msg("Showing a separate cart for "+(tables.find(t=>t.id===selectedTable())?.name||"the selected table")+".");};
  $("[data-menu-select]").onchange=()=>{selectedMenuId=$("[data-menu-select]").value;renderOptionChoices();};
