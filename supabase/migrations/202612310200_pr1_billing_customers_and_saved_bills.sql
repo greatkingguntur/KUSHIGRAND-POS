@@ -16,7 +16,7 @@ create table if not exists public.billing_customers (
   id uuid primary key default gen_random_uuid(),
   restaurant_id uuid not null references public.restaurants(id) on delete restrict,
   full_name text not null check (char_length(trim(full_name)) between 1 and 120),
-  phone text not null check (phone ~ '^\\+?[0-9]{8,15}$'),
+  phone text not null check (phone ~ '^\+?[0-9]{8,15}$'),
   email text,
   gstin text,
   business_name text,
