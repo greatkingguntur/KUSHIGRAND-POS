@@ -269,8 +269,9 @@ revoke all on function public.merge_billing_orders(uuid,uuid,uuid) from public,a
 grant execute on function public.merge_billing_orders(uuid,uuid,uuid) to authenticated;
 
 create or replace function public.reopen_billing_order(p_restaurant_id uuid,p_order_id uuid)
-returns void language plpgsql security definer set search_path='' as $$
+returns void language plpgsql security definer set search_path='' as $
 begin
+ if auth.uid() is null then raise exception 'Authentication required' using errcode='28000'; end if;
  if not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Only an owner or manager may reopen a bill' using errcode='42501'; end if;
  perform 1 from public.restaurant_orders where id=p_order_id and restaurant_id=p_restaurant_id and status='completed' for update;
  if not found then raise exception 'Only completed bills can be reopened' using errcode='55000'; end if;
@@ -279,7 +280,6 @@ begin
  end if;
  update public.restaurant_orders set status='submitted',updated_at=now() where id=p_order_id and restaurant_id=p_restaurant_id;
  insert into public.kitchen_tickets(restaurant_id,order_id,status,station) values(p_restaurant_id,p_order_id,'new','Main');
- insert into public.billing_order_idempotency(restaurant_id,idempotency_key,order_id,operation) values(p_restaurant_id,p_idempotency_key,p_order_id,'add_items');
 end $;
 revoke all on function public.reopen_billing_order(uuid,uuid) from public,anon;
 grant execute on function public.reopen_billing_order(uuid,uuid) to authenticated;
