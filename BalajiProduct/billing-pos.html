@@ -91,6 +91,13 @@ header nav a:hover,header nav a:focus-visible{background:#263b55;border-color:va
 .more-menu{position:absolute;right:0;top:calc(100% + 8px);width:min(340px,calc(100vw - 28px));padding:8px;display:grid;gap:5px;background:#050505;border:1px solid #292929;border-radius:12px;box-shadow:0 16px 40px #0009;z-index:1000}
 .more-menu a{display:flex;align-items:center;padding:9px 10px;border-radius:7px;color:#f4f4f4;text-decoration:none;font-size:.92rem;font-weight:600}
 .more-menu a:hover,.more-menu a:focus-visible{background:#242424;color:#fff;outline:1px solid #555}
+</style><style id="pr1-billing-customer-styles">
+.customer-panel{background:#f4faf6;color:#172b25;border:1px solid #bfd0c7;border-radius:16px;padding:16px;margin:14px 0}
+.customer-panel h3{margin:0 0 8px}.customer-panel label{color:#40534b}.customer-panel input,.customer-panel textarea{background:white;color:#172b25;border:1px solid #c2cec8}
+.customer-results{display:grid;gap:6px;margin:6px 0}.customer-result,.saved-bill{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px;border:1px solid #c2cec8;border-radius:9px;background:white;color:#172b25;text-align:left}
+.customer-result span,.saved-bill span{color:#52655c}.selected-customer{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0}.customer-create{margin:8px 0;padding:10px;border:1px solid #c2cec8;border-radius:9px}.customer-create summary{cursor:pointer;font-weight:750}.customer-history{max-height:220px;overflow:auto}.customer-history p{border-bottom:1px solid #d7e0db;padding:6px;margin:0}
+.saved-bills{display:grid;gap:8px}.saved-bill button{padding:7px 12px}
+@media(max-width:600px){.customer-result,.saved-bill{align-items:flex-start;flex-direction:column}}
 </style><style id="funtastik-official-brand">header .brand,header .brand-text,.more-header .brand{display:inline-flex;align-items:center;width:190px;min-width:132px;height:56px;max-width:42vw;overflow:hidden;color:transparent!important;font-size:0!important;line-height:0;text-decoration:none;background:url("assets/funtastik-logo.png") left center/contain no-repeat}@media(max-width:560px){header .brand,header .brand-text,.more-header .brand{width:150px;height:46px}}</style><link rel="stylesheet" href="brand.css?v=20261211-pastel-global">
 <style id="single-line-header-menu">
 /* Single-row workspace header with a compact three-line More menu trigger. */
@@ -166,14 +173,16 @@ body.restaurant-app .more-nav .more-menu a:hover {background:#fff0f1 !important;
 <section class="panel" id="billing-cart" data-billing-cart hidden>
 <h2>Current order <small data-cart-count-label>0 items</small></h2>
 <div class="order-types" role="group" aria-label="Order type">
-<button type="button" class="active" data-order-type="dine_in">Dine In</button><button type="button" data-order-type="delivery">Delivery</button><button type="button" data-order-type="takeaway">Pickup</button>
+<button type="button" class="active" data-order-type="dine_in">Dine In</button><button type="button" data-order-type="delivery">Delivery</button><button type="button" data-order-type="takeaway">Takeaway</button><button type="button" data-order-type="counter">Counter</button>
 </div>
+<section class="customer-panel" aria-label="Customer details"><h3>Customer profile (optional)</h3><label for="customer-search">Search by mobile number or name</label><input id="customer-search" type="search" data-customer-search placeholder="Enter mobile number or customer name"><div data-customer-results class="customer-results"></div><div data-selected-customer class="selected-customer"><span class="muted">Guest checkout — no customer selected</span></div><details class="customer-create"><summary>Create customer profile</summary><label>Name</label><input name="customer_name" maxlength="120" placeholder="Customer name"><label>Mobile number</label><input name="customer_phone" inputmode="tel" maxlength="16" placeholder="Mobile number"><label>Email (optional)</label><input name="customer_email" type="email" placeholder="Email"><label>GSTIN (optional)</label><input name="customer_gstin" maxlength="15" placeholder="GSTIN"><label>Business name (optional)</label><input name="customer_business" maxlength="120" placeholder="Business name"><button type="button" data-create-customer>Create and select customer</button></details><button type="button" class="secondary" data-customer-history-button>View selected customer's purchase history</button><div data-customer-history class="customer-history"></div><p data-customer-message role="status" hidden></p></section>
 <div data-table-picker><label for="billing-table">Select table</label><select id="billing-table" data-billing-table><option value="">Select table</option></select><p class="muted" data-table-empty>No available tables</p></div>
-<div class="cart-list" data-cart-lines><p class="cart-empty">Add items to start a bill.</p></div>
+<label for="billing-notes">Order instructions</label><textarea id="billing-notes" name="billing_notes" rows="2" maxlength="1000" placeholder="Special instructions for the order"></textarea><div class="cart-list" data-cart-lines><p class="cart-empty">Add items to start a bill.</p></div>
 <div class="totals"><p><span>Subtotal</span><strong data-cart-subtotal>₹0.00</strong></p><p class="total"><span>Total</span><strong data-cart-total>₹0.00</strong></p></div>
-<button type="button" data-create-billing-order disabled>Place Order • Send KOT</button>
+<div class="actions"><button type="button" data-save-draft class="secondary">Save Draft</button><button type="button" data-hold-bill class="secondary">Hold Bill</button></div><button type="button" data-create-billing-order disabled>Place Order • Send KOT</button>
 <p class="billing-payment-note" data-payment-note>Payment can be collected after the meal.</p>
 </section>
+<section class="billing-extra-panel"><div class="actions"><h2 style="margin-right:auto">Held &amp; Draft Bills</h2><button type="button" class="secondary" data-show-saved-bills>Refresh saved bills</button></div><div data-saved-bills class="saved-bills"><p class="muted">Loading saved bills…</p></div></section>
 <p class="panel" data-billing-message role="status" aria-live="polite" hidden></p>
 <div class="layout" data-existing-orders hidden><section class="panel"><h2>Orders awaiting payment</h2><div data-billing-orders><p class="muted">Loading orders…</p></div><button type="button" class="secondary" data-refresh-billing>Refresh orders</button></section>
 <section class="panel" data-selected-order hidden><h2 data-selected-title>Selected order</h2><div data-billing-items></div>
