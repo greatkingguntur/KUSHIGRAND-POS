@@ -296,7 +296,6 @@ begin
  returning id into v_new;
  for v_line in select value from jsonb_array_elements(p_item_quantities) loop
   if coalesce(v_line.value->>'item_id','') !~* '^[0-9a-f-]{36}$'
- then raise exception 'Invalid split item' using errcode='22023'; end if;
   v_quantity:=(v_line.value->>'quantity')::integer;
   select * into v_item from public.restaurant_order_items where id=(v_line.value->>'item_id')::uuid and restaurant_id=p_restaurant_id and order_id=p_source_order_id and status<>'cancelled' for update;
   if not found or v_quantity>v_item.quantity then raise exception 'Split quantity exceeds the remaining item quantity' using errcode='22023'; end if;
@@ -351,7 +350,6 @@ begin
  if jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items) not between 1 and 100 then raise exception 'Add one or more valid items' using errcode='22023'; end if;
  for v_item in select value from jsonb_array_elements(p_items) loop
   if coalesce(v_item->>'menu_item_id','') !~* '^[0-9a-f-]{36}$'
- then raise exception 'Invalid order item or quantity' using errcode='22023'; end if;
   v_qty:=(v_item->>'quantity')::integer;
   select * into v_menu from public.menu_items where id=(v_item->>'menu_item_id')::uuid and restaurant_id=p_restaurant_id and is_available=true;
   if not found then raise exception 'A selected menu item is unavailable' using errcode='55000'; end if;
@@ -393,7 +391,6 @@ begin
  if jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items) not between 1 and 100 then raise exception 'Add one or more items' using errcode='22023'; end if;
  for v_item in select value from jsonb_array_elements(p_items) loop
   if coalesce(v_item->>'menu_item_id','') !~* '^[0-9a-f-]{36}$'
- then raise exception 'Invalid order item' using errcode='22023'; end if;
   v_qty:=(v_item->>'quantity')::integer;
   select * into v_menu from public.menu_items where id=(v_item->>'menu_item_id')::uuid and restaurant_id=p_restaurant_id and is_available=true;
   if not found then raise exception 'A selected menu item is unavailable' using errcode='55000'; end if;
