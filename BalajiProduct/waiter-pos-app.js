@@ -33,7 +33,7 @@ function renderWaiterFloorPlan(){
  const rows=tables.filter(t=>!floor||(t.section||"Main")===floor).slice().sort(naturalTableSort);
  const canvasWidth=canvas.clientWidth||800;
  const allUnplaced=rows.length>0&&rows.every(t=>Number(t.position_x||0)===0&&Number(t.position_y||0)===0);
- const shapes={round:{w:104,h:104},square:{w:104,h:104},rectangle:{w:150,h:76}};
+ const shapes={round:{w:104,h:104},square:{w:104,h:104},rectangle:{w:180,h:84}};
  const positions=rows.map((t,i)=>{
   const shape=shapes[["round","square","rectangle"].includes(t.shape)?t.shape:"rectangle"];
   const storedX=Number(t.position_x),storedY=Number(t.position_y);
@@ -143,7 +143,7 @@ async function ensureFloorPlanChairs(){
    const rows=[];
    sectionTables.forEach((t,i)=>{
     const capacity=Math.max(1,Math.min(100,Number(t.capacity)||1));
-    const shape={round:{w:104,h:104},square:{w:104,h:104},rectangle:{w:150,h:76}}[t.shape]||{w:150,h:76};
+    const shape={round:{w:104,h:104},square:{w:104,h:104},rectangle:{w:180,h:84}}[t.shape]||{w:150,h:76};
     const x=Number(t.position_x)>0?Number(t.position_x):24+(i%4)*174;
     const y=Number(t.position_y)>0?Number(t.position_y):24+Math.floor(i/4)*132;
     const cx=x+shape.w/2,cy=y+shape.h/2,rx=shape.w/2+25,ry=shape.h/2+25;
