@@ -179,7 +179,7 @@ declare
  v_user uuid:=auth.uid(); v_order public.restaurant_orders%rowtype; v_profile public.billing_tax_profiles%rowtype;
  v_existing uuid; v_invoice uuid; v_fy text; v_fy_start date; v_number bigint; v_prefix text;
  v_taxable bigint; v_tax bigint; v_cgst bigint:=0; v_sgst bigint:=0; v_igst bigint:=0; v_supply text:='intra_state';
- v_line record; v_line_tax bigint; v_line_taxable bigint; v_total bigint;
+ v_line record; v_line_tax bigint; v_line_taxable bigint; v_total bigint; v_customer record; v_customer_gstin text; v_customer_name text; v_customer_phone text; v_business_name text;
 begin
  if v_user is null then raise exception 'Authentication required' using errcode='28000'; end if;
  if not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Invoice access required' using errcode='42501'; end if;
@@ -190,12 +190,19 @@ begin
  select id into v_existing from public.billing_invoices where restaurant_id=p_restaurant_id and order_id=p_order_id and invoice_type=p_invoice_type;
  if found then return v_existing; end if;
  select * into v_profile from public.billing_tax_profiles where restaurant_id=p_restaurant_id;
+ select gstin,business_name,full_name,phone into v_customer from public.billing_customers
+  where restaurant_id=p_restaurant_id and id=v_order.customer_id;
+ v_customer_gstin:=coalesce(v_customer.gstin,nullif(v_order.customer_gstin,'')); 
+ v_customer_name:=coalesce(nullif(v_customer.full_name,''),v_order.customer_name,'');
+ v_customer_phone:=coalesce(nullif(v_customer.phone,''),v_order.customer_phone,'');
+ v_business_name:=v_customer.business_name;
  v_taxable:=greatest(0,coalesce(v_order.subtotal_paise,0)-coalesce(v_order.discount_paise,0));
  v_tax:=greatest(0,coalesce(v_order.tax_paise,0)); v_total:=coalesce(v_order.total_paise,v_taxable+v_tax);
- if v_profile.gst_enabled and v_tax>0 then
-   v_supply:=case when coalesce(v_profile.state_code,'')=coalesce(nullif(v_order.customer_phone,''),'') then 'intra_state' else 'intra_state' end;
-   -- Checkout tax is authoritative; this snapshot preserves its amount and applies the configured split.
-   v_cgst:=v_tax/2; v_sgst:=v_tax-v_cgst;
+ if p_invoice_type='tax_invoice' and not coalesce(v_profile.gst_enabled,false) then raise exception 'Configure and enable GST before issuing a tax invoice' using errcode='55000'; end if;
+ if coalesce(v_profile.gst_enabled,false) and v_tax>0 then
+   v_supply:=case when v_customer_gstin is not null and substring(v_customer_gstin,1,2)<>coalesce(v_profile.state_code,'') then 'inter_state' else 'intra_state' end;
+   -- Checkout tax is authoritative; split it according to the supplier/customer GST state codes.
+   if v_supply='inter_state' then v_igst:=v_tax; else v_cgst:=v_tax/2; v_sgst:=v_tax-v_cgst; end if;
  end if;
  v_fy_start:=case when extract(month from current_date)>=4 then make_date(extract(year from current_date)::int,4,1) else make_date(extract(year from current_date)::int-1,4,1) end;
  v_fy:=to_char(v_fy_start,'YYYY')||'-'||to_char((extract(year from v_fy_start)::int+1)%100,'FM00');
@@ -203,11 +210,11 @@ begin
  update public.billing_invoice_counters set last_number=last_number+1 where restaurant_id=p_restaurant_id and financial_year=v_fy returning last_number into v_number;
  v_prefix:=coalesce(nullif(v_profile.invoice_prefix,''),'INV');
  insert into public.billing_invoices(restaurant_id,order_id,invoice_type,invoice_number,financial_year,customer_name,customer_phone,
-  customer_gstin,supplier_name,supplier_gstin,supplier_address,supplier_state_code,supply_type,taxable_paise,discount_paise,
+  customer_gstin,business_name,supplier_name,supplier_gstin,supplier_address,supplier_state_code,supply_type,taxable_paise,discount_paise,
   cgst_paise,sgst_paise,igst_paise,total_tax_paise,total_paise,created_by)
  values(p_restaurant_id,p_order_id,p_invoice_type,v_prefix||'/'||v_fy||'/'||lpad(v_number::text,6,'0'),v_fy,
-  coalesce(v_order.customer_name,''),coalesce(v_order.customer_phone,''),null,
-  coalesce(v_profile.legal_name,''),v_profile.gstin,coalesce(v_profile.registered_address,''),v_profile.state_code,v_supply,
+  coalesce(v_customer_name,''),coalesce(v_customer_phone,''),v_customer_gstin,
+  coalesce(v_customer.business_name,''),coalesce(v_profile.legal_name,''),v_profile.gstin,coalesce(v_profile.registered_address,''),v_profile.state_code,v_supply,
   v_taxable,coalesce(v_order.discount_paise,0),v_cgst,v_sgst,v_igst,v_tax,v_total,v_user)
  returning id into v_invoice;
  for v_line in select id,item_name,quantity,unit_price_paise from public.restaurant_order_items
