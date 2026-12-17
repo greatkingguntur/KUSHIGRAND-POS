@@ -161,7 +161,7 @@ begin
  if jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items)>100 then raise exception 'Invalid bill items' using errcode='22023'; end if;
  for v_item in select value from jsonb_array_elements(p_items) loop
   if coalesce(v_item->>'menu_item_id','') !~* '^[0-9a-f-]{36}$'
-   or coalesce(v_item->>'quantity','') !~ '^[1-9][0-9]{0,2} then
+   or coalesce(v_item->>'quantity','') !~ '^[1-9][0-9]{0,2}$' then
    or coalesce(v_item->>'price_paise','') !~ '^[0-9]{1,9}$' then raise exception 'Invalid saved bill line' using errcode='22023'; end if;
  end loop;
  if p_table_id is not null and not exists(select 1 from public.dining_tables where id=p_table_id and restaurant_id=p_restaurant_id) then raise exception 'Table not found' using errcode='P0002'; end if;
@@ -296,7 +296,7 @@ begin
  returning id into v_new;
  for v_line in select value from jsonb_array_elements(p_item_quantities) loop
   if coalesce(v_line.value->>'item_id','') !~* '^[0-9a-f-]{36}
- or coalesce(v_line.value->>'quantity','') !~ '^[1-9][0-9]{0,2}
+ or coalesce(v_line.value->>'quantity','') !~ '^[1-9][0-9]{0,2}$' then
  then raise exception 'Invalid split item' using errcode='22023'; end if;
   v_quantity:=(v_line.value->>'quantity')::integer;
   select * into v_item from public.restaurant_order_items where id=(v_line.value->>'item_id')::uuid and restaurant_id=p_restaurant_id and order_id=p_source_order_id and status<>'cancelled' for update;
@@ -352,7 +352,7 @@ begin
  if jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items) not between 1 and 100 then raise exception 'Add one or more valid items' using errcode='22023'; end if;
  for v_item in select value from jsonb_array_elements(p_items) loop
   if coalesce(v_item->>'menu_item_id','') !~* '^[0-9a-f-]{36}
- or coalesce(v_item->>'quantity','') !~ '^[1-9][0-9]{0,2}
+ or coalesce(v_item->>'quantity','') !~ '^[1-9][0-9]{0,2}$' then
  then raise exception 'Invalid order item or quantity' using errcode='22023'; end if;
   v_qty:=(v_item->>'quantity')::integer;
   select * into v_menu from public.menu_items where id=(v_item->>'menu_item_id')::uuid and restaurant_id=p_restaurant_id and is_available=true;
@@ -395,7 +395,7 @@ begin
  if jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items) not between 1 and 100 then raise exception 'Add one or more items' using errcode='22023'; end if;
  for v_item in select value from jsonb_array_elements(p_items) loop
   if coalesce(v_item->>'menu_item_id','') !~* '^[0-9a-f-]{36}
- or coalesce(v_item->>'quantity','') !~ '^[1-9][0-9]{0,2}
+ or coalesce(v_item->>'quantity','') !~ '^[1-9][0-9]{0,2}$' then
  then raise exception 'Invalid order item' using errcode='22023'; end if;
   v_qty:=(v_item->>'quantity')::integer;
   select * into v_menu from public.menu_items where id=(v_item->>'menu_item_id')::uuid and restaurant_id=p_restaurant_id and is_available=true;
