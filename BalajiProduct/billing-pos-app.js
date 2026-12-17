@@ -22,7 +22,7 @@ function renderBillingCustomer(){const el=$("[data-selected-customer]");if(!el)r
 async function searchBillingCustomers(){
  const q=String($("[data-customer-search]")?.value||"").trim();const el=$("[data-customer-results]");if(!el)return;
  if(q.length<2){el.innerHTML="";return;}
- const {data,error}=await client.from("billing_customers").select("id,full_name,phone,email,gstin,business_name,credit_limit_paise,wallet_balance_paise,loyalty_points").eq("restaurant_id",rid).eq("is_active",true).or("phone.ilike.%"+q+"%,full_name.ilike.%"+q+"%").order("full_name").limit(12);
+ const {data,error}=await client.from("billing_customers").select("id,full_name,phone,email,gstin,business_name,credit_limit_paise,discount_percent,wallet_balance_paise,loyalty_points").eq("restaurant_id",rid).eq("is_active",true).or("phone.ilike.%"+q+"%,full_name.ilike.%"+q+"%").order("full_name").limit(12);
  if(error){customerMessage("Customer search failed: "+error.message,true);return;}
  el.innerHTML=(data||[]).map(c=>'<button type="button" class="customer-result" data-customer-id="'+c.id+'"><strong>'+esc(c.full_name)+'</strong><span>'+esc(c.phone)+'</span></button>').join("")||'<p class="muted">No matching customer. Create a profile below.</p>';
  el.querySelectorAll("[data-customer-id]").forEach(b=>b.onclick=()=>{billingCustomer=(data||[]).find(c=>c.id===b.dataset.customerId)||null;renderBillingCustomer();el.innerHTML="";customerMessage("Customer selected.");});
@@ -30,7 +30,7 @@ async function searchBillingCustomers(){
 async function createBillingCustomer(){
  const name=String($("[name=customer_name]")?.value||"").trim(),phone=String($("[name=customer_phone]")?.value||"").replace(/[\\s()-]/g,""),email=String($("[name=customer_email]")?.value||"").trim(),gstin=String($("[name=customer_gstin]")?.value||"").trim().toUpperCase(),business=String($("[name=customer_business]")?.value||"").trim();
  if(name.length<1||!/^[+]?[0-9]{8,15}$/.test(phone)){customerMessage("Enter a customer name and valid mobile number.",true);return;}
- const {data:user}=await client.auth.getUser();const {data,error}=await client.from("billing_customers").insert({restaurant_id:rid,full_name:name,phone,email:email||null,gstin:gstin||null,business_name:business||null,created_by:user.user.id}).select("id,full_name,phone,email,gstin,business_name,credit_limit_paise,wallet_balance_paise,loyalty_points").single();
+ const {data:user}=await client.auth.getUser();const {data,error}=await client.from("billing_customers").insert({restaurant_id:rid,full_name:name,phone,email:email||null,gstin:gstin||null,business_name:business||null,credit_limit_paise:Math.max(0,Math.round(Number($("[name=customer_credit_limit]")?.value||0)*100)),discount_percent:Math.max(0,Math.min(100,Number($("[name=customer_discount]")?.value||0))),created_by:user.user.id}).select("id,full_name,phone,email,gstin,business_name,credit_limit_paise,wallet_balance_paise,loyalty_points").single();
  if(error){customerMessage(error.message,true);return;}billingCustomer=data;renderBillingCustomer();$("[data-customer-results]").innerHTML="";customerMessage("Customer profile created.");
 }
 async function loadCustomerHistory(){
@@ -39,6 +39,32 @@ async function loadCustomerHistory(){
  if(error){el.textContent="Could not load purchase history: "+error.message;return;}
  el.innerHTML=(data||[]).map(o=>'<p>Order #'+esc(o.order_number)+' · '+esc(o.status)+' · '+money(o.total_paise||0)+' · '+new Date(o.created_at).toLocaleDateString("en-IN")+'</p>').join("")||'<p class="muted">No previous purchases.</p>';
 }
+
+async function loadCustomerStatement(){
+ if(!billingCustomer)return;const el=$("[data-customer-history]");if(!el)return;
+ const [ordersResult,ledgerResult]=await Promise.all([
+  client.from("restaurant_orders").select("id,order_number,status,total_paise,created_at").eq("restaurant_id",rid).eq("customer_id",billingCustomer.id).order("created_at",{ascending:false}).limit(30),
+  client.from("billing_customer_ledger").select("entry_type,amount_paise,reference,description,created_at").eq("restaurant_id",rid).eq("customer_id",billingCustomer.id).order("created_at",{ascending:false}).limit(50)
+ ]);
+ if(ordersResult.error||ledgerResult.error){el.textContent=(ordersResult.error||ledgerResult.error).message;return;}
+ el.innerHTML='<h4>Purchase history</h4>'+(ordersResult.data||[]).map(o=>'<p>Order #'+esc(o.order_number)+' · '+esc(o.status)+' · '+money(o.total_paise||0)+' · '+new Date(o.created_at).toLocaleDateString("en-IN")+'</p>').join("")+'<h4>Account statement</h4>'+(ledgerResult.data||[]).map(x=>'<p>'+esc(x.entry_type)+' · '+money(x.amount_paise)+' · '+esc(x.reference)+' · '+new Date(x.created_at).toLocaleDateString("en-IN")+'</p>').join("")||'<p class="muted">No customer activity yet.</p>';
+}
+async function customerWalletAction(){
+ if(!billingCustomer)return;const amount=Number(window.prompt("Wallet top-up amount (₹):",""));if(!Number.isFinite(amount)||amount<=0)return;
+ const {data,error}=await client.rpc("adjust_billing_customer_wallet",{p_restaurant_id:rid,p_customer_id:billingCustomer.id,p_amount_paise:Math.round(amount*100),p_type:"top_up",p_reference:"Billing POS wallet top-up"});
+ if(error)throw error;billingCustomer.wallet_balance_paise=data;renderBillingCustomer();customerMessage("Wallet updated.");
+}
+async function customerLoyaltyAction(){
+ if(!billingCustomer)return;const points=Number(window.prompt("Points to earn (positive) or redeem (negative):",""));if(!Number.isSafeInteger(points)||points===0)return;
+ const {data,error}=await client.rpc("adjust_billing_customer_loyalty",{p_restaurant_id:rid,p_customer_id:billingCustomer.id,p_points:Math.abs(points),p_type:points>0?"earn":"redeem",p_reference:"Billing POS loyalty adjustment"});
+ if(error)throw error;billingCustomer.loyalty_points=data;renderBillingCustomer();customerMessage("Loyalty points updated.");
+}
+async function customerCreditAction(){
+ if(!billingCustomer)return;const amount=Number(window.prompt("Credit charge (positive ₹) or customer payment (negative ₹):",""));if(!Number.isFinite(amount)||amount===0)return;
+ const {data,error}=await client.rpc("record_billing_customer_credit",{p_restaurant_id:rid,p_customer_id:billingCustomer.id,p_amount_paise:Math.round(Math.abs(amount)*100),p_entry_type:amount>0?"charge":"payment",p_reference:"Billing POS customer account",p_description:"Customer account transaction"});
+ if(error)throw error;customerMessage("Customer outstanding balance: "+money(data.outstanding_paise));await loadCustomerStatement();
+}
+
 async function persistSavedBill(state){
  if(!cart.length){msg("Add items before saving a bill.",true);return;}
  const items=cart.map(x=>({menu_item_id:x.id,quantity:x.quantity,price_paise:x.price_paise}));
@@ -306,7 +332,10 @@ async function init(){if(!client){msg("Account service unavailable.",true);retur
  const historyRefresh=$("[data-refresh-history]");if(historyRefresh)historyRefresh.onclick=loadOrderHistory;
  const customerSearch=$("[data-customer-search]");if(customerSearch)customerSearch.addEventListener("input",()=>searchBillingCustomers().catch(e=>customerMessage(e.message,true)));
  const createCustomer=$("[data-create-customer]");if(createCustomer)createCustomer.onclick=()=>createBillingCustomer().catch(e=>customerMessage(e.message,true));
- const customerHistory=$("[data-customer-history-button]");if(customerHistory)customerHistory.onclick=loadCustomerHistory;
+ const customerHistory=$("[data-customer-history-button]");if(customerHistory)customerHistory.onclick=loadCustomerStatement;
+ const wallet=$("[data-customer-wallet]");if(wallet)wallet.onclick=()=>customerWalletAction().catch(e=>customerMessage(e.message,true));
+ const loyalty=$("[data-customer-loyalty]");if(loyalty)loyalty.onclick=()=>customerLoyaltyAction().catch(e=>customerMessage(e.message,true));
+ const credit=$("[data-customer-credit]");if(credit)credit.onclick=()=>customerCreditAction().catch(e=>customerMessage(e.message,true));
  const cancel=$("[data-cancel-bill]");if(cancel)cancel.onclick=()=>cancelBillingOrder(selected.id).catch(e=>msg(e.message,true));
  const transfer=$("[data-transfer-bill]");if(transfer)transfer.onclick=()=>transferBillingOrder(selected.id).catch(e=>msg(e.message,true));
  const merge=$("[data-merge-bill]");if(merge)merge.onclick=()=>mergeBillingOrder(selected.id).catch(e=>msg(e.message,true));
