@@ -242,9 +242,9 @@ function setBillingView(view){
 async function addItemsToExistingOrder(){
  if(!editingOrderId||!cart.length)throw new Error("Select an open bill and add items first.");
  const existing=orders.find(o=>o.id===editingOrderId);if(!existing||["completed","cancelled","voided"].includes(existing.status))throw new Error("This bill is no longer editable.");
- const lines=cart.map(x=>({restaurant_id:rid,order_id:existing.id,menu_item_id:x.id,item_name:x.name,quantity:x.quantity,unit_price_paise:x.price_paise,options:[],special_instructions:""}));
- const {error}=await client.from("restaurant_order_items").insert(lines);if(error)throw error;
- const {error:ticketError}=await client.from("kitchen_tickets").insert({restaurant_id:rid,order_id:existing.id,status:"new",station:"Main"});if(ticketError)throw ticketError;
+ const key=crypto.randomUUID();
+ const {error}=await client.rpc("add_items_to_billing_order",{p_restaurant_id:rid,p_order_id:existing.id,p_items:cart.map(x=>({menu_item_id:x.id,quantity:x.quantity,special_instructions:""})),p_idempotency_key:key});
+ if(error)throw error;
  cart=[];clearBillingCartStorage();editingOrderId=null;renderCart();await refresh();$("[data-billing-cart]").hidden=true;$("[data-menu-browser]").hidden=false;msg("Items added and updated KOT sent to Kitchen POS.");
 }
 async function createBillingOrder(){
@@ -255,17 +255,17 @@ async function createBillingOrder(){
   if(orderType==="dine_in"&&!$("[data-billing-table]").value)throw new Error("Select a table for dine-in orders.");
   msg("Step 1/4: Checking your sign-in…");
   const {data:userResult,error:userError}=await client.auth.getUser();if(userError||!userResult?.user)throw userError||new Error("Please sign in again.");
-  const total=cart.reduce((n,x)=>n+x.quantity*x.price_paise,0);
-  msg("Step 2/4: Creating the order…");
-  const orderSource=orderType==="delivery"?"delivery":orderType==="takeaway"?"takeaway":orderType==="counter"?"counter":"billing";
-  const {data:order,error}=await client.from("restaurant_orders").insert({restaurant_id:rid,created_by:userResult.user.id,table_id:orderType==="dine_in"?$("[data-billing-table]").value:null,order_type:orderType,source:orderSource,status:"submitted",guest_count:1,customer_id:billingCustomer?.id||null,customer_name:billingCustomer?.full_name||"",customer_phone:billingCustomer?.phone||"",cashier_user_id:userResult.user.id,notes:$("[name=billing_notes]")?.value||"",subtotal_paise:total,discount_paise:0,tax_paise:0,total_paise:total,tax_mode:"none",tax_rate:0}).select("id,order_number,status,table_id,subtotal_paise,total_paise,created_at,order_type,source").single();
+  msg("Step 2/4: Creating the order securely…");
+  const keyName="funtastik_billing_order_pending_"+rid;
+  let orderKey=localStorage.getItem(keyName);if(!orderKey){orderKey=crypto.randomUUID();localStorage.setItem(keyName,orderKey);}
+  const {data:orderId,error}=await client.rpc("create_billing_order",{p_restaurant_id:rid,p_order_type:orderType,p_table_id:orderType==="dine_in"?$("[data-billing-table]").value:null,p_customer_id:billingCustomer?.id||null,p_customer_name:billingCustomer?.full_name||"",p_customer_phone:billingCustomer?.phone||"",p_notes:$("[name=billing_notes]")?.value||"",p_items:cart.map(x=>({menu_item_id:x.id,quantity:x.quantity,special_instructions:""})),p_idempotency_key:orderKey});
   if(error)throw new Error("Order creation failed: "+error.message);
-  const lines=cart.map(x=>({restaurant_id:rid,order_id:order.id,menu_item_id:x.id,item_name:x.name,quantity:x.quantity,unit_price_paise:x.price_paise,options:[],special_instructions:""}));
-  msg("Step 3/4: Saving order items…");
-  const inserted=await client.from("restaurant_order_items").insert(lines);if(inserted.error)throw new Error("Order was created, but saving its items failed: "+inserted.error.message);
-  msg("Step 4/4: Sending the order to Kitchen POS…");
-  const ticket=await client.from("kitchen_tickets").insert({restaurant_id:rid,order_id:order.id,status:"new",station:"Main"});if(ticket.error)throw new Error("Order and items were saved, but Kitchen KOT creation failed: "+ticket.error.message);
-  const placedOrder={...order,dining_tables:tables.find(x=>x.id===$("[data-billing-table]").value)||null,restaurant_order_items:lines.map((x,i)=>({...x,id:"new-"+i,status:"pending"}))};
+  msg("Step 3/4: Confirming saved items and kitchen ticket…");
+  const {data:placedOrder,error:loadError}=await client.from("restaurant_orders").select("id,order_number,status,table_id,order_type,source,customer_id,customer_name,customer_phone,subtotal_paise,total_paise,created_at,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,status,special_instructions,options)").eq("restaurant_id",rid).eq("id",orderId).single();
+  if(loadError)throw new Error("Order was saved, but its confirmation could not be loaded: "+loadError.message);
+  const lines=placedOrder.restaurant_order_items||[];
+  const total=Number(placedOrder.total_paise||placedOrder.subtotal_paise||0);
+  localStorage.removeItem(keyName);
   selected=null;orders.unshift(placedOrder);
   // Print a customer-facing order ticket for takeaway and delivery immediately after
   // both the order lines and the kitchen ticket have been durably created.
