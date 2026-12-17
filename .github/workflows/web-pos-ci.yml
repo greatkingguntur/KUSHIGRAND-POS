@@ -9,6 +9,12 @@ on:
     branches: [main, 'feat/**']
     paths:
       - "web/pos/**"
+      - "BalajiProduct/billing-pos-app.js"
+      - "BalajiProduct/billing-pos.html"
+      - "BalajiProduct/kitchen-pos-app.js"
+      - "BalajiProduct/kitchen-pos.html"
+      - "BalajiProduct/pos-workspace-guard.js"
+      - "supabase/migrations/202612310184_pr1_billing_customers_and_saved_bills.sql"
       - "supabase/**"
       - "supabase/migrations/202612310151_remove_ambiguous_hotel_food_order_rpc.sql"
       - "BalajiProduct/hotel-housekeeping-operations.html"
@@ -67,6 +73,11 @@ jobs:
         run: node web/pos/tests/syntax-check.mjs
       - name: Validate public Funtastik website
         run: node BalajiProduct/scripts/validate-public-site.mjs
+      - name: Check Billing and Kitchen POS JavaScript syntax
+        run: |
+          node --check BalajiProduct/billing-pos-app.js
+          node --check BalajiProduct/kitchen-pos-app.js
+          node --check BalajiProduct/pos-workspace-guard.js
       - name: Check hotel guest portal JavaScript syntax
         run: |
           node --check BalajiProduct/hotel-guest-portal.js
