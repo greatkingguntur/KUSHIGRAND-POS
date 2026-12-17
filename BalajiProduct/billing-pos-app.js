@@ -11,6 +11,11 @@ function optionSummary(options){return (Array.isArray(options)?options:[]).map(x
 function subtotal(o){return Math.round(activeItems(o).reduce((n,x)=>n+Number(x.quantity)*x.unit_price_paise,0));}
 function taxAndTotal(){if(!selected)return {sub:0,discount:0,tax:0,total:0};const sub=subtotal(selected),discount=Math.min(sub,Math.max(0,Math.round(Number($("[name=discount]").value||0)*100))),mode=$("[name=tax_mode]").value,rate=mode==="none"?0:Number($("[name=tax_rate]").value||0),tax=Math.round((sub-discount)*rate/100);return {sub,discount,tax,total:sub-discount+tax};}
 
+function billingCartStorageKey(){return "funtastik_billing_cart_"+rid;}
+function saveBillingCart(){try{localStorage.setItem(billingCartStorageKey(),JSON.stringify({version:1,items:cart,orderType,tableId:$("[data-billing-table]")?.value||""}));}catch(error){console.warn("Could not persist Billing POS cart.",error);}}
+function restoreBillingCart(){try{const raw=localStorage.getItem(billingCartStorageKey());if(!raw)return;const saved=JSON.parse(raw);if(!saved||!Array.isArray(saved.items))return;cart=saved.items.filter(x=>x&&typeof x.id==="string"&&typeof x.name==="string"&&Number.isSafeInteger(Number(x.quantity))&&Number(x.quantity)>0&&Number.isFinite(Number(x.price_paise))&&Number(x.price_paise)>=0).map(x=>({id:x.id,name:x.name,price_paise:Number(x.price_paise),quantity:Math.min(999,Number(x.quantity))}));if(["dine_in","delivery","pickup"].includes(saved.orderType))orderType=saved.orderType;}catch(error){console.warn("Saved Billing POS cart could not be restored.",error);}}
+function clearBillingCartStorage(){try{localStorage.removeItem(billingCartStorageKey());}catch(error){console.warn("Could not clear saved Billing POS cart.",error);}}
+
 function addMenuItemToCart(itemId){
  const item=menuItems.find(x=>x.id===itemId);if(!item)return;
  const line=cart.find(x=>x.id===item.id);
@@ -31,6 +36,7 @@ function renderMenu(){
  grid.querySelectorAll("[data-add-item]").forEach(button=>button.addEventListener("click",event=>{event.stopPropagation();addMenuItemToCart(button.dataset.addItem);}));
 }
 function renderCart(){
+ saveBillingCart();
  const el=$("[data-cart-lines]");el.innerHTML=cart.map(x=>'<div class="cart-line"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+'</small></span><span class="qty-controls"><button type="button" data-minus="'+x.id+'">−</button><b>'+x.quantity+'</b><button type="button" data-plus="'+x.id+'">+</button></span><strong>'+money(x.quantity*x.price_paise)+'</strong></div>').join("")||'<p class="cart-empty">Add items to start a bill.</p>';
  el.querySelectorAll("[data-minus]").forEach(b=>b.onclick=()=>{const x=cart.find(x=>x.id===b.dataset.minus);if(x){x.quantity--;if(x.quantity<=0)cart=cart.filter(y=>y.id!==x.id);renderCart();}});
  el.querySelectorAll("[data-plus]").forEach(b=>b.onclick=()=>{const x=cart.find(x=>x.id===b.dataset.plus);if(x)x.quantity++;renderCart();});
@@ -173,7 +179,7 @@ async function createBillingOrder(){
   msg("Step 4/4: Sending the order to Kitchen POS…");
   const ticket=await client.from("kitchen_tickets").insert({restaurant_id:rid,order_id:order.id,status:"new",station:"Main"});if(ticket.error)throw new Error("Order and items were saved, but Kitchen KOT creation failed: "+ticket.error.message);
   selected=null;orders.unshift({...order,dining_tables:tables.find(x=>x.id===$("[data-billing-table]").value)||null,restaurant_order_items:lines.map((x,i)=>({...x,id:"new-"+i,status:"pending"}))});
-  cart=[];renderCart();renderOrders();$("[data-selected-order]").hidden=true;$("[data-existing-orders]").hidden=false;
+  cart=[];clearBillingCartStorage();renderCart();renderOrders();$("[data-selected-order]").hidden=true;$("[data-existing-orders]").hidden=false;
   $("[data-billing-cart]").hidden=true;$("[data-menu-browser]").hidden=false;
   root.querySelectorAll("[data-billing-tab]").forEach(x=>x.classList.toggle("active",x.dataset.billingTab==="menu"));
   msg("Order placed and sent to kitchen. Payment can be collected after the meal.");
@@ -198,7 +204,7 @@ async function init(){if(!client){msg("Account service unavailable.",true);retur
  root.querySelectorAll("[data-order-type]").forEach(b=>b.onclick=()=>{orderType=b.dataset.orderType;root.querySelectorAll("[data-order-type]").forEach(x=>x.classList.toggle("active",x===b));$("[data-table-picker]").hidden=orderType!=="dine_in";$("[data-payment-note]").textContent=orderType==="dine_in"?"Payment can be collected after the meal.":"Payment can be recorded at the restaurant.";renderCart();});
  $("[data-billing-table]").addEventListener("change",renderCart);
  root.querySelectorAll("[data-billing-tab]").forEach(b=>b.onclick=()=>{const cartMode=b.dataset.billingTab==="cart";$("[data-menu-browser]").hidden=cartMode;$("[data-billing-cart]").hidden=!cartMode;$("[data-existing-orders]").hidden=true;root.querySelectorAll("[data-billing-tab]").forEach(x=>x.classList.toggle("active",x===b));});
- await loadPrinterSettings();await loadMenu();
+ restoreBillingCart();await loadPrinterSettings();await loadMenu();
 window.addEventListener("funtastik:workspace-refresh",()=>refresh().catch(e=>msg(e.message||"Realtime refresh failed.",true)));
 $("[name=discount]").oninput=updateTotals;$("[name=tax_mode]").onchange=()=>{$("[name=tax_rate]").disabled=$("[name=tax_mode]").value==="none";updateTotals();};$("[name=tax_rate]").oninput=updateTotals;
 $("[data-add-payment]").onclick=()=>{paymentMethods.push({method:"upi",amount_paise:0});renderPayments();};
