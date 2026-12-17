@@ -214,7 +214,7 @@ begin
   cgst_paise,sgst_paise,igst_paise,total_tax_paise,total_paise,created_by)
  values(p_restaurant_id,p_order_id,p_invoice_type,v_prefix||'/'||v_fy||'/'||lpad(v_number::text,6,'0'),v_fy,
   coalesce(v_customer_name,''),coalesce(v_customer_phone,''),v_customer_gstin,
-  coalesce(v_customer.business_name,''),coalesce(v_profile.legal_name,''),v_profile.gstin,coalesce(v_profile.registered_address,''),v_profile.state_code,v_supply,
+  coalesce(v_business_name,''),coalesce(v_profile.legal_name,''),v_profile.gstin,coalesce(v_profile.registered_address,''),v_profile.state_code,v_supply,
   v_taxable,coalesce(v_order.discount_paise,0),v_cgst,v_sgst,v_igst,v_tax,v_total,v_user)
  returning id into v_invoice;
  for v_line in select id,item_name,quantity,unit_price_paise from public.restaurant_order_items
