@@ -158,16 +158,20 @@ function setBillingView(view){
 }
 async function createBillingOrder(){
  if(!cart.length){msg("Add at least one menu item first.",true);return;}
- const button=$("[data-create-billing-order]");button.disabled=true;msg("Placing order and sending KOT…");
+ const button=$("[data-create-billing-order]");button.disabled=true;
  try{
   if(orderType==="dine_in"&&!$("[data-billing-table]").value)throw new Error("Select a table for dine-in orders.");
+  msg("Step 1/4: Checking your sign-in…");
   const {data:userResult,error:userError}=await client.auth.getUser();if(userError||!userResult?.user)throw userError||new Error("Please sign in again.");
   const total=cart.reduce((n,x)=>n+x.quantity*x.price_paise,0);
+  msg("Step 2/4: Creating the order…");
   const {data:order,error}=await client.from("restaurant_orders").insert({restaurant_id:rid,created_by:userResult.user.id,table_id:orderType==="dine_in"?$("[data-billing-table]").value:null,order_type:orderType,source:"billing",status:"submitted",guest_count:1,notes:"",subtotal_paise:total,discount_paise:0,tax_paise:0,total_paise:total,tax_mode:"none",tax_rate:0}).select("id,order_number,status,table_id,subtotal_paise,total_paise,created_at,order_type").single();
-  if(error)throw error;
+  if(error)throw new Error("Order creation failed: "+error.message);
   const lines=cart.map(x=>({restaurant_id:rid,order_id:order.id,menu_item_id:x.id,item_name:x.name,quantity:x.quantity,unit_price_paise:x.price_paise,options:[],special_instructions:""}));
-  const inserted=await client.from("restaurant_order_items").insert(lines);if(inserted.error)throw inserted.error;
-  const ticket=await client.from("kitchen_tickets").insert({restaurant_id:rid,order_id:order.id,status:"new",station:"Main"});if(ticket.error)throw ticket.error;
+  msg("Step 3/4: Saving order items…");
+  const inserted=await client.from("restaurant_order_items").insert(lines);if(inserted.error)throw new Error("Order was created, but saving its items failed: "+inserted.error.message);
+  msg("Step 4/4: Sending the order to Kitchen POS…");
+  const ticket=await client.from("kitchen_tickets").insert({restaurant_id:rid,order_id:order.id,status:"new",station:"Main"});if(ticket.error)throw new Error("Order and items were saved, but Kitchen KOT creation failed: "+ticket.error.message);
   selected=null;orders.unshift({...order,dining_tables:tables.find(x=>x.id===$("[data-billing-table]").value)||null,restaurant_order_items:lines.map((x,i)=>({...x,id:"new-"+i,status:"pending"}))});
   cart=[];renderCart();renderOrders();$("[data-selected-order]").hidden=true;$("[data-existing-orders]").hidden=false;
   $("[data-billing-cart]").hidden=true;$("[data-menu-browser]").hidden=false;
