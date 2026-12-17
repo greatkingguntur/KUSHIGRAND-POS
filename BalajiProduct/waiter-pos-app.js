@@ -241,7 +241,7 @@ function init(){
  const tableForm=$("[data-waiter-table-form]");
  if(tableForm)tableForm.addEventListener("submit",async event=>{
   event.preventDefault();if(!canManageTables()){msg("Only restaurant owners and managers can create tables.",true);return;}
-  const fd=new FormData(tableForm),name=String(fd.get("name")||"").trim(),section=String(fd.get("section")||"Main").trim(),capacity=Number(fd.get("capacity")),count=Number(fd.get("count")||1),startValue=String(fd.get("start_number")||"").trim(),shape=String(fd.get("shape")||"rectangle");
+  const fd=new FormData(tableForm),name=String(fd.get("name")||"").trim(),section=String(fd.get("section")||"Main").trim(),capacity=Number(fd.get("capacity")),count=Number(fd.get("count")||1),startValue=String(fd.get("start_number")||"").trim(),shape=normalizeTableShape(tableForm.elements.namedItem("shape")?.value||fd.get("shape")||"rectangle");
   if(!name||name.length>40||!section||!Number.isInteger(capacity)||capacity<1||capacity>100||!Number.isInteger(count)||count<1||count>100||!["round","square","rectangle"].includes(shape)){msg("Table name must be 1–40 characters. Also enter a floor, capacity (1–100), table count (1–100) and valid shape.",true);return;}
   const submit=tableForm.querySelector('button[type="submit"]');submit.disabled=true;msg("Preparing "+count+" table"+(count===1?"":"s")+"…");
   try{
@@ -252,10 +252,20 @@ function init(){
    const rows=Array.from({length:count},(_,i)=>({restaurant_id:rid,name:count===1?name:(/^Table\s+\d+$/i.test(name)?"Table "+(first+i):name+" "+(i+1)),section,capacity,shape}));
    const tooLong=rows.find(x=>x.name.length>40);if(tooLong)throw new Error('Generated table name "'+tooLong.name+'" exceeds the database limit of 40 characters. Use a shorter table prefix.');
    const duplicates=rows.filter(x=>used.has(x.name.toLocaleLowerCase()));if(duplicates.length){throw new Error("A table with the name "+duplicates[0].name+" already exists. Choose a different starting number or name.");}
-   const {data,error}=await client.from("dining_tables").insert(rows).select("id,name");if(error)throw error;
-   await refresh();if(data?.length===1){$("[data-table-select]").value=data[0].id;$("[data-table-select]").dispatchEvent(new Event("change",{bubbles:true}));renderTablePicker();}
+   const {data:created,error}=await client.from("dining_tables").insert(rows).select("id,name,shape");if(error)throw error;
+   if(!created||created.length!==rows.length)throw new Error("Supabase did not confirm creation of every requested table.");
+   const wrongShape=created.filter(row=>normalizeTableShape(row.shape)!==shape);
+   if(wrongShape.length){
+    const ids=created.map(row=>row.id);
+    const {data:corrected,error:shapeError}=await client.from("dining_tables").update({shape,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).in("id",ids).select("id,shape");
+    if(shapeError)throw new Error("Tables were created, but their requested "+shape+" shape could not be saved: "+shapeError.message);
+    const stillWrong=(corrected||[]).filter(row=>normalizeTableShape(row.shape)!==shape);
+    if(stillWrong.length)throw new Error("Tables were created, but the database is returning a different shape. Requested "+shape+"; saved value: "+String(stillWrong[0].shape||"empty")+".");
+    created.forEach(row=>row.shape=shape);
+   }
+   await refresh();if(created.length===1){$("[data-table-select]").value=created[0].id;$("[data-table-select]").dispatchEvent(new Event("change",{bubbles:true}));renderTablePicker();}
    tableForm.reset();tableForm.elements.section.value=section;tableForm.elements.capacity.value="4";tableForm.elements.count.value="1";tableForm.elements.start_number.value="";tableForm.elements.shape.value="rectangle";
-   msg(data.length+" table"+(data.length===1?"":"s")+" created on "+section+" with "+shape+" shape"+(data.length===1?".":"s. They are now available in Restaurant Floor Design."));
+   msg(created.length+" table"+(created.length===1?"":"s")+" created on "+section+" with "+shape+" shape"+(created.length===1?".":"s. They are now available in Table Grid and Restaurant Floor Design."));
   }catch(error){msg(error.message||"Tables could not be created.",true);}
   finally{submit.disabled=false;}
  });
