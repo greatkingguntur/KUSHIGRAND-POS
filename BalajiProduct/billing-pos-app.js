@@ -3,7 +3,7 @@
 const root=document.querySelector('[data-pos-workspace="billing"]');if(!root)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{},client=cfg.url&&cfg.anonKey&&window.supabase?.createClient?window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const $=s=>root.querySelector(s),money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format((n||0)/100);
-let rid="",orders=[],selected=null,paymentMethods=[],menuItems=[],menuCategories=[],tables=[],cart=[],activeCategory="all",orderType="dine_in",billingCustomer=null,savedBills=[],printerSettings={receipt_paper_width:"80mm",auto_print_receipt:false,print_receipt_logo:true,printer_name:""};
+let rid="",orders=[],selected=null,editingOrderId=null,paymentMethods=[],menuItems=[],menuCategories=[],tables=[],cart=[],activeCategory="all",orderType="dine_in",billingCustomer=null,savedBills=[],printerSettings={receipt_paper_width:"80mm",auto_print_receipt:false,print_receipt_logo:true,printer_name:""};
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function msg(s,bad=false){const el=$("[data-billing-message]");el.textContent=s;el.dataset.error=bad?"true":"false";el.hidden=!s;}
 function activeItems(o){return (o.restaurant_order_items||[]).filter(x=>x.status!=="cancelled");}
@@ -112,6 +112,7 @@ function renderMenu(){
 }
 function renderCart(){
  saveBillingCart();
+ const placeButton=$("[data-create-billing-order]");if(placeButton)placeButton.textContent=editingOrderId?"Add Items to Existing Bill":"Place Order • Send KOT";
  const el=$("[data-cart-lines]");el.innerHTML=cart.map(x=>'<div class="cart-line"><span><strong>'+esc(x.name)+'</strong><small>'+money(x.price_paise)+'</small></span><span class="qty-controls"><button type="button" data-minus="'+x.id+'">−</button><b>'+x.quantity+'</b><button type="button" data-plus="'+x.id+'">+</button></span><strong>'+money(x.quantity*x.price_paise)+'</strong></div>').join("")||'<p class="cart-empty">Add items to start a bill.</p>';
  el.querySelectorAll("[data-minus]").forEach(b=>b.onclick=()=>{const x=cart.find(x=>x.id===b.dataset.minus);if(x){x.quantity--;if(x.quantity<=0)cart=cart.filter(y=>y.id!==x.id);renderCart();}});
  el.querySelectorAll("[data-plus]").forEach(b=>b.onclick=()=>{const x=cart.find(x=>x.id===b.dataset.plus);if(x)x.quantity++;renderCart();});
@@ -238,7 +239,16 @@ function setBillingView(view){
  if(tablesView){renderTableManagement();$("[data-billing-tables-panel]").scrollIntoView({behavior:"smooth",block:"start"});}
  if(historyView){loadOrderHistory();$("[data-billing-history-panel]").scrollIntoView({behavior:"smooth",block:"start"});}
 }
+async function addItemsToExistingOrder(){
+ if(!editingOrderId||!cart.length)throw new Error("Select an open bill and add items first.");
+ const existing=orders.find(o=>o.id===editingOrderId);if(!existing||["completed","cancelled","voided"].includes(existing.status))throw new Error("This bill is no longer editable.");
+ const lines=cart.map(x=>({restaurant_id:rid,order_id:existing.id,menu_item_id:x.id,item_name:x.name,quantity:x.quantity,unit_price_paise:x.price_paise,options:[],special_instructions:""}));
+ const {error}=await client.from("restaurant_order_items").insert(lines);if(error)throw error;
+ const {error:ticketError}=await client.from("kitchen_tickets").insert({restaurant_id:rid,order_id:existing.id,status:"new",station:"Main"});if(ticketError)throw ticketError;
+ cart=[];clearBillingCartStorage();editingOrderId=null;renderCart();await refresh();$("[data-billing-cart]").hidden=true;$("[data-menu-browser]").hidden=false;msg("Items added and updated KOT sent to Kitchen POS.");
+}
 async function createBillingOrder(){
+ if(editingOrderId){const button=$("[data-create-billing-order]");button.disabled=true;try{await addItemsToExistingOrder();}catch(e){msg(e.message,true);}finally{button.disabled=false;}return;}
  if(!cart.length){msg("Add at least one menu item first.",true);return;}
  const button=$("[data-create-billing-order]");button.disabled=true;
  try{
@@ -283,7 +293,7 @@ function updateTotals(){const t=taxAndTotal();$("[data-subtotal]").textContent=m
 function renderPayments(){const el=$("[data-payment-list]");if(!el)return;el.innerHTML=paymentMethods.map((p,i)=>'<div class="payment-row"><select data-method="'+i+'" aria-label="Payment method"><option value="cash" '+(p.method==="cash"?"selected":"")+'>Cash</option><option value="upi" '+(p.method==="upi"?"selected":"")+'>UPI</option><option value="card" '+(p.method==="card"?"selected":"")+'>Card</option><option value="other" '+(p.method==="other"?"selected":"")+'>Other</option></select><input data-amount="'+i+'" type="number" min="0" step="0.01" value="'+(p.amount_paise/100).toFixed(2)+'" aria-label="Payment amount in rupees"><button type="button" data-remove-payment="'+i+'">Remove</button></div>').join("");el.querySelectorAll("[data-method]").forEach(x=>x.onchange=()=>paymentMethods[Number(x.dataset.method)].method=x.value);el.querySelectorAll("[data-amount]").forEach(x=>x.oninput=()=>{paymentMethods[Number(x.dataset.amount)].amount_paise=Math.round(Number(x.value||0)*100);paymentBalance();});el.querySelectorAll("[data-remove-payment]").forEach(x=>x.onclick=()=>{paymentMethods.splice(Number(x.dataset.removePayment),1);renderPayments();});paymentBalance();}
 function paymentBalance(){const paid=paymentMethods.reduce((n,p)=>n+p.amount_paise,0),total=taxAndTotal().total;$("[data-payment-balance]").textContent=(paid===total?"Exact payment allocated":paid<total?"Remaining: "+money(total-paid):"Overpayment: "+money(paid-total));$("[data-payment-balance]").dataset.error=paid!==total?"true":"false";}
 function selectOrder(id){selected=orders.find(x=>x.id===id)||null;if(!selected)return;$("[data-selected-order]").hidden=false;
- const actions=$("[data-order-management-actions]");if(actions){actions.hidden=false;actions.querySelectorAll("[data-bill-action]").forEach(b=>b.disabled=["completed","cancelled","voided"].includes(selected.status));const reopen=actions.querySelector("[data-reopen-bill]");if(reopen)reopen.disabled=selected.status!=="completed";}
+ editingOrderId=null;const actions=$("[data-order-management-actions]");if(actions){actions.hidden=false;actions.querySelectorAll("[data-bill-action]").forEach(b=>b.disabled=["completed","cancelled","voided"].includes(selected.status));const reopen=actions.querySelector("[data-reopen-bill]");if(reopen)reopen.disabled=selected.status!=="completed";}
 $("[data-selected-title]").textContent="Order #"+selected.order_number+" · "+(selected.dining_tables?.name||"Takeaway");$("[name=discount]").value="0";$("[name=tax_mode]").value="none";$("[name=tax_rate]").value="0";paymentMethods=[{method:"cash",amount_paise:subtotal(selected)}];renderOrders();renderItems();renderPayments();msg("");}
 async function refresh(){
  const {data,error}=await client.from("restaurant_orders").select("id,order_number,status,table_id,subtotal_paise,discount_paise,tax_paise,total_paise,created_at,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,status,special_instructions,options)").eq("restaurant_id",rid).in("status",["submitted","accepted","preparing","ready","served","completed"]).order("created_at",{ascending:true}).limit(100);
@@ -302,6 +312,8 @@ async function init(){if(!client){msg("Account service unavailable.",true);retur
  const merge=$("[data-merge-bill]");if(merge)merge.onclick=()=>mergeBillingOrder(selected.id).catch(e=>msg(e.message,true));
  const split=$("[data-split-bill]");if(split)split.onclick=()=>splitBillingOrder(selected.id).catch(e=>msg(e.message,true));
  const reopen=$("[data-reopen-bill]");if(reopen)reopen.onclick=()=>reopenBillingOrder(selected.id).catch(e=>msg(e.message,true));
+ const editOrder=$("[data-edit-order]");if(editOrder)editOrder.onclick=()=>{if(!selected||["completed","cancelled","voided"].includes(selected.status))return;editingOrderId=selected.id;$("[data-billing-cart]").hidden=false;$("[data-menu-browser]").hidden=true;$("[data-existing-orders]").hidden=true;$("[data-create-billing-order]").textContent="Add Items to Existing Bill";msg("Add items to this open bill, then send the updated KOT.");};
+
  const hold=$("[data-hold-bill]");if(hold)hold.onclick=()=>persistSavedBill("held");
  const draft=$("[data-save-draft]");if(draft)draft.onclick=()=>persistSavedBill("draft");
  const showSaved=$("[data-show-saved-bills]");if(showSaved)showSaved.onclick=loadSavedBills;
