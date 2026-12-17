@@ -161,7 +161,7 @@ begin
  if jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items)>100 then raise exception 'Invalid bill items' using errcode='22023'; end if;
  for v_item in select value from jsonb_array_elements(p_items) loop
   if coalesce(v_item->>'menu_item_id','') !~* '^[0-9a-f-]{36}$'
-   or coalesce(v_item->>'quantity','') !~ '^[1-9][0-9]{0,2}$'
+   or coalesce(v_item->>'quantity','') !~ '^[1-9][0-9]{0,2} then
    or coalesce(v_item->>'price_paise','') !~ '^[0-9]{1,9}$' then raise exception 'Invalid saved bill line' using errcode='22023'; end if;
  end loop;
  if p_table_id is not null and not exists(select 1 from public.dining_tables where id=p_table_id and restaurant_id=p_restaurant_id) then raise exception 'Table not found' using errcode='P0002'; end if;
@@ -279,8 +279,7 @@ begin
  end if;
  update public.restaurant_orders set status='submitted',updated_at=now() where id=p_order_id and restaurant_id=p_restaurant_id;
  insert into public.kitchen_tickets(restaurant_id,order_id,status,station) values(p_restaurant_id,p_order_id,'new','Main');
- insert into public.billing_order_idempotency(restaurant_id,idempotency_key,order_id,operation) values(p_restaurant_id,p_idempotency_key,p_order_id,'add_items');
-end $;
+end $$;
 revoke all on function public.reopen_billing_order(uuid,uuid) from public,anon;
 grant execute on function public.reopen_billing_order(uuid,uuid) to authenticated;
 
@@ -296,8 +295,8 @@ begin
  values(v_source.restaurant_id,v_source.table_id,v_source.source,'submitted',v_source.guest_count,v_source.customer_name,v_source.customer_id,v_source.customer_phone,'Split from order '||v_source.order_number,0,0,0,0,'none',0,auth.uid(),v_source.assigned_to,v_source.order_type)
  returning id into v_new;
  for v_line in select value from jsonb_array_elements(p_item_quantities) loop
-  if coalesce(v_line.value->>'item_id','') !~* '^[0-9a-f-]{36},'reload schema';
- or coalesce(v_line.value->>'quantity','') !~ '^[1-9][0-9]{0,2},'reload schema';
+  if coalesce(v_line.value->>'item_id','') !~* '^[0-9a-f-]{36}
+ or coalesce(v_line.value->>'quantity','') !~ '^[1-9][0-9]{0,2}
  then raise exception 'Invalid split item' using errcode='22023'; end if;
   v_quantity:=(v_line.value->>'quantity')::integer;
   select * into v_item from public.restaurant_order_items where id=(v_line.value->>'item_id')::uuid and restaurant_id=p_restaurant_id and order_id=p_source_order_id and status<>'cancelled' for update;
@@ -352,8 +351,8 @@ begin
  if p_customer_id is not null and not exists(select 1 from public.billing_customers where id=p_customer_id and restaurant_id=p_restaurant_id and is_active) then raise exception 'Customer not found' using errcode='P0002'; end if;
  if jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items) not between 1 and 100 then raise exception 'Add one or more valid items' using errcode='22023'; end if;
  for v_item in select value from jsonb_array_elements(p_items) loop
-  if coalesce(v_item->>'menu_item_id','') !~* '^[0-9a-f-]{36},'reload schema';
- or coalesce(v_item->>'quantity','') !~ '^[1-9][0-9]{0,2},'reload schema';
+  if coalesce(v_item->>'menu_item_id','') !~* '^[0-9a-f-]{36}
+ or coalesce(v_item->>'quantity','') !~ '^[1-9][0-9]{0,2}
  then raise exception 'Invalid order item or quantity' using errcode='22023'; end if;
   v_qty:=(v_item->>'quantity')::integer;
   select * into v_menu from public.menu_items where id=(v_item->>'menu_item_id')::uuid and restaurant_id=p_restaurant_id and is_available=true;
@@ -395,8 +394,8 @@ begin
  if exists(select 1 from public.billing_order_idempotency where restaurant_id=p_restaurant_id and idempotency_key=p_idempotency_key) then return; end if;
  if jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items) not between 1 and 100 then raise exception 'Add one or more items' using errcode='22023'; end if;
  for v_item in select value from jsonb_array_elements(p_items) loop
-  if coalesce(v_item->>'menu_item_id','') !~* '^[0-9a-f-]{36},'reload schema';
- or coalesce(v_item->>'quantity','') !~ '^[1-9][0-9]{0,2},'reload schema';
+  if coalesce(v_item->>'menu_item_id','') !~* '^[0-9a-f-]{36}
+ or coalesce(v_item->>'quantity','') !~ '^[1-9][0-9]{0,2}
  then raise exception 'Invalid order item' using errcode='22023'; end if;
   v_qty:=(v_item->>'quantity')::integer;
   select * into v_menu from public.menu_items where id=(v_item->>'menu_item_id')::uuid and restaurant_id=p_restaurant_id and is_available=true;
@@ -469,4 +468,4 @@ revoke all on function public.adjust_billing_customer_loyalty(uuid,uuid,bigint,t
 grant execute on function public.adjust_billing_customer_loyalty(uuid,uuid,bigint,text,text) to authenticated;
 
 commit;
-notify pgrst,'reload schema';
+notify pgrst
