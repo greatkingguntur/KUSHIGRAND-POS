@@ -14,7 +14,7 @@ on:
       - "BalajiProduct/kitchen-pos-app.js"
       - "BalajiProduct/kitchen-pos.html"
       - "BalajiProduct/pos-workspace-guard.js"
-      - "supabase/migrations/202612310184_pr1_billing_customers_and_saved_bills.sql"
+      - "supabase/migrations/202612310200_pr1_billing_customers_and_saved_bills.sql"
       - "supabase/**"
       - "supabase/migrations/202612310151_remove_ambiguous_hotel_food_order_rpc.sql"
       - "BalajiProduct/hotel-housekeeping-operations.html"
