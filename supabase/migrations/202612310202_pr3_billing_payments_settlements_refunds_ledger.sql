@@ -43,6 +43,7 @@ create table if not exists public.billing_gateway_settlements (
  raw_summary jsonb not null default '{}'::jsonb,
  created_at timestamptz not null default now(),
  unique(restaurant_id,provider,provider_settlement_id),
+ unique(restaurant_id,id),
  check(net_paise=gross_paise-fee_paise-tax_on_fee_paise)
 );
 create table if not exists public.billing_settlement_items (
