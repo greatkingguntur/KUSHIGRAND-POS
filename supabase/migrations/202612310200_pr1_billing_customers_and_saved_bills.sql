@@ -208,7 +208,7 @@ grant execute on function public.set_billing_order_customer(uuid,uuid,uuid,text,
 
 create or replace function public.update_billing_order_item(
  p_restaurant_id uuid,p_order_item_id uuid,p_quantity integer,p_special_instructions text,p_cancel boolean default false
-) returns void language plpgsql security definer set search_path='' as $
+) returns void language plpgsql security definer set search_path='' as $$
 declare v_order_id uuid; v_status text;
 begin
  if not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Billing access required' using errcode='42501'; end if;
@@ -225,12 +225,13 @@ begin
  end if;
  update public.restaurant_orders set subtotal_paise=(select coalesce(sum(quantity*unit_price_paise),0)::integer from public.restaurant_order_items where restaurant_id=p_restaurant_id and order_id=v_order_id and status<>'cancelled'),updated_at=now()
  where id=v_order_id and restaurant_id=p_restaurant_id;
+ insert into public.kitchen_tickets(restaurant_id,order_id,status,station) values(p_restaurant_id,v_order_id,'new','Main');
 end $;
 revoke all on function public.update_billing_order_item(uuid,uuid,integer,text,boolean) from public,anon;
 grant execute on function public.update_billing_order_item(uuid,uuid,integer,text,boolean) to authenticated;
 
 create or replace function public.cancel_billing_order(p_restaurant_id uuid,p_order_id uuid,p_reason text)
-returns void language plpgsql security definer set search_path='' as $
+returns void language plpgsql security definer set search_path='' as $$
 declare v_table uuid;
 begin
  if not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Billing access required' using errcode='42501'; end if;
@@ -243,12 +244,12 @@ begin
  if v_table is not null and not exists(select 1 from public.restaurant_orders where restaurant_id=p_restaurant_id and table_id=v_table and id<>p_order_id and status not in ('completed','cancelled','voided')) then
   update public.dining_tables set status='available',updated_at=now() where id=v_table and restaurant_id=p_restaurant_id;
  end if;
-end $;
+end $$;
 revoke all on function public.cancel_billing_order(uuid,uuid,text) from public,anon;
 grant execute on function public.cancel_billing_order(uuid,uuid,text) to authenticated;
 
 create or replace function public.merge_billing_orders(p_restaurant_id uuid,p_target_order_id uuid,p_source_order_id uuid)
-returns void language plpgsql security definer set search_path='' as $
+returns void language plpgsql security definer set search_path='' as $$
 declare v_target public.restaurant_orders%rowtype; v_source public.restaurant_orders%rowtype;
 begin
  if not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Manager approval required to merge bills' using errcode='42501'; end if;
@@ -263,12 +264,12 @@ begin
  update public.restaurant_orders set subtotal_paise=(select coalesce(sum(quantity*unit_price_paise),0)::integer from public.restaurant_order_items where restaurant_id=p_restaurant_id and order_id=p_target_order_id and status<>'cancelled'),updated_at=now()
  where id=p_target_order_id and restaurant_id=p_restaurant_id;
  insert into public.kitchen_tickets(restaurant_id,order_id,status,station) values(p_restaurant_id,p_target_order_id,'new','Main');
-end $;
+end $$;
 revoke all on function public.merge_billing_orders(uuid,uuid,uuid) from public,anon;
 grant execute on function public.merge_billing_orders(uuid,uuid,uuid) to authenticated;
 
 create or replace function public.reopen_billing_order(p_restaurant_id uuid,p_order_id uuid)
-returns void language plpgsql security definer set search_path='' as $
+returns void language plpgsql security definer set search_path='' as $$
 begin
  if not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Only an owner or manager may reopen a bill' using errcode='42501'; end if;
  perform 1 from public.restaurant_orders where id=p_order_id and restaurant_id=p_restaurant_id and status='completed' for update;
@@ -278,12 +279,12 @@ begin
  end if;
  update public.restaurant_orders set status='submitted',updated_at=now() where id=p_order_id and restaurant_id=p_restaurant_id;
  insert into public.kitchen_tickets(restaurant_id,order_id,status,station) values(p_restaurant_id,p_order_id,'new','Main');
-end $;
+end $$;
 revoke all on function public.reopen_billing_order(uuid,uuid) from public,anon;
 grant execute on function public.reopen_billing_order(uuid,uuid) to authenticated;
 
 create or replace function public.split_billing_order(p_restaurant_id uuid,p_source_order_id uuid,p_item_quantities jsonb)
-returns uuid language plpgsql security definer set search_path='' as $
+returns uuid language plpgsql security definer set search_path='' as $$
 declare v_source public.restaurant_orders%rowtype; v_new uuid; v_line record; v_item public.restaurant_order_items%rowtype; v_quantity integer; v_sub bigint:=0;
 begin
  if not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Manager approval required to split bills' using errcode='42501'; end if;
@@ -312,7 +313,7 @@ begin
  where id=p_source_order_id and restaurant_id=p_restaurant_id;
  insert into public.kitchen_tickets(restaurant_id,order_id,status,station) values(p_restaurant_id,v_new,'new','Main');
  return v_new;
-end $;
+end $$;
 revoke all on function public.split_billing_order(uuid,uuid,jsonb) from public,anon;
 grant execute on function public.split_billing_order(uuid,uuid,jsonb) to authenticated;
 
@@ -322,7 +323,7 @@ create unique index if not exists restaurant_orders_billing_reference_uidx
 create or replace function public.create_billing_order(
  p_restaurant_id uuid,p_order_type text,p_table_id uuid,p_customer_id uuid,
  p_customer_name text,p_customer_phone text,p_notes text,p_items jsonb,p_idempotency_key text
-) returns uuid language plpgsql security definer set search_path='' as $
+) returns uuid language plpgsql security definer set search_path='' as $$
 declare v_user uuid:=auth.uid();v_order uuid;v_item jsonb;v_menu public.menu_items%rowtype;v_qty integer;v_sub bigint:=0;v_source text;
 begin
  if v_user is null then raise exception 'Authentication required' using errcode='28000'; end if;
@@ -363,13 +364,13 @@ exception when unique_violation then
  select id into v_order from public.restaurant_orders where restaurant_id=p_restaurant_id and billing_reference=p_idempotency_key;
  if v_order is not null then return v_order; end if;
  raise;
-end $;
+end $$;
 revoke all on function public.create_billing_order(uuid,text,uuid,uuid,text,text,text,jsonb,text) from public,anon;
 grant execute on function public.create_billing_order(uuid,text,uuid,uuid,text,text,text,jsonb,text) to authenticated;
 
 create or replace function public.add_items_to_billing_order(
  p_restaurant_id uuid,p_order_id uuid,p_items jsonb,p_idempotency_key text
-) returns void language plpgsql security definer set search_path='' as $
+) returns void language plpgsql security definer set search_path='' as $$
 declare v_order public.restaurant_orders%rowtype;v_item jsonb;v_menu public.menu_items%rowtype;v_qty integer;
 begin
  if not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Billing access required' using errcode='42501'; end if;
@@ -391,13 +392,13 @@ begin
  update public.restaurant_orders set subtotal_paise=(select coalesce(sum(quantity*unit_price_paise),0)::integer from public.restaurant_order_items where restaurant_id=p_restaurant_id and order_id=p_order_id and status<>'cancelled'),billing_reference=p_idempotency_key,updated_at=now()
  where id=p_order_id and restaurant_id=p_restaurant_id;
  insert into public.kitchen_tickets(restaurant_id,order_id,status,station) values(p_restaurant_id,p_order_id,'new','Main');
-end $;
+end $$;
 revoke all on function public.add_items_to_billing_order(uuid,uuid,jsonb,text) from public,anon;
 grant execute on function public.add_items_to_billing_order(uuid,uuid,jsonb,text) to authenticated;
 
 create or replace function public.record_billing_customer_credit(
  p_restaurant_id uuid,p_customer_id uuid,p_amount_paise bigint,p_entry_type text,p_reference text,p_description text default ''
-) returns jsonb language plpgsql security definer set search_path='' as $
+) returns jsonb language plpgsql security definer set search_path='' as $$
 declare v_customer public.billing_customers%rowtype;v_outstanding bigint;v_user uuid:=auth.uid();v_entry uuid;
 begin
  if v_user is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Billing access required' using errcode='42501'; end if;
@@ -410,13 +411,13 @@ begin
  values(p_restaurant_id,p_customer_id,p_entry_type,case when p_entry_type in ('charge') then p_amount_paise else -p_amount_paise end,left(coalesce(p_reference,''),160),left(coalesce(p_description,''),500),v_user) returning id into v_entry;
  select coalesce(sum(amount_paise),0) into v_outstanding from public.billing_customer_ledger where restaurant_id=p_restaurant_id and customer_id=p_customer_id;
  return jsonb_build_object('entry_id',v_entry,'outstanding_paise',v_outstanding,'credit_limit_paise',v_customer.credit_limit_paise,'available_credit_paise',greatest(0,v_customer.credit_limit_paise-v_outstanding));
-end $;
+end $$;
 revoke all on function public.record_billing_customer_credit(uuid,uuid,bigint,text,text,text) from public,anon;
 grant execute on function public.record_billing_customer_credit(uuid,uuid,bigint,text,text,text) to authenticated;
 
 create or replace function public.adjust_billing_customer_wallet(
  p_restaurant_id uuid,p_customer_id uuid,p_amount_paise bigint,p_type text,p_reference text
-) returns bigint language plpgsql security definer set search_path='' as $
+) returns bigint language plpgsql security definer set search_path='' as $$
 declare v_customer public.billing_customers%rowtype;v_new bigint;v_user uuid:=auth.uid();
 begin
  if v_user is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Billing access required' using errcode='42501'; end if;
@@ -429,13 +430,13 @@ begin
  insert into public.billing_customer_wallet_transactions(restaurant_id,customer_id,amount_paise,transaction_type,reference,created_by)
  values(p_restaurant_id,p_customer_id,case when p_type in ('top_up','refund') then p_amount_paise else -p_amount_paise end,p_type,left(coalesce(p_reference,''),160),v_user);
  return v_new;
-end $;
+end $$;
 revoke all on function public.adjust_billing_customer_wallet(uuid,uuid,bigint,text,text) from public,anon;
 grant execute on function public.adjust_billing_customer_wallet(uuid,uuid,bigint,text,text) to authenticated;
 
 create or replace function public.adjust_billing_customer_loyalty(
  p_restaurant_id uuid,p_customer_id uuid,p_points bigint,p_type text,p_reference text
-) returns bigint language plpgsql security definer set search_path='' as $
+) returns bigint language plpgsql security definer set search_path='' as $$
 declare v_customer public.billing_customers%rowtype;v_new bigint;v_user uuid:=auth.uid();
 begin
  if v_user is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Billing access required' using errcode='42501'; end if;
@@ -448,7 +449,7 @@ begin
  insert into public.billing_loyalty_transactions(restaurant_id,customer_id,points,transaction_type,reference,created_by)
  values(p_restaurant_id,p_customer_id,case when p_type='earn' then p_points else -p_points end,p_type,left(coalesce(p_reference,''),160),v_user);
  return v_new;
-end $;
+end $$;
 revoke all on function public.adjust_billing_customer_loyalty(uuid,uuid,bigint,text,text) from public,anon;
 grant execute on function public.adjust_billing_customer_loyalty(uuid,uuid,bigint,text,text) to authenticated;
 
