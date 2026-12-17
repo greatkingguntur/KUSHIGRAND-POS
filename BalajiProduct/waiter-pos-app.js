@@ -12,20 +12,27 @@ function persistCart(id){if(!id)return;try{localStorage.setItem(cartStorageKey(i
 function currentCart(){const id=selectedTable();if(!id)return [];if(!cartsByTable.has(id)){let saved=[];try{const raw=localStorage.getItem(cartStorageKey(id));const parsed=raw?JSON.parse(raw):[];if(Array.isArray(parsed))saved=parsed.filter(x=>x&&typeof x.id==="string"&&Number.isInteger(x.quantity)&&x.quantity>0);}catch(error){console.warn("Saved waiter cart could not be restored",error);}cartsByTable.set(id,saved);}return cartsByTable.get(id);}
 function positionTableMenu(details){const summary=details.querySelector("summary"),menu=details.querySelector(".waiter-table-menu");if(!summary||!menu)return;menu.style.position="fixed";menu.style.visibility="hidden";menu.style.display="grid";menu.style.width=Math.min(260,window.innerWidth-24)+"px";menu.style.maxHeight=Math.max(140,window.innerHeight-32)+"px";menu.style.overflowY="auto";const r=summary.getBoundingClientRect(),w=menu.getBoundingClientRect().width,h=menu.getBoundingClientRect().height;const left=Math.max(12,Math.min(window.innerWidth-w-12,r.right-w));const below=window.innerHeight-r.bottom;const top=below>=Math.min(h,260)?r.bottom+6:Math.max(12,r.top-Math.min(h,window.innerHeight-24)-6);menu.style.left=left+"px";menu.style.top=top+"px";menu.style.right="auto";menu.style.visibility="visible";}
 function naturalTableSort(a,b){const ma=String(a.name||"").match(/^Table\s+(\d+)$/i),mb=String(b.name||"").match(/^Table\s+(\d+)$/i);if(ma&&mb)return Number(ma[1])-Number(mb[1]);if(ma)return -1;if(mb)return 1;return String(a.name||"").localeCompare(String(b.name||""),undefined,{numeric:true,sensitivity:"base"});}
-function canManageTables(){return ["owner","manager"].includes(String($("[data-workspace-role]")?.textContent||"").trim().toLowerCase());}
+function canManageTables(){const role=String($("[data-workspace-role]")?.textContent||"").trim().toLowerCase();return /(^|\\b)(owner|manager)(\\b|$)/.test(role);}
 async function deleteWaiterTable(table){
  if(!canManageTables()){msg("Only restaurant owners and managers can delete tables or edit the floor plan.",true);return;}
  if(table.merge_group_id){msg("Split this merged table group before deleting it.",true);return;}
- const active=await client.from("restaurant_orders").select("id",{count:"exact",head:true}).eq("restaurant_id",rid).eq("table_id",table.id).not("status","in","(completed,cancelled,voided)");
- if(active.error){msg(active.error.message,true);return;}if(active.count){msg("This table has active orders. Complete or cancel them before deleting it.",true);return;}
+ const orders=await client.from("restaurant_orders").select("id,status").eq("restaurant_id",rid).eq("table_id",table.id);
+ if(orders.error){msg(orders.error.message,true);return;}
+ const terminal=new Set(["served","completed","cancelled","voided"]);
+ const active=(orders.data||[]).filter(order=>!terminal.has(String(order.status||"").toLowerCase()));
+ if(active.length){msg("This table has "+active.length+" active order(s). Complete, serve or cancel them before deleting it.",true);return;}
  const assignments=await client.from("dining_table_reservation_assignments").select("reservation_id").eq("restaurant_id",rid).eq("table_id",table.id);
- if(assignments.error){msg(assignments.error.message,true);return;}const ids=[...new Set((assignments.data||[]).map(x=>x.reservation_id).filter(Boolean))];
+ if(assignments.error){msg(assignments.error.message,true);return;}
+ const ids=[...new Set((assignments.data||[]).map(x=>x.reservation_id).filter(Boolean))];
  if(ids.length){const reservations=await client.from("dining_table_reservations").select("id,status").eq("restaurant_id",rid).in("id",ids).in("status",["booked","seated"]);if(reservations.error){msg(reservations.error.message,true);return;}if((reservations.data||[]).length){msg("This table has active reservations. Complete or cancel them before deleting it.",true);return;}}
- if(!window.confirm("Delete "+table.name+"? This cannot be undone."))return;
- const removed=await client.from("dining_tables").delete().eq("restaurant_id",rid).eq("id",table.id);if(removed.error){msg(removed.error.message,true);return;}
- // Keep every surviving table's name, ID, floor position and references unchanged.
- // New standard tables are numbered after the highest existing Table N in the create flow.
- msg(table.name+" deleted. Remaining table names and numbers were left unchanged.");await refresh();
+ if(!window.confirm("Permanently delete "+table.name+"? Completed order history will be kept, but detached from this table."))return;
+ // Historical orders retain their records; clear the restrictive table FK so the table can be removed.
+ if((orders.data||[]).length){const detached=await client.from("restaurant_orders").update({table_id:null,updated_at:new Date().toISOString()}).eq("restaurant_id",rid).eq("table_id",table.id);if(detached.error){msg("Could not preserve order history while deleting this table: "+detached.error.message,true);return;}}
+ if(ids.length){const unassigned=await client.from("dining_table_reservation_assignments").delete().eq("restaurant_id",rid).eq("table_id",table.id);if(unassigned.error){msg("Could not remove old table-reservation links: "+unassigned.error.message,true);return;}}
+ const removed=await client.from("dining_tables").delete().eq("restaurant_id",rid).eq("id",table.id).select("id").maybeSingle();
+ if(removed.error){msg("Table was not deleted: "+removed.error.message,true);return;}
+ if(!removed.data){msg("Supabase did not delete this table. Check that you are signed in as the restaurant owner or manager and that table-delete permission is enabled.",true);return;}
+ msg(table.name+" permanently deleted. Completed orders were retained.");await refresh();
 }
 function renderWaiterFloorPlan(){
  const canvas=$("[data-waiter-floor-canvas]");if(!canvas)return;
