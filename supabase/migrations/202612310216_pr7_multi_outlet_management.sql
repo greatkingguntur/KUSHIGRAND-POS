@@ -99,7 +99,7 @@ create table if not exists public.restaurant_group_audit_events (
  entity_id text,
  details jsonb not null default '{}'::jsonb check(jsonb_typeof(details)='object'),
  created_at timestamptz not null default now(),
- foreign key(group_id,outlet_id) references public.restaurant_group_outlets(group_id,id) on delete set null
+ foreign key(group_id,outlet_id) references public.restaurant_group_outlets(group_id,id) on delete set null (outlet_id)
 );
 create index if not exists restaurant_group_audit_timeline_idx on public.restaurant_group_audit_events(group_id,created_at desc);
 create index if not exists restaurant_group_promotions_active_idx on public.restaurant_group_promotions(group_id,starts_at,ends_at) where is_active;
