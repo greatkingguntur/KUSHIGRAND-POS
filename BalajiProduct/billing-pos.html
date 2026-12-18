@@ -158,6 +158,33 @@ body.restaurant-app .more-nav .more-menu a:hover {background:#fff0f1 !important;
  body.restaurant-app > header.wrap > nav {gap:2px !important}
  body.restaurant-app > header.wrap > nav > a {padding:7px 3px !important;font-size:9px !important}
 }
+
+/* More menu expands in document flow instead of covering the Billing workspace. */
+body.restaurant-app > header.wrap > nav{flex-wrap:wrap!important;align-content:center!important}
+body.restaurant-app .more-nav[open]{flex:0 0 100%!important;width:100%!important}
+body.restaurant-app .more-nav[open] .more-menu{
+ position:static!important;inset:auto!important;top:auto!important;right:auto!important;
+ width:100%!important;max-width:none!important;margin:8px 0 2px!important;
+ display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ gap:8px!important;padding:10px!important;background:#fff!important;
+ border:1px solid #dce5f0!important;border-radius:12px!important;
+ box-shadow:0 4px 14px rgba(38,54,76,.07)!important
+}
+body.restaurant-app .more-nav[open] .more-menu a{
+ min-height:42px;display:flex;align-items:center;padding:10px 12px;
+ background:#f2efff!important;border:1px solid #e2dcf7!important;
+ border-radius:9px;color:#34256e!important;white-space:normal
+}
+body.restaurant-app .more-nav[open] .more-menu a:hover,
+body.restaurant-app .more-nav[open] .more-menu a:focus-visible{
+ background:#e7e0ff!important;border-color:#b9a9ec!important;color:#30205f!important
+}
+@media(max-width:760px){
+ body.restaurant-app .more-nav[open] .more-menu{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:440px){
+ body.restaurant-app .more-nav[open] .more-menu{grid-template-columns:1fr!important}
+}
 </style><style id="billing-cart-gst-styles">#billing-cart [data-cart-tax-mode],#billing-cart [data-cart-tax-rate]{background:#fff;color:#172b25;border:1px solid #c2cec8}#billing-cart [data-cart-total]{font-size:1.15rem}</style></head><body class="restaurant-app">
 <header class="wrap"><a class="brand" href="index.html">Funtastik POS</a><nav><a href="master-pos.html">Master</a><a href="waiter-pos.html">Waiter</a><a href="kitchen-pos.html">Kitchen</a><a href="dashboard.html">Dashboard</a><a href="delivery-management.html">Delivery</a><details class="more-nav"><summary aria-label="Open more menu" title="More menu"><span aria-hidden="true"></span></summary><div class="more-menu"><a href="more.html#settings">⚙ Settings</a><a href="more.html#restaurant-profile">▤ Restaurant Profile</a><a href="more.html#recipes">♧ Recipe &amp; Ingredient Management</a><a href="more.html#qr-ordering">▦ QR Table Ordering</a><a href="more.html#staff-attendance">◷ Staff Attendance &amp; Shift Management</a><a href="more.html#analytics-ai">♧ Advanced Analytics &amp; AI</a></div></details><button type="button" data-pos-signout class="pos-signout">Logout</button></nav></header>
 <main class="wrap" data-pos-workspace="billing">
