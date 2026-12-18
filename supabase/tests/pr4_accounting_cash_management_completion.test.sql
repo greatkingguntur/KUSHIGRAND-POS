@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(25);
 select has_table('public','billing_day_closings','Day-end closing snapshots exist');
 select has_view('public','billing_payment_mode_reconciliation_v','Payment-mode reconciliation view exists');
 select has_view('public','billing_gst_summary_v','GST summary view exists');
@@ -14,6 +14,7 @@ select has_function('public','pay_billing_expense',array['uuid','uuid','bigint',
 select has_function('public','create_billing_vendor',array['uuid','text','text','text','text','text'],'Supplier creation RPC exists');
 select has_function('public','create_billing_vendor_bill',array['uuid','uuid','text','date','date','bigint','bigint','text'],'Supplier bill RPC exists');
 select has_function('public','close_billing_day',array['uuid','date','text'],'Day-end closing RPC exists');
+select ok(exists(select 1 from pg_trigger where tgname='billing_cash_payment_to_drawer' and not tgisinternal),'Captured cash payment trigger exists');
 select ok((select relrowsecurity from pg_class where oid='public.billing_day_closings'::regclass),'Day closing RLS is enabled');
 select ok(not has_table_privilege('anon','public.billing_day_closings','select'),'Anonymous users cannot read day closings');
 select ok(has_table_privilege('authenticated','public.billing_day_closings','select'),'Authenticated users can read role-filtered closings');
