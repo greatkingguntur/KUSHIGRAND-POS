@@ -142,6 +142,17 @@ create table if not exists public.billing_customer_feedback(
  foreign key(restaurant_id,order_id) references public.restaurant_orders(restaurant_id,id)
 );
 
+create table if not exists public.billing_customer_access_audit(
+ id uuid primary key default gen_random_uuid(),
+ restaurant_id uuid not null,
+ customer_id uuid not null,
+ restricted boolean not null,
+ reason text not null default '',
+ changed_by uuid not null references auth.users(id),
+ changed_at timestamptz not null default now(),
+ foreign key(restaurant_id,customer_id) references public.billing_customers(restaurant_id,id)
+);
+
 create table if not exists public.billing_customer_consent_audit(
  id uuid primary key default gen_random_uuid(),
  restaurant_id uuid not null,
@@ -162,20 +173,21 @@ alter table public.billing_crm_campaigns enable row level security;
 alter table public.billing_crm_campaign_recipients enable row level security;
 alter table public.billing_customer_feedback enable row level security;
 alter table public.billing_customer_consent_audit enable row level security;
+alter table public.billing_customer_access_audit enable row level security;
 
 revoke all on public.billing_loyalty_tiers,public.billing_customer_notes,public.billing_coupons,
  public.billing_coupon_redemptions,public.billing_crm_campaigns,public.billing_crm_campaign_recipients,
- public.billing_customer_feedback,public.billing_customer_consent_audit from anon,public;
+ public.billing_customer_feedback,public.billing_customer_consent_audit,public.billing_customer_access_audit from anon,public;
 grant select on public.billing_loyalty_tiers,public.billing_customer_notes,public.billing_coupons,
  public.billing_coupon_redemptions,public.billing_crm_campaigns,public.billing_crm_campaign_recipients,
- public.billing_customer_feedback,public.billing_customer_consent_audit to authenticated;
+ public.billing_customer_feedback,public.billing_customer_consent_audit,public.billing_customer_access_audit to authenticated;
 grant insert,update,delete on public.billing_loyalty_tiers,public.billing_coupons,public.billing_crm_campaigns to authenticated;
 grant insert,update on public.billing_customer_notes to authenticated;
 
 do $$
 declare t text;
 begin
- foreach t in array array['billing_loyalty_tiers','billing_customer_notes','billing_coupons','billing_coupon_redemptions','billing_crm_campaigns','billing_crm_campaign_recipients','billing_customer_feedback','billing_customer_consent_audit'] loop
+ foreach t in array array['billing_loyalty_tiers','billing_customer_notes','billing_coupons','billing_coupon_redemptions','billing_crm_campaigns','billing_crm_campaign_recipients','billing_customer_feedback','billing_customer_consent_audit','billing_customer_access_audit'] loop
   execute format('drop policy if exists %I on public.%I',t||'_tenant_read',t);
   execute format('create policy %I on public.%I for select to authenticated using(public.has_restaurant_role(restaurant_id,array[''owner'',''manager'',''cashier'']))',t||'_tenant_read',t);
  end loop;
@@ -219,6 +231,11 @@ drop policy if exists billing_customers_read on public.billing_customers;
 create policy billing_customers_read on public.billing_customers for select to authenticated
  using(public.has_restaurant_role(restaurant_id,array['owner','manager']) or (not data_access_restricted and public.has_restaurant_role(restaurant_id,array['cashier'])));
 
+drop policy if exists billing_customers_update on public.billing_customers;
+create policy billing_customers_update on public.billing_customers for update to authenticated
+ using(public.has_restaurant_role(restaurant_id,array['owner','manager']) or (not data_access_restricted and public.has_restaurant_role(restaurant_id,array['cashier'])))
+ with check(public.has_restaurant_role(restaurant_id,array['owner','manager']) or (not data_access_restricted and public.has_restaurant_role(restaurant_id,array['cashier'])));
+
 create or replace view public.billing_customer_purchase_history_v with(security_invoker=true) as
 select o.restaurant_id,o.customer_id,c.full_name customer_name,o.id order_id,o.created_at,
  o.status,o.order_type,o.subtotal_paise,o.discount_paise,o.tax_paise,o.total_paise,
@@ -252,6 +269,20 @@ begin
 end $$;
 revoke all on function public.record_billing_customer_consent(uuid,uuid,text,boolean,text) from public,anon;
 grant execute on function public.record_billing_customer_consent(uuid,uuid,text,boolean,text) to authenticated;
+
+create or replace function public.set_billing_customer_access_restriction(
+ p_restaurant_id uuid,p_customer_id uuid,p_restricted boolean,p_reason text default ''
+) returns void language plpgsql security definer set search_path='' as $
+begin
+ if auth.uid() is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Owner or manager access required' using errcode='42501'; end if;
+ update public.billing_customers set data_access_restricted=p_restricted,updated_at=now()
+ where restaurant_id=p_restaurant_id and id=p_customer_id and is_active;
+ if not found then raise exception 'Customer not found' using errcode='P0002'; end if;
+ insert into public.billing_customer_access_audit(restaurant_id,customer_id,restricted,reason,changed_by)
+ values(p_restaurant_id,p_customer_id,p_restricted,left(coalesce(p_reason,''),500),auth.uid());
+end $;
+revoke all on function public.set_billing_customer_access_restriction(uuid,uuid,boolean,text) from public,anon;
+grant execute on function public.set_billing_customer_access_restriction(uuid,uuid,boolean,text) to authenticated;
 
 create or replace function public.create_billing_coupon(
  p_restaurant_id uuid,p_code text,p_description text,p_discount_type text,p_discount_value bigint,
