@@ -191,7 +191,10 @@ begin
   execute format('drop policy if exists %I on public.%I',t||'_tenant_read',t);
   execute format('create policy %I on public.%I for select to authenticated using(public.has_restaurant_role(restaurant_id,array[''owner'',''manager'',''cashier'']))',t||'_tenant_read',t);
  end loop;
-end $$;
+end $;
+drop policy if exists billing_customer_access_audit_tenant_read on public.billing_customer_access_audit;
+create policy billing_customer_access_audit_manager_read on public.billing_customer_access_audit for select to authenticated
+ using(public.has_restaurant_role(restaurant_id,array['owner','manager']));
 
 create policy billing_loyalty_tiers_manager_write on public.billing_loyalty_tiers for all to authenticated
  using(public.has_restaurant_role(restaurant_id,array['owner','manager']))
@@ -213,19 +216,11 @@ grant insert on public.billing_crm_campaign_recipients to authenticated;
 create policy billing_crm_campaign_recipients_manager_insert on public.billing_crm_campaign_recipients for insert to authenticated
  with check(public.has_restaurant_role(restaurant_id,array['owner','manager']) and exists(select 1 from public.billing_crm_campaigns c where c.restaurant_id=billing_crm_campaign_recipients.restaurant_id and c.id=billing_crm_campaign_recipients.campaign_id));
 
-grant insert on public.billing_crm_campaign_recipients to authenticated;
-create policy billing_crm_campaign_recipients_manager_insert on public.billing_crm_campaign_recipients for insert to authenticated
- with check(public.has_restaurant_role(restaurant_id,array['owner','manager']) and exists(select 1 from public.billing_crm_campaigns c where c.restaurant_id=billing_crm_campaign_recipients.restaurant_id and c.id=billing_crm_campaign_recipients.campaign_id));
-
 create policy billing_customer_feedback_staff_insert on public.billing_customer_feedback for insert to authenticated
  with check(public.has_restaurant_role(restaurant_id,array['owner','manager','cashier']));
 create policy billing_customer_feedback_manager_update on public.billing_customer_feedback for update to authenticated
  using(public.has_restaurant_role(restaurant_id,array['owner','manager']))
  with check(public.has_restaurant_role(restaurant_id,array['owner','manager']));
-
-drop policy if exists billing_customers_read on public.billing_customers;
-create policy billing_customers_read on public.billing_customers for select to authenticated
- using(public.has_restaurant_role(restaurant_id,array['owner','manager']) or (not data_access_restricted and public.has_restaurant_role(restaurant_id,array['cashier'])));
 
 drop policy if exists billing_customers_read on public.billing_customers;
 create policy billing_customers_read on public.billing_customers for select to authenticated
