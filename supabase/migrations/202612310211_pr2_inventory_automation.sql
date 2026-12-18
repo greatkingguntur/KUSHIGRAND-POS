@@ -107,6 +107,10 @@ revoke all on public.ingredient_purchase_lots,public.inventory_locations,
  public.inventory_transfers,public.inventory_transfer_lines from public,anon;
 grant select on public.ingredient_purchase_lots,public.inventory_locations,
  public.inventory_transfers,public.inventory_transfer_lines to authenticated;
+-- Explicitly override any project-wide default table grants for ledger-owned records.
+revoke insert,update,delete,truncate,references,trigger on public.ingredient_purchase_lots,
+ public.inventory_transfers,public.inventory_transfer_lines from authenticated;
+revoke insert,update,delete,truncate,references,trigger on public.inventory_locations from authenticated;
 grant insert,update on public.inventory_locations to authenticated;
 
 drop policy if exists pr2_ingredient_lots_read on public.ingredient_purchase_lots;
