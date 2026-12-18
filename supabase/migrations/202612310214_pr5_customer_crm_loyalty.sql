@@ -302,23 +302,29 @@ grant execute on function public.create_billing_coupon(uuid,text,text,text,bigin
 create or replace function public.redeem_billing_coupon(
  p_restaurant_id uuid,p_coupon_code text,p_customer_id uuid,p_order_id uuid,p_order_subtotal_paise bigint
 ) returns bigint language plpgsql security definer set search_path='' as $$
-declare v_coupon public.billing_coupons%rowtype;v_discount bigint;v_user uuid:=auth.uid();
+declare v_coupon public.billing_coupons%rowtype;v_order public.restaurant_orders%rowtype;v_discount bigint;v_eligible bigint;v_user uuid:=auth.uid();
 begin
  if v_user is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Customer CRM access required' using errcode='42501'; end if;
- if p_order_subtotal_paise<=0 then raise exception 'Invalid order subtotal' using errcode='22023'; end if;
+ select * into v_order from public.restaurant_orders where restaurant_id=p_restaurant_id and id=p_order_id and customer_id=p_customer_id and status not in ('completed','cancelled','voided') for update;
+ if not found then raise exception 'Open order for this customer was not found' using errcode='P0002'; end if;
+ v_eligible:=greatest(0,coalesce(v_order.subtotal_paise,0)-coalesce(v_order.discount_paise,0));
+ if p_order_subtotal_paise<=0 or p_order_subtotal_paise<>v_eligible then raise exception 'Order subtotal changed; refresh the bill and try again' using errcode='22023'; end if;
  select * into v_coupon from public.billing_coupons where restaurant_id=p_restaurant_id and code=upper(trim(p_coupon_code)) and is_active for update;
  if not found or now()<v_coupon.starts_at or (v_coupon.ends_at is not null and now()>v_coupon.ends_at)
-  or p_order_subtotal_paise<v_coupon.min_order_paise or (v_coupon.usage_limit is not null and v_coupon.usage_count>=v_coupon.usage_limit) then
+  or v_eligible<v_coupon.min_order_paise or (v_coupon.usage_limit is not null and v_coupon.usage_count>=v_coupon.usage_limit) then
   raise exception 'Coupon is invalid, expired or not eligible' using errcode='22023';
  end if;
  if not exists(select 1 from public.billing_customers where restaurant_id=p_restaurant_id and id=p_customer_id and is_active and not data_access_restricted) then raise exception 'Customer is unavailable' using errcode='P0002'; end if;
  if (select count(*) from public.billing_coupon_redemptions where restaurant_id=p_restaurant_id and coupon_id=v_coupon.id and customer_id=p_customer_id)>=v_coupon.per_customer_limit then raise exception 'Customer redemption limit reached' using errcode='22023'; end if;
  if exists(select 1 from public.billing_coupon_redemptions where restaurant_id=p_restaurant_id and order_id=p_order_id) then raise exception 'Order already has a coupon redemption' using errcode='23505'; end if;
- v_discount:=case when v_coupon.discount_type='percent' then (p_order_subtotal_paise*v_coupon.discount_value/100)::bigint else v_coupon.discount_value end;
- v_discount:=least(v_discount,p_order_subtotal_paise,coalesce(v_coupon.max_discount_paise,v_discount));
+ v_discount:=case when v_coupon.discount_type='percent' then (v_eligible*v_coupon.discount_value/100)::bigint else v_coupon.discount_value end;
+ v_discount:=least(v_discount,v_eligible,coalesce(v_coupon.max_discount_paise,v_discount));
  insert into public.billing_coupon_redemptions(restaurant_id,coupon_id,customer_id,order_id,discount_paise,redeemed_by)
  values(p_restaurant_id,v_coupon.id,p_customer_id,p_order_id,v_discount,v_user);
  update public.billing_coupons set usage_count=usage_count+1 where restaurant_id=p_restaurant_id and id=v_coupon.id;
+ update public.restaurant_orders set discount_paise=coalesce(discount_paise,0)+v_discount,
+  total_paise=greatest(0,coalesce(subtotal_paise,0)-(coalesce(discount_paise,0)+v_discount)+coalesce(tax_paise,0)),updated_at=now()
+ where restaurant_id=p_restaurant_id and id=p_order_id;
  return v_discount;
 end $$;
 revoke all on function public.redeem_billing_coupon(uuid,text,uuid,uuid,bigint) from public,anon;
