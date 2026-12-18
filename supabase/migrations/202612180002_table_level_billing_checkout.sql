@@ -50,6 +50,9 @@ begin
   if p_idempotency_key is null or char_length(p_idempotency_key) not between 8 and 120 then
     raise exception 'A valid checkout reference is required' using errcode='22023';
   end if;
+  if exists(select 1 from public.payment_transactions where restaurant_id=p_restaurant_id and idempotency_key like p_idempotency_key||':%') then
+    return jsonb_build_object('table_id',p_table_id,'status','completed','idempotent',true);
+  end if;
 
   select * into v_table from public.dining_tables
     where id=p_table_id and restaurant_id=p_restaurant_id for update;
