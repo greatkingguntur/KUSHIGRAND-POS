@@ -12,8 +12,8 @@ function subtotal(o){return Math.round(activeItems(o).reduce((n,x)=>n+Number(x.q
 function taxAndTotal(){if(!selected)return {sub:0,discount:0,tax:0,total:0};const sub=subtotal(selected),discount=Math.min(sub,Math.max(0,Math.round(Number($("[name=discount]").value||0)*100))),mode=$("[name=tax_mode]").value,rate=mode==="none"?0:Number($("[name=tax_rate]").value||0),tax=Math.round((sub-discount)*rate/100);return {sub,discount,tax,total:sub-discount+tax};}
 
 function billingCartStorageKey(){return "funtastik_billing_cart_"+rid;}
-function saveBillingCart(){try{localStorage.setItem(billingCartStorageKey(),JSON.stringify({version:1,items:cart,orderType,tableId:$("[data-billing-table]")?.value||""}));}catch(error){console.warn("Could not persist Billing POS cart.",error);}}
-function restoreBillingCart(){try{const raw=localStorage.getItem(billingCartStorageKey());if(!raw)return;const saved=JSON.parse(raw);if(!saved||!Array.isArray(saved.items))return;cart=saved.items.filter(x=>x&&typeof x.id==="string"&&typeof x.name==="string"&&Number.isSafeInteger(Number(x.quantity))&&Number(x.quantity)>0&&Number.isFinite(Number(x.price_paise))&&Number(x.price_paise)>=0).map(x=>({id:x.id,name:x.name,price_paise:Number(x.price_paise),quantity:Math.min(999,Number(x.quantity))}));if(["dine_in","delivery","takeaway","counter"].includes(saved.orderType))orderType=saved.orderType;}catch(error){console.warn("Saved Billing POS cart could not be restored.",error);}}
+function saveBillingCart(){try{localStorage.setItem(billingCartStorageKey(),JSON.stringify({version:1,items:cart,orderType,tableId:$("[data-billing-table]")?.value||"",taxMode:$("[data-cart-tax-mode]")?.value||"none",taxRate:Number($("[data-cart-tax-rate]")?.value||0)}));}catch(error){console.warn("Could not persist Billing POS cart.",error);}}
+function restoreBillingCart(){try{const raw=localStorage.getItem(billingCartStorageKey());if(!raw)return;const saved=JSON.parse(raw);if(!saved||!Array.isArray(saved.items))return;cart=saved.items.filter(x=>x&&typeof x.id==="string"&&typeof x.name==="string"&&Number.isSafeInteger(Number(x.quantity))&&Number(x.quantity)>0&&Number.isFinite(Number(x.price_paise))&&Number(x.price_paise)>=0).map(x=>({id:x.id,name:x.name,price_paise:Number(x.price_paise),quantity:Math.min(999,Number(x.quantity))}));if(["dine_in","delivery","takeaway","counter"].includes(saved.orderType))orderType=saved.orderType;if($("[data-cart-tax-mode]"))$("[data-cart-tax-mode]").value=["none","cgst_sgst","igst"].includes(saved.taxMode)?saved.taxMode:"none";if($("[data-cart-tax-rate]"))$("[data-cart-tax-rate]").value=["0","5","12","18","28"].includes(String(saved.taxRate))?String(saved.taxRate):"0";}catch(error){console.warn("Saved Billing POS cart could not be restored.",error);}}
 function clearBillingCartStorage(){try{localStorage.removeItem(billingCartStorageKey());}catch(error){console.warn("Could not clear saved Billing POS cart.",error);}}
 
 
@@ -148,10 +148,13 @@ function renderCart(){
  el.querySelectorAll("[data-minus]").forEach(b=>b.onclick=()=>{const x=cart.find(x=>x.id===b.dataset.minus);if(x){x.quantity--;if(x.quantity<=0)cart=cart.filter(y=>y.id!==x.id);renderCart();}});
  el.querySelectorAll("[data-plus]").forEach(b=>b.onclick=()=>{const x=cart.find(x=>x.id===b.dataset.plus);if(x)x.quantity++;renderCart();});
  const count=cart.reduce((n,x)=>n+x.quantity,0),total=cart.reduce((n,x)=>n+x.quantity*x.price_paise,0);
+ const taxMode=$("[data-cart-tax-mode]")?.value||"none",taxRate=taxMode==="none"?0:Number($("[data-cart-tax-rate]")?.value||0),tax=Math.round(total*taxRate/100),cgst=Math.floor(tax/2),sgst=tax-cgst;
+ if($("[data-cart-cgst-row]"))$("[data-cart-cgst-row]").hidden=taxMode!=="cgst_sgst";if($("[data-cart-sgst-row]"))$("[data-cart-sgst-row]").hidden=taxMode!=="cgst_sgst";if($("[data-cart-igst-row]"))$("[data-cart-igst-row]").hidden=taxMode!=="igst";
+ if($("[data-cart-cgst]"))$("[data-cart-cgst]").textContent=money(cgst);if($("[data-cart-sgst]"))$("[data-cart-sgst]").textContent=money(sgst);if($("[data-cart-igst]"))$("[data-cart-igst]").textContent=money(tax);
  $("[data-cart-count]").textContent=count;
  if($("[data-cart-count-label]"))$("[data-cart-count-label]").textContent=count+" items";
  $("[data-cart-subtotal]").textContent=money(total);
- if($("[data-cart-total]"))$("[data-cart-total]").textContent=money(total);
+ if($("[data-cart-total]"))$("[data-cart-total]").textContent=money(total+tax);
  const place=$("[data-create-billing-order]");if(place)place.disabled=count===0||(orderType==="dine_in"&&!$("[data-billing-table]").value);
  const empty=$("[data-table-empty]");if(empty)empty.hidden=tables.length>0;
 }
@@ -300,6 +303,9 @@ async function createBillingOrder(){
   let orderKey=localStorage.getItem(keyName);if(!orderKey){orderKey=crypto.randomUUID();localStorage.setItem(keyName,orderKey);}
   const {data:orderId,error}=await client.rpc("create_billing_order",{p_restaurant_id:rid,p_order_type:orderType,p_table_id:orderType==="dine_in"?$("[data-billing-table]").value:null,p_customer_id:billingCustomer?.id||null,p_customer_name:billingCustomer?.full_name||"",p_customer_phone:billingCustomer?.phone||"",p_notes:$("[name=billing_notes]")?.value||"",p_items:cart.map(x=>({menu_item_id:x.id,quantity:x.quantity,special_instructions:""})),p_idempotency_key:orderKey});
   if(error)throw new Error("Order creation failed: "+error.message);
+  const cartSubtotal=cart.reduce((n,x)=>n+x.quantity*x.price_paise,0),cartTaxMode=$("[data-cart-tax-mode]")?.value||"none",cartTaxRate=cartTaxMode==="none"?0:Number($("[data-cart-tax-rate]")?.value||0);
+  const {error:taxError}=await client.rpc("set_billing_order_tax",{p_restaurant_id:rid,p_order_id:orderId,p_tax_mode:cartTaxMode,p_tax_rate:cartTaxRate});
+  if(taxError)throw new Error("Order was created, but GST could not be saved: "+taxError.message+". Retry placing the order to apply the selected GST.");
   msg("Step 3/4: Confirming saved items and kitchen ticket…");
   const {data:placedOrder,error:loadError}=await client.from("restaurant_orders").select("id,order_number,status,table_id,order_type,source,customer_id,customer_name,customer_phone,subtotal_paise,total_paise,created_at,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,status,special_instructions,options)").eq("restaurant_id",rid).eq("id",orderId).single();
   if(loadError)throw new Error("Order was saved, but its confirmation could not be loaded: "+loadError.message);
@@ -337,10 +343,10 @@ async function selectOrder(id){
  editingOrderId=null;const actions=$("[data-order-management-actions]");if(actions){actions.hidden=false;actions.querySelectorAll("[data-bill-action]").forEach(b=>b.disabled=["completed","cancelled","voided"].includes(selected.status));const reopen=actions.querySelector("[data-reopen-bill]");if(reopen)reopen.disabled=selected.status!=="completed";}
  $("[data-selected-order]").hidden=false;$("[data-selected-title]").textContent="Order #"+selected.order_number+" · "+(selected.dining_tables?.name||selected.order_type||"Takeaway");
  $("[name=discount]").value="0";if(selected.customer_id){const customer=await client.from("billing_customers").select("id,full_name,phone,email,gstin,business_name,credit_limit_paise,discount_percent,wallet_balance_paise,loyalty_points").eq("restaurant_id",rid).eq("id",selected.customer_id).maybeSingle();billingCustomer=customer.data||null;renderBillingCustomer();if(billingCustomer?.discount_percent>0)$("[name=discount]").value=((subtotal(selected)*Number(billingCustomer.discount_percent)/100)/100).toFixed(2);}
- $("[name=tax_mode]").value="none";$("[name=tax_rate]").value="0";paymentMethods=[{method:"cash",amount_paise:subtotal(selected)}];renderOrders();renderItems();renderPayments();msg("");
+ $("[name=tax_mode]").value=["none","cgst_sgst","igst"].includes(selected.tax_mode)?selected.tax_mode:"none";$("[name=tax_rate]").value=Number(selected.tax_rate||0);paymentMethods=[{method:"cash",amount_paise:Math.max(0,subtotal(selected)-Number(selected.discount_paise||0)+Number(selected.tax_paise||0))}];renderOrders();renderItems();renderPayments();msg("");
 }
 async function refresh(){
- const {data,error}=await client.from("restaurant_orders").select("id,order_number,status,table_id,order_type,customer_id,customer_name,customer_phone,subtotal_paise,discount_paise,tax_paise,total_paise,created_at,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,status,special_instructions,options)").eq("restaurant_id",rid).in("status",["submitted","accepted","preparing","ready","served","completed"]).order("created_at",{ascending:true}).limit(100);
+ const {data,error}=await client.from("restaurant_orders").select("id,order_number,status,table_id,order_type,customer_id,customer_name,customer_phone,subtotal_paise,discount_paise,tax_paise,total_paise,tax_mode,tax_rate,created_at,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,status,special_instructions,options)").eq("restaurant_id",rid).in("status",["submitted","accepted","preparing","ready","served","completed"]).order("created_at",{ascending:true}).limit(100);
  if(error)throw error;orders=data||[];renderOrders();renderTableManagement();if(selected&&!orders.some(x=>x.id===selected.id))resetWorkspace();else if(selected){selected=orders.find(x=>x.id===selected.id);renderItems();}
 }
 function resetWorkspace(){selected=null;paymentMethods=[];$("[data-selected-order]").hidden=true;renderOrders();}
@@ -366,6 +372,7 @@ async function init(){if(!client){msg("Account service unavailable.",true);retur
  const showSaved=$("[data-show-saved-bills]");if(showSaved)showSaved.onclick=loadSavedBills;
  root.querySelectorAll("[data-order-type]").forEach(b=>b.onclick=()=>{orderType=b.dataset.orderType;root.querySelectorAll("[data-order-type]").forEach(x=>x.classList.toggle("active",x===b));$("[data-table-picker]").hidden=orderType!=="dine_in";$("[data-payment-note]").textContent=orderType==="dine_in"?"Payment can be collected after the meal.":"Payment can be recorded at the restaurant.";renderCart();});
  $("[data-billing-table]").addEventListener("change",renderCart);
+ for(const selector of ["[data-cart-tax-mode]","[data-cart-tax-rate]"]){const control=$(selector);if(control)control.addEventListener("change",()=>{saveBillingCart();renderCart();});}
  root.querySelectorAll("[data-billing-tab]").forEach(b=>b.onclick=()=>{const cartMode=b.dataset.billingTab==="cart";$("[data-menu-browser]").hidden=cartMode;$("[data-billing-cart]").hidden=!cartMode;$("[data-existing-orders]").hidden=true;root.querySelectorAll("[data-billing-tab]").forEach(x=>x.classList.toggle("active",x===b));});
  restoreBillingCart();await loadPrinterSettings();await loadMenu();await loadSavedBills();renderBillingCustomer();
 window.addEventListener("funtastik:workspace-refresh",()=>refresh().catch(e=>msg(e.message||"Realtime refresh failed.",true)));
