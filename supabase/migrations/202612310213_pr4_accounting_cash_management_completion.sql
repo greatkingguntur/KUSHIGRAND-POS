@@ -188,7 +188,7 @@ declare v_id uuid;
 begin
  if auth.uid() is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Owner or manager access required' using errcode='42501'; end if;
  if char_length(trim(coalesce(p_name,''))) not between 1 and 160 then raise exception 'Supplier name is required' using errcode='22023'; end if;
- if coalesce(p_email,'')<>'' and p_email !~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}
+ if coalesce(p_email,'')<>'' and p_email !~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}$' then raise exception 'Invalid supplier email' using errcode='22023';
 commit;
  then raise exception 'Invalid supplier email' using errcode='22023'; end if;
  if coalesce(p_gstin,'')<>'' and p_gstin !~ '^[0-9A-Z]{15}
