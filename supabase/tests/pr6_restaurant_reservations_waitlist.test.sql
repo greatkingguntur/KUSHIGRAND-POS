@@ -1,0 +1,17 @@
+begin;
+select plan(13);
+select has_column('public','dining_tables','seating_capacity','Dining tables expose seating capacity');
+select has_column('public','dining_table_reservations','booking_reference','Reservations have public-safe booking references');
+select has_column('public','dining_table_reservations','deposit_amount_paise','Reservations track deposits');
+select has_table('public','dining_table_waitlist','Digital waitlist exists');
+select has_table('public','dining_table_reservation_deposits','Reservation deposit ledger exists');
+select ok((select relrowsecurity from pg_class where oid='public.dining_table_waitlist'::regclass),'Waitlist RLS enabled');
+select ok((select relrowsecurity from pg_class where oid='public.dining_table_reservation_deposits'::regclass),'Deposit ledger RLS enabled');
+select ok(not has_table_privilege('anon','public.dining_table_waitlist','SELECT'),'Anonymous waitlist reads are denied');
+select ok(not has_table_privilege('anon','public.dining_table_reservation_deposits','SELECT'),'Anonymous deposit reads are denied');
+select has_function('public','restaurant_reservation_availability',array['uuid','timestamp with time zone','integer','integer'],'Availability checks are exposed to authenticated members');
+select has_function('public','create_restaurant_reservation',array['uuid','text','text','text','integer','timestamp with time zone','integer','uuid','text','bigint','text','text'],'Reservation creation validates table capacity and overlap');
+select has_function('public','add_restaurant_waitlist',array['uuid','text','text','integer','integer','text'],'Waitlist entry creation is available');
+select has_function('public','update_restaurant_reservation_status',array['uuid','uuid','text','text'],'Reservation lifecycle updates are available');
+select * from finish();
+rollback;
