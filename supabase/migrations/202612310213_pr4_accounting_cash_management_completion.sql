@@ -204,7 +204,7 @@ grant execute on function public.create_billing_vendor(uuid,text,text,text,text,
 
 -- Captured cash receipts are posted into the cashier's active drawer exactly once.
 create or replace function public.post_captured_cash_to_drawer() returns trigger
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $pr4$
 declare v_shift uuid;v_user uuid;
 begin
  if new.status<>'captured' or new.method<>'cash' or (tg_op='UPDATE' and old.status='captured') then return new; end if;
@@ -218,7 +218,7 @@ begin
  on conflict(restaurant_id,idempotency_key) do nothing;
  if found then update public.billing_cashier_shifts set expected_cash_paise=expected_cash_paise+new.amount_paise,updated_at=now() where restaurant_id=new.restaurant_id and id=v_shift; end if;
  return new;
-end $;
+end $pr4$;
 drop trigger if exists billing_cash_payment_to_drawer on public.billing_payment_attempts;
 create trigger billing_cash_payment_to_drawer after insert or update of status on public.billing_payment_attempts
 for each row execute function public.post_captured_cash_to_drawer();
