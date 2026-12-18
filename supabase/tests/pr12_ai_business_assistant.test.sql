@@ -1,0 +1,11 @@
+begin;
+select plan(7);
+select has_function('public','funtastik_owner_intelligence_snapshot',array['uuid','date','date']);
+select function_returns('public','funtastik_owner_intelligence_snapshot',array['uuid','date','date'],'jsonb');
+select ok(not has_function_privilege('anon','public.funtastik_owner_intelligence_snapshot(uuid,date,date)','execute'),'anon cannot execute owner intelligence snapshot');
+select ok(has_function_privilege('authenticated','public.funtastik_owner_intelligence_snapshot(uuid,date,date)','execute'),'authenticated can call guarded snapshot');
+select ok((select prosecdef from pg_proc where oid='public.funtastik_owner_intelligence_snapshot(uuid,date,date)'::regprocedure),'snapshot is security definer');
+select ok((select proconfig @> array['search_path='] from pg_proc where oid='public.funtastik_owner_intelligence_snapshot(uuid,date,date)'::regprocedure),'snapshot pins empty search_path');
+select ok((select provolatile='s' from pg_proc where oid='public.funtastik_owner_intelligence_snapshot(uuid,date,date)'::regprocedure),'snapshot is stable and read-only');
+select * from finish();
+rollback;
