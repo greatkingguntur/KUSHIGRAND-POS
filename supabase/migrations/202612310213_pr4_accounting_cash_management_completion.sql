@@ -202,6 +202,32 @@ revoke all on function public.create_billing_vendor(uuid,text,text,text,text,tex
 grant execute on function public.create_billing_vendor(uuid,text,text,text,text,text) to authenticated;
 
 
+-- Do not allow drawer cash-out to push expected physical cash below zero.
+create or replace function public.record_billing_cash_movement(
+ p_restaurant_id uuid,p_shift_id uuid,p_transaction_type text,p_direction text,
+ p_amount_paise bigint,p_description text,p_idempotency_key text
+) returns uuid language plpgsql security definer set search_path='' as $pr4cash$
+declare v_user uuid:=auth.uid();v_id uuid;v_expected bigint;
+begin
+ if v_user is null then raise exception 'Authentication required' using errcode='28000'; end if;
+ if not public.has_restaurant_role(p_restaurant_id,array['owner','manager','cashier']) then raise exception 'Cash drawer access required' using errcode='42501'; end if;
+ if p_transaction_type not in ('cash_in','cash_out','paid_in','paid_out','petty_cash','adjustment') or p_direction not in ('in','out') or p_amount_paise<=0 or p_idempotency_key is null or char_length(p_idempotency_key) not between 8 and 160 then raise exception 'Invalid cash movement' using errcode='22023'; end if;
+ select id into v_id from public.billing_cash_drawer_transactions where restaurant_id=p_restaurant_id and idempotency_key=p_idempotency_key;
+ if v_id is not null then return v_id; end if;
+ select expected_cash_paise into v_expected from public.billing_cashier_shifts
+ where restaurant_id=p_restaurant_id and id=p_shift_id and status='open'
+ and (cashier_user_id=v_user or public.has_restaurant_role(p_restaurant_id,array['owner','manager'])) for update;
+ if not found then raise exception 'Open shift not found or not accessible' using errcode='42501'; end if;
+ if p_direction='out' and p_amount_paise>v_expected then raise exception 'Cash out exceeds expected drawer balance' using errcode='22023'; end if;
+ insert into public.billing_cash_drawer_transactions(restaurant_id,shift_id,transaction_type,direction,amount_paise,description,idempotency_key,created_by)
+ values(p_restaurant_id,p_shift_id,p_transaction_type,p_direction,p_amount_paise,left(coalesce(p_description,''),500),p_idempotency_key,v_user) returning id into v_id;
+ update public.billing_cashier_shifts set expected_cash_paise=expected_cash_paise+case when p_direction='in' then p_amount_paise else -p_amount_paise end,updated_at=now()
+ where restaurant_id=p_restaurant_id and id=p_shift_id;
+ return v_id;
+end $pr4cash$;
+revoke all on function public.record_billing_cash_movement(uuid,uuid,text,text,bigint,text,text) from public,anon;
+grant execute on function public.record_billing_cash_movement(uuid,uuid,text,text,bigint,text,text) to authenticated;
+
 -- Captured cash receipts are posted into the cashier's active drawer exactly once.
 create or replace function public.post_captured_cash_to_drawer() returns trigger
 language plpgsql security definer set search_path='' as $pr4$
