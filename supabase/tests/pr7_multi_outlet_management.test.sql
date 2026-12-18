@@ -1,0 +1,18 @@
+begin;
+select plan(14);
+select has_table('public','restaurant_groups','group registry exists');
+select has_table('public','restaurant_group_outlets','outlet registry exists');
+select has_table('public','restaurant_group_menu_items','central menu mapping exists');
+select has_table('public','restaurant_outlet_menu_overrides','outlet price and availability overrides exist');
+select has_table('public','restaurant_group_suppliers','central supplier registry exists');
+select has_table('public','restaurant_group_promotions','central promotions exist');
+select has_table('public','restaurant_group_audit_events','group audit log exists');
+select has_column('public','restaurant_group_outlets','restaurant_id','outlets map to existing restaurants');
+select has_column('public','restaurant_group_outlets','outlet_code','outlet code exists');
+select has_function('public','create_restaurant_group',array['text','text','text'],'group creation RPC exists');
+select has_function('public','add_restaurant_group_outlet',array['uuid','uuid','text','text'],'owner-scoped outlet attachment RPC exists');
+select has_function('public','set_restaurant_outlet_menu_override',array['uuid','uuid','uuid','bigint','boolean'],'outlet menu override RPC exists');
+select ok((select relrowsecurity from pg_class where oid='public.restaurant_group_outlets'::regclass),'outlet RLS enabled');
+select ok(not has_table_privilege('anon','public.restaurant_group_outlets','select'),'anonymous users cannot read outlet registry');
+select * from finish();
+rollback;
