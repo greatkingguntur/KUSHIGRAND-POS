@@ -163,7 +163,7 @@ begin
     where rc.restaurant_id=new.restaurant_id and rc.menu_item_id=v_line.menu_item_id
     group by rc.ingredient_id order by rc.ingredient_id
    loop
-    v_key:='order-sale-ing:'||new.id||':'||v_ingredient.ingredient_id;
+    v_key:='order-sale-ing:'||new.id||':'||v_line.menu_item_id||':'||v_ingredient.ingredient_id;
     if exists(select 1 from public.ingredient_movements im where im.restaurant_id=new.restaurant_id and im.idempotency_key=v_key) then
       continue;
     end if;
@@ -184,12 +184,12 @@ begin
  elsif old.status='completed' and new.status in ('cancelled','voided') then
   -- Restore stock only for a full order void/cancellation. Partial refunds do not imply returned goods.
   for v_ingredient in
-   select im.ingredient_id,im.quantity_delta_milli
+   select im.ingredient_id,im.menu_item_id,im.quantity_delta_milli
    from public.ingredient_movements im
    where im.restaurant_id=new.restaurant_id and im.reference_id=new.id and im.movement_type='sale'
    order by im.ingredient_id
   loop
-   v_key:='order-sale-void-ing:'||new.id||':'||v_ingredient.ingredient_id;
+   v_key:='order-sale-void-ing:'||new.id||':'||v_ingredient.menu_item_id||':'||v_ingredient.ingredient_id;
    if not exists(select 1 from public.ingredient_movements where restaurant_id=new.restaurant_id and idempotency_key=v_key) then
     update public.ingredients set stock_quantity_milli=stock_quantity_milli- v_ingredient.quantity_delta_milli,updated_at=now()
      where restaurant_id=new.restaurant_id and id=v_ingredient.ingredient_id;
