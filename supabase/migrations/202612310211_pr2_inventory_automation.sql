@@ -246,6 +246,11 @@ begin
   or char_length(trim(coalesce(p_reason,''))) not between 1 and 500
   or char_length(trim(coalesce(p_idempotency_key,''))) not between 8 and 160 then raise exception 'Enter a valid wastage quantity, reason and reference.' using errcode='22023'; end if;
  if exists(select 1 from public.ingredient_movements where restaurant_id=p_restaurant_id and idempotency_key=p_idempotency_key) then
+  if not exists(select 1 from public.ingredient_movements where restaurant_id=p_restaurant_id
+    and idempotency_key=p_idempotency_key and ingredient_id=p_ingredient_id
+    and movement_type='wastage' and quantity_delta_milli=-p_quantity_milli and reason=trim(p_reason)) then
+   raise exception 'This idempotency key was already used for a different inventory movement.' using errcode='23505';
+  end if;
   select stock_after_milli into v_after from public.ingredient_movements where restaurant_id=p_restaurant_id and idempotency_key=p_idempotency_key;
   return v_after;
  end if;
@@ -334,7 +339,16 @@ begin
   or char_length(trim(coalesce(p_reason,''))) not between 1 and 500
   or char_length(trim(coalesce(p_idempotency_key,''))) not between 8 and 160 then raise exception 'Invalid stock transfer.' using errcode='22023'; end if;
  select id into v_id from public.inventory_transfers where restaurant_id=p_restaurant_id and idempotency_key=p_idempotency_key;
- if found then return v_id; end if;
+ if found then
+  if not exists(select 1 from public.inventory_transfers t join public.inventory_transfer_lines l
+    on l.restaurant_id=t.restaurant_id and l.transfer_id=t.id
+    where t.restaurant_id=p_restaurant_id and t.id=v_id and t.from_location_id=p_from_location_id
+      and t.to_location_id=p_to_location_id and t.reason=trim(p_reason)
+      and l.ingredient_id=p_ingredient_id and l.quantity_milli=p_quantity_milli) then
+   raise exception 'This idempotency key was already used for a different transfer.' using errcode='23505';
+  end if;
+  return v_id;
+ end if;
  if not exists(select 1 from public.inventory_locations where restaurant_id=p_restaurant_id and id=p_from_location_id and is_active)
   or not exists(select 1 from public.inventory_locations where restaurant_id=p_restaurant_id and id=p_to_location_id and is_active) then raise exception 'Choose two active inventory locations.' using errcode='22023'; end if;
  select stock_quantity_milli into v_stock from public.ingredients where restaurant_id=p_restaurant_id and id=p_ingredient_id and is_active for update;
