@@ -158,6 +158,33 @@ body.restaurant-app .more-nav .more-menu a:hover {background:#fff0f1 !important;
  body.restaurant-app > header.wrap > nav {gap:2px !important}
  body.restaurant-app > header.wrap > nav > a {padding:7px 3px !important;font-size:9px !important}
 }
+
+/* More menu expands in document flow instead of covering the Billing workspace. */
+body.restaurant-app > header.wrap > nav{flex-wrap:wrap!important;align-content:center!important}
+body.restaurant-app .more-nav[open]{flex:0 0 100%!important;width:100%!important}
+body.restaurant-app .more-nav[open] .more-menu{
+ position:static!important;inset:auto!important;top:auto!important;right:auto!important;
+ width:100%!important;max-width:none!important;margin:8px 0 2px!important;
+ display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ gap:8px!important;padding:10px!important;background:#fff!important;
+ border:1px solid #dce5f0!important;border-radius:12px!important;
+ box-shadow:0 4px 14px rgba(38,54,76,.07)!important
+}
+body.restaurant-app .more-nav[open] .more-menu a{
+ min-height:42px;display:flex;align-items:center;padding:10px 12px;
+ background:#f2efff!important;border:1px solid #e2dcf7!important;
+ border-radius:9px;color:#34256e!important;white-space:normal
+}
+body.restaurant-app .more-nav[open] .more-menu a:hover,
+body.restaurant-app .more-nav[open] .more-menu a:focus-visible{
+ background:#e7e0ff!important;border-color:#b9a9ec!important;color:#30205f!important
+}
+@media(max-width:760px){
+ body.restaurant-app .more-nav[open] .more-menu{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:440px){
+ body.restaurant-app .more-nav[open] .more-menu{grid-template-columns:1fr!important}
+}
 </style><style id="billing-cart-gst-styles">#billing-cart [data-cart-tax-mode],#billing-cart [data-cart-tax-rate]{background:#fff;color:#172b25;border:1px solid #c2cec8}#billing-cart [data-cart-total]{font-size:1.15rem}</style></head><body class="restaurant-app">
 <header class="wrap"><a class="brand" href="index.html">Funtastik POS</a><nav><a href="master-pos.html">Master</a><a href="waiter-pos.html">Waiter</a><a href="kitchen-pos.html">Kitchen</a><a href="dashboard.html">Dashboard</a><a href="delivery-management.html">Delivery</a><details class="more-nav"><summary aria-label="Open more menu" title="More menu"><span aria-hidden="true"></span></summary><div class="more-menu"><a href="more.html#settings">⚙ Settings</a><a href="more.html#restaurant-profile">▤ Restaurant Profile</a><a href="more.html#recipes">♧ Recipe &amp; Ingredient Management</a><a href="more.html#qr-ordering">▦ QR Table Ordering</a><a href="more.html#staff-attendance">◷ Staff Attendance &amp; Shift Management</a><a href="more.html#analytics-ai">♧ Advanced Analytics &amp; AI</a></div></details><button type="button" data-pos-signout class="pos-signout">Logout</button></nav></header>
 <main class="wrap" data-pos-workspace="billing">
@@ -198,4 +225,57 @@ body.restaurant-app .more-nav .more-menu a:hover {background:#fff0f1 !important;
 </main><footer class="wrap muted" style="padding:25px 0">© 2026 Funtastik POS · <a href="mailto:support@funtastikpos.co.in">Support</a></footer>
 <script src="https://cdn.jsdelivr.net/npm/qz-tray@2.2.5/qz-tray.js"></script><script src="supabase-config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="pos-workspace-guard.js" defer></script><script src="pos-realtime-sync.js" defer></script><script src="billing-pos-app.js?v=20261218-restaurant-name" defer></script>
 <script src="workspace-header-nav.js?v=20261212-medium-header-nav" defer></script>
+
+<style id="billing-more-menu-overlay-fix">
+/* The More menu is a true overlay above every Billing POS panel. */
+body.restaurant-app>header.wrap{position:relative!important;z-index:2147483000!important;overflow:visible!important;isolation:isolate}
+body.restaurant-app>header.wrap>nav{overflow:visible!important}
+body.restaurant-app .more-nav{position:static!important;z-index:2147483001!important}
+body.restaurant-app .more-nav[open] .more-menu{
+ position:fixed!important;left:auto!important;right:12px!important;top:var(--more-menu-top,72px)!important;
+ width:min(360px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px)!important;
+ max-height:calc(100dvh - 96px)!important;overflow-y:auto!important;
+ display:grid!important;grid-template-columns:1fr!important;gap:8px!important;
+ margin:0!important;padding:12px!important;background:#fff!important;
+ border:1px solid #d8c9ef!important;border-radius:13px!important;
+ box-shadow:0 18px 48px rgba(31,24,55,.28)!important;
+ z-index:2147483647!important
+}
+body.restaurant-app .more-nav[open] .more-menu a{
+ display:flex!important;align-items:center!important;min-height:44px!important;
+ padding:11px 13px!important;border:1px solid #e2dcf7!important;
+ border-radius:9px!important;background:#f2efff!important;color:#34256e!important;
+ font-size:14px!important;font-weight:750!important;line-height:1.35!important;
+ white-space:normal!important
+}
+body.restaurant-app .more-nav[open] .more-menu a:hover,
+body.restaurant-app .more-nav[open] .more-menu a:focus-visible{
+ background:#e7e0ff!important;border-color:#a995e5!important;color:#30205f!important
+}
+</style>
+<script id="billing-more-menu-overlay-controller">
+(()=>{
+ const details=document.querySelector('body.restaurant-app>header.wrap .more-nav');
+ if(!details||details.dataset.overlayController==='ready')return;
+ details.dataset.overlayController='ready';
+ const menu=details.querySelector('.more-menu');
+ const summary=details.querySelector(':scope>summary');
+ if(!menu||!summary)return;
+ const place=()=>{
+   if(!details.open)return;
+   const r=summary.getBoundingClientRect();
+   const h=Math.min(menu.scrollHeight,window.innerHeight-96);
+   const below=window.innerHeight-r.bottom-12;
+   const top=below>=Math.min(h,220)?r.bottom+8:Math.max(12,r.top-h-8);
+   menu.style.setProperty('--unused','0');
+   menu.style.setProperty('top',top+'px','important');
+   menu.style.setProperty('right',Math.max(12,window.innerWidth-r.right)+'px','important');
+ };
+ details.addEventListener('toggle',()=>{if(details.open){place();summary.setAttribute('aria-expanded','true')}else{summary.setAttribute('aria-expanded','false')}});
+ window.addEventListener('resize',place,{passive:true});
+ window.addEventListener('scroll',place,{passive:true,capture:true});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&details.open){details.open=false;summary.focus()}});
+ document.addEventListener('click',e=>{if(details.open&&!details.contains(e.target)){details.open=false}});
+})();
+</script>
 </body></html>
