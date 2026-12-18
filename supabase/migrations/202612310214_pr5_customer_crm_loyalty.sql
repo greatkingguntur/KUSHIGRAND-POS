@@ -267,7 +267,7 @@ grant execute on function public.record_billing_customer_consent(uuid,uuid,text,
 
 create or replace function public.set_billing_customer_access_restriction(
  p_restaurant_id uuid,p_customer_id uuid,p_restricted boolean,p_reason text default ''
-) returns void language plpgsql security definer set search_path='' as $
+) returns void language plpgsql security definer set search_path='' as $$
 begin
  if auth.uid() is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Owner or manager access required' using errcode='42501'; end if;
  update public.billing_customers set data_access_restricted=p_restricted,updated_at=now()
@@ -380,7 +380,7 @@ grant execute on function public.redeem_billing_loyalty_points(uuid,uuid,bigint,
 
 create or replace function public.assign_billing_customer_tier(
  p_restaurant_id uuid,p_customer_id uuid,p_tier_id uuid
-) returns void language plpgsql security definer set search_path='' as $
+) returns void language plpgsql security definer set search_path='' as $$
 declare v_spend bigint;v_min bigint;
 begin
  if auth.uid() is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Owner or manager access required' using errcode='42501'; end if;
