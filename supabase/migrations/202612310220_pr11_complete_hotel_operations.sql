@@ -177,7 +177,7 @@ begin
  select jsonb_build_object(
   'period_start',p_from,'period_end',p_to,
   'rooms_total',(select count(*) from public.hotel_rooms r where r.hotel_id=p_hotel_id and coalesce(r.is_active,true)),
-  'rooms_occupied',(select count(*) from public.hotel_rooms r where r.hotel_id=p_hotel_id and r.status='occupied' and coalesce(r.is_active,true)),
+  'rooms_occupied',(select count(*) from public.hotel_rooms r where r.hotel_id=p_hotel_id and r.operational_status='occupied' and coalesce(r.is_active,true)),
   'arrivals',(select count(*) from public.hotel_reservations r where r.hotel_id=p_hotel_id and r.check_in_date>=p_from::date and r.check_in_date<p_to::date and r.status in ('pending','confirmed','checked_in')),
   'departures',(select count(*) from public.hotel_reservations r where r.hotel_id=p_hotel_id and r.check_out_date>=p_from::date and r.check_out_date<p_to::date and r.status in ('checked_in','checked_out')),
   'reservations',(select count(*) from public.hotel_reservations r where r.hotel_id=p_hotel_id and r.created_at>=p_from and r.created_at<p_to),
