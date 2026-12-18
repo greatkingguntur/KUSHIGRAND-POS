@@ -1,0 +1,17 @@
+begin;
+select plan(13);
+select has_table('public','hotel_guest_lifecycle_events','lifecycle event timeline exists');
+select has_table('public','hotel_guest_notification_outbox','guest notification outbox exists');
+select has_function('public','hotel_record_guest_lifecycle_event',array['uuid','text','uuid','uuid','uuid','uuid','text','uuid','jsonb']);
+select has_function('public','hotel_queue_guest_notification',array['uuid','text','text','text','uuid','uuid','uuid','jsonb']);
+select has_function('public','hotel_guest_lifecycle_dashboard',array['uuid','timestamp with time zone','timestamp with time zone']);
+select ok((select relrowsecurity from pg_class where oid='public.hotel_guest_lifecycle_events'::regclass),'lifecycle events enforce RLS');
+select ok((select relrowsecurity from pg_class where oid='public.hotel_guest_notification_outbox'::regclass),'notification outbox enforces RLS');
+select ok(has_function_privilege('authenticated','public.hotel_record_guest_lifecycle_event(uuid,text,uuid,uuid,uuid,uuid,text,uuid,jsonb)','EXECUTE'),'authenticated lifecycle RPC execute granted');
+select ok(not has_function_privilege('anon','public.hotel_record_guest_lifecycle_event(uuid,text,uuid,uuid,uuid,uuid,text,uuid,jsonb)','EXECUTE'),'anonymous lifecycle RPC denied');
+select ok(has_function_privilege('authenticated','public.hotel_queue_guest_notification(uuid,text,text,text,uuid,uuid,uuid,jsonb)','EXECUTE'),'authenticated notification RPC execute granted');
+select ok(not has_function_privilege('anon','public.hotel_queue_guest_notification(uuid,text,text,text,uuid,uuid,uuid,jsonb)','EXECUTE'),'anonymous notification RPC denied');
+select ok(has_function_privilege('authenticated','public.hotel_guest_lifecycle_dashboard(uuid,timestamp with time zone,timestamp with time zone)','EXECUTE'),'authenticated dashboard RPC execute granted');
+select ok(not has_function_privilege('anon','public.hotel_guest_lifecycle_dashboard(uuid,timestamp with time zone,timestamp with time zone)','EXECUTE'),'anonymous dashboard RPC denied');
+select * from finish();
+rollback;
