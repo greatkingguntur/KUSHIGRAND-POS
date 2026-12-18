@@ -307,7 +307,7 @@ async function createBillingOrder(){
   const {error:taxError}=await client.rpc("set_billing_order_tax",{p_restaurant_id:rid,p_order_id:orderId,p_tax_mode:cartTaxMode,p_tax_rate:cartTaxRate});
   if(taxError)throw new Error("Order was created, but GST could not be saved: "+taxError.message+". Retry placing the order to apply the selected GST.");
   msg("Step 3/4: Confirming saved items and kitchen ticket…");
-  const {data:placedOrder,error:loadError}=await client.from("restaurant_orders").select("id,order_number,status,table_id,order_type,source,customer_id,customer_name,customer_phone,subtotal_paise,total_paise,created_at,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,status,special_instructions,options)").eq("restaurant_id",rid).eq("id",orderId).single();
+  const {data:placedOrder,error:loadError}=await client.from("restaurant_orders").select("id,order_number,status,table_id,order_type,source,customer_id,customer_name,customer_phone,subtotal_paise,discount_paise,tax_paise,total_paise,tax_mode,tax_rate,created_at,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,status,special_instructions,options)").eq("restaurant_id",rid).eq("id",orderId).single();
   if(loadError)throw new Error("Order was saved, but its confirmation could not be loaded: "+loadError.message);
   const lines=placedOrder.restaurant_order_items||[];
   const total=Number(placedOrder.total_paise||placedOrder.subtotal_paise||0);
@@ -316,7 +316,7 @@ async function createBillingOrder(){
   // Print a customer-facing order ticket for takeaway and delivery immediately after
   // both the order lines and the kitchen ticket have been durably created.
   if(orderType==="takeaway"||orderType==="delivery"||orderType==="counter"){
-   const customerTicket={order:placedOrder,items:placedOrder.restaurant_order_items,totals:{sub:total,discount:0,tax:0,total},paymentMethods:[],reference:""};
+   const customerTicket={order:placedOrder,items:placedOrder.restaurant_order_items,totals:{sub:Number(placedOrder.subtotal_paise||total),discount:Number(placedOrder.discount_paise||0),tax:Number(placedOrder.tax_paise||0),total},paymentMethods:[],reference:""};
    renderReceipt(customerTicket);
    try{await printReceipt();}catch(printError){printerStatus("Order saved and sent to Kitchen POS, but customer ticket printing failed: "+(printError.message||printError));}
   }
