@@ -16,7 +16,8 @@ create table if not exists public.billing_day_closings (
 );
 alter table public.billing_day_closings enable row level security;
 revoke all on public.billing_day_closings from anon,public;
-revoke insert,update,delete,truncate,references,trigger on public.billing_day_closings from authenticated;\ngrant select on public.billing_day_closings to authenticated;
+revoke insert,update,delete,truncate,references,trigger on public.billing_day_closings from authenticated;
+grant select on public.billing_day_closings to authenticated;
 drop policy if exists billing_day_closings_read on public.billing_day_closings;
 create policy billing_day_closings_read on public.billing_day_closings for select to authenticated
  using(public.has_restaurant_role(restaurant_id,array['owner','manager']));
@@ -221,5 +222,6 @@ end $;
 drop trigger if exists billing_cash_payment_to_drawer on public.billing_payment_attempts;
 create trigger billing_cash_payment_to_drawer after insert or update of status on public.billing_payment_attempts
 for each row execute function public.post_captured_cash_to_drawer();
-\nnotify pgrst,'reload schema';
+
+notify pgrst,'reload schema';
 commit;
