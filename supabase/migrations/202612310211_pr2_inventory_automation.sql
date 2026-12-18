@@ -16,7 +16,16 @@ alter table public.stock_movements
 
 alter table public.ingredient_movements
   add column if not exists reference_id uuid,
-  add column if not exists location_name text;
+  add column if not exists location_name text,
+  add column if not exists menu_item_id uuid;
+do $
+begin
+ if not exists(select 1 from pg_constraint where conname='ingredient_movements_menu_item_tenant_fk'
+   and conrelid='public.ingredient_movements'::regclass) then
+  alter table public.ingredient_movements add constraint ingredient_movements_menu_item_tenant_fk
+   foreign key(restaurant_id,menu_item_id) references public.menu_items(restaurant_id,id) on delete restrict;
+ end if;
+end $;
 alter table public.stock_movements
   add column if not exists location_name text;
 
@@ -176,9 +185,9 @@ begin
     update public.ingredients set stock_quantity_milli=v_after,updated_at=now()
       where restaurant_id=new.restaurant_id and id=v_ingredient.ingredient_id;
     insert into public.ingredient_movements(restaurant_id,ingredient_id,movement_type,
-      quantity_delta_milli,stock_after_milli,idempotency_key,reason,actor_user_id,reference_id)
+      quantity_delta_milli,stock_after_milli,idempotency_key,reason,actor_user_id,reference_id,menu_item_id)
     values(new.restaurant_id,v_ingredient.ingredient_id,'sale',-v_delta,v_after,v_key,
-      'Recipe consumption for billed order '||new.id,auth.uid(),new.id);
+      'Recipe consumption for billed order '||new.id,auth.uid(),new.id,v_line.menu_item_id);
    end loop;
   end loop;
  elsif old.status='completed' and new.status in ('cancelled','voided') then
@@ -194,9 +203,9 @@ begin
     update public.ingredients set stock_quantity_milli=stock_quantity_milli- v_ingredient.quantity_delta_milli,updated_at=now()
      where restaurant_id=new.restaurant_id and id=v_ingredient.ingredient_id;
     insert into public.ingredient_movements(restaurant_id,ingredient_id,movement_type,
-     quantity_delta_milli,stock_after_milli,idempotency_key,reason,actor_user_id,reference_id)
+     quantity_delta_milli,stock_after_milli,idempotency_key,reason,actor_user_id,reference_id,menu_item_id)
     select new.restaurant_id,v_ingredient.ingredient_id,'sale_void',-v_ingredient.quantity_delta_milli,
-     i.stock_quantity_milli,v_key,'Full void of billed order '||new.id,auth.uid(),new.id
+     i.stock_quantity_milli,v_key,'Full void of billed order '||new.id,auth.uid(),new.id,v_ingredient.menu_item_id
     from public.ingredients i where i.restaurant_id=new.restaurant_id and i.id=v_ingredient.ingredient_id;
    end if;
   end loop;
