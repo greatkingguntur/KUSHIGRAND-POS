@@ -159,21 +159,7 @@ body.restaurant-app .more-nav .more-menu a:hover {background:#fff0f1 !important;
  body.restaurant-app > header.wrap > nav > a {padding:7px 3px !important;font-size:9px !important}
 }
 </style><style id="billing-cart-gst-styles">#billing-cart [data-cart-tax-mode],#billing-cart [data-cart-tax-rate]{background:#fff;color:#172b25;border:1px solid #c2cec8}#billing-cart [data-cart-total]{font-size:1.15rem}
-/* Open the hamburger options ABOVE the trigger, never underneath it.
-   Keep the menu in the header stacking context and prevent clipping. */
-body.restaurant-app .more-nav { position:relative !important; }
-body.restaurant-app .more-nav[open] { z-index:10020 !important; }
-body.restaurant-app .more-nav .more-menu {
-  position:absolute !important;
-  top:auto !important;
-  bottom:calc(100% + 8px) !important;
-  right:0 !important;
-  z-index:10021 !important;
-  max-height:min(70vh, 520px) !important;
-  overflow-y:auto !important;
-}
-body.restaurant-app > header.wrap,
-body.restaurant-app > header.wrap > nav { overflow:visible !important; }
+/* Dropdown placement is handled by the shared viewport-aware menu controller. */
 </style></head><body class="restaurant-app">
 <header class="wrap"><a class="brand" href="index.html">Funtastik POS</a><nav><a href="master-pos.html">Master</a><a href="waiter-pos.html">Waiter</a><a href="kitchen-pos.html">Kitchen</a><a href="dashboard.html">Dashboard</a><a href="delivery-management.html">Delivery</a><details class="more-nav"><summary aria-label="Open more menu" title="More menu"><span aria-hidden="true"></span></summary><div class="more-menu"><a href="more.html#settings">⚙ Settings</a><a href="more.html#restaurant-profile">▤ Restaurant Profile</a><a href="more.html#recipes">♧ Recipe &amp; Ingredient Management</a><a href="more.html#qr-ordering">▦ QR Table Ordering</a><a href="more.html#staff-attendance">◷ Staff Attendance &amp; Shift Management</a><a href="more.html#analytics-ai">♧ Advanced Analytics &amp; AI</a></div></details><button type="button" data-pos-signout class="pos-signout">Logout</button></nav></header>
 <main class="wrap" data-pos-workspace="billing">
@@ -213,5 +199,5 @@ body.restaurant-app > header.wrap > nav { overflow:visible !important; }
 </section><a data-workspace-dashboard href="dashboard.html" hidden class="btn">Open dashboard</a>
 </main><footer class="wrap muted" style="padding:25px 0">© 2026 Funtastik POS · <a href="mailto:support@funtastikpos.co.in">Support</a></footer>
 <script src="https://cdn.jsdelivr.net/npm/qz-tray@2.2.5/qz-tray.js"></script><script src="supabase-config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="pos-workspace-guard.js" defer></script><script src="pos-realtime-sync.js" defer></script><script src="billing-pos-app.js?v=20261218-restaurant-name" defer></script>
-<script src="workspace-header-nav.js?v=20261212-medium-header-nav" defer></script>
+<script src="workspace-header-nav.js?v=20261218-more-menu-adaptive" defer></script>
 </body></html>
