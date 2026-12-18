@@ -58,23 +58,46 @@
       '</td></tr>').join("") : '<tr><td colspan="5">No staff invitations found.</td></tr>';
   }
   async function loadTerminals() {
-    terminalList.innerHTML = '<tr><td colspan="6">Loading terminals…</td></tr>';
+    terminalList.innerHTML = '<tr><td colspan="8">Loading terminals…</td></tr>';
     const data = await invoke("manage-device-credential", { action: "list" });
     const rows = data.devices || [];
     terminalList.innerHTML = rows.length ? rows.map(device =>
       '<tr data-terminal-row="' + esc(device.id) + '">' +
       '<td>' + esc(device.display_name) + '</td><td>' + esc(device.app_role) + '</td>' +
-      '<td>' + esc(device.platform) + '</td><td>' + esc(device.status) + '</td>' +
-      '<td>' + esc(formatDate(device.last_seen_at)) + '</td><td>' +
+      '<td>' + esc(device.platform) + '</td><td>' + esc(device.app_version || '—') + '</td>' +
+      '<td>' + esc(device.status === 'active' && device.last_seen_at && Date.now() - new Date(device.last_seen_at).getTime() <= 5 * 60 * 1000 ? 'Online' : device.status === 'active' ? 'Offline' : device.status) + '</td>' +
+      '<td>' + esc(device.status) + '</td><td>' + esc(formatDate(device.last_seen_at)) + '</td><td>' +
       (device.status !== "revoked" ? '<button type="button" data-delete-terminal="' + esc(device.id) + '" aria-label="Permanently delete terminal" title="Permanently delete terminal and history" style="padding:5px 10px;background:#a52828;color:white">−</button>' : "—") +
-      '</td></tr>').join("") : '<tr><td colspan="6">No registered terminals found.</td></tr>';
+      '</td></tr>').join("") : '<tr><td colspan="8">No registered terminals found.</td></tr>';
+  }
+  async function loadEnterpriseHealth() {
+    const target = section.querySelector("[data-enterprise-health]");
+    if (!target || !restaurantId) return;
+    target.textContent = "Loading device and sync health…";
+    const { data, error } = await client.rpc("get_enterprise_health_snapshot", {
+      p_restaurant_id: restaurantId
+    });
+    if (error) throw error;
+    const summary = data?.device_summary || {};
+    const sync = data?.sync || {};
+    const number = value => Number.isFinite(Number(value)) ? Number(value) : 0;
+    target.innerHTML =
+      '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px">' +
+      '<div class="tile"><strong>' + number(summary.total) + '</strong><br><span>Registered devices</span></div>' +
+      '<div class="tile"><strong>' + number(summary.online) + '</strong><br><span>Online devices</span></div>' +
+      '<div class="tile"><strong>' + number(summary.offline) + '</strong><br><span>Offline devices</span></div>' +
+      '<div class="tile"><strong>' + number(sync.failed) + '</strong><br><span>Failed sync batches</span></div>' +
+      '<div class="tile"><strong>' + number(data.open_conflicts) + '</strong><br><span>Open conflicts</span></div>' +
+      '<div class="tile"><strong>' + number(data.audit_events_last_24h) + '</strong><br><span>Audit events (24h)</span></div>' +
+      '</div><p class="muted">Sync received: ' + esc(formatDate(sync.last_received_at)) +
+      ' · Last processed: ' + esc(formatDate(sync.last_processed_at)) + '</p>';
   }
   async function refresh() {
     if (!client || !restaurantId || busy) return;
     busy = true;
     say("");
     try {
-      const results = await Promise.allSettled([loadInvitations(), loadTerminals()]);
+      const results = await Promise.allSettled([loadInvitations(), loadTerminals(), loadEnterpriseHealth()]);
       const failures = results.filter(result => result.status === "rejected");
       if (failures.length) say("Some lists could not load: " + failures.map(result => result.reason?.message || "Unknown error").join(" | "), "error");
     } finally { busy = false; }
