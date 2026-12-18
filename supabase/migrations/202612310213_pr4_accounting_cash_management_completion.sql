@@ -16,7 +16,7 @@ create table if not exists public.billing_day_closings (
 );
 alter table public.billing_day_closings enable row level security;
 revoke all on public.billing_day_closings from anon,public;
-grant select on public.billing_day_closings to authenticated;
+revoke insert,update,delete,truncate,references,trigger on public.billing_day_closings from authenticated;\ngrant select on public.billing_day_closings to authenticated;
 drop policy if exists billing_day_closings_read on public.billing_day_closings;
 create policy billing_day_closings_read on public.billing_day_closings for select to authenticated
  using(public.has_restaurant_role(restaurant_id,array['owner','manager']));
@@ -200,5 +200,26 @@ end $;
 revoke all on function public.create_billing_vendor(uuid,text,text,text,text,text) from public,anon;
 grant execute on function public.create_billing_vendor(uuid,text,text,text,text,text) to authenticated;
 
-notify pgrst,'reload schema';
+
+-- Captured cash receipts are posted into the cashier's active drawer exactly once.
+create or replace function public.post_captured_cash_to_drawer() returns trigger
+language plpgsql security definer set search_path='' as $
+declare v_shift uuid;v_user uuid;
+begin
+ if new.status<>'captured' or new.method<>'cash' or (tg_op='UPDATE' and old.status='captured') then return new; end if;
+ v_user:=coalesce(new.created_by,auth.uid());
+ select id into v_shift from public.billing_cashier_shifts
+ where restaurant_id=new.restaurant_id and cashier_user_id=v_user and status='open'
+ order by opened_at desc limit 1 for update;
+ if v_shift is null then return new; end if;
+ insert into public.billing_cash_drawer_transactions(restaurant_id,shift_id,transaction_type,direction,amount_paise,reference_type,reference_id,description,idempotency_key,created_by)
+ values(new.restaurant_id,v_shift,'cash_sale','in',new.amount_paise,'payment_attempt',new.id,'Captured cash payment','payment:'||new.id::text,coalesce(v_user,new.created_by))
+ on conflict(restaurant_id,idempotency_key) do nothing;
+ if found then update public.billing_cashier_shifts set expected_cash_paise=expected_cash_paise+new.amount_paise,updated_at=now() where restaurant_id=new.restaurant_id and id=v_shift; end if;
+ return new;
+end $;
+drop trigger if exists billing_cash_payment_to_drawer on public.billing_payment_attempts;
+create trigger billing_cash_payment_to_drawer after insert or update of status on public.billing_payment_attempts
+for each row execute function public.post_captured_cash_to_drawer();
+\nnotify pgrst,'reload schema';
 commit;
