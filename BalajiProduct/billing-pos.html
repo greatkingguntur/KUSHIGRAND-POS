@@ -55,9 +55,9 @@ header nav a:hover,header nav a:focus-visible{background:#263b55;border-color:va
 
 /* Billing POS quick access: prominent table and history actions */
 .billing-quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0 20px}
-.billing-quick-actions button{min-height:76px;padding:16px 20px;border:2px solid var(--accent);border-radius:14px;background:linear-gradient(135deg,#f7b84b,#ffd982);color:#172235;font-size:1.08rem;font-weight:850;display:flex;align-items:center;justify-content:center;gap:12px;box-shadow:0 5px 18px #0003}
-.billing-quick-actions button:hover,.billing-quick-actions button:focus-visible{transform:translateY(-1px);box-shadow:0 8px 22px #0005;outline:3px solid #f7b84b66;outline-offset:2px}
-.billing-quick-actions button[aria-pressed=true]{background:#fff1c9;border-color:#fff;color:#172235}
+.billing-quick-actions button{min-height:76px;padding:16px 20px;border:1px solid #d5deeb;border-radius:14px;background:#edf3fc;color:#25364c;font-size:1.02rem;font-weight:800;display:flex;align-items:center;justify-content:center;gap:12px;box-shadow:0 2px 7px #24344a12;transition:background .15s,border-color .15s,box-shadow .15s}
+.billing-quick-actions button:hover,.billing-quick-actions button:focus-visible{border-color:#9bb9e5;box-shadow:0 3px 10px #24344a20;outline:2px solid #9bb9e566;outline-offset:2px}.billing-quick-actions button[aria-pressed=true]{background:#dceafe;border-color:#a9c5ed;color:#24446e;box-shadow:inset 0 0 0 1px #b7cff1}.billing-quick-actions button[aria-pressed=false]{background:#edf3fc;border-color:#d5deeb;color:#25364c}
+
 .billing-extra-panel{margin:12px 0 20px;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
 .billing-extra-panel h2{margin-top:0}
 .billing-table-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
