@@ -179,5 +179,26 @@ grant execute on function public.create_billing_cash_drawer(uuid,text,text),
  public.create_billing_vendor_bill(uuid,uuid,text,date,date,bigint,bigint,text),
  public.close_billing_day(uuid,date,text) to authenticated;
 
+
+create or replace function public.create_billing_vendor(
+ p_restaurant_id uuid,p_name text,p_contact_name text default '',p_phone text default '',p_email text default '',p_gstin text default ''
+) returns uuid language plpgsql security definer set search_path='' as $
+declare v_id uuid;
+begin
+ if auth.uid() is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Owner or manager access required' using errcode='42501'; end if;
+ if char_length(trim(coalesce(p_name,''))) not between 1 and 160 then raise exception 'Supplier name is required' using errcode='22023'; end if;
+ if coalesce(p_email,'')<>'' and p_email !~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}
+commit;
+ then raise exception 'Invalid supplier email' using errcode='22023'; end if;
+ if coalesce(p_gstin,'')<>'' and p_gstin !~ '^[0-9A-Z]{15}
+commit;
+ then raise exception 'Invalid GSTIN' using errcode='22023'; end if;
+ insert into public.billing_vendors(restaurant_id,name,contact_name,phone,email,gstin,created_by)
+ values(p_restaurant_id,trim(p_name),left(coalesce(p_contact_name,''),120),left(coalesce(p_phone,''),20),left(coalesce(p_email,''),254),nullif(p_gstin,''),auth.uid()) returning id into v_id;
+ return v_id;
+end $;
+revoke all on function public.create_billing_vendor(uuid,text,text,text,text,text) from public,anon;
+grant execute on function public.create_billing_vendor(uuid,text,text,text,text,text) to authenticated;
+
 notify pgrst,'reload schema';
 commit;
