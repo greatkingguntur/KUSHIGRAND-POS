@@ -1,0 +1,16 @@
+begin;
+select plan(12);
+select has_column('public','kitchen_tickets','priority','Kitchen tickets store priority');
+select has_column('public','kitchen_tickets','estimated_ready_at','Kitchen tickets store ETA');
+select has_column('public','kitchen_tickets','delay_alerted_at','Kitchen tickets track delay alerts');
+select has_column('public','restaurant_order_items','prep_started_at','Items record preparation start');
+select has_column('public','restaurant_order_items','ready_at','Items record ready time');
+select has_column('public','restaurant_order_items','prep_duration_seconds','Items expose preparation duration');
+select has_table('public','kitchen_item_events','Kitchen item event audit exists');
+select has_function('public','set_kitchen_ticket_priority',array['uuid','uuid','smallint']);
+select has_function('public','set_kitchen_ticket_estimate',array['uuid','uuid','integer']);
+select has_function('public','update_kitchen_item_status',array['uuid','uuid','text']);
+select has_view('public','kitchen_performance_daily','Daily kitchen performance view exists');
+select ok((select relrowsecurity from pg_class where oid='public.kitchen_item_events'::regclass),'Kitchen event history has RLS enabled');
+select * from finish();
+rollback;
