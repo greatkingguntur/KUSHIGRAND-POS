@@ -1,7 +1,11 @@
 -- Persist GST selected before a Billing POS order is sent to the kitchen.
 begin;
 
-create or replace function public.set_billing_order_tax(
+-- Existing installations may have the same signature with legacy input parameter names.
+-- Drop and recreate so PostgreSQL does not reject renamed input parameters.
+drop function if exists public.set_billing_order_tax(uuid,uuid,text,numeric);
+
+create function public.set_billing_order_tax(
  p_restaurant_id uuid,
  p_order_id uuid,
  p_tax_mode text,
