@@ -83,6 +83,7 @@ begin
   if p_discount_paise is null or p_discount_paise<0 or p_discount_paise>v_subtotal then
     raise exception 'Invalid discount amount' using errcode='22023';
   end if;
+  if p_discount_paise=v_subtotal then raise exception 'Discount must be less than the bill subtotal' using errcode='22023'; end if;
   if p_tax_mode not in ('none','cgst_sgst','igst') or p_tax_rate is null or p_tax_rate<0 or p_tax_rate>100
      or (p_tax_mode='none' and p_tax_rate<>0) then
     raise exception 'Invalid tax configuration' using errcode='22023';
