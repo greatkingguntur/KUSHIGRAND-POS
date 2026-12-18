@@ -35,11 +35,41 @@ footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin
 @media(max-width:560px){.dashboard-shell{width:calc(100% - 22px);padding-top:12px}.workspace-grid{gap:9px}.workspace-tile{min-height:112px;padding:14px;gap:12px}.workspace-tile strong{font-size:1.02rem}.metric{padding:14px}.panel{padding:13px}.calendar-day{min-height:54px;padding:5px 2px}.calendar-day .day-sales{font-size:.55rem}.sales-split{gap:9px}}
 </style>
 <link rel="stylesheet" href="brand.css?v=20261211-pastel-global">
-</head>
+
+<style id="funtastik-dashboard-reference-layout">
+body.restaurant-app{--f-bg:#f7f6fc;--f-ink:#22243a;--f-muted:#73768b;background:var(--f-bg)!important;color:var(--f-ink)!important}
+.app-layout{min-height:100vh}
+.app-sidebar{position:fixed;z-index:20;inset:0 auto 0 0;width:218px;background:#fff;border-right:1px solid #ebe9f4;display:flex;flex-direction:column;padding:18px 14px;gap:22px}
+.sidebar-brand{height:62px;display:flex;align-items:center;gap:10px;padding:4px 10px;color:#34256e!important;font-weight:900;font-size:17px;text-decoration:none}
+.sidebar-nav{display:flex;flex-direction:column;gap:5px}
+.sidebar-nav a{display:flex;align-items:center;gap:13px;min-height:42px;padding:10px 12px;border-radius:10px;text-decoration:none;color:#46465b!important;font-size:14px;font-weight:650!important}
+.sidebar-nav a.active,.sidebar-nav a:hover{background:#f0edff!important;color:#5838a4!important}
+.sidebar-promo{margin-top:auto;padding:18px 14px;background:#f4f0ff;border-radius:14px;text-align:center;color:#34256e}
+.sidebar-promo .promo-art{font-size:38px;color:#8060d4}
+.sidebar-promo strong{display:block;font-size:14px}
+.sidebar-promo p{font-size:12px;line-height:1.5;color:#6c6882!important}
+.sidebar-promo a{display:inline-block;padding:9px 12px;border-radius:8px;background:#603eb5;color:#fff!important;text-decoration:none;font-size:12px;font-weight:800}
+.dashboard-shell{width:auto;max-width:none;margin:0 0 0 218px;padding:0 26px 38px}
+.dash-header{height:56px;margin:0 -26px 24px;padding:0 26px;background:linear-gradient(100deg,#352078,#51319b)!important;color:white!important;border:0!important}
+.dash-header .brand-text{color:#fff!important}
+.dash-actions a,.dash-actions button{color:#fff!important;background:transparent!important;border:1px solid rgba(255,255,255,.25)!important}
+.dash-actions button:hover,.dash-actions a:hover{background:rgba(255,255,255,.13)!important}
+.quick-section{margin:12px 0 24px}
+.quick-section>h2{font-size:15px;margin:0 0 13px;color:#29283b}
+.workspace-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:13px;margin:0}
+.workspace-tile{min-height:132px;padding:17px;background:#fff!important;border:1px solid #efedf5!important;border-radius:13px;box-shadow:0 3px 10px rgba(49,37,91,.045)!important;gap:11px}
+.workspace-tile .tile-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:#f0eaff;font-size:22px}
+.workspace-tile:nth-child(5n+2) .tile-icon{background:#e8f8f1}.workspace-tile:nth-child(5n+3) .tile-icon{background:#fff4e4}.workspace-tile:nth-child(5n+4) .tile-icon{background:#eaf1ff}.workspace-tile:nth-child(5n+5) .tile-icon{background:#ffedf2}
+.workspace-tile strong{font-size:14px;color:#29283b!important}.workspace-tile span:last-child{font-size:11px;color:#77758a!important;font-weight:600}
+.section-heading h1{font-size:22px}.metric,.panel{background:#fff!important;border:1px solid #eeecf4!important;box-shadow:0 3px 12px rgba(49,37,91,.04)!important}
+@media(max-width:1100px){.workspace-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.app-sidebar{width:68px;padding:12px 8px}.sidebar-brand{font-size:0;justify-content:center;padding:0}.sidebar-nav a{justify-content:center;padding:10px 5px;font-size:18px}.sidebar-nav a span,.sidebar-promo{display:none}.dashboard-shell{margin-left:68px;padding:0 14px 28px}.dash-header{margin:0 -14px 20px;padding:0 14px}.workspace-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:460px){.workspace-grid{gap:8px}.workspace-tile{min-height:115px;padding:12px}.dash-header{gap:8px}.dash-actions{gap:5px}.dash-actions button,.dash-actions a{font-size:11px;padding:6px}}
+</style></head>
 <body class="restaurant-app">
-<main class="dashboard-shell" data-dashboard>
+<div class="app-layout"><aside class="app-sidebar"><a class="sidebar-brand" href="dashboard.html" aria-label="Funtastik POS home">🍴 Funtastik POS</a><nav class="sidebar-nav" aria-label="Main navigation"><a class="active" href="dashboard.html">⌂ <span>Home</span></a><a href="dashboard.html#overview">▦ <span>Dashboard</span></a><a href="master-pos.html">▣ <span>POS</span></a><a href="reports.html">↗ <span>Sales & Reports</span></a><a href="more.html#recipes">▤ <span>Inventory</span></a><a href="more.html#accounting">₹ <span>Accounting</span></a><a href="more.html#staff-attendance">♙ <span>Employees</span></a><a href="reports.html">▥ <span>Reports</span></a><a href="more.html#settings">⚙ <span>Settings</span></a></nav><div class="sidebar-promo"><div class="promo-art">✦</div><strong>Grow your business</strong><p>Manage restaurant and hotel operations in one place.</p><a href="more.html">Explore features →</a></div></aside><main class="dashboard-shell" data-dashboard>
 <header class="dash-header"><span class="brand-text" aria-label="Funtastik POS">🍴 Funtastik POS™</span><div class="dash-actions"><button class="quiet" type="button" data-signout>Log out</button><a class="quiet" href="more.html">More</a><button class="quiet" type="button" data-refresh>Refresh</button></div></header>
-<nav class="workspace-grid" aria-label="POS workspaces">
+<section class="quick-section"><h2>Quick Access</h2><nav class="workspace-grid" aria-label="POS workspaces">
 <a class="workspace-tile" href="master-pos.html"><span class="tile-icon">⚙️</span><strong>Master POS</strong><span>Open workspace →</span></a>
 <a class="workspace-tile" href="billing-pos.html"><span class="tile-icon">🧾</span><strong>Billing POS</strong><span>Open workspace →</span></a>
 <a class="workspace-tile" href="waiter-pos.html"><span class="tile-icon">🍽️</span><strong>Waiter POS</strong><span>Open workspace →</span></a>
@@ -49,9 +79,9 @@ footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin
 <a class="workspace-tile" href="delivery-management.html"><span class="tile-icon">🛵</span><strong>Delivery Management</strong><span>Open workspace →</span></a>
 <a class="workspace-tile" href="reports.html"><span class="tile-icon">📊</span><strong>Reports & Analytics</strong><span>Open workspace →</span></a>
 <a class="workspace-tile" href="business-assistant.html"><span class="tile-icon">🤖</span><strong>AI Business Assistant</strong><span>Open workspace →</span></a>
-</nav>
+</nav></section>
 <p class="dash-message" data-dashboard-message role="status" aria-live="polite" hidden></p>
-<section class="overview" aria-label="Restaurant overview">
+<section class="overview" id="overview" aria-label="Restaurant overview">
 <div class="section-heading"><div><h1>Restaurant Overview</h1><p class="restaurant-name" data-restaurant-name>Loading restaurant…</p></div><span class="muted" data-overview-date></span></div>
 <div class="metric-grid">
 <div class="metric"><small>Today's collected sales</small><strong data-today-total>—</strong></div>
@@ -86,7 +116,7 @@ footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin
 </div>
 </section>
 <footer><a href="privacy.html">Privacy policy</a><a href="mailto:support@funtastikpos.co.in">Support</a><span>© 2026 Funtastik POS</span></footer>
-</main>
+</main></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="dashboard.js"></script>
 <script>document.querySelectorAll("[data-signout]").forEach(button=>button.addEventListener("click",async()=>{const c=window.funtastikDashboardClient;if(c)await c.auth.signOut();window.location.href="login.html";}));</script>
 <script src="workspace-header-nav.js?v=20261212-medium-header-nav" defer></script>
