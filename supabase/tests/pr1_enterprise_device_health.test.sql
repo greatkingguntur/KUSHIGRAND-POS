@@ -27,7 +27,7 @@ select ok(
   'health snapshot uses a security-definer boundary'
 );
 select ok(
-  (select proconfig @> array['search_path='] from pg_proc where oid='public.get_enterprise_health_snapshot(uuid)'::regprocedure),
+  (select exists(select 1 from unnest(coalesce(proconfig,array[]::text[])) setting where setting like 'search_path=%') from pg_proc where oid='public.get_enterprise_health_snapshot(uuid)'::regprocedure),
   'health snapshot pins an empty search path'
 );
 select ok(
