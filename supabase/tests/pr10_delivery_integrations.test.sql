@@ -2,7 +2,7 @@ begin;
 select plan(9);
 
 select has_function('public','integration_engine_retry_delivery_event',
- 'uuid,uuid,text','manual delivery event recovery RPC exists');
+ array['uuid','uuid','text']);
 select ok(has_function_privilege('authenticated',
  'public.integration_engine_retry_delivery_event(uuid,uuid,text)','EXECUTE'),
  'authenticated callers can invoke the role-checked recovery RPC');
