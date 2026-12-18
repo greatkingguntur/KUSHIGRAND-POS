@@ -18,7 +18,7 @@ async function loadCustomers(){
  if(error)throw error;customers=data||[];
  const rows=customers.map(c=>'<tr><td><button type="button" class="crm-link" data-customer="'+c.id+'">'+esc(c.full_name)+'</button></td><td>'+esc(c.phone)+'</td><td>'+esc(c.email||"—")+'</td><td>'+Number(c.loyalty_points||0).toLocaleString("en-IN")+'</td><td>'+money(c.wallet_balance_paise)+'</td><td>'+money(c.lifetime_value_paise)+'</td><td>'+ (c.marketing_consent?"Opted in":"Not opted in")+'</td></tr>').join("");
  $("[data-crm-customer-list]").innerHTML=rows||'<tr><td colspan="7">No customer profiles yet.</td></tr>';
- ["[name=history_customer]","[name=wallet_customer]","[name=points_customer]","[name=consent_customer]","[name=feedback_customer]","[name=note_customer]"].forEach(s=>{const el=$(s);if(el)el.innerHTML=customerOptions(el.value);});
+ ["[name=customer_id]","[name=history_customer]","[name=wallet_customer]","[name=points_customer]","[name=consent_customer]","[name=feedback_customer]","[name=note_customer]"].forEach(s=>{const el=$(s);if(el)el.innerHTML=customerOptions(el.value);});
  $("[data-crm-total]").textContent=String(customers.length);
  $("[data-crm-loyalty]").textContent=String(customers.reduce((n,c)=>n+Number(c.loyalty_points||0),0));
  $("[data-crm-wallet]").textContent=money(customers.reduce((n,c)=>n+Number(c.wallet_balance_paise||0),0));
