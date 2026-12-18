@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(27);
+select plan(28);
 select has_table('public','billing_loyalty_tiers','Loyalty tiers exist');
 select has_table('public','billing_customer_notes','Customer notes exist');
 select has_table('public','billing_coupons','Coupons exist');
