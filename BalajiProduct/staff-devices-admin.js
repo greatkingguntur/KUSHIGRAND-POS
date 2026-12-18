@@ -58,16 +58,17 @@
       '</td></tr>').join("") : '<tr><td colspan="5">No staff invitations found.</td></tr>';
   }
   async function loadTerminals() {
-    terminalList.innerHTML = '<tr><td colspan="6">Loading terminals…</td></tr>';
+    terminalList.innerHTML = '<tr><td colspan="8">Loading terminals…</td></tr>';
     const data = await invoke("manage-device-credential", { action: "list" });
     const rows = data.devices || [];
     terminalList.innerHTML = rows.length ? rows.map(device =>
       '<tr data-terminal-row="' + esc(device.id) + '">' +
       '<td>' + esc(device.display_name) + '</td><td>' + esc(device.app_role) + '</td>' +
-      '<td>' + esc(device.platform) + '</td><td>' + esc(device.status) + '</td>' +
-      '<td>' + esc(formatDate(device.last_seen_at)) + '</td><td>' +
+      '<td>' + esc(device.platform) + '</td><td>' + esc(device.app_version || '—') + '</td>' +
+      '<td>' + esc(device.status === 'active' && device.last_seen_at && Date.now() - new Date(device.last_seen_at).getTime() <= 5 * 60 * 1000 ? 'Online' : device.status === 'active' ? 'Offline' : device.status) + '</td>' +
+      '<td>' + esc(device.status) + '</td><td>' + esc(formatDate(device.last_seen_at)) + '</td><td>' +
       (device.status !== "revoked" ? '<button type="button" data-delete-terminal="' + esc(device.id) + '" aria-label="Permanently delete terminal" title="Permanently delete terminal and history" style="padding:5px 10px;background:#a52828;color:white">−</button>' : "—") +
-      '</td></tr>').join("") : '<tr><td colspan="6">No registered terminals found.</td></tr>';
+      '</td></tr>').join("") : '<tr><td colspan="8">No registered terminals found.</td></tr>';
   }
   async function refresh() {
     if (!client || !restaurantId || busy) return;
