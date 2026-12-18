@@ -350,7 +350,7 @@ revoke all on function public.transfer_ingredient_stock(uuid,uuid,uuid,uuid,bigi
 grant execute on function public.transfer_ingredient_stock(uuid,uuid,uuid,uuid,bigint,text,text) to authenticated;
 
 -- Inventory valuation and actionable alerts.
-create or replace view public.inventory_ingredient_status as
+create or replace view public.inventory_ingredient_status with (security_invoker=true) as
 select i.restaurant_id,i.id as ingredient_id,i.name,i.unit_code,i.stock_quantity_milli,
  i.low_stock_threshold_milli,
  (i.stock_quantity_milli<=i.low_stock_threshold_milli) as is_low_stock,
@@ -365,7 +365,7 @@ left join lateral(select unit_cost_paise from public.ingredient_purchase_lots x
 where i.is_active;
 grant select on public.inventory_ingredient_status to authenticated;
 
-create or replace view public.inventory_expiry_alerts as
+create or replace view public.inventory_expiry_alerts with (security_invoker=true) as
 select l.restaurant_id,l.id as lot_id,l.ingredient_id,i.name as ingredient_name,l.lot_number,
  l.quantity_remaining_milli,l.expires_at,(l.expires_at-current_date) as days_to_expiry,
  case when l.expires_at<current_date then 'expired'
