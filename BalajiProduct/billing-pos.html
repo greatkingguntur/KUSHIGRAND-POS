@@ -68,9 +68,9 @@ header nav a:hover,header nav a:focus-visible{background:#263b55;border-color:va
 .billing-table-card[data-status=occupied]{border-color:#8b713b}
 .billing-table-card[data-status=reserved]{border-color:#39749a}
 .billing-history-list{display:grid;gap:9px}
-.billing-history-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:10px;background:#1b2b40}
+.billing-history-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(110px,.7fr) minmax(140px,.8fr) minmax(90px,.5fr);gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:10px;background:#1b2b40}.billing-history-heading{font-weight:700;background:#e8eef7;color:#203047}.billing-history-row button{white-space:nowrap}
 .billing-history-row small{display:block;color:var(--muted);margin-top:4px}
-@media(max-width:640px){.billing-navigation-row{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.billing-quick-actions button{min-height:60px;padding:8px 4px;font-size:.78rem}.billing-step{min-height:60px;padding:8px 4px;font-size:.78rem}.billing-step strong{font-size:.76rem}.billing-step small{font-size:.65rem}.billing-history-row{grid-template-columns:1fr}}
+@media(max-width:640px){.billing-navigation-row{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.billing-quick-actions button{min-height:60px;padding:8px 4px;font-size:.78rem}.billing-step{min-height:60px;padding:8px 4px;font-size:.78rem}.billing-step strong{font-size:.76rem}.billing-step small{font-size:.65rem}.billing-history-row{grid-template-columns:1fr}.billing-history-heading{display:none}}
 
 /* Compact Billing menu cards to match Waiter POS menu result tiles */
 .menu-grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;align-items:stretch}
