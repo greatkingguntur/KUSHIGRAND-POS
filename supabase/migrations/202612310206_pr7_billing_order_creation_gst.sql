@@ -23,7 +23,7 @@ begin
  end if;
  if p_tax_mode not in ('none','cgst_sgst','igst') or p_tax_rate is null or p_tax_rate<0 or p_tax_rate>28
    or (p_tax_mode='none' and p_tax_rate<>0) then
-  raise exception 'Choose a valid GST treatment and rate (0–28%).' using errcode='22023';
+  raise exception 'Choose a valid GST treatment and rate between 0 and 28.' using errcode='22023';
  end if;
  select * into v_order from public.restaurant_orders
   where restaurant_id=p_restaurant_id and id=p_order_id for update;
