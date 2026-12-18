@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Owner-only AI business intelligence for Funtastik restaurant and hotel operations.">
+<meta name="theme-color" content="#eee8ff"><title>AI Business Assistant | Funtastik POS</title>
+<link rel="stylesheet" href="auth.css"><link rel="stylesheet" href="brand.css">
+<style>
+body{background:#f5f1ff;color:#28243b}.ai-shell{max-width:1240px;margin:auto;padding:22px}.ai-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.ai-head a{color:#59458d;font-weight:800}.ai-card{background:#fff;border:1px solid #e1d8f6;border-radius:18px;padding:20px;margin:16px 0;box-shadow:0 5px 20px #4a36700d}.ai-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.ai-metric{background:#f1ebff;border-radius:13px;padding:15px}.ai-metric small{display:block;color:#655b7b}.ai-metric strong{display:block;font-size:1.35rem;margin-top:7px;color:#34264f;overflow-wrap:anywhere}.ai-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.ai-controls label{display:grid;gap:6px;font-weight:700}.ai-controls input,.ai-controls select,.ai-controls textarea{width:100%;padding:11px;border:1px solid #d6cbed;border-radius:10px;background:#fff;color:#28243b}.ai-controls textarea{min-height:92px;grid-column:1/-1}.ai-button{border:0;border-radius:10px;background:#7154b4;color:#fff;padding:12px 18px;font-weight:800;cursor:pointer}.ai-result{white-space:pre-wrap;line-height:1.65}.ai-muted{color:#6d6680}.ai-table{width:100%;border-collapse:collapse}.ai-table th,.ai-table td{text-align:left;padding:9px;border-bottom:1px solid #eee8f8}.ai-scroll{overflow:auto}.ai-error{color:#a32946}.ai-success{color:#28744d}@media(max-width:760px){.ai-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ai-controls{grid-template-columns:1fr}.ai-controls textarea{grid-column:auto}.ai-shell{padding:13px}}
+</style></head>
+<body><main class="ai-shell" data-ai-assistant>
+<header class="ai-head"><div><a href="dashboard.html">← Funtastik Dashboard</a><h1>AI Business Assistant</h1><p class="ai-muted">Ask questions about your actual restaurant and linked hotel operations.</p></div><a href="more.html">More</a></header>
+<section class="ai-card"><div class="ai-controls">
+<label>Restaurant / outlet<select data-ai-restaurant><option value="">Loading your owner accounts…</option></select></label>
+<label>From date<input type="date" data-ai-from></label><label>To date<input type="date" data-ai-to></label>
+<label style="grid-column:1/-1">Ask a business question<textarea data-ai-question maxlength="1200" placeholder="Which menu items have the strongest estimated contribution? What should I reorder? Are there unusual sales days?"></textarea></label>
+</div><p><button class="ai-button" type="button" data-ai-ask>Ask AI Assistant</button> <button class="ai-button" type="button" data-ai-refresh style="background:#9b88c6">Refresh dashboard</button></p>
+<p role="status" aria-live="polite" data-ai-message class="ai-muted"></p></section>
+<section class="ai-grid" aria-label="Business intelligence metrics">
+<div class="ai-metric"><small>Collected sales</small><strong data-ai-sales>—</strong></div><div class="ai-metric"><small>Paid orders</small><strong data-ai-orders>—</strong></div>
+<div class="ai-metric"><small>7-day sales baseline</small><strong data-ai-forecast>—</strong></div><div class="ai-metric"><small>Low-stock ingredients</small><strong data-ai-low>—</strong></div>
+</section>
+<section class="ai-card"><h2>Owner recommendations</h2><div class="ai-result" data-ai-result>Choose an account and refresh the dashboard to load your operational facts.</div></section>
+<section class="ai-card"><h2>Menu contribution insights</h2><div class="ai-scroll"><table class="ai-table"><thead><tr><th>Menu item</th><th>Qty</th><th>Sales</th><th>Estimated ingredient cost</th><th>Estimated contribution</th></tr></thead><tbody data-ai-items><tr><td colspan="5">No data loaded.</td></tr></tbody></table></div></section>
+<section class="ai-card"><h2>Low-stock ingredients</h2><div class="ai-scroll"><table class="ai-table"><thead><tr><th>Ingredient</th><th>Stock</th><th>Threshold</th></tr></thead><tbody data-ai-stock><tr><td colspan="3">No data loaded.</td></tr></tbody></table></div></section>
+<section class="ai-card"><h2>Recent saved AI summaries</h2><div data-ai-history class="ai-result ai-muted">No saved summaries yet.</div></section>
+<section class="ai-card ai-muted"><strong>Data and AI safeguards</strong><p>Only owners and managers can access this dashboard. Sales use fully collected orders. Recipe contribution is an estimate, not net profit. Forecasts use a simple 28-day baseline. Wastage, expense anomalies and retention insights are not invented when reliable source records are unavailable. AI generation requires the Supabase Edge Function OPENAI_API_KEY secret.</p></section>
+</main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="business-assistant.js"></script></body></html>
