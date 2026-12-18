@@ -58,4 +58,55 @@ const current=location.pathname.split("/").pop()||"dashboard.html";
 links.forEach(([label,href])=>{const a=document.createElement("a");a.href=href;a.textContent=label;if(current===href)a.setAttribute("aria-current","page");nav.appendChild(a);});
 const header=document.querySelector("body>header, .dashboard-shell>.dash-header, .hotel-topbar, .master-appbar");
 if(header){header.insertAdjacentElement("afterend",nav);}else{document.body.insertBefore(nav,document.body.firstChild);}
+
+/* Keep the More dropdown inside the visible viewport. Prefer opening upward
+   when there is room; near the top edge, open downward instead. Fixed
+   positioning prevents header/ancestor overflow from clipping the options. */
+(function(){
+ const menus=[...document.querySelectorAll("details.more-nav")];
+ if(!menus.length)return;
+ let active=null;
+ const clearPosition=menu=>{
+  ["position","top","right","bottom","left","width","max-height","overflow-y"].forEach(k=>menu.style.removeProperty(k));
+ };
+ const place=details=>{
+  if(!details.open)return;
+  const trigger=details.querySelector(":scope > summary");
+  const menu=details.querySelector(":scope > .more-menu");
+  if(!trigger||!menu)return;
+  const rect=trigger.getBoundingClientRect();
+  menu.style.setProperty("position","fixed","important");
+  menu.style.setProperty("top","0px","important");
+  menu.style.setProperty("bottom","auto","important");
+  menu.style.setProperty("right","auto","important");
+  menu.style.setProperty("left","0px","important");
+  menu.style.setProperty("max-height",Math.max(120,window.innerHeight-24)+"px","important");
+  menu.style.setProperty("overflow-y","auto","important");
+  const width=menu.getBoundingClientRect().width;
+  const height=Math.min(menu.scrollHeight,window.innerHeight-24);
+  const above=Math.max(0,rect.top-12);
+  const below=Math.max(0,window.innerHeight-rect.bottom-12);
+  const openAbove=above>=Math.min(height,220)&&above>=below;
+  const available=openAbove?above:(below>=above?below:above);
+  const maxHeight=Math.max(120,Math.min(window.innerHeight-24,available||window.innerHeight-24));
+  menu.style.setProperty("max-height",maxHeight+"px","important");
+  const finalHeight=Math.min(menu.scrollHeight,maxHeight);
+  const top=openAbove?Math.max(12,rect.top-finalHeight-8):Math.min(window.innerHeight-finalHeight-12,rect.bottom+8);
+  const left=Math.max(12,Math.min(window.innerWidth-width-12,rect.right-width));
+  menu.style.setProperty("top",top+"px","important");
+  menu.style.setProperty("left",left+"px","important");
+  details.style.setProperty("z-index","2147482000","important");
+ };
+ const reposition=()=>{if(active)place(active);};
+ menus.forEach(details=>{
+  details.addEventListener("toggle",()=>{
+   if(details.open){active=details;requestAnimationFrame(()=>place(details));}
+   else if(active===details){active=null;clearPosition(details.querySelector(":scope > .more-menu"));details.style.removeProperty("z-index");}
+  });
+ });
+ document.addEventListener("keydown",event=>{if(event.key==="Escape"&&active){active.open=false;active.querySelector(":scope > summary")?.focus();}});
+ document.addEventListener("pointerdown",event=>{if(active&&!active.contains(event.target)){active.open=false;}},true);
+ window.addEventListener("resize",reposition,{passive:true});
+ window.addEventListener("scroll",reposition,{passive:true,capture:true});
+})();
 })();
