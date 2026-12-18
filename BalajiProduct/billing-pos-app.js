@@ -268,6 +268,9 @@ function renderTableManagement(){
   const table=tables.find(t=>t.id===card.dataset.tableId);if(!table)return;
   const related=active.filter(o=>o.table_id===table.id);
   el.querySelectorAll("[data-table-id]").forEach(x=>x.setAttribute("aria-pressed",String(x===card)));
+  if(!related.length&&String(table.status||"available").toLowerCase()!=="available"){
+   selection.hidden=false;selection.textContent=table.name+" is "+String(table.status||"unavailable").toLowerCase()+". This table cannot be selected for a new dine-in order right now.";return;
+  }
   if(related.length){
    selection.hidden=false;
    selection.innerHTML='<strong>'+esc(table.name)+' · Active orders</strong><p class="muted">Choose the order you want to review or bill.</p>'+related.map(o=>'<button type="button" class="table-order-choice" style="display:flex;width:100%;justify-content:flex-start;margin-top:8px;text-align:left" data-table-order="'+o.id+'">Order #'+esc(o.order_number)+' · '+esc(o.status)+' · '+activeItems(o).length+' item(s) · '+money(subtotal(o))+'</button>').join("");
