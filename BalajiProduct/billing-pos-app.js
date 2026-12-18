@@ -258,7 +258,35 @@ async function loadMenu(){
 function renderTableManagement(){
  const el=$("[data-billing-table-grid]");if(!el)return;
  const active=orders.filter(o=>["submitted","accepted","preparing","ready","served"].includes(o.status));
- el.innerHTML=tables.map(t=>{const order=active.find(o=>o.table_id===t.id);const status=order?"occupied":String(t.status||"available").toLowerCase();return '<article class="billing-table-card" data-status="'+esc(status)+'"><strong>'+esc(t.name)+'</strong><small>'+esc(t.section||"Main")+' · '+Number(t.capacity||0)+' seats</small><small>Status: '+esc(status)+'</small>'+(order?'<small>Order #'+esc(order.order_number)+'</small>':'')+'</article>';}).join("")||'<p class="muted">No tables configured yet. Add tables in Master POS.</p>';
+ let selection=el.parentElement.querySelector("[data-billing-table-selection]");
+ if(!selection){selection=document.createElement("div");selection.dataset.billingTableSelection="";selection.className="billing-table-selection";selection.style.cssText="margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)";el.after(selection);}
+ el.innerHTML=tables.map(t=>{
+  const related=active.filter(o=>o.table_id===t.id),status=related.length?"occupied":String(t.status||"available").toLowerCase();
+  return '<button type="button" class="billing-table-card" data-table-id="'+t.id+'" data-status="'+esc(status)+'" aria-label="Select '+esc(t.name)+', '+esc(status)+'" aria-pressed="false"><strong>'+esc(t.name)+'</strong><small>'+esc(t.section||"Main")+' · '+Number(t.capacity||0)+' seats</small><small>Status: '+esc(status)+'</small>'+(related.length?'<small>'+related.length+' active order(s)</small>':'<small>Select for dine-in order</small>')+'</button>';
+ }).join("")||'<p class="muted">No tables configured yet. Add tables in Master POS.</p>';
+ el.querySelectorAll("[data-table-id]").forEach(card=>card.addEventListener("click",()=>{
+  const table=tables.find(t=>t.id===card.dataset.tableId);if(!table)return;
+  const related=active.filter(o=>o.table_id===table.id);
+  el.querySelectorAll("[data-table-id]").forEach(x=>x.setAttribute("aria-pressed",String(x===card)));
+  if(related.length){
+   selection.hidden=false;
+   selection.innerHTML='<strong>'+esc(table.name)+' · Active orders</strong><p class="muted">Choose the order you want to review or bill.</p>'+related.map(o=>'<button type="button" class="table-order-choice" data-table-order="'+o.id+'">Order #'+esc(o.order_number)+' · '+esc(o.status)+' · '+activeItems(o).length+' item(s) · '+money(subtotal(o))+'</button>').join("");
+   selection.querySelectorAll("[data-table-order]").forEach(button=>button.addEventListener("click",async()=>{
+    try{await selectOrder(button.dataset.tableOrder);const currentTab=$("[data-billing-tab=cart]");if(currentTab)currentTab.click();msg("Table "+table.name+" · Order selected. Review the items and collect payment when ready.");}
+    catch(error){msg("Could not open this table order: "+error.message,true);}
+   }));
+   selection.scrollIntoView({behavior:"smooth",block:"nearest"});
+   return;
+  }
+  const picker=$("[data-billing-table]");if(picker)picker.value=table.id;
+  orderType="dine_in";
+  root.querySelectorAll("[data-order-type]").forEach(x=>x.classList.toggle("active",x.dataset.orderType==="dine_in"));
+  $("[data-table-picker]").hidden=false;
+  const menuTab=$("[data-billing-tab=menu]");if(menuTab)menuTab.click();
+  setBillingView("menu");
+  msg(table.name+" selected for a new dine-in order. Choose menu items to continue.");
+ }));
+ selection.hidden=true;
 }
 async function reprintBillingOrder(orderId){
  const {data:order,error}=await client.from("restaurant_orders").select("id,order_number,order_type,customer_name,subtotal_paise,discount_paise,tax_paise,total_paise,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,status,options,special_instructions)").eq("restaurant_id",rid).eq("id",orderId).single();
@@ -400,3 +428,10 @@ await refresh();}
 function renderReceipt(r){lastReceipt=r;const shell=$("[data-receipt]"),el=$("[data-receipt-content]");if(!shell||!el)return;el.innerHTML='<h2>Funtastik POS</h2><h3>'+(r.paymentMethods?.length?'Tax Invoice / Receipt':'Customer Bill')+'</h3><p>Order #'+esc(r.order.order_number)+'</p><p>'+esc(String(r.order.order_type||"takeaway").replace("_"," ").toUpperCase())+' · '+esc(r.order.dining_tables?.name||"Takeaway / Delivery")+'</p>'+(r.order.customer_name?'<p>Customer: '+esc(r.order.customer_name)+'</p>':'')+'<hr>'+(r.items||[]).map(x=>'<p>'+Number(x.quantity)+' × '+esc(x.item_name)+' — '+money(Number(x.quantity)*Number(x.unit_price_paise))+'</p>').join("")+'<hr><p>Subtotal: '+money(r.totals.sub)+'</p><p>Discount: −'+money(r.totals.discount)+'</p><p>GST / Tax: '+money(r.totals.tax)+'</p><h2>Total: '+money(r.totals.total)+'</h2>'+(r.paymentMethods?.length?'<h3>Payments</h3>'+r.paymentMethods.map(p=>'<p>'+esc(p.method.toUpperCase())+': '+money(p.amount_paise)+'</p>').join(""):'')+(r.reference?'<small>Checkout ref: '+esc(r.reference)+'</small>':'');shell.hidden=false; shell.querySelectorAll("[data-preview-close]").forEach(button=>button.onclick=()=>{shell.hidden=true;});const print=$("[data-print-receipt]");if(print)print.onclick=()=>printReceipt();}
 document.addEventListener("funtastik:workspace-ready",()=>init().catch(e=>msg(e.message||"Could not load billing workspace.",true)));if(root.dataset.restaurantId)init().catch(e=>msg(e.message||"Could not load billing workspace.",true));
 })();
+/* Billing table cards are actionable controls, not decorative status tiles. */
+.billing-table-card{display:flex;width:100%;min-height:104px;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;text-align:left;cursor:pointer;touch-action:manipulation;color:var(--text);font:inherit;transition:transform .12s ease,box-shadow .12s ease,border-color .12s ease}
+.billing-table-card:hover,.billing-table-card:focus-visible{outline:2px solid var(--accent,#7c8fe8);outline-offset:2px;box-shadow:0 4px 14px #25344a20;transform:translateY(-1px)}
+.billing-table-card[aria-pressed=true]{border-width:2px;border-color:var(--accent,#7c8fe8);background:var(--panel)}
+.billing-table-card[data-status=available]{background:#f0f7f2;color:#203b2c}
+.billing-table-card[data-status=occupied]{background:#fff7e8;color:#4a3518}
+.table-order-choice{display:flex;width:100%;justify-content:flex-start;margin-top:8px;text-align:left;background:var(--panel);color:var(--text);border:1px solid var(--line)}
