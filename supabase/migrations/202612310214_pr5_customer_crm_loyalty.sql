@@ -191,7 +191,7 @@ begin
   execute format('drop policy if exists %I on public.%I',t||'_tenant_read',t);
   execute format('create policy %I on public.%I for select to authenticated using(public.has_restaurant_role(restaurant_id,array[''owner'',''manager'',''cashier'']))',t||'_tenant_read',t);
  end loop;
-end $;
+end $$;
 drop policy if exists billing_customer_access_audit_tenant_read on public.billing_customer_access_audit;
 create policy billing_customer_access_audit_manager_read on public.billing_customer_access_audit for select to authenticated
  using(public.has_restaurant_role(restaurant_id,array['owner','manager']));
@@ -275,7 +275,7 @@ begin
  if not found then raise exception 'Customer not found' using errcode='P0002'; end if;
  insert into public.billing_customer_access_audit(restaurant_id,customer_id,restricted,reason,changed_by)
  values(p_restaurant_id,p_customer_id,p_restricted,left(coalesce(p_reason,''),500),auth.uid());
-end $;
+end $$;
 revoke all on function public.set_billing_customer_access_restriction(uuid,uuid,boolean,text) from public,anon;
 grant execute on function public.set_billing_customer_access_restriction(uuid,uuid,boolean,text) to authenticated;
 
@@ -391,7 +391,7 @@ begin
  if not found then raise exception 'Active loyalty tier not found' using errcode='P0002'; end if;
  if v_spend<v_min then raise exception 'Customer does not meet the tier spending threshold' using errcode='22023'; end if;
  update public.billing_customers set loyalty_tier_id=p_tier_id,updated_at=now() where restaurant_id=p_restaurant_id and id=p_customer_id;
-end $;
+end $$;
 revoke all on function public.assign_billing_customer_tier(uuid,uuid,uuid) from public,anon;
 grant execute on function public.assign_billing_customer_tier(uuid,uuid,uuid) to authenticated;
 
