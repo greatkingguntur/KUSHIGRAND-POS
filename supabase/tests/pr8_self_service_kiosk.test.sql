@@ -1,0 +1,12 @@
+begin;
+select plan(8);
+select has_table('public','kiosk_terminal_registry','kiosk device registry exists');
+select has_table('public','kiosk_operational_events','kiosk operational events exist');
+select has_table('public','kiosk_order_tokens','kiosk order token ledger exists');
+select has_function('public','get_kiosk_terminal_status',array['uuid'],'terminal status RPC exists');
+select has_function('public','set_kiosk_outlet_availability',array['uuid','text','boolean','boolean'],'outlet kiosk controls exist');
+select has_function('public','get_kiosk_sales_report',array['uuid','timestamp with time zone','timestamp with time zone'],'owner scoped kiosk sales report exists');
+select ok(not has_function_privilege('anon','public.get_kiosk_sales_report(uuid,timestamp with time zone,timestamp with time zone)','EXECUTE'),'anonymous users cannot read kiosk sales reports');
+select ok((select prosecdef from pg_proc where oid='public.get_kiosk_sales_report(uuid,timestamp with time zone,timestamp with time zone)'::regprocedure),'kiosk report runs with controlled security definer context');
+select * from finish();
+rollback;
