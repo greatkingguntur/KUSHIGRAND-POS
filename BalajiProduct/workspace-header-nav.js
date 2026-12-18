@@ -57,5 +57,9 @@ const nav=document.createElement("nav");nav.className="funtastik-workspace-nav";
 const current=location.pathname.split("/").pop()||"dashboard.html";
 links.forEach(([label,href])=>{const a=document.createElement("a");a.href=href;a.textContent=label;if(current===href)a.setAttribute("aria-current","page");nav.appendChild(a);});
 const header=document.querySelector("body>header, .dashboard-shell>.dash-header, .hotel-topbar, .master-appbar");
-if(header){header.insertAdjacentElement("afterend",nav);}else{document.body.insertBefore(nav,document.body.firstChild);}
+if(header){
+ /* Pages with their own workspace links already have navigation. Avoid a
+    duplicate second row; the shared bar is only a fallback for bare headers. */
+ if(!header.querySelector("nav"))header.insertAdjacentElement("afterend",nav);
+}else{document.body.insertBefore(nav,document.body.firstChild);}
 })();
