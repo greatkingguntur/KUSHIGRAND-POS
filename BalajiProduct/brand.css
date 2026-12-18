@@ -938,3 +938,36 @@ body:not(.public-home) tr:nth-child(even) td { background:#f8faff !important; }
 .pos-signout:hover,.pos-signout:focus-visible{background:#ffe2e5!important;border-color:#d98b95!important}
 .pos-signout:disabled{opacity:.65;cursor:wait}
 @media(max-width:700px){body.restaurant-app header .pos-signout{font-size:12px;padding:7px 9px;min-height:36px}}
+
+
+/* Global POS More-menu layout fix.
+   The menu participates in header flow when expanded, so it cannot cover
+   the restaurant name, billing tabs, or the order workspace. */
+body.restaurant-app > header.wrap{position:relative;z-index:100!important;overflow:visible!important}
+body.restaurant-app > header.wrap > nav{display:flex!important;flex-wrap:wrap!important;align-items:center!important;overflow:visible!important}
+body.restaurant-app > header.wrap .more-nav{position:static!important;flex:0 0 auto!important;z-index:101!important}
+body.restaurant-app > header.wrap .more-nav[open]{flex:0 0 100%!important;width:100%!important;display:grid!important;grid-template-columns:1fr!important;order:99!important}
+body.restaurant-app > header.wrap .more-nav[open] .more-menu{
+ position:static!important;inset:auto!important;transform:none!important;
+ display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ width:100%!important;max-width:none!important;max-height:none!important;overflow:visible!important;
+ margin:8px 0 4px!important;padding:10px!important;gap:8px!important;
+ background:#fff!important;border:1px solid #dce5f0!important;border-radius:12px!important;
+ box-shadow:0 5px 16px rgba(38,54,76,.09)!important
+}
+body.restaurant-app > header.wrap .more-nav[open] .more-menu a{
+ display:flex!important;align-items:center!important;min-height:44px!important;
+ padding:10px 12px!important;white-space:normal!important;line-height:1.35!important;
+ color:#34256e!important;background:#f2efff!important;
+ border:1px solid #e2dcf7!important;border-radius:9px!important
+}
+body.restaurant-app > header.wrap .more-nav[open] .more-menu a:hover,
+body.restaurant-app > header.wrap .more-nav[open] .more-menu a:focus-visible{
+ background:#e7e0ff!important;border-color:#b9a9ec!important;color:#30205f!important
+}
+@media(max-width:760px){
+ body.restaurant-app > header.wrap .more-nav[open] .more-menu{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:440px){
+ body.restaurant-app > header.wrap .more-nav[open] .more-menu{grid-template-columns:1fr!important}
+}
