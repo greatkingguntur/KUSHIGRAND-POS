@@ -31,6 +31,7 @@ create table if not exists public.billing_loyalty_tiers(
  min_lifetime_spend_paise bigint not null default 0 check(min_lifetime_spend_paise>=0),
  points_multiplier numeric(5,2) not null default 1 check(points_multiplier between 1 and 10),
  benefits jsonb not null default '[]'::jsonb check(jsonb_typeof(benefits)='array'),
+ created_by uuid not null references auth.users(id),
  is_active boolean not null default true,
  created_at timestamptz not null default now(),
  unique(restaurant_id,id),
@@ -41,7 +42,7 @@ alter table public.billing_customers
  drop constraint if exists billing_customers_loyalty_tier_fk;
 alter table public.billing_customers
  add constraint billing_customers_loyalty_tier_fk
- foreign key(restaurant_id,loyalty_tier_id) references public.billing_loyalty_tiers(restaurant_id,id) on delete set null;
+ foreign key(restaurant_id,loyalty_tier_id) references public.billing_loyalty_tiers(restaurant_id,id) on delete set null (loyalty_tier_id);
 
 create table if not exists public.billing_customer_notes(
  id uuid primary key default gen_random_uuid(),
@@ -181,7 +182,7 @@ end $$;
 create policy billing_loyalty_tiers_manager_write on public.billing_loyalty_tiers for all to authenticated
  using(public.has_restaurant_role(restaurant_id,array['owner','manager']))
  with check(public.has_restaurant_role(restaurant_id,array['owner','manager']));
-create policy billing_customer_notes_staff_insert on public.billing_customer_notes for insert to authenticated
+drop policy if exists billing_customer_notes_tenant_read on public.billing_customer_notes;\ncreate policy billing_customer_notes_tenant_read on public.billing_customer_notes for select to authenticated using(public.has_restaurant_role(restaurant_id,array['owner','manager']) or (visibility='staff' and public.has_restaurant_role(restaurant_id,array['cashier'])));\ncreate policy billing_customer_notes_staff_insert on public.billing_customer_notes for insert to authenticated
  with check(public.has_restaurant_role(restaurant_id,array['owner','manager','cashier']) and created_by=auth.uid());
 create policy billing_customer_notes_staff_update on public.billing_customer_notes for update to authenticated
  using(public.has_restaurant_role(restaurant_id,array['owner','manager']))
@@ -192,13 +193,13 @@ create policy billing_coupons_manager_write on public.billing_coupons for all to
 create policy billing_crm_campaigns_manager_write on public.billing_crm_campaigns for all to authenticated
  using(public.has_restaurant_role(restaurant_id,array['owner','manager']))
  with check(public.has_restaurant_role(restaurant_id,array['owner','manager']) and created_by=auth.uid());
-create policy billing_customer_feedback_staff_insert on public.billing_customer_feedback for insert to authenticated
+grant insert on public.billing_crm_campaign_recipients to authenticated;\ncreate policy billing_crm_campaign_recipients_manager_insert on public.billing_crm_campaign_recipients for insert to authenticated\n with check(public.has_restaurant_role(restaurant_id,array['owner','manager']) and exists(select 1 from public.billing_crm_campaigns c where c.restaurant_id=billing_crm_campaign_recipients.restaurant_id and c.id=billing_crm_campaign_recipients.campaign_id));\n\ncreate policy billing_customer_feedback_staff_insert on public.billing_customer_feedback for insert to authenticated
  with check(public.has_restaurant_role(restaurant_id,array['owner','manager','cashier']));
 create policy billing_customer_feedback_manager_update on public.billing_customer_feedback for update to authenticated
  using(public.has_restaurant_role(restaurant_id,array['owner','manager']))
  with check(public.has_restaurant_role(restaurant_id,array['owner','manager']));
 
-create or replace view public.billing_customer_purchase_history_v with(security_invoker=true) as
+drop policy if exists billing_customers_read on public.billing_customers;\ncreate policy billing_customers_read on public.billing_customers for select to authenticated\n using(public.has_restaurant_role(restaurant_id,array['owner','manager']) or (not data_access_restricted and public.has_restaurant_role(restaurant_id,array['cashier'])));\n\ncreate or replace view public.billing_customer_purchase_history_v with(security_invoker=true) as
 select o.restaurant_id,o.customer_id,c.full_name customer_name,o.id order_id,o.created_at,
  o.status,o.order_type,o.subtotal_paise,o.discount_paise,o.tax_paise,o.total_paise,
  coalesce((select sum(p.amount_paise) from public.billing_payment_attempts p where p.restaurant_id=o.restaurant_id and p.order_id=o.id and p.status='captured'),0)::bigint captured_paise
