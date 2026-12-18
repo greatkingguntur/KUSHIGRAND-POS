@@ -18,14 +18,14 @@ alter table public.ingredient_movements
   add column if not exists reference_id uuid,
   add column if not exists location_name text,
   add column if not exists menu_item_id uuid;
-do $
+do $$
 begin
  if not exists(select 1 from pg_constraint where conname='ingredient_movements_menu_item_tenant_fk'
    and conrelid='public.ingredient_movements'::regclass) then
   alter table public.ingredient_movements add constraint ingredient_movements_menu_item_tenant_fk
    foreign key(restaurant_id,menu_item_id) references public.menu_items(restaurant_id,id) on delete restrict;
  end if;
-end $;
+end $$;
 alter table public.stock_movements
   add column if not exists location_name text;
 
