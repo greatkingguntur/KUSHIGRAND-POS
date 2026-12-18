@@ -346,6 +346,23 @@ end $$;
 revoke all on function public.redeem_billing_loyalty_points(uuid,uuid,bigint,text) from public,anon;
 grant execute on function public.redeem_billing_loyalty_points(uuid,uuid,bigint,text) to authenticated;
 
+create or replace function public.assign_billing_customer_tier(
+ p_restaurant_id uuid,p_customer_id uuid,p_tier_id uuid
+) returns void language plpgsql security definer set search_path='' as $
+declare v_spend bigint;v_min bigint;
+begin
+ if auth.uid() is null or not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Owner or manager access required' using errcode='42501'; end if;
+ select lifetime_value_paise into v_spend from public.billing_customers where restaurant_id=p_restaurant_id and id=p_customer_id and is_active for update;
+ if not found then raise exception 'Customer not found' using errcode='P0002'; end if;
+ if p_tier_id is null then update public.billing_customers set loyalty_tier_id=null,updated_at=now() where restaurant_id=p_restaurant_id and id=p_customer_id; return; end if;
+ select min_lifetime_spend_paise into v_min from public.billing_loyalty_tiers where restaurant_id=p_restaurant_id and id=p_tier_id and is_active;
+ if not found then raise exception 'Active loyalty tier not found' using errcode='P0002'; end if;
+ if v_spend<v_min then raise exception 'Customer does not meet the tier spending threshold' using errcode='22023'; end if;
+ update public.billing_customers set loyalty_tier_id=p_tier_id,updated_at=now() where restaurant_id=p_restaurant_id and id=p_customer_id;
+end $;
+revoke all on function public.assign_billing_customer_tier(uuid,uuid,uuid) from public,anon;
+grant execute on function public.assign_billing_customer_tier(uuid,uuid,uuid) to authenticated;
+
 create or replace function public.create_billing_customer_feedback(
  p_restaurant_id uuid,p_customer_id uuid,p_order_id uuid,p_rating smallint,p_feedback text,p_source text default 'pos'
 ) returns uuid language plpgsql security definer set search_path='' as $$
