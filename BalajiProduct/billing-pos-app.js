@@ -276,7 +276,8 @@ function renderTableManagement(){
    selection.scrollIntoView({behavior:"smooth",block:"nearest"});
    return;
   }
-  selectedTableOrders=[];selectedTableName="";selected=null;paymentMethods=[];\n  const picker=$("[data-billing-table]");if(picker)picker.value=table.id;
+  selectedTableOrders=[];selectedTableName="";selected=null;paymentMethods=[];
+  const picker=$("[data-billing-table]");if(picker)picker.value=table.id;
   orderType="dine_in";
   root.querySelectorAll("[data-order-type]").forEach(x=>x.classList.toggle("active",x.dataset.orderType==="dine_in"));
   $("[data-table-picker]").hidden=false;
