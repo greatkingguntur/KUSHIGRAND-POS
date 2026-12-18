@@ -74,3 +74,6 @@ verify_jwt = false
 
 [functions.hotel-guest-credentials]
 verify_jwt = false
+
+[functions.funtastik-business-assistant]
+verify_jwt = false
