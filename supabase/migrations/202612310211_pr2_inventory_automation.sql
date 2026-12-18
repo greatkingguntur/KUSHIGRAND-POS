@@ -158,7 +158,7 @@ begin
 
    -- Recipe ingredients are deducted in deterministic lock order to avoid deadlocks.
    for v_ingredient in
-    select rc.ingredient_id, sum(rc.quantity_per_menu_unit_milli*v_line.quantity_milli/1000)::bigint as required_milli
+    select rc.ingredient_id, round(sum(rc.quantity_per_menu_unit_milli::numeric*v_line.quantity_milli::numeric)/1000)::bigint as required_milli
     from public.recipe_components rc
     where rc.restaurant_id=new.restaurant_id and rc.menu_item_id=v_line.menu_item_id
     group by rc.ingredient_id order by rc.ingredient_id
