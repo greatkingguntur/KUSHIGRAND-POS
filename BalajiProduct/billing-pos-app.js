@@ -319,10 +319,14 @@ async function createBillingOrder(){
    renderReceipt(customerTicket);
    try{await printReceipt();}catch(printError){printerStatus("Order saved and sent to Kitchen POS, but customer ticket printing failed: "+(printError.message||printError));}
   }
-  cart=[];clearBillingCartStorage();renderCart();renderOrders();$("[data-selected-order]").hidden=true;$("[data-existing-orders]").hidden=false;
-  $("[data-billing-cart]").hidden=true;$("[data-menu-browser]").hidden=false;
-  root.querySelectorAll("[data-billing-tab]").forEach(x=>x.classList.toggle("active",x.dataset.billingTab==="menu"));
-  msg("Order placed and sent to kitchen. Payment can be collected after the meal.");
+  cart=[];clearBillingCartStorage();renderCart();renderOrders();
+  // Move straight to the newly created bill so the cashier can collect payment
+  // now, or leave it open and collect later for dine-in service.
+  $("[data-billing-cart]").hidden=true;$("[data-menu-browser]").hidden=true;$("[data-existing-orders]").hidden=false;
+  root.querySelectorAll("[data-billing-tab]").forEach(x=>x.classList.toggle("active",x.dataset.billingTab==="orders"));
+  await selectOrder(placedOrder.id);
+  const selectedPanel=$("[data-selected-order]");if(selectedPanel){selectedPanel.scrollIntoView({behavior:"smooth",block:"start"});}
+  msg("Order placed and sent to kitchen. Review the bill below, record the payment, then click Complete checkout to close it.");
  }catch(error){msg(error.message||"Could not create billing order.",true);}
  finally{button.disabled=false;}
 }
