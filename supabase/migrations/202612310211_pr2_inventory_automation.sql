@@ -38,11 +38,13 @@ create table if not exists public.ingredient_purchase_lots (
   unit_cost_paise bigint not null default 0 check(unit_cost_paise>=0),
   received_at timestamptz not null default now(),
   expires_at date,
+  idempotency_key text not null check(char_length(idempotency_key) between 8 and 160),
   received_by uuid not null default auth.uid() references auth.users(id),
   created_at timestamptz not null default now(),
   foreign key(restaurant_id,ingredient_id) references public.ingredients(restaurant_id,id) on delete restrict,
   foreign key(restaurant_id,supplier_id) references public.suppliers(restaurant_id,id) on delete restrict,
-  unique(restaurant_id,id)
+  unique(restaurant_id,id),
+  unique(restaurant_id,idempotency_key)
 );
 create index if not exists ingredient_lots_expiry_idx
  on public.ingredient_purchase_lots(restaurant_id,expires_at)
@@ -274,9 +276,9 @@ begin
  v_after:=v_stock+p_quantity_milli;
  update public.ingredients set stock_quantity_milli=v_after,updated_at=now() where restaurant_id=p_restaurant_id and id=p_ingredient_id;
  insert into public.ingredient_purchase_lots(restaurant_id,ingredient_id,supplier_id,invoice_number,lot_number,
-  quantity_received_milli,quantity_remaining_milli,unit_cost_paise,expires_at,received_by)
+  quantity_received_milli,quantity_remaining_milli,unit_cost_paise,expires_at,idempotency_key,received_by)
  values(p_restaurant_id,p_ingredient_id,p_supplier_id,trim(p_invoice_number),nullif(trim(coalesce(p_lot_number,'')),''),
-  p_quantity_milli,p_quantity_milli,p_unit_cost_paise,p_expires_at,v_user) returning id into v_lot;
+  p_quantity_milli,p_quantity_milli,p_unit_cost_paise,p_expires_at,p_idempotency_key,v_user) returning id into v_lot;
  insert into public.ingredient_movements(restaurant_id,ingredient_id,movement_type,quantity_delta_milli,
   stock_after_milli,idempotency_key,reason,actor_user_id,reference_id)
  values(p_restaurant_id,p_ingredient_id,'restock',p_quantity_milli,v_after,p_idempotency_key,
