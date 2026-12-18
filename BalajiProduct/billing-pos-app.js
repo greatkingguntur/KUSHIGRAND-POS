@@ -266,12 +266,25 @@ async function reprintBillingOrder(orderId){
  const {data:payments}=await client.from("payment_transactions").select("method,amount_paise").eq("restaurant_id",rid).eq("order_id",orderId).in("status",["paid","partially_refunded"]);
  renderReceipt({order,items:activeItems(order),totals:{sub:order.subtotal_paise||0,discount:order.discount_paise||0,tax:order.tax_paise||0,total:order.total_paise||0},paymentMethods:payments||[],reference:""});
 }
+async function openHistoryCheckout(orderId){
+ const {data:order,error}=await client.from("restaurant_orders").select("id,order_number,status,table_id,order_type,customer_id,customer_name,customer_phone,subtotal_paise,discount_paise,tax_paise,total_paise,tax_mode,tax_rate,created_at,payment_status,paid_paise,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,status,special_instructions,options)").eq("restaurant_id",rid).eq("id",orderId).single();
+ if(error)throw error;
+ if(["completed","cancelled","voided"].includes(order.status)&&order.payment_status==="paid")throw new Error("This bill is already settled.");
+ const index=orders.findIndex(x=>x.id===order.id);if(index>=0)orders[index]=order;else orders.unshift(order);
+ renderOrders();
+ $("[data-billing-history-panel]").hidden=true;$("[data-billing-tables-panel]").hidden=true;
+ $("[data-existing-orders]").hidden=false;$("[data-menu-browser]").hidden=true;$("[data-billing-cart]").hidden=true;
+ await selectOrder(order.id);
+ $("[data-existing-orders]").scrollIntoView({behavior:"smooth",block:"start"});
+ msg("Review the outstanding amount, select the payment method, then click Complete checkout.");
+}
 async function loadOrderHistory(){
  const el=$("[data-billing-history-list]");if(!el)return;el.innerHTML='<p class="muted">Loading order history…</p>';
- const {data,error}=await client.from("restaurant_orders").select("id,order_number,status,table_id,order_type,subtotal_paise,total_paise,created_at,dining_tables(name)").eq("restaurant_id",rid).order("created_at",{ascending:false}).limit(200);
+ const {data,error}=await client.from("restaurant_orders").select("id,order_number,status,table_id,order_type,subtotal_paise,discount_paise,tax_paise,total_paise,paid_paise,payment_status,created_at,dining_tables(name)").eq("restaurant_id",rid).order("created_at",{ascending:false}).limit(200);
  if(error){el.innerHTML='<p class="muted">Could not load order history: '+esc(error.message)+'</p>';return;}
  const rows=data||[];
- el.innerHTML=rows.map(o=>'<article class="billing-history-row"><span><strong>Order #'+esc(o.order_number)+'</strong><small>'+esc(o.dining_tables?.name||o.order_type||"Takeaway")+' · '+esc(o.status)+' · '+new Date(o.created_at).toLocaleString('en-IN')+'</small></span><span><strong>'+money(o.total_paise??o.subtotal_paise)+'</strong><button type="button" class="secondary" data-reprint-order="'+o.id+'">Reprint</button></span></article>').join("")||'<p class="muted">No orders found.</p>';
+ el.innerHTML='<div class="billing-history-row billing-history-heading"><strong>Order</strong><strong>Amount</strong><strong>Collect &amp; Close</strong><strong>Receipt</strong></div>'+rows.map(o=>{const total=Number(o.total_paise??o.subtotal_paise??0),paid=Number(o.paid_paise||0),unsettled=o.payment_status!=="paid"&&paid<total&&!["cancelled","voided"].includes(o.status);return '<article class="billing-history-row"><span><strong>Order #'+esc(o.order_number)+'</strong><small>'+esc(o.dining_tables?.name||o.order_type||"Takeaway")+' · '+esc(o.status)+' · '+new Date(o.created_at).toLocaleString('en-IN')+'</small></span><span><strong>'+money(total)+'</strong><small>'+ (unsettled?'Due: '+money(Math.max(0,total-paid)):'Paid / Closed')+'</small></span><span>'+(unsettled?'<button type="button" data-collect-close="'+o.id+'">Collect &amp; Close</button>':'<span class="muted">—</span>')+'</span><span><button type="button" class="secondary" data-reprint-order="'+o.id+'">Reprint</button></span></article>';}).join("")||'<p class="muted">No orders found.</p>';
+ el.querySelectorAll("[data-collect-close]").forEach(b=>b.onclick=()=>openHistoryCheckout(b.dataset.collectClose).catch(e=>msg("Could not open payment: "+e.message,true)));
  el.querySelectorAll("[data-reprint-order]").forEach(b=>b.onclick=()=>reprintBillingOrder(b.dataset.reprintOrder).catch(e=>msg("Could not reprint bill: "+e.message,true)));
 }
 function setBillingView(view){
