@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 29;
+  static const int schemaVersion = 30;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -63,6 +63,7 @@ class AppDatabase {
     await _upgradeReservationTableAssignmentsSchema(db);
     await _createCloudSyncSchema(db);
     await _upgradeCloudSyncOperationsSchema(db);
+    await _createCrossPlatformSyncSchema(db);
     await _createPaymentRefundSchema(db);
     await _ensureMenuImageColumn(db);
     await _createKioskSchema(db);
@@ -229,11 +230,54 @@ class AppDatabase {
     if (oldVersion < 27) {
       await _ensureMenuImageColumn(db);
     }
+    if (oldVersion < 30) {
+      await _createCrossPlatformSyncSchema(db);
+    }
     await _createKioskSchema(db);
     await _createKioskOrderingSchema(db);
     await _createKioskOperationsSchema(db);
   }
 
+
+  /// Local version/conflict journal shared by restaurant and hotel sync.
+  /// It is additive so existing offline queues and inbox receipts are preserved.
+  Future<void> _createCrossPlatformSyncSchema(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS sync_entity_versions (
+      tenant_type TEXT NOT NULL CHECK (tenant_type IN ('restaurant','hotel')),
+      tenant_id TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      entity_version INTEGER NOT NULL DEFAULT 0 CHECK (entity_version >= 0),
+      last_event_id TEXT,
+      last_device_id TEXT,
+      updated_at_utc_ms INTEGER NOT NULL,
+      PRIMARY KEY (tenant_type, tenant_id, entity_type, entity_id)
+    )''');
+    await db.execute('''CREATE TABLE IF NOT EXISTS sync_entity_conflicts (
+      id TEXT PRIMARY KEY,
+      tenant_type TEXT NOT NULL CHECK (tenant_type IN ('restaurant','hotel')),
+      tenant_id TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      event_id TEXT NOT NULL,
+      conflict_kind TEXT NOT NULL CHECK (conflict_kind IN
+        ('version_mismatch','concurrent_update','financial_duplicate','room_overlap','stale_delete','manual_review')),
+      expected_version INTEGER NOT NULL CHECK (expected_version >= 0),
+      server_version INTEGER NOT NULL CHECK (server_version >= 0),
+      local_payload_json TEXT NOT NULL DEFAULT '{}',
+      server_payload_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved','rejected')),
+      resolution TEXT CHECK (resolution IN ('keep_server','apply_local','manual_merge','discard_local')),
+      last_error TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      resolved_at_utc_ms INTEGER,
+      UNIQUE (tenant_type, tenant_id, event_id)
+    )''');
+    await db.execute('''CREATE INDEX IF NOT EXISTS idx_sync_entity_conflicts_status
+      ON sync_entity_conflicts(tenant_type, tenant_id, status, created_at_utc_ms)''');
+    await db.execute('''CREATE INDEX IF NOT EXISTS idx_sync_entity_versions_updated
+      ON sync_entity_versions(tenant_type, tenant_id, updated_at_utc_ms)''');
+  }
 
   Future<void> _ensureMenuImageColumn(Database db) async {
     final columns = await db.rawQuery('PRAGMA table_info(menu_items)');
