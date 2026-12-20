@@ -13,6 +13,7 @@ fi
 mkdir -p "${BACKUP_DIR:-artifacts}"
 workdir="$(mktemp -d)"
 trap 'rm -rf "$workdir"' EXIT
+export PGPASSWORD="$SUPABASE_DB_PASSWORD"
 dump="$workdir/production.dump"
 archive="${BACKUP_DIR:-artifacts}/production-db-backup.age"
 
@@ -27,7 +28,7 @@ fi
 # PostgreSQL 18 client can dump supported older PostgreSQL servers as well.
 docker run --rm --network host \
   -e PGHOST="$pg_host" -e PGPORT=5432 -e PGUSER="$pg_user" \
-  -e PGPASSWORD="$SUPABASE_DB_PASSWORD" -e PGDATABASE=postgres \
+  -e PGPASSWORD -e PGDATABASE=postgres \
   -e PGSSLMODE=require postgres:18-alpine \
   pg_dump --no-owner --no-acl --format=custom --compress=6 --file=- > "$dump"
 
