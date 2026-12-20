@@ -101,6 +101,17 @@ def run(*args):
     subprocess.run(["supabase", *args], check=True)
 
 
+def database_connection(ref, environment):
+    host = ENV.get("POOLER_HOST", "").strip()
+    if environment == "production":
+        require(host, "Production requires SUPABASE_POOLER_HOST; direct database endpoints may resolve to IPv6, which GitHub-hosted runners cannot reach.")
+    if host:
+        require(re.fullmatch(r"aws-\\d+-[a-z0-9-]+\\.pooler\\.supabase\\.com", host),
+                "Invalid SUPABASE_POOLER_HOST. Use the Supabase Session Pooler host.")
+        return host, "postgres." + ref
+    return f"db.{ref}.supabase.co", "postgres"
+
+
 def deploy(modes, versions):
     ref = ENV["SUPABASE_PROJECT_REF"]
     environment = ENV["TARGET"]
@@ -113,13 +124,10 @@ def deploy(modes, versions):
     if environment == "production" and not monitor:
         verify_backup_archive()
         report("Encrypted production backup and SHA-256 checksum verified")
-    os.environ.update(PGHOST=f"db.{ref}.supabase.co", PGUSER="postgres",
-                      PGPASSWORD=ENV["SUPABASE_DB_PASSWORD"], PGDATABASE="postgres",
-                      PGSSLMODE="require", PGCONNECT_TIMEOUT="12")
-    if ENV.get("POOLER_HOST"):
-        host = ENV["POOLER_HOST"]
-        require(re.fullmatch(r"aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com", host), "Invalid pooler")
-        os.environ.update(PGHOST=host, PGUSER="postgres." + ref, PGPORT="5432")
+    host, user = database_connection(ref, environment)
+    os.environ.update(PGHOST=host, PGUSER=user, PGPASSWORD=ENV["SUPABASE_DB_PASSWORD"],
+                      PGDATABASE="postgres", PGSSLMODE="require",
+                      PGCONNECT_TIMEOUT="12", PGPORT="5432")
     sql = ["psql", "-X", "-v", "ON_ERROR_STOP=1"]
     if monitor:
         subprocess.run(sql + ["-f", "ops/health.sql"], check=True)
