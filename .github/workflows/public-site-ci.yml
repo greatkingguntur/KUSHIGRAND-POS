@@ -34,3 +34,5 @@ jobs:
         run: node BalajiProduct/scripts/validate-public-site.mjs
 
 # Manual main verification refresh: harmless workflow-file-only commit.
+
+# Phase 6 final-main verification refresh; no runtime behavior changed.

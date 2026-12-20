@@ -108,3 +108,5 @@ jobs:
 # CI refresh for kiosk merge verification; no executable workflow behavior changed.
 
 # Kiosk PR3 main-branch verification refresh; existing workflow behavior is unchanged.
+
+# Phase 6 final-main verification refresh; no runtime behavior changed.

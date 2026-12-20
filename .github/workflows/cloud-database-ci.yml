@@ -133,3 +133,5 @@ jobs:
             echo "Supabase CLI was not installed; skipping cleanup."
           fi
 # Main-branch CI refresh: validate the current database migration baseline.
+
+# Phase 6 final-main verification refresh; no runtime behavior changed.

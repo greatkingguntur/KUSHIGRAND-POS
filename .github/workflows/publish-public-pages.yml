@@ -89,3 +89,5 @@ jobs:
 # Kiosk PR3 main-branch verification refresh; existing workflow behavior is unchanged.
 
 # Re-run PR3 auth/public-pages validation against the latest kiosk operations commit.
+
+# Phase 6 final-main verification refresh; no runtime behavior changed.

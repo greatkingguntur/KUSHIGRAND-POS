@@ -51,3 +51,5 @@ jobs:
 
 # Re-run PR3 auth/public-pages validation against the latest kiosk operations commit.
 # Main-branch CI refresh: validate current authentication and free-access flows.
+
+# Phase 6 final-main verification refresh; no runtime behavior changed.
