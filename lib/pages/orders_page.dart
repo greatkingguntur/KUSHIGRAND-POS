@@ -213,7 +213,13 @@ class _OrdersPageState extends State<OrdersPage> {
       // already completed service. Close only after the captured payment has
       // brought the order balance to zero; never close a still-preparing order.
       final refreshedOrders = await repository.getOrders(actor: widget.actor);
-      final latest = refreshedOrders.where((row) => row['id'] == orderId).firstOrNull;
+      Map<String, Object?>? latest;
+      for (final row in refreshedOrders) {
+        if (row['id'] == orderId) {
+          latest = row;
+          break;
+        }
+      }
       final canCloseNow = latest != null &&
           latest['payment_status'] == 'paid' &&
           latest['status'] == 'served' &&
