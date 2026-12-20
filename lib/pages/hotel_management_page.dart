@@ -26,7 +26,7 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
     _HotelWorkspace('Maintenance', 'Maintenance requests and room readiness', Icons.handyman_outlined, 'hotel-maintenance.html'),
     _HotelWorkspace('Laundry and linen', 'Laundry processing and linen replenishment', Icons.local_laundry_service_outlined, 'hotel-laundry.html'),
     _HotelWorkspace('Room service', 'Guest requests and kitchen fulfilment', Icons.room_service_outlined, 'hotel-food-ordering.html'),
-    _HotelWorkspace('Channel manager', 'Rates, inventory, OTA sync and reconciliation', Icons.sync_alt_outlined, 'hotel-channel-manager.html'),
+    _HotelWorkspace('Channel manager', 'Rates, inventory, OTA sync and reconciliation', Icons.sync_alt_outlined, 'hotel-lifecycle-control.html'),
     _HotelWorkspace('Guest portal settings', 'Branding, booking and digital check-in', Icons.public_outlined, 'hotel-guest-portal-settings.html'),
   ];
 
