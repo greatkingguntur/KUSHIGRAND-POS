@@ -226,7 +226,7 @@ jobs:
           if len(matches) != 1:
               raise SystemExit(f"Expected one applicationId, found {len(matches)}")
           lines[matches[0]] = '    applicationId = "com.funtastik.hotel"'
-          gradle_file.write_text("\\n".join(lines) + "\\n")
+          gradle_file.write_text("\n".join(lines) + "\n")
           PY
 
       - name: Build Hotel POS APK
