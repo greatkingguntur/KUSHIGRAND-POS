@@ -68,8 +68,40 @@ class KushiGrandPosApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF176B55)),
-        scaffoldBackgroundColor: const Color(0xFFF7F8F7),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF9B82D6),
+          brightness: Brightness.light,
+        ),
+        scaffoldBackgroundColor: const Color(0xFFFAF8FF),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFF1ECFB),
+          foregroundColor: Color(0xFF34264F),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: const Color(0xFFF1ECFB),
+          indicatorColor: const Color(0xFFDCCFF5),
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (states) => TextStyle(
+              color: states.contains(WidgetState.selected)
+                  ? const Color(0xFF513B7A)
+                  : const Color(0xFF665D73),
+              fontWeight: states.contains(WidgetState.selected)
+                  ? FontWeight.w700
+                  : FontWeight.w500,
+            ),
+          ),
+        ),
+        cardTheme: CardThemeData(
+          color: const Color(0xFFFFFEFF),
+          surfaceTintColor: Colors.transparent,
+          elevation: 1,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: Color(0xFFE8E0F5)),
+          ),
+        ),
       ),
       home: const AuthGate(),
     );
@@ -629,7 +661,7 @@ class _PosShellState extends State<PosShell> {
   void initState() {
     super.initState();
     _pageCache = List<Widget?>.filled(destinations.length, null);
-    _pageCache[0] = DashboardPage(actor: widget.session);
+    _pageCache[0] = DashboardPage(actor: widget.session, onOpenPage: _selectPage);
     TerminalSyncRuntime.instance.start();
     // WorkManager persists the schedule beyond this widget/app process.
     unawaited(TerminalBackgroundSyncScheduler.instance.ensureScheduledIfPaired());
@@ -637,7 +669,7 @@ class _PosShellState extends State<PosShell> {
 
   Widget _pageAt(int index) {
     return _pageCache[index] ??= switch (index) {
-      0 => DashboardPage(actor: widget.session),
+      0 => DashboardPage(actor: widget.session, onOpenPage: _selectPage),
       1 => BillingPage(actor: widget.session, refreshToken: _billingRefreshToken),
       2 => MenuPage(actor: widget.session),
       3 => OrdersPage(actor: widget.session),
@@ -1128,8 +1160,9 @@ Future<void> _showSyncFailures(BuildContext context) async {
 }
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key, required this.actor});
+  const DashboardPage({super.key, required this.actor, this.onOpenPage});
   final AuthSession actor;
+  final ValueChanged<int>? onOpenPage;
   @override
   State<DashboardPage> createState() => _DashboardPageState();
 }
@@ -1184,6 +1217,54 @@ class _DashboardPageState extends State<DashboardPage> {
                   icon: const Icon(Icons.refresh)),
               ]),
               const SizedBox(height: 18),
+              Text(
+                'Quick access',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF3F315B),
+                ),
+              ),
+              const SizedBox(height: 10),
+              LayoutBuilder(builder: (context, constraints) {
+                final columns = constraints.maxWidth >= 760
+                    ? 4
+                    : constraints.maxWidth >= 430
+                        ? 3
+                        : 2;
+                final actions = <_DashboardAction>[
+                  _DashboardAction('Billing', 'Take orders and collect payments', Icons.point_of_sale_rounded, 1),
+                  _DashboardAction('Menu', 'Items, categories and modifiers', Icons.restaurant_menu_rounded, 2),
+                  _DashboardAction('Orders', 'Order history and bill closure', Icons.receipt_long_rounded, 3),
+                  _DashboardAction('Kitchen', 'KOT queue and preparation', Icons.soup_kitchen_rounded, 4),
+                  _DashboardAction('Tables', 'Floor and table operations', Icons.table_restaurant_rounded, 5),
+                  _DashboardAction('Reports', 'Sales and business summaries', Icons.analytics_rounded, 6),
+                  _DashboardAction('Inventory', 'Stock and ingredient control', Icons.inventory_2_rounded, 7),
+                  _DashboardAction('Settings', 'Restaurant and device settings', Icons.settings_rounded, 8),
+                  _DashboardAction('Payroll', 'Staff pay and attendance', Icons.account_balance_wallet_rounded, 10),
+                  _DashboardAction('Kiosk', 'Self-service ordering', Icons.storefront_rounded, 11),
+                ];
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: actions.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                    childAspectRatio: constraints.maxWidth < 430 ? 1.12 : 1.28,
+                  ),
+                  itemBuilder: (context, index) {
+                    final action = actions[index];
+                    return _DashboardActionCard(
+                      action: action,
+                      onTap: widget.onOpenPage == null
+                          ? null
+                          : () => widget.onOpenPage!(action.pageIndex),
+                    );
+                  },
+                );
+              }),
+              const SizedBox(height: 22),
               if (snapshot.hasError)
                 Card(child: Padding(padding: const EdgeInsets.all(16), child: Text('Could not load dashboard: ${snapshot.error}'))),
               if (snapshot.connectionState == ConnectionState.waiting && data == null)
@@ -1248,6 +1329,65 @@ class _DashboardPageState extends State<DashboardPage> {
       },
     );
   }
+}
+
+class _DashboardAction {
+  const _DashboardAction(this.title, this.subtitle, this.icon, this.pageIndex);
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final int pageIndex;
+}
+
+class _DashboardActionCard extends StatelessWidget {
+  const _DashboardActionCard({required this.action, required this.onTap});
+  final _DashboardAction action;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEDE5FA),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(action.icon, color: const Color(0xFF624A91), size: 23),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              action.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF35294B),
+              ),
+            ),
+            Text(
+              action.subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: const Color(0xFF756B82),
+                height: 1.2,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class MetricCard extends StatelessWidget {
