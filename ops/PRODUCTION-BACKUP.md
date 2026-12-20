@@ -7,6 +7,7 @@ The production release workflow creates a full PostgreSQL custom-format dump bef
 In GitHub, open **Settings → Environments → production → Environment variables** and add:
 
 - `PRODUCTION_BACKUP_AGE_RECIPIENT`: the public age recipient (starts with `age1`).
+- `SUPABASE_POOLER_HOST`: the **Session Pooler** hostname from Supabase Dashboard → Project Settings → Database → Connection string → Session pooler. It should look like `aws-0-<region>.pooler.supabase.com`. Do not use the direct database hostname or the transaction pooler.
 
 Generate a key pair on a trusted machine with the age CLI:
 
@@ -27,7 +28,7 @@ For production `release` and `rollback` operations, the workflow:
 5. Uploads the encrypted archive and checksum as a GitHub Actions artifact (7-day retention).
 6. Verifies the checksum before allowing the release script to continue.
 
-The workflow fails closed if the recipient is missing, the dump is empty or unreadable, encryption fails, or the checksum does not match. Monitoring does not require a backup and does not modify the database.
+The workflow fails closed if the recipient is missing, the dump is empty or unreadable, encryption fails, or the checksum does not match. Monitoring does not require a backup and does not modify the database. Production monitoring and backups use the Session Pooler on port 5432 because GitHub-hosted runners may not have IPv6 connectivity to the direct database endpoint. The workflow fails early when `SUPABASE_POOLER_HOST` is missing or malformed.
 
 ## Recovery
 

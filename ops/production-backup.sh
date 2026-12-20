@@ -17,13 +17,16 @@ export PGPASSWORD="$SUPABASE_DB_PASSWORD"
 dump="$workdir/production.dump"
 archive="${BACKUP_DIR:-artifacts}/production-db-backup.age"
 
-if [[ -n "${POOLER_HOST:-}" ]]; then
-  pg_host="$POOLER_HOST"
-  pg_user="postgres.$SUPABASE_PROJECT_REF"
-else
-  pg_host="db.$SUPABASE_PROJECT_REF.supabase.co"
-  pg_user="postgres"
+if [[ -z "${POOLER_HOST:-}" ]]; then
+  echo "SUPABASE_POOLER_HOST is required for production backups. Configure the Supabase Session Pooler host in the production GitHub environment." >&2
+  exit 1
 fi
+if [[ ! "$POOLER_HOST" =~ ^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$ ]]; then
+  echo "SUPABASE_POOLER_HOST must be the Supabase Session Pooler hostname." >&2
+  exit 1
+fi
+pg_host="$POOLER_HOST"
+pg_user="postgres.$SUPABASE_PROJECT_REF"
 
 # PostgreSQL 18 client can dump supported older PostgreSQL servers as well.
 docker run --rm --network host \
