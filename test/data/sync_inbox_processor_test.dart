@@ -437,6 +437,64 @@ void main() {
     }
   });
 
+  test('Web payment precedes completion without granting LAN access', () async {
+    await syncOrder();
+    final db = await database.database;
+    final changes = [
+      {'id': 'order-1', 'status': 'served', 'updated_at_utc_ms': 3000},
+      {
+        'id': 'web-payment', 'order_id': 'order-1', 'method': 'upi',
+        'amount_paise': 1000, 'checkout_total_paise': 1000,
+        'created_at_utc_ms': 4000,
+      },
+      {'id': 'order-1', 'status': 'completed', 'updated_at_utc_ms': 5000},
+    ];
+    for (var i = 0; i < changes.length; i++) {
+      final receipt = await inbox.receiveCloud(
+        sourceDeviceId: 'web-source',
+        sequenceId: i + 1,
+        entityType: i == 1 ? 'payment' : 'order',
+        entityId: changes[i]['id'] as String,
+        operation: 'upsert',
+        payload: changes[i],
+        receivedAtUtcMs: 6000,
+      );
+      // Deliberately reverse lexical receipt order.
+      await db.update('sync_inbox', {'id': 'receipt-${3 - i}'},
+          where: 'id = ?', whereArgs: [receipt.id]);
+    }
+    final result = await processor.processReceived();
+    expect(result.rejected, 0);
+    expect(result.processed, 3);
+    expect((await db.query('orders')).single['status'], 'completed');
+    expect((await db.query('payments')).single['device_id'], 'web-source');
+    final source = (await db.query('devices',
+        where: 'id = ?', whereArgs: ['web-source'])).single;
+    expect(source['is_active'], 0);
+    expect(source['pairing_token_hash'], isNull);
+  });
+
+  test('rejects a Web capture against a different checkout total', () async {
+    await syncOrder();
+    await receive(
+      type: 'payment',
+      id: 'web-payment-1',
+      key: 'payment:web-payment-1',
+      payload: {
+        'id': 'web-payment-1',
+        'order_id': 'order-1',
+        'method': 'upi',
+        'amount_paise': 100,
+        'checkout_total_paise': 101,
+        'created_at_utc_ms': 2000,
+      },
+      receivedAt: 2000,
+    );
+    expect((await processor.processReceived()).rejected, 1);
+    final db = await database.database;
+    expect(await db.query('payments'), isEmpty);
+  });
+
   test('preserves Razorpay provider when a terminal payment syncs to Master', () async {
     await syncOrder();
     await receive(

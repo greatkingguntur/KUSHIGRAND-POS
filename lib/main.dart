@@ -1,3 +1,4 @@
+import 'services/cloud_config.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb, setEquals;
@@ -50,8 +51,8 @@ Future<void> main() async {
   // Select the browser SQLite implementation before any repository opens DB.
   await initializePlatformDatabaseFactory();
   await sb.Supabase.initialize(
-    url: const String.fromEnvironment('SUPABASE_URL', defaultValue: 'https://fviuwzfjaajlcpmucoct.supabase.co'),
-    publishableKey: const String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: 'sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB5'),
+    url: cloudUrl,
+    publishableKey: cloudKey,
     authOptions: const sb.FlutterAuthClientOptions(authFlowType: sb.AuthFlowType.pkce),
   );
   ProductionTelemetry.instance.install();
@@ -245,7 +246,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       _stopAccess();
       setState(() { session = null; loading = true; });
       await WidgetsBinding.instance.endOfFrame;
-      await _completeCloudSignIn(googleOwnerFlow: _requiredStaffRole == null, selectedId: id);
+      await _completeCloudSignIn(selectedId: id);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -276,9 +277,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         }
         if (authSession != null && session == null) {
           final provider = authSession.user.appMetadata['provider']?.toString();
-          if (_googleOAuthPending || provider == 'google') {
+          if (_googleOAuthPending || (!submitting && provider == 'google')) {
             _googleOAuthWatchdog?.cancel();
-            _completeCloudSignIn(googleOwnerFlow: true);
+            _completeCloudSignIn();
           }
         }
       },
@@ -308,14 +309,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // Allow the SDK's deep-link handler a moment to exchange the PKCE code,
       // then inspect the persisted session as a fallback.
       Future<void>.delayed(const Duration(seconds: 2), () {
-        if (!mounted || session != null) return;
+        if (!mounted || session != null || submitting && !_googleOAuthPending) return;
         final current = sb.Supabase.instance.client.auth.currentSession;
         if (current != null) {
-          final provider = current.user.appMetadata['provider']?.toString();
           _googleOAuthWatchdog?.cancel();
-          _completeCloudSignIn(
-            googleOwnerFlow: _googleOAuthPending || provider == 'google',
-          );
+          _completeCloudSignIn();
         }
       });
     }
@@ -327,14 +325,6 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       return;
     }
 
-    const cloudUrl = String.fromEnvironment(
-      'SUPABASE_URL',
-      defaultValue: 'https://fviuwzfjaajlcpmucoct.supabase.co',
-    );
-    const cloudKey = String.fromEnvironment(
-      'SUPABASE_PUBLISHABLE_KEY',
-      defaultValue: 'sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB5',
-    );
     if (cloudUrl.isEmpty || cloudKey.isEmpty) {
       return;
     }
@@ -451,13 +441,20 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _completeCloudSignIn({required bool googleOwnerFlow, String? selectedId}) async {
+  Future<void> _completeCloudSignIn({String? selectedId, bool passwordLogin = false}) async {
     if (!mounted || _completingCloudSignIn || session != null) return;
     _completingCloudSignIn = true;
     setState(() { submitting = true; error = null; });
     try {
       final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(googleOwnerFlow: _requiredStaffRole == null, selectedRestaurantId: selectedId, beforeOpen: _openWorkspace, requiredRole: _requiredStaffRole, onMembershipSelectionRequired: _chooseRestaurantMembership);
-      if (googleOwnerFlow) await _ensureMasterCloudEnrollment(cloud);
+      if (sb.Supabase.instance.client.auth.currentUser?.id != cloud.user.id) {
+        throw const AuthException('Session changed while signing in.');
+      }
+      if (posAppMode == 'main' && !cloud.isOwner &&
+          cloud.user.role != 'manager' && cloud.user.role != 'account') {
+        throw const AuthException('Use the Billing, Waiter or Kitchen POS app assigned to your staff role.');
+      }
+      await _ensureMasterCloudEnrollment(cloud);
       if (sb.Supabase.instance.client.auth.currentUser?.id != cloud.user.id) {
         throw const AuthException('Session changed while signing in.');
       }
@@ -472,6 +469,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         });
       }
     } catch (e) {
+      if (passwordLogin) rethrow;
       if (mounted) { setState(() { error = e.toString(); loading = false; submitting = false; }); }
     } finally {
       _completingCloudSignIn = false;
@@ -489,12 +487,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       if (!mounted || !_googleOAuthPending || session != null) return;
       final current = sb.Supabase.instance.client.auth.currentSession;
       if (current != null) {
-        _completeCloudSignIn(googleOwnerFlow: true);
+        _completeCloudSignIn();
         return;
       }
       setState(() {
         submitting = false;
-        error = 'Google returned to Funtastik, but Supabase did not deliver a session. Please try again; callback diagnostics are needed.';
+        error = 'Google sign-in timed out. Please try again.';
       });
       _googleOAuthPending = false;
     });
@@ -520,8 +518,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     final client = sb.Supabase.instance.client;
     final current = client.auth.currentUser;
     if (current != null) {
-      final provider = current.appMetadata['provider']?.toString();
-      _completeCloudSignIn(googleOwnerFlow: provider == 'google');
+      _completeCloudSignIn();
       return;
     }
     if (mounted) {
@@ -546,22 +543,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         email: email.text,
         password: password.text,
       );
-      final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(
-        googleOwnerFlow: _requiredStaffRole == null, beforeOpen: _openWorkspace,
-        requiredRole: _requiredStaffRole,
-        onMembershipSelectionRequired: _chooseRestaurantMembership,
-      );
-      if (posAppMode == 'main' && !cloud.isOwner &&
-          cloud.user.role != 'manager' && cloud.user.role != 'account') {
-        throw const AuthException('Use the Billing, Waiter or Kitchen POS app assigned to your staff role.');
-      }
-      if (mounted) { setState(() {
-        session = cloud;
-        _watchAccess(cloud);
-        adminLogin = false;
-        loading = false;
-        submitting = false;
-      }); }
+      password.clear();
+      await _completeCloudSignIn(passwordLogin: true);
     } catch (e) {
       await sb.Supabase.instance.client.auth.signOut(scope: sb.SignOutScope.local);
       if (mounted) setState(() { error = e.toString(); loading = false; submitting = false; });

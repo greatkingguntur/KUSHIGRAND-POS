@@ -1,3 +1,4 @@
+import '../services/cloud_config.dart';
 import 'workspace_storage.dart';
 import 'dart:ui';
 
@@ -15,8 +16,6 @@ import 'terminal_connection_settings.dart';
 
 const String terminalBackgroundSyncTask = 'kushigrand.terminal.sync';
 const String terminalBackgroundSyncUniqueName = 'kushigrand-terminal-sync-v1';
-const _cloudSyncUrl = String.fromEnvironment('SUPABASE_URL');
-const _cloudSyncKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 
 /// WorkManager starts this top-level entry point in a separate Flutter isolate.
 @pragma('vm:entry-point')
@@ -49,8 +48,8 @@ void terminalBackgroundCallbackDispatcher() {
         loadCredential: () => CloudTerminalSecureStore().readDeviceCredential(),
         createQueue: () => SyncQueueRepository(AppDatabase.instance),
         createClient: (credential) => CloudPosApiClient(
-          supabaseUrl: Uri.parse(_cloudSyncUrl),
-          publishableKey: _cloudSyncKey,
+          supabaseUrl: Uri.parse(cloudUrl),
+          publishableKey: cloudKey,
           deviceToken: credential.token,
           restaurantId: credential.restaurantId,
           deviceId: credential.deviceId,
@@ -124,7 +123,7 @@ class CloudBackgroundSyncRunner {
     required CloudBackgroundClientFactory createClient,
     required CloudBackgroundReconciler reconcile,
   }) async {
-    if (_cloudSyncUrl.isEmpty || _cloudSyncKey.isEmpty) return true;
+    if (cloudUrl.isEmpty || cloudKey.isEmpty) return true;
     CloudPosApiClient? client;
     final secureStore = CloudTerminalSecureStore();
     try {

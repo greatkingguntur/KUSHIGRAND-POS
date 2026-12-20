@@ -1,3 +1,4 @@
+import '../services/cloud_config.dart';
 import '../services/workspace_storage.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -5,8 +6,6 @@ import 'package:flutter/material.dart';
 import '../services/cloud_pos_pairing_service.dart';
 import '../services/cloud_terminal_secure_store.dart';
 
-const _pairingCloudUrl = String.fromEnvironment('SUPABASE_URL');
-const _pairingCloudKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 
 class CloudTerminalPairingPage extends StatefulWidget {
   const CloudTerminalPairingPage({super.key, required this.appRole});
@@ -31,7 +30,7 @@ class _CloudTerminalPairingPageState extends State<CloudTerminalPairingPage> {
   };
 
   Future<void> _claim() async {
-    if (_pairingCloudUrl.isEmpty || _pairingCloudKey.isEmpty) {
+    if (cloudUrl.isEmpty || cloudKey.isEmpty) {
       setState(() => _error = 'Cloud pairing is not configured in this build.');
       return;
     }
@@ -41,8 +40,8 @@ class _CloudTerminalPairingPageState extends State<CloudTerminalPairingPage> {
     }
     setState(() { _busy = true; _error = null; _message = null; });
     final api = CloudPosPairingService(
-      supabaseUrl: Uri.parse(_pairingCloudUrl),
-      publishableKey: _pairingCloudKey,
+      supabaseUrl: Uri.parse(cloudUrl),
+      publishableKey: cloudKey,
     );
     try {
       final claimed = await api.claimPairingCode(_code.text, expectedAppRole: _role);

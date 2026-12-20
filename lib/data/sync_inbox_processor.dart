@@ -56,7 +56,8 @@ class SyncInboxProcessor {
       final rows = await db.query(
         'sync_inbox',
         where: "status = 'received'",
-        orderBy: 'received_at_utc_ms ASC, id ASC',
+        // Within a millisecond keep feed insertion order, not random receipt IDs.
+        orderBy: 'received_at_utc_ms ASC, rowid ASC',
         limit: limit,
       );
       if (rows.isEmpty) break;
@@ -82,6 +83,15 @@ class SyncInboxProcessor {
               // acknowledge an unknown command as if it changed local state.
               throw const FormatException('Unsupported cloud command. No command handler is registered.');
             } else if (event['operation'] == 'upsert') {
+              if (event['source_kind'] == 'cloud') {
+                // Orders and payments reference devices. Cloud sources are
+                // attribution only and must never grant LAN pairing rights.
+                await txn.rawInsert(
+                  'INSERT OR IGNORE INTO devices (id, device_name, device_role, is_active, created_at_utc_ms) '
+                  "VALUES (?, 'Cloud POS', 'terminal', 0, ?)",
+                  [event['source_device_id'], event['received_at_utc_ms']],
+                );
+              }
               switch (event['entity_type']) {
               case 'menu_category':
                 await _applyMenuCategory(txn, event, decoded);
@@ -912,6 +922,10 @@ class SyncInboxProcessor {
     );
     final paid = paidRows.single['paid'] as int;
     final total = order['total_paise'] as int;
+    if (payload.containsKey('checkout_total_paise') &&
+        payload['checkout_total_paise'] != total) {
+      throw StateError('Checkout total differs from the local order. Reconcile before applying payment.');
+    }
     if (amount > total - paid) {
       throw StateError('Incoming payment exceeds the order outstanding balance.');
     }
