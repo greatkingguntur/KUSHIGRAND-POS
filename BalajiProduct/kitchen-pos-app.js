@@ -56,7 +56,8 @@ function isMissingOptionalTable(error){
  const text=String(error?.message||"")+" "+String(error?.details||"");
  return error?.code==="42P01"||error?.code==="PGRST205"||/could not find the table .* in the schema cache|relation .* does not exist/i.test(text);
 }
-async function load(){
+const load=window.serializePosRefresh?.(readWorkspace) || readWorkspace;
+async function readWorkspace(){
  if(!client||!rid)throw new Error("Kitchen account service is unavailable.");
  // Tickets are the source of truth. Never let optional station-routing
  // configuration prevent the kitchen from receiving or displaying orders.

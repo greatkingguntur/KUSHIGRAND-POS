@@ -397,9 +397,18 @@ async function selectOrder(id){
  $("[name=discount]").value=(Number(selected.discount_paise||0)/100).toFixed(2);if(selected.customer_id){const customer=await client.from("billing_customers").select("id,full_name,phone,email,gstin,business_name,credit_limit_paise,discount_percent,wallet_balance_paise,loyalty_points").eq("restaurant_id",rid).eq("id",selected.customer_id).maybeSingle();billingCustomer=customer.data||null;renderBillingCustomer();}
  $("[name=tax_mode]").value=["none","cgst_sgst","igst"].includes(selected.tax_mode)?selected.tax_mode:"none";$("[name=tax_rate]").value=Number(selected.tax_rate||0);paymentMethods=[{method:"cash",amount_paise:Math.max(0,Number(selected.total_paise||subtotal(selected))-Number(selected.paid_paise||0))}];renderOrders();renderItems();renderPayments();msg("");
 }
-async function refresh(){
+const refresh=window.serializePosRefresh?.(readWorkspace) || readWorkspace;
+async function readWorkspace(){
  const {data,error}=await client.from("restaurant_orders").select("id,order_number,status,table_id,order_type,customer_id,customer_name,customer_phone,subtotal_paise,discount_paise,tax_paise,total_paise,paid_paise,payment_status,tax_mode,tax_rate,created_at,dining_tables(name),restaurant_order_items(id,item_name,quantity,unit_price_paise,status,special_instructions,options)").eq("restaurant_id",rid).in("status",["submitted","accepted","preparing","ready","served","completed"]).order("created_at",{ascending:true}).limit(100);
- if(error)throw error;orders=data||[];renderOrders();renderTableManagement();if(selectedTableOrders.length){return;}if(selected&&!orders.some(x=>x.id===selected.id))resetWorkspace();else if(selected){selected=orders.find(x=>x.id===selected.id);renderItems();}
+ if(error)throw error;orders=data||[];renderOrders();renderTableManagement();if(!selected)return;
+ const previous=selectedTableOrders.length?selectedTableOrders:[selected];
+ const current=orders.filter(o=>selectedTableOrders.length
+   ? o.table_id===selected.table_id&&["submitted","accepted","preparing","ready","served"].includes(o.status)
+   : o.id===selected.id);
+ if(JSON.stringify(previous)!==JSON.stringify(current)){
+  resetWorkspace();
+  msg("Bill changed. Select the updated order or table before checkout.",true);
+ }
 }
 function resetWorkspace(){selected=null;selectedTableOrders=[];selectedTableName="";paymentMethods=[];$("[data-selected-order]").hidden=true;renderOrders();}
 async function init(){if(!client){msg("Account service unavailable.",true);return;}rid=root.dataset.restaurantId||"";if(!rid){msg(root.dataset.membershipSelectionRequired==="true"?"This account has multiple restaurant memberships. Select the restaurant in Master POS before opening Billing POS.":"No active restaurant is linked to this account yet. Billing menu data will appear after an existing restaurant membership is available.",true);return;}
