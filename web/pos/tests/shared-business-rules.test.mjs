@@ -4,8 +4,8 @@ import { canAccessWorkspace, canTransitionOrder, formatPaise, normalizeOrderStat
 
 test("role aliases and workspace access are consistent",()=>{
  assert.equal(normalizeRole(" Waiter "),"server");
- assert.equal(canAccessWorkspace("owner","hotel"),true);
- assert.equal(canAccessWorkspace("manager","delivery"),true);
+ assert.equal(canAccessWorkspace("owner","hotel"),false);
+ assert.equal(canAccessWorkspace("manager","delivery"),false);
  assert.equal(canAccessWorkspace("cashier","hotel"),false);
  assert.equal(canAccessWorkspace("kitchen","billing"),false);
 });

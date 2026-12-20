@@ -8,7 +8,7 @@ This PR introduces a shared browser business-rules module for the modern Web POS
 
 - Currency display accepts integer paise and uses one INR formatter.
 - Role aliases are normalized before workspace checks.
-- Workspace access is represented centrally for owner, manager, cashier, server/waiter and kitchen roles. Hotel and delivery are included only for roles whose current browser permissions support them.
+- Workspace access is represented centrally for owner, manager, cashier, server/waiter and kitchen roles. Hotel and delivery legacy routes remain preserved, but are not granted by the modern Web POS entitlement map until their server-side workspace contracts are verified.
 - Order status vocabulary and allowed lifecycle transitions are explicit and covered by unit tests. This client-side policy is descriptive/validation support; server-side authorization and database lifecycle enforcement remain authoritative.
 
 ## Existing module map
