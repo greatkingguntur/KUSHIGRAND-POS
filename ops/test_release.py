@@ -1,5 +1,7 @@
-import datetime as dt
+import hashlib
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 import release as r
 
@@ -27,11 +29,18 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.target(env, ref)
 
-    def test_backup(self):
-        for hours, status, ok in [(1,"COMPLETED",True),(40,"COMPLETED",False),(1,"FAILED",False)]:
-            when = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)
-            self.assertEqual(r.backup_available({"backups":[
-                {"status":status, "inserted_at":when.isoformat()}]}), ok)
+    def test_encrypted_backup_checksum(self):
+        with tempfile.TemporaryDirectory() as folder:
+            archive = Path(folder) / "backup.age"
+            checksum = Path(folder) / "backup.age.sha256"
+            archive.write_bytes(b"encrypted-backup")
+            checksum.write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + "  backup.age\\n")
+            with patch.dict(r.ENV, {"BACKUP_ARCHIVE":str(archive),
+                                    "BACKUP_SHA256_FILE":str(checksum)}, clear=True):
+                r.verify_backup_archive()
+                archive.write_bytes(b"tampered")
+                with self.assertRaises(ValueError):
+                    r.verify_backup_archive()
 
     def test_workflow_gate(self):
         import gate
