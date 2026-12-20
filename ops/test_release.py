@@ -41,3 +41,36 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(gate.blocked(runs, "other"))
         runs.append(dict(runs[0], id=2, conclusion=None))
         self.assertEqual(gate.blocked(runs, "current"), [runs[0]["path"]])
+
+    def test_flutter_and_browser_config(self):
+        import subprocess
+        import sys
+        import json
+        subprocess.run([sys.executable, "ops/release.py", "client"], check=True)
+        config = json.loads(r.Path("build/pos-client.json").read_text())
+        url, key = r.client()
+        self.assertEqual(config, {"SUPABASE_URL":url, "SUPABASE_ANON_KEY":key,
+                                  "SUPABASE_PUBLISHABLE_KEY":key})
+
+    def test_release_and_rollback(self):
+        from unittest.mock import Mock
+        versions = r.migrations()
+        env = dict(TARGET="staging", CONFIGURED_TARGET="staging",
+                   GITHUB_REF="refs/heads/main", GITHUB_SHA="test",
+                   SUPABASE_PROJECT_REF="a"*20, SUPABASE_ACCESS_TOKEN="example",
+                   SUPABASE_DB_PASSWORD="example", DIRECT_PAYMENTS="false")
+        def response(ref, path):
+            if path == "secrets":
+                return [{"name":"INTEGRATION_CREDENTIALS_ENCRYPTION_KEY"}]
+            return [{"slug":name,"status":"ACTIVE"} for name in r.manifest()]
+        for operation in ("release","rollback"):
+            history = ["t", "\n".join(versions)] * 2
+            invoke = Mock()
+            with patch.dict(r.ENV, dict(env, OPERATION=operation), clear=True), \
+                    patch.object(r,"api",side_effect=response), patch.object(r,"run",invoke), \
+                    patch.object(r,"report"), patch.object(r.subprocess,"run"), \
+                    patch.object(r.subprocess,"check_output",side_effect=history):
+                r.deploy(r.manifest(), versions)
+            calls = [call.args for call in invoke.call_args_list]
+            self.assertEqual(any(c[0]=="db" for c in calls), operation=="release")
+            self.assertEqual({c[2] for c in calls if c[0]=="functions"},set(r.manifest())-{r.PAYMENT})

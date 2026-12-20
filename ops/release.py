@@ -170,7 +170,7 @@ if __name__ == "__main__":
     if command == "client":
         Path("build").mkdir(exist_ok=True)
         Path("build/pos-client.json").write_text(json.dumps(
-            {"SUPABASE_URL": url, "SUPABASE_PUBLISHABLE_KEY": key}))
+            {"SUPABASE_URL": url, "SUPABASE_ANON_KEY": key, "SUPABASE_PUBLISHABLE_KEY": key}))
     elif command == "check":
         print(len(manifest()), "functions,", len(migrations()), "migrations")
     elif command == "deploy":

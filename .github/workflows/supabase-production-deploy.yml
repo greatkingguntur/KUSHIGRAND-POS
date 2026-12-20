@@ -9,10 +9,11 @@ on:
       operation:
         type: choice
         options: [monitor, release, rollback]
+        required: true
       rollback_sha:
         description: Previous verified main commit for function-only rollback
         type: string
-        required: true
+        required: false
       direct_payments:
         description: Deploy restaurant direct payments with existing project secrets
         type: boolean
@@ -57,6 +58,16 @@ jobs:
         run: |
           python3 ops/release.py check
           python3 -B -m unittest discover -s ops
+      - name: Install Deno for guest delivery validation
+        if: inputs.operation == 'release' || inputs.operation == 'rollback'
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.x
+      - name: Check guest credential delivery
+        if: inputs.operation == 'release' || inputs.operation == 'rollback'
+        run: |
+          node --check BalajiProduct/hotel-guest-portal.js
+          deno check supabase/functions/hotel-guest-credentials/index.ts
       - name: Install CLI
         if: inputs.operation == 'release' || inputs.operation == 'rollback'
         uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb
