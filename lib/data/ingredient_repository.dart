@@ -103,6 +103,24 @@ class IngredientRepository {
           'updated_at_utc_ms': now,
         }, where: 'id = ?', whereArgs: [id]);
       }
+      final ingredient = (await txn.query('ingredients',
+        where: 'id = ?', whereArgs: [ingredientId], limit: 1)).single;
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'ingredient', 'entity_id': ingredientId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'id': ingredientId, 'name': ingredient['name'],
+          'unit_code': ingredient['unit_code'],
+          'stock_quantity_milli': ingredient['stock_quantity_milli'],
+          'low_stock_threshold_milli': ingredient['low_stock_threshold_milli'],
+          'is_active': ingredient['is_active'] == 1,
+          'created_at_utc_ms': ingredient['created_at_utc_ms'],
+          'updated_at_utc_ms': ingredient['updated_at_utc_ms'],
+        }),
+        'idempotency_key': 'ingredient:$ingredientId:$now',
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
         'action': id == null ? 'ingredient_created' : 'ingredient_updated',
@@ -236,6 +254,21 @@ class IngredientRepository {
           'quantity_per_menu_unit_milli': component.quantityPerMenuUnitMilli,
         });
       }
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'recipe_component', 'entity_id': menuItemId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'id': menuItemId,
+          'components': components.map((component) => {
+            'ingredient_id': component.ingredientId,
+            'quantity_per_menu_unit_milli': component.quantityPerMenuUnitMilli,
+          }).toList(),
+          'updated_at_utc_ms': now,
+        }),
+        'idempotency_key': 'recipe:$menuItemId:$now',
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
         'action': 'recipe_saved', 'entity_type': 'menu_item', 'entity_id': menuItemId,
@@ -283,6 +316,24 @@ class IngredientRepository {
         'is_active': active ? 1 : 0, 'updated_at_utc_ms': now,
       }, where: 'id = ?', whereArgs: [ingredientId]);
       if (changed == 0) throw StateError('Ingredient not found.');
+      final ingredient = (await txn.query('ingredients',
+        where: 'id = ?', whereArgs: [ingredientId], limit: 1)).single;
+      await txn.insert('sync_queue', {
+        'id': _id(), 'entity_type': 'ingredient', 'entity_id': ingredientId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode({
+          'id': ingredientId, 'name': ingredient['name'],
+          'unit_code': ingredient['unit_code'],
+          'stock_quantity_milli': ingredient['stock_quantity_milli'],
+          'low_stock_threshold_milli': ingredient['low_stock_threshold_milli'],
+          'is_active': ingredient['is_active'] == 1,
+          'created_at_utc_ms': ingredient['created_at_utc_ms'],
+          'updated_at_utc_ms': ingredient['updated_at_utc_ms'],
+        }),
+        'idempotency_key': 'ingredient:$ingredientId:$now',
+        'status': 'pending', 'attempt_count': 0,
+        'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+      });
       await txn.insert('audit_logs', {
         'id': _id(), 'actor_user_id': actor.user.id,
         'action': active ? 'ingredient_activated' : 'ingredient_deactivated',
