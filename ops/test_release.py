@@ -29,6 +29,15 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.target(env, ref)
 
+    def test_production_requires_session_pooler(self):
+        with patch.dict(r.ENV, {"TARGET":"production", "POOLER_HOST":""}, clear=True):
+            with self.assertRaisesRegex(ValueError, "SUPABASE_POOLER_HOST"):
+                r.database_connection("a"*20, "production")
+        with patch.dict(r.ENV, {"TARGET":"production", "POOLER_HOST":"aws-0-ap-south-1.pooler.supabase.com"}, clear=True):
+            host, user = r.database_connection("a"*20, "production")
+            self.assertEqual(host, "aws-0-ap-south-1.pooler.supabase.com")
+            self.assertEqual(user, "postgres." + "a"*20)
+
     def test_encrypted_backup_checksum(self):
         with tempfile.TemporaryDirectory() as folder:
             archive = Path(folder) / "backup.age"
