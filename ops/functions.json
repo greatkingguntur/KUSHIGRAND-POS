@@ -28,5 +28,6 @@
   "sync-batch": "handler",
   "sync-changes": "handler",
   "web-pos-analytics-ai": "gateway",
-  "web-pos-terminal": "gateway"
+  "web-pos-terminal": "gateway",
+  "production-telemetry": "handler"
 }
