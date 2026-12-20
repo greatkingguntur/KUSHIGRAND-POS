@@ -25,7 +25,8 @@ class ProductionTelemetry {
     try {
       final client = Supabase.instance.client;
       if (client.auth.currentSession == null) return;
-      final safeMessage = message.replaceAll(RegExp(r'\\s+'), ' ');\n      final bytes = safeMessage.codeUnits;
+      final safeMessage = message.replaceAll(RegExp(r'\s+'), ' ');
+      final bytes = safeMessage.codeUnits;
       final fingerprint = bytes.fold<int>(2166136261, (h, b) => ((h ^ b) * 16777619) & 0xffffffff).toRadixString(16).padLeft(8, '0');
       await client.functions.invoke('production-telemetry', body: {
         'source': kIsWeb ? 'flutter_web' : 'android',
