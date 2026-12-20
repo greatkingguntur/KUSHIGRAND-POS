@@ -1774,7 +1774,6 @@ class SyncInboxProcessor {
       where: 'id = ?', whereArgs: [id], limit: 1);
     final values = <String, Object?>{
       'name': name.trim(), 'unit_code': unit,
-      'stock_quantity_milli': stock,
       'low_stock_threshold_milli': threshold,
       'is_active': active ? 1 : 0,
       'updated_at_utc_ms': updatedAt,
@@ -1796,7 +1795,8 @@ class SyncInboxProcessor {
         throw StateError('A different local ingredient already uses this name.');
       }
       await txn.insert('ingredients', {
-        'id': id, ...values, 'created_at_utc_ms': createdAt,
+        'id': id, ...values,
+        'stock_quantity_milli': stock, 'created_at_utc_ms': createdAt,
       });
     }
   }
