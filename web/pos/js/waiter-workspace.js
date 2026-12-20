@@ -1,7 +1,7 @@
 import { selectedOptionIds, validateOptionSelection } from "./waiter-option-policy.js";
 import { loadMenu } from "./menu-repository.js";
 import { loadDiningTables } from "./table-repository.js";
-import { subscribeRestaurantChanges } from "./realtime.js";
+import { subscribeRestaurantChanges, serializeRefresh } from "./realtime.js";
 import { validateGuestCount, validateOrderQuantity } from "./waiter-order-policy.js";
 
 const money = value => "₹" + (Number(value || 0) / 100).toFixed(2);
@@ -49,7 +49,7 @@ export async function mountWaiterWorkspace({client,restaurant}) {
       row.append(info,qty);itemsWrap.append(row);itemRows.push({item,qty,groupControls});
     }
   };
-  const load=async()=>{
+  const load=serializeRefresh(async()=>{
     try{
       const [tables,menu,ordersResult]=await Promise.all([
         loadDiningTables(client,restaurant.id),
@@ -65,7 +65,7 @@ export async function mountWaiterWorkspace({client,restaurant}) {
       if(!ordersResult.data?.length)queue.append(node("p","No active orders.","muted"));
       setMessage("Tables, menu and active orders are up to date.","success");
     }catch(error){setMessage(error.message||"Unable to load Waiter POS.","error");}
-  };
+  });
   form.addEventListener("submit",async event=>{
     event.preventDefault();const guestCount=Number(guests.value);const guestIssue=validateGuestCount(guestCount);if(guestIssue){setMessage(guestIssue,"error");return;}
     const selected=itemRows.filter(row=>Number(row.qty.value)>0);
@@ -88,7 +88,7 @@ export async function mountWaiterWorkspace({client,restaurant}) {
     finally{submit.disabled=false;}
   });
   refreshButton.addEventListener("click",load);
-  const unsubscribe=subscribeRestaurantChanges(client,restaurant.id,change=>{if(["dining_tables","menu_items","menu_item_options","restaurant_orders"].includes(change.table))void load();},["dining_tables","menu_items","menu_item_options","restaurant_orders"]);
+  const unsubscribe=subscribeRestaurantChanges(client,restaurant.id,change=>{if(["dining_tables","menu_categories","menu_items","menu_item_options","restaurant_orders"].includes(change.table))void load();},["dining_tables","menu_categories","menu_items","menu_item_options","restaurant_orders"]);
   await load();
   return()=>{unsubscribe();root.remove();};
 }

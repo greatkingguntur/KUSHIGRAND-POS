@@ -1,5 +1,5 @@
 import { beginKitchenItemUpdate } from "./kitchen-action-policy.js";
-import { subscribeRestaurantChanges } from "./realtime.js";
+import { subscribeRestaurantChanges, serializeRefresh } from "./realtime.js";
 const node=(t,v,c)=>{const n=document.createElement(t);if(v!==undefined)n.textContent=v;if(c)n.className=c;return n;};
 export async function mountKitchenWorkspace({client,restaurant}){
  if(!client||!restaurant?.id)throw new Error("Kitchen POS requires a restaurant context.");
@@ -11,7 +11,7 @@ export async function mountKitchenWorkspace({client,restaurant}){
  const setMessage=(v,c="notice")=>{message.className=c;message.textContent=v;};
  const pendingItems=new Set();
  const move=async(item,status)=>{if(!beginKitchenItemUpdate(pendingItems,item.id))return;try{setMessage("Updating "+item.item_name+"…");const {error}=await client.rpc("update_kitchen_item_status",{p_restaurant_id:restaurant.id,p_order_item_id:item.id,p_status:status});if(error)throw error;setMessage("Kitchen item updated.","success");await load();}catch(e){setMessage(e.message||"Unable to update kitchen item.","error");}finally{pendingItems.delete(item.id);}};
- const load=async()=>{
+ const load=serializeRefresh(async()=>{
   try{
    const {data,error}=await client.from("kitchen_tickets").select("id,ticket_number,status,station,received_at,started_at,ready_at,restaurant_orders!inner(id,order_number,status,table_id,notes,source,hospitality_room_id,hospitality_stay_id,web_pos_hall_booking_id,restaurant_order_items(id,item_name,quantity,unit_price_paise,special_instructions,status),kitchen_ticket_items(id,order_item_id,quantity,status,kitchen_note))").eq("restaurant_id",restaurant.id).not("status","in","(ready,served,cancelled)").order("received_at",{ascending:true}).limit(100);
    if(error)throw error;queue.replaceChildren();
@@ -49,7 +49,7 @@ export async function mountKitchenWorkspace({client,restaurant}){
    if(!data?.length)queue.append(node("p","No active kitchen tickets. New waiter orders will appear here.","muted"));
    setMessage("Kitchen queue is up to date.","success");
   }catch(e){setMessage(e.message||"Unable to load kitchen queue.","error");}
- };
+ });
  function button(label,handler){const b=node("button",label,"secondary");b.type="button";b.addEventListener("click",handler);return b;}
  refresh.addEventListener("click",load);
  const unsubscribe=subscribeRestaurantChanges(client,restaurant.id,c=>{if(["kitchen_tickets","restaurant_orders","restaurant_order_items","kitchen_ticket_items"].includes(c.table))void load();},["kitchen_tickets","restaurant_orders","restaurant_order_items","kitchen_ticket_items"]);

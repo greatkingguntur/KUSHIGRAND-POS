@@ -43,6 +43,14 @@ python3 - <<'PY'
 from pathlib import Path
 manifest = Path('android/app/src/main/AndroidManifest.xml')
 source = manifest.read_text()
+# Flutter's debug manifest grants network access separately from release.
+if 'android.permission.INTERNET' not in source:
+    source = source.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+# Supabase Flutter handles PKCE via app_links. Do not route the callback
+# through Flutter's Navigator as well.
+if 'flutter_deeplinking_enabled' not in source:
+    source = source.replace('</activity>', '<meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>\n        </activity>', 1)
+manifest.write_text(source)
 callback = '''        <intent-filter>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.DEFAULT" />
@@ -58,5 +66,13 @@ if 'io.supabase.funtastik' not in source:
     manifest.write_text(source)
 if 'android:scheme="io.supabase.funtastik" android:host="login-callback"' not in source:
     raise SystemExit('Native OAuth callback intent filter is missing or incorrect')
+import xml.etree.ElementTree as ET
+root = ET.fromstring(source)
+android = '{http://schemas.android.com/apk/res/android}'
+if not any(p.get(android+'name') == 'android.permission.INTERNET' for p in root.findall('uses-permission')):
+    raise SystemExit('Android release requires Internet access')
+if not any(m.get(android+'name') == 'flutter_deeplinking_enabled' and m.get(android+'value') == 'false'
+           for m in root.findall('application/activity/meta-data')):
+    raise SystemExit('Flutter must delegate OAuth links to Supabase')
 print('Verified Supabase Google OAuth deep-link callback')
 PY

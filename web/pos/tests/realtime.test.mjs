@@ -5,3 +5,32 @@ function clientStub(){const calls=[];const channel={on(...args){calls.push(args)
 test("subscribes once per allowed table and filters each event to the restaurant",()=>{const stub=clientStub();const stop=subscribeRestaurantChanges(stub.client,"restaurant-1",()=>{},["menu_items","menu_items","dining_tables"]);assert.equal(stub.calls.filter(c=>c[0]==="postgres_changes").length,2);assert.deepEqual(stub.calls[1][1],{event:"*",schema:"public",table:"menu_items",filter:"restaurant_id=eq.restaurant-1"});stop();});
 test("rejects unsafe restaurant identifiers and unsupported table names",()=>{const stub=clientStub();assert.throws(()=>subscribeRestaurantChanges(stub.client,"restaurant-1,or(id.eq.x)",()=>{}),/valid restaurant/);assert.throws(()=>subscribeRestaurantChanges(stub.client,"restaurant-1",()=>{},["users"]),/Unsupported realtime table/);assert.throws(()=>subscribeRestaurantChanges(stub.client,"restaurant-1",()=>{},[]),/At least one/);});
 test("exports the supported realtime table allowlist",()=>assert.ok(REALTIME_POS_TABLES.includes("restaurant_orders")));
+
+import { serializeRefresh } from "../js/realtime.js";
+test("changes during a slow POS read trigger one follow-up without overlap", async () => {
+  let release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const events = [];
+  const refresh = serializeRefresh(async () => {
+    events.push("start");
+    await blocked;
+    events.push("finish");
+  });
+  const first = refresh();
+  await Promise.resolve();
+  assert.equal(refresh(), first);
+  refresh();
+  assert.deepEqual(events, ["start"]);
+  release();
+  await first;
+  assert.deepEqual(events, ["start", "finish", "start", "finish"]);
+});
+test("a failed read does not block subsequent refreshes", async () => {
+  let calls = 0;
+  const refresh = serializeRefresh(async () => {
+    if (++calls === 1) throw new Error("offline");
+  });
+  await assert.rejects(refresh(), /offline/);
+  await refresh();
+  assert.equal(calls, 2);
+});

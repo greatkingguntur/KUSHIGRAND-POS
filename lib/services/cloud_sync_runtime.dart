@@ -1,3 +1,4 @@
+import '../services/cloud_config.dart';
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
@@ -8,8 +9,6 @@ import 'cloud_sync_reconciler.dart';
 import 'cloud_pos_api_client.dart';
 import 'cloud_terminal_secure_store.dart';
 
-const _cloudSyncUrl = String.fromEnvironment('SUPABASE_URL');
-const _cloudSyncKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 
 /// Foreground cloud outbox delivery for every enrolled POS terminal.
 ///
@@ -67,7 +66,7 @@ class CloudSyncRuntime with WidgetsBindingObserver {
 
   Future<void> syncNow() async {
     if (_busy || !_started || !_foreground) return;
-    if (_cloudSyncUrl.isEmpty || _cloudSyncKey.isEmpty) return;
+    if (cloudUrl.isEmpty || cloudKey.isEmpty) return;
     _busy = true;
     _lastAttemptAt = DateTime.now();
     _lastError = null;
@@ -81,8 +80,8 @@ class CloudSyncRuntime with WidgetsBindingObserver {
       final credential = await _secureStore.readDeviceCredential();
       if (credential == null) return;
       client = CloudPosApiClient(
-        supabaseUrl: Uri.parse(_cloudSyncUrl),
-        publishableKey: _cloudSyncKey,
+        supabaseUrl: Uri.parse(cloudUrl),
+        publishableKey: cloudKey,
         deviceToken: credential.token,
         restaurantId: credential.restaurantId,
         deviceId: credential.deviceId,

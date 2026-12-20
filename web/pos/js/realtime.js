@@ -21,3 +21,25 @@ export function subscribeRestaurantChanges(client, restaurantId, onChange, table
   return () => { void client.removeChannel(channel); };
 }
 export { TABLES as REALTIME_POS_TABLES };
+
+// Coalesce bursts while guaranteeing a fresh read after an in-flight query.
+export function serializeRefresh(read) {
+  let running = null;
+  let queued = false;
+  return function refresh() {
+    queued = true;
+    if (!running) {
+      running = Promise.resolve().then(async () => {
+        try {
+          while (queued) {
+            queued = false;
+            await read();
+          }
+        } finally {
+          running = null;
+        }
+      });
+    }
+    return running;
+  };
+}

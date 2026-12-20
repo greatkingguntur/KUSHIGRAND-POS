@@ -1,3 +1,4 @@
+import '../services/cloud_config.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
@@ -9,8 +10,6 @@ import '../services/cloud_pos_pairing_service.dart';
 import '../services/cloud_terminal_secure_store.dart';
 import '../services/cloud_sync_runtime.dart';
 
-const _cloudUrl = String.fromEnvironment('SUPABASE_URL');
-const _cloudKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 
 class CloudTerminalSetupPage extends StatefulWidget {
   const CloudTerminalSetupPage({super.key, required this.actor, required this.appRole});
@@ -37,7 +36,7 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
   String? _message;
   String? _error;
 
-  bool get _configured => _cloudUrl.isNotEmpty && _cloudKey.isNotEmpty;
+  bool get _configured => cloudUrl.isNotEmpty && cloudKey.isNotEmpty;
   bool get _canManage => widget.actor.isOwner || widget.actor.user.role == 'manager';
   String get _role => switch (widget.appRole) {
     'main' => 'master',
@@ -48,9 +47,9 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
   };
 
   CloudOwnerOnboardingService _ownerApi() => CloudOwnerOnboardingService(
-    supabaseUrl: Uri.parse(_cloudUrl), publishableKey: _cloudKey);
+    supabaseUrl: Uri.parse(cloudUrl), publishableKey: cloudKey);
   CloudPosDeviceEnrollmentService _deviceApi() => CloudPosDeviceEnrollmentService(
-    supabaseUrl: Uri.parse(_cloudUrl), publishableKey: _cloudKey);
+    supabaseUrl: Uri.parse(cloudUrl), publishableKey: cloudKey);
 
   @override
   void initState() {
@@ -158,8 +157,8 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
     }
     setState(() { _busy = true; _error = null; _message = null; _pairingCode = null; });
     final api = CloudPosPairingService(
-      supabaseUrl: Uri.parse(_cloudUrl),
-      publishableKey: _cloudKey,
+      supabaseUrl: Uri.parse(cloudUrl),
+      publishableKey: cloudKey,
     );
     try {
       final pairing = await api.createPairingCode(
