@@ -23,14 +23,19 @@ jobs:
       matrix:
         include:
           - app: master
+            mode: main
             application_id: com.kushigrand.pos
           - app: billing
+            mode: billing
             application_id: com.kushigrand.billing
           - app: waiter
+            mode: server
             application_id: com.kushigrand.server
           - app: kitchen
+            mode: kitchen
             application_id: com.kushigrand.kitchen
           - app: hotel
+            mode: hotel
             application_id: com.funtastik.hotel
     steps:
       - name: Check out source
@@ -78,9 +83,9 @@ jobs:
       - name: Configure application ID and release signing
         run: python3 ops/android_release.py configure-gradle --app "${{ matrix.app }}"
       - name: Build signed release APK
-        run: flutter build apk --release --dart-define=POS_APP="${{ matrix.app }}" --dart-define-from-file=build/pos-client.json
+        run: flutter build apk --release --dart-define=POS_APP="${{ matrix.mode }}" --dart-define-from-file=build/pos-client.json
       - name: Build signed release Android App Bundle
-        run: flutter build appbundle --release --dart-define=POS_APP="${{ matrix.app }}" --dart-define-from-file=build/pos-client.json
+        run: flutter build appbundle --release --dart-define=POS_APP="${{ matrix.mode }}" --dart-define-from-file=build/pos-client.json
       - name: Verify package identity, signatures and checksums
         shell: bash
         run: |

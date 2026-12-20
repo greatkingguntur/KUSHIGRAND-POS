@@ -13,6 +13,9 @@ class ProductionReadinessTests(unittest.TestCase):
         for app, app_id in readiness.ANDROID_IDS.items():
             self.assertIn(f"app: {app}", source)
             self.assertIn(app_id, source)
+            mode = {"master": "main", "waiter": "server"}.get(app, app)
+            self.assertRegex(source, rf"- app: {app}\s+mode: {mode}\s+application_id: {app_id}")
+        self.assertEqual(source.count('POS_APP="${{ matrix.mode }}"'), 2)
         self.assertIn("verify --verbose --print-certs", source)
         self.assertIn("jarsigner -verify", source)
 
