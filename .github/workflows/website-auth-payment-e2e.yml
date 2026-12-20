@@ -7,6 +7,8 @@ on:
   push:
     branches: [main, 'feat/**']
     paths:
+      - 'ops/**'
+      - '.github/workflows/supabase-production-deploy.yml'
       - "BalajiProduct/**"
       - "supabase/**"
       - "supabase/migrations/202612310151_remove_ambiguous_hotel_food_order_rpc.sql"
