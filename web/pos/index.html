@@ -73,6 +73,7 @@
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 import { isVerifiedSession, workspaceRolesForRole, isValidSupabaseConfig } from './js/auth-policy.js';
+import { attachProductionMonitoring } from './js/production-monitoring.js';
 const CONFIG_KEY='funtastik.webpos.supabase.v1';
 const $=id=>document.getElementById(id);
 let supabase=null,session=null,selectedRestaurant=null,availableRoles=[],enrolledDevice=null,disposeWorkspace=null;
@@ -82,6 +83,7 @@ function message(id,text,type='notice'){const el=$(id);el.className=type;el.text
 function show(id,on=true){$(id).classList.toggle('hidden',!on);}
 function configure(url,key){
  supabase=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ attachProductionMonitoring({supabase,appVersion:'web-2026.12.20',platform:'website'});
  supabase.auth.onAuthStateChange((event,nextSession)=>{if(event==='SIGNED_OUT')clearWorkspaceSession();else if(nextSession)session=nextSession;});
 }
 function showSignedIn(){show('setup',false);show('login',false);show('restaurants',true);show('signOut',true);show('switchOutlet',true);}
