@@ -58,7 +58,7 @@ if [[ ! -s "$dump" ]]; then
   exit 1
 fi
 echo "Validating PostgreSQL dump archive."
-docker run --rm -i postgres:18-alpine pg_restore --list - < "$dump" > "$workdir/archive-list.txt"
+docker run --rm --mount "type=bind,source=$workdir,target=/backup,readonly" postgres:18-alpine pg_restore --list /backup/production.dump > "$workdir/archive-list.txt"
 if ! grep -q "Dumped from database version" "$workdir/archive-list.txt"; then
   echo "PostgreSQL dump archive validation failed; refusing to encrypt or deploy." >&2
   exit 1
