@@ -78,14 +78,16 @@ def api(ref, path):
         return json.load(response)
 
 
-def backup_available(payload):
-    now = dt.datetime.now(dt.timezone.utc)
-    for item in payload.get("backups") or []:
-        if item["status"] == "COMPLETED":
-            age = now - dt.datetime.fromisoformat(item["inserted_at"])
-            if dt.timedelta() <= age <= dt.timedelta(hours=36):
-                return True
-    return False
+def verify_backup_archive():
+    archive = Path(ENV.get("BACKUP_ARCHIVE", ""))
+    checksum_file = Path(ENV.get("BACKUP_SHA256_FILE", ""))
+    require(archive.is_file() and archive.stat().st_size > 0,
+            "Encrypted production backup is missing or empty")
+    require(checksum_file.is_file(), "Production backup checksum is missing")
+    expected = checksum_file.read_text().split()[0]
+    actual = hashlib.sha256(archive.read_bytes()).hexdigest()
+    require(re.fullmatch(r"[0-9a-f]{64}", expected) and actual == expected,
+            "Production backup checksum verification failed")
 
 
 def report(message):
@@ -108,9 +110,9 @@ def deploy(modes, versions):
     require(ENV["GITHUB_REF"] == "refs/heads/main", "Release only from main")
     report(f"{environment} / {ENV['GITHUB_SHA']} / {len(versions)} migrations")
     monitor = ENV["OPERATION"] == "monitor"
-    if environment == "production":
-        require(backup_available(api(ref, "database/backups")), "No recent completed backup")
-        report("Recent completed backup verified")
+    if environment == "production" and not monitor:
+        verify_backup_archive()
+        report("Encrypted production backup and SHA-256 checksum verified")
     os.environ.update(PGHOST=f"db.{ref}.supabase.co", PGUSER="postgres",
                       PGPASSWORD=ENV["SUPABASE_DB_PASSWORD"], PGDATABASE="postgres",
                       PGSSLMODE="require", PGCONNECT_TIMEOUT="12")

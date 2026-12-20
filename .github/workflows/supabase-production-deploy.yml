@@ -73,8 +73,37 @@ jobs:
         uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb
         with:
           version: 3.6.0
+      - name: Install encrypted backup tooling
+        if: inputs.target == 'production' && (inputs.operation == 'release' || inputs.operation == 'rollback')
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes age
+
+      - name: Create encrypted production database backup
+        if: inputs.target == 'production' && (inputs.operation == 'release' || inputs.operation == 'rollback')
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          PRODUCTION_BACKUP_AGE_RECIPIENT: ${{ vars.PRODUCTION_BACKUP_AGE_RECIPIENT }}
+          BACKUP_DIR: artifacts
+        run: bash ops/production-backup.sh
+
+      - name: Upload encrypted production backup
+        if: inputs.target == 'production' && (inputs.operation == 'release' || inputs.operation == 'rollback')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: production-db-backup-${{ github.run_id }}
+          path: |
+            artifacts/production-db-backup.age
+            artifacts/production-db-backup.age.sha256
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Check database and execute selected operation
         env:
+          BACKUP_ARCHIVE: artifacts/production-db-backup.age
+          BACKUP_SHA256_FILE: artifacts/production-db-backup.age.sha256
           TARGET: ${{ inputs.target || 'production' }}
           OPERATION: ${{ inputs.operation || 'monitor' }}
           DIRECT_PAYMENTS: ${{ inputs.direct_payments }}
