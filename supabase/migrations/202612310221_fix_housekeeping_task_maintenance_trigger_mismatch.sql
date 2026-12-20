@@ -76,6 +76,16 @@ on public.hotel_housekeeping_tasks
 for each row
 execute function public.hotel_sync_room_from_housekeeping();
 
+-- The cleanup above also removes the housekeeping audit trigger because its
+-- shared audit function contains maintenance-only field references. Restore it.
+drop trigger if exists hotel_housekeeping_event_audit
+  on public.hotel_housekeeping_tasks;
+create trigger hotel_housekeeping_event_audit
+after insert or update of status
+on public.hotel_housekeeping_tasks
+for each row
+execute function public.hotel_audit_room_task_change();
+
 revoke all on function public.hotel_sync_room_from_housekeeping()
   from public, anon;
 

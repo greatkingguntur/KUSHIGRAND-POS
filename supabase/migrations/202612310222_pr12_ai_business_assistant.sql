@@ -57,7 +57,6 @@ begin
  into v_low_stock
  from public.web_pos_low_stock_v i where i.restaurant_id=p_restaurant_id;
 
- -- Simple 7-day baseline forecast from the most recent 28 calendar days.
  with days as (
   select coalesce(d.sales_date,g.day::date) sales_date,coalesce(d.collected_paise,0)::numeric sales
   from generate_series(current_date-27,current_date,interval '1 day') g(day)

@@ -208,9 +208,30 @@ class _OrdersPageState extends State<OrdersPage> {
         referenceNumber: (selected['reference'] as String).toString().isEmpty
           ? null : selected['reference'] as String,
       );
+
+      // Collect & Close is a single cashier workflow for orders that have
+      // already completed service. Close only after the captured payment has
+      // brought the order balance to zero; never close a still-preparing order.
+      final refreshedOrders = await repository.getOrders(actor: widget.actor);
+      Map<String, Object?>? latest;
+      for (final row in refreshedOrders) {
+        if (row['id'] == orderId) {
+          latest = row;
+          break;
+        }
+      }
+      final canCloseNow = latest != null &&
+          latest['payment_status'] == 'paid' &&
+          latest['status'] == 'served' &&
+          widget.actor.can(PosPermission.completeOrders);
+      if (canCloseNow) {
+        await repository.completeOrder(actor: widget.actor, orderId: orderId);
+      }
       await refresh();
-      if (mounted) messenger.showSnackBar(const SnackBar(
-        content: Text('Order payment recorded successfully.'),
+      if (mounted) messenger.showSnackBar(SnackBar(
+        content: Text(canCloseNow
+          ? 'Payment collected and order closed successfully.'
+          : 'Order payment recorded successfully.'),
       ));
     } catch (e) {
       if (mounted) messenger.showSnackBar(SnackBar(
@@ -907,7 +928,11 @@ class _OrdersPageState extends State<OrdersPage> {
                             FilledButton.tonalIcon(
                               onPressed: busy ? null : () => _collectOrderPayment(order),
                               icon: const Icon(Icons.payments_outlined),
-                              label: const Text('Collect balance'),
+                              label: Text(
+                                status == 'served' && widget.actor.can(PosPermission.completeOrders)
+                                  ? 'Collect & Close'
+                                  : 'Collect balance',
+                              ),
                             ),
                           if (canCancel(order))
                             TextButton.icon(
