@@ -29,6 +29,19 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
+        with:
+          fetch-depth: 0
+
+      - name: Check deployment manifest and migration compatibility
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 ops/release.py check
+          python3 -B -m unittest discover -s ops
+          if [[ -n "$BASE_SHA" ]]; then
+            git diff --exit-code --diff-filter=DMRT "$BASE_SHA" HEAD -- supabase/migrations
+          fi
+
       - name: Set up Deno
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
@@ -88,6 +101,9 @@ jobs:
 
       - name: Apply migrations and run database tests
         run: supabase test db
+
+      - name: Inspect indexes and rehearse isolated restore
+        run: bash ops/restore-test.sh
 
       - name: Stop local Supabase stack
         if: always()
