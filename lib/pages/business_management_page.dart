@@ -102,7 +102,7 @@ class BusinessManagementPage extends StatelessWidget {
         const SizedBox(height: 8),
         const Card(
           color: Color(0xFFF5F0FC),
-          child: const Padding(
+          child: Padding(
             padding: EdgeInsets.all(16),
             child: Text(
               'Additional Android workflows still being added: cash register '
