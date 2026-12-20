@@ -24,15 +24,15 @@ else
   pg_user="postgres"
 fi
 
-# PostgreSQL 17 client can dump supported older PostgreSQL servers as well.
+# PostgreSQL 18 client can dump supported older PostgreSQL servers as well.
 docker run --rm --network host \
   -e PGHOST="$pg_host" -e PGPORT=5432 -e PGUSER="$pg_user" \
   -e PGPASSWORD="$SUPABASE_DB_PASSWORD" -e PGDATABASE=postgres \
-  -e PGSSLMODE=require postgres:17-alpine \
+  -e PGSSLMODE=require postgres:18-alpine \
   pg_dump --no-owner --no-acl --format=custom --compress=6 --file=- > "$dump"
 
 test -s "$dump"
-docker run --rm -i postgres:17-alpine pg_restore --list - < "$dump" > "$workdir/archive-list.txt"
+docker run --rm -i postgres:18-alpine pg_restore --list - < "$dump" > "$workdir/archive-list.txt"
 grep -q "Dumped from database version" "$workdir/archive-list.txt"
 
 age -r "$PRODUCTION_BACKUP_AGE_RECIPIENT" --output "$archive" "$dump"
