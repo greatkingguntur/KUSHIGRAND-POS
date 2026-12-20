@@ -21,7 +21,6 @@ class CloudOwnerAuthService {
       authScreenLaunchMode: kIsWeb
           ? sb.LaunchMode.platformDefault
           : sb.LaunchMode.externalApplication,
-      queryParams: const {'prompt': 'select_account'},
     );
     if (!launched) {
       throw const AuthException('Could not open Google sign-in. Please try again.');
@@ -80,6 +79,7 @@ class CloudOwnerAuthService {
     String? requiredRole,
     bool googleOwnerFlow = false,
     String? selectedRestaurantId,
+    String? preferredRestaurantId,
     Future<void> Function(String id)? beforeOpen,
     Future<String?> Function(List<CloudRestaurantMembership>)? onMembershipSelectionRequired,
   }) async {
@@ -106,6 +106,10 @@ class CloudOwnerAuthService {
     }
 
     String? chosenId = selectedRestaurantId;
+    if (chosenId == null && preferredRestaurantId != null &&
+        eligible.any((membership) => membership.restaurantId == preferredRestaurantId)) {
+      chosenId = preferredRestaurantId;
+    }
     if (chosenId == null && eligible.length > 1) {
       final choose = onMembershipSelectionRequired;
       if (choose == null) {
