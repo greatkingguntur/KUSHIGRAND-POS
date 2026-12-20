@@ -12,7 +12,8 @@
   $("logout").onclick=async()=>{await client.auth.signOut();location.replace("login.html");};
   const {data:members,error:memberError}=await client.from("restaurant_memberships").select("restaurant_id,role,status").eq("user_id",session.user.id).eq("status","active");if(memberError)throw memberError;
   const allowed=(members||[]).filter(m=>["owner","manager"].includes(m.role));if(!allowed.length)throw new Error("Active hotel owner or manager membership is required.");
-  const outlet=await FuntastikAccess.enter(client,session.user,allowed);
+  const outlet=window.bindHotelSession && allowed.length===1 && session.user.email_confirmed_at
+    ? allowed[0] : await FuntastikAccess.enter(client,session.user,allowed);
   const {data:properties,error:propertyError}=await client.from("hotel_properties").select("id,restaurant_id,display_name,created_at").eq("restaurant_id",outlet.restaurant_id).order("created_at");if(propertyError)throw propertyError;if(!properties?.length)throw new Error("No hotel property is configured.");
   hotel=properties[0];role=allowed.find(m=>m.restaurant_id===hotel.restaurant_id)?.role;$("propertyName").textContent=hotel.display_name||"Hotel operations";
   await refresh();
