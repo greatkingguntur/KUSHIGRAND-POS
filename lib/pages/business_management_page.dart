@@ -100,8 +100,8 @@ class BusinessManagementPage extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 8),
-        Card(
-          color: const Color(0xFFF5F0FC),
+        const Card(
+          color: Color(0xFFF5F0FC),
           child: const Padding(
             padding: EdgeInsets.all(16),
             child: Text(
