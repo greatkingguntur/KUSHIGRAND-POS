@@ -39,6 +39,7 @@ async function start(){
   if(!signOut||signOut.disabled)return;
   event.preventDefault();
   signOut.disabled=true;
+  FuntastikAccess.clearDrafts();
   signOut.textContent="Signing out…";
   try{
    // Local scope avoids a network-dependent global revocation blocking this browser's logout.
@@ -60,12 +61,13 @@ async function start(){
  },true);
  const {data,error}=await client.auth.getSession();
  if(error||!data.session){window.location.replace("login.html?next="+encodeURIComponent(workspace+"-pos.html"));return;}
+ if(!data.session.user.email_confirmed_at){deny("Verify your email before continuing.");return;}
  root.dataset.restaurantId="";
  root.dataset.membershipRole="account";
  root.dataset.restaurantName="";
  const {data:memberships,error:membershipError}=await client.from("restaurant_memberships")
-  .select("restaurant_id,role,restaurants(name)")
-  .eq("user_id",data.session.user.id).eq("status","active");
+  .select("restaurant_id,role,restaurants!inner(name,status)")
+  .eq("user_id",data.session.user.id).eq("status","active").eq("restaurants.status","active");
  if(membershipError){deny("We could not verify your restaurant permissions. Please sign in again.");return;}
  if(!memberships?.length){
   root.dataset.membershipRole="account";
@@ -76,12 +78,10 @@ async function start(){
   const plan=root.querySelector("[data-workspace-plan]");if(plan)plan.textContent="Free access";
   showWorkspace();return;
  }
- if(memberships.length>1){
-  const owners=memberships.filter(m=>["owner","manager"].includes(String(m.role||"").toLowerCase()));
-  if(owners.length!==1){deny("This account has multiple restaurant memberships. Ask your owner to select the correct workspace.");return;}
- }
- const membership=memberships[0];
- const role=String(membership.role||"").toLowerCase();
+ const membership=await FuntastikAccess.enter(client,data.session.user,memberships);
+ if(!membership){deny("No active restaurant.");return;}
+ root.dataset.staffId=data.session.user.id;
+ const role=FuntastikAccess.normalize(membership.role);
  const permitted=allowed[role]||[];
  if(!permitted.includes(workspace)){
   const target=destination[role]||"login.html";

@@ -50,7 +50,7 @@ jobs:
           deno-version: v2.x
 
       - name: Test bounded sync-batch request parsing
-        run: deno test supabase/functions/sync-batch/request_body_test.ts
+        run: deno test supabase/functions/sync-batch/request_body_test.ts supabase/functions/delete-staff-auth-user/policy_test.ts
 
       - name: Set up Supabase CLI
         uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1

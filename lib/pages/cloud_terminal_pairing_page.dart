@@ -1,3 +1,4 @@
+import '../services/workspace_storage.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -47,6 +48,12 @@ class _CloudTerminalPairingPageState extends State<CloudTerminalPairingPage> {
       final claimed = await api.claimPairingCode(_code.text, expectedAppRole: _role);
       if (claimed.appRole != _role) {
         throw const FormatException('The pairing code was created for a different terminal role.');
+      }
+      try {
+        await WorkspaceStorage.checkPairing(claimed.restaurantId);
+      } catch (_) {
+        await api.abandonClaimedDevice(deviceId: claimed.deviceId, token: claimed.token);
+        rethrow;
       }
       try {
         await _store.saveDeviceCredential(

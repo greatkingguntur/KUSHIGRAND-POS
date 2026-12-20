@@ -12,6 +12,10 @@ Deno.serve(async(req:Request)=>{
   const user=createClient(url,anon,{global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}});
   const {data:userData,error:userError}=await user.auth.getUser();
   if(userError||!userData.user?.email_confirmed_at) return json(401,{error:"verified_owner_session_required"});
+  const sessions=await user.rpc("my_pos_sessions");
+  if(sessions.error) return json(503,{error:"session_verification_unavailable"});
+  if(!sessions.data?.some((s:{current_device:boolean})=>s.current_device))
+    return json(401,{error:"session_expired"});
   const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:members,error:memberError}=await admin.from("restaurant_memberships")
     .select("restaurant_id,role,permissions").eq("user_id",userData.user.id).eq("status","active");
@@ -26,7 +30,7 @@ Deno.serve(async(req:Request)=>{
   // Core identity/status fields are sufficient to render the workspace; timezone
   // and currency safely default in the browser when absent.
   const [restaurantResult,deviceResult]=await Promise.all([
-    admin.from("restaurants").select("id,name,status,timezone,currency_code,created_at").in("id",ids),
+    admin.from("restaurants").select("id,name,status,timezone,currency_code,created_at").eq("status","active").in("id",ids),
     admin.from("pos_devices").select("id,restaurant_id,display_name,app_role,platform,status,last_seen_at,created_at").in("restaurant_id",ids).order("created_at",{ascending:false})
   ]);
   if(restaurantResult.error){

@@ -19,12 +19,24 @@ class AppDatabase {
 
   final String? _databasePath;
   Future<Database>? _databaseFuture;
+  String _file = databaseFileName;
+  String get backupFolder => _file == databaseFileName ? 'backups' : 'backups_$_file';
+
+  Future<void> useWorkspace(String? restaurantId) async {
+    if (restaurantId != null && !RegExp(r'^[a-fA-F0-9-]{36}$').hasMatch(restaurantId)) {
+      throw ArgumentError('Invalid restaurant identifier');
+    }
+    final file = restaurantId == null ? databaseFileName : 'pos_$restaurantId.db';
+    if (_file == file) return;
+    await close();
+    _file = file;
+  }
 
   Future<Database> get database => _databaseFuture ??= _open();
 
   Future<Database> _open() async {
     final path = _databasePath ??
-        p.join(await getDatabasesPath(), databaseFileName);
+        p.join(await getDatabasesPath(), _file);
 
     return openDatabase(
       path,

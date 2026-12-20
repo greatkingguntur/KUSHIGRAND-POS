@@ -39,6 +39,7 @@
           '<div><strong>' + escapeHtml(row.email || row.user_id) + '</strong><div class="hint">' +
           escapeHtml(row.role) + ' · ' + label + '</div></div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+          (active ? '<button type="button" data-action="role" data-user="'+escapeHtml(row.user_id)+'">Change role</button>' : '') +
           (active
             ? '<button type="button" data-action="deactivate" data-user="' + escapeHtml(row.user_id) + '">Deactivate</button>'
             : '<button type="button" data-action="reactivate" data-user="' + escapeHtml(row.user_id) + '">Reactivate</button>') +
@@ -59,6 +60,14 @@
     const userId = button.dataset.user;
     const row = button.closest(".staff-member-row");
     const email = row?.querySelector("strong")?.textContent || "this staff member";
+    if(action==="role"){
+      const role=window.prompt("Assign manager, cashier, server or kitchen. Custom grants will reset and device credentials will be revoked.");
+      if(!role)return;
+      if(!["manager","cashier","server","kitchen"].includes(role))return say("Invalid role","error");
+      const {error}=await client.rpc("set_pos_staff_role",{p_restaurant_id:select.value,p_user_id:userId,p_role:role});
+      if(error)return say(error.message,"error");
+      await loadStaff();return;
+    }
     const remove = action === "delete";
     const permanentDelete = action === "permanent-delete";
     const prompt = permanentDelete

@@ -44,7 +44,7 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
     });
     try {
       final databaseDirectory = await getDatabasesPath();
-      final directory = Directory(p.join(databaseDirectory, 'backups'));
+      final directory = Directory(p.join(databaseDirectory, AppDatabase.instance.backupFolder));
       await directory.create(recursive: true);
       final files = await directory
           .list(followLinks: false)
@@ -76,7 +76,7 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
     });
     try {
       final databaseDirectory = await getDatabasesPath();
-      final directory = Directory(p.join(databaseDirectory, 'backups'));
+      final directory = Directory(p.join(databaseDirectory, AppDatabase.instance.backupFolder));
       final service = DatabaseBackupService(
         appDatabase: AppDatabase.instance,
         backupDirectory: directory,
@@ -107,7 +107,7 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
       final databaseDirectory = await getDatabasesPath();
       final service = DatabaseBackupService(
         appDatabase: AppDatabase.instance,
-        backupDirectory: Directory(p.join(databaseDirectory, 'backups')),
+        backupDirectory: Directory(p.join(databaseDirectory, AppDatabase.instance.backupFolder)),
       );
       final result = await service.validateBackup(file);
       if (!mounted) return;
@@ -139,7 +139,7 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
     final databaseDirectory = await getDatabasesPath();
     final service = DatabaseBackupService(
       appDatabase: AppDatabase.instance,
-      backupDirectory: Directory(p.join(databaseDirectory, 'backups')),
+      backupDirectory: Directory(p.join(databaseDirectory, AppDatabase.instance.backupFolder)),
     );
 
     final validation = await service.validateBackup(file);
@@ -254,7 +254,7 @@ class _BackupManagementPageState extends State<BackupManagementPage> {
       final databaseDirectory = await getDatabasesPath();
       final service = DatabaseBackupService(
         appDatabase: AppDatabase.instance,
-        backupDirectory: Directory(p.join(databaseDirectory, 'backups')),
+        backupDirectory: Directory(p.join(databaseDirectory, AppDatabase.instance.backupFolder)),
       );
       await service.deleteBackup(file);
       await _loadBackups();

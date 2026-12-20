@@ -11,8 +11,8 @@
 <link rel="stylesheet" href="../../BalajiProduct/responsive-13-inch.css">
 </head>
 <body>
-<header class="top"><div class="brand">FUNTASTIK POS<small>WEB WORKSPACE</small></div><button id="signOut" class="secondary hidden">Sign out</button></header>
-<script src="../../BalajiProduct/supabase-config.js"></script>
+<header class="top"><div class="brand">FUNTASTIK POS<small>WEB WORKSPACE</small></div><button id="switchOutlet" class="secondary hidden">Switch restaurant</button><button id="signOut" class="secondary hidden">Sign out</button></header>
+<script src="../../BalajiProduct/workspace-access.js"></script><script src="../../BalajiProduct/supabase-config.js"></script>
 <main class="wrap">
 <section id="setup" class="card narrow">
 <div class="eyebrow">Secure connection</div><h1>Connect Funtastik</h1>
@@ -84,29 +84,36 @@ function configure(url,key){
  supabase=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  supabase.auth.onAuthStateChange((event,nextSession)=>{if(event==='SIGNED_OUT')clearWorkspaceSession();else if(nextSession)session=nextSession;});
 }
-function showSignedIn(){show('setup',false);show('login',false);show('restaurants',true);show('signOut',true);}
+function showSignedIn(){show('setup',false);show('login',false);show('restaurants',true);show('signOut',true);show('switchOutlet',true);}
 async function loadRestaurants(){
  show('login',false);show('restaurants',true);$('restaurantList').replaceChildren();
  const {data,error}=await supabase.from('restaurant_memberships').select('restaurant_id,role,status,restaurants!inner(id,name,status)').eq('user_id',session.user.id).eq('status','active').eq('restaurants.status','active').order('created_at',{ascending:true});
  if(error){message('restaurantMessage','Unable to load restaurant memberships. Check the membership read policy and try again.','error');return;}
  if(!data?.length){message('restaurantMessage','No active restaurant membership was found for this account.','error');return;}
+ const recent=FuntastikAccess.selected(session.user.id,data);
  for(const membership of data){
   const restaurant=Array.isArray(membership.restaurants)?membership.restaurants[0]:membership.restaurants;
   if(!restaurant)continue;
   const row=document.createElement('div');row.className='restaurant';
-  const left=document.createElement('div');const name=document.createElement('strong');name.textContent=restaurant.name||'Restaurant';const role=document.createElement('div');role.className='muted';role.textContent='Account role: '+membership.role;left.append(name,role);
+  const left=document.createElement('div');const name=document.createElement('strong');name.textContent=(restaurant.name||'Restaurant')+(data.length>1&&recent===membership?' (last used)':'');const role=document.createElement('div');role.className='muted';role.textContent='Account role: '+membership.role;left.append(name,role);
   const button=document.createElement('button');button.textContent='Select';button.addEventListener('click',()=>selectRestaurant({id:restaurant.id,name:restaurant.name,role:membership.role}));
   row.append(left,button);$('restaurantList').append(row);
  }
 }
 async function selectRestaurant(restaurant){
+ if(enrolledDevice){FuntastikAccess.remember(session.user.id,restaurant.id);location.reload();return;}
+ show('terminal',false);
  selectedRestaurant=restaurant;availableRoles=[];
+ FuntastikAccess.remember(session.user.id,restaurant.id);
+ stopWatching?.();
+ stopWatching=FuntastikAccess.watch(supabase,session.user.id,{restaurant_id:restaurant.id,role:restaurant.role},async ()=>{clearWorkspaceSession();await supabase.auth.signOut({scope:'local'});location.reload();});
  const candidates=workspaceRolesForRole(restaurant.role);
  for(const role of candidates){
   const {data,error}=await supabase.rpc('restaurant_has_app_entitlement',{p_restaurant_id:restaurant.id,p_app_role:role});
+  if(selectedRestaurant!==restaurant)return;
   if(!error&&data===true)availableRoles.push(role);
  }
- if(!availableRoles.length){message('restaurantMessage','No workspace entitlement is active for this restaurant. Check the subscription and plan app bundle.','error');return;}
+ if(!availableRoles.length){message('restaurantMessage','No workspace is available for your role. Contact the restaurant owner.','error');return;}
  $('restaurantTitle').textContent=restaurant.name;
  const select=$('workspaceRole');select.replaceChildren();
  for(const role of availableRoles){const option=document.createElement('option');option.value=role;option.textContent=roleNames[role];select.append(option);}
@@ -149,8 +156,10 @@ $('enrollButton').addEventListener('click',async()=>{
  }catch(error){const descriptions={master_terminal_required_first:'Register a Master POS terminal for this restaurant before connecting Waiter or Kitchen.',app_entitlement_required:'This workspace is not included in the active subscription.',role_not_permitted_for_terminal:'Your restaurant role cannot access this workspace.',active_subscription_required:'An active subscription is required.',device_limit_reached:'The subscription device limit has been reached.'};message('terminalMessage',descriptions[error.message]||error.message,'error');}
  finally{$('enrollButton').disabled=false;}
 });
-function clearWorkspaceSession(){try{disposeWorkspace?.();}catch{}disposeWorkspace=null;session=null;selectedRestaurant=null;enrolledDevice=null;availableRoles=[];for(const id of ['terminal','restaurants','masterWorkspace','waiterWorkspace','billingWorkspace','kitchenWorkspace'])show(id,false);show('signOut',false);show('login',true);}
-$('signOut').addEventListener('click',async()=>{await supabase?.auth.signOut();clearWorkspaceSession();});
+let stopWatching;
+function clearWorkspaceSession(){stopWatching?.();stopWatching=null;FuntastikAccess.clearDrafts();try{disposeWorkspace?.();}catch{}disposeWorkspace=null;session=null;selectedRestaurant=null;enrolledDevice=null;availableRoles=[];for(const id of ['terminal','restaurants','masterWorkspace','waiterWorkspace','billingWorkspace','kitchenWorkspace'])show(id,false);show('signOut',false);show('switchOutlet',false);show('login',true);}
+$('switchOutlet').onclick=()=>location.reload();
+$('signOut').addEventListener('click',async()=>{await supabase?.auth.signOut({scope:'global'});clearWorkspaceSession();});
 let config=null;
 try{config=JSON.parse(localStorage.getItem(CONFIG_KEY)||"null");}catch{}
 if(!config?.url||!(config.key||config.anonKey)){

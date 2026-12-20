@@ -35,9 +35,10 @@ const form=$("[data-pr6-create]");form.elements.reservation_at.value=localDateTi
 async function loadContext(){
  if(!db)throw Error("Supabase configuration is unavailable.");
  const {data:{user},error:uerr}=await db.auth.getUser();if(uerr)throw uerr;if(!user)throw Error("Sign in to manage restaurant reservations.");
- const {data:members,error:merr}=await db.from("restaurant_memberships").select("restaurant_id,role,created_at").eq("user_id",user.id).order("created_at",{ascending:true}).limit(1);
+ const {data:members,error:merr}=await db.from("restaurant_memberships").select("restaurant_id,role,created_at").eq("user_id",user.id).eq("status","active");
  if(merr)throw merr;if(!members?.length)throw Error("No restaurant membership was found.");
- rid=members[0].restaurant_id;role=members[0].role;requireManager();
+ const chosen=FuntastikAccess.selected(user.id,members);
+ if(!chosen)throw Error("Choose your restaurant first.");rid=chosen.restaurant_id;role=chosen.role;requireManager();
  const {data:ts,error:terr}=await db.from("dining_tables").select("id,name,seating_capacity,operational_status").eq("restaurant_id",rid).order("name");
  if(terr)throw terr;tables=ts||[];
 }

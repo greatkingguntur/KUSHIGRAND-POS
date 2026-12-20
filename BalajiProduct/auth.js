@@ -54,7 +54,7 @@
         const role = roles.includes("owner") ? "owner" : roles.includes("manager") ? "manager" :
           roles.includes("cashier") ? "cashier" : roles.includes("server") || roles.includes("waiter") ? "server" :
           roles.includes("kitchen") ? "kitchen" : "";
-        const destination = role === "cashier" ? "billing-pos.html" :
+        const destination = memberships.length > 1 ? "dashboard.html" : role === "cashier" ? "billing-pos.html" :
           role === "server" ? "waiter-pos.html" : role === "kitchen" ? "kitchen-pos.html" : "dashboard.html";
         if (!role) throw new Error("This account has no active Funtastik restaurant staff access. Ask the owner to invite you.");
         window.location.replace(destination);

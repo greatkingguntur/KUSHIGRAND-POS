@@ -82,6 +82,9 @@ class AuthRepository {
     'kitchen': {PosPermission.viewOrders, PosPermission.sendKitchenOrders, PosPermission.updateKitchenStatus},
   };
 
+  static Set<PosPermission> defaultsFor(String role) =>
+      Set.of(_roleDefaults[role] ?? const <PosPermission>{});
+
   static String _id() {
     final random = Random.secure();
     return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
@@ -124,18 +127,41 @@ class AuthRepository {
     required String pin,
   }) async {
     final db = await _database.database;
-    final rows = await db.query(
-      'users',
-      where: 'display_name = ? COLLATE NOCASE AND is_active = 1',
-      whereArgs: [displayName.trim()],
-      limit: 1,
-    );
-    if (rows.isEmpty) throw const AuthException('Invalid name or PIN.');
-    final row = rows.single;
-    final stored = row['pin_hash'] as String?;
-    if (stored == null || !_verifyPin(pin, stored)) {
-      throw const AuthException('Invalid name or PIN.');
-    }
+    // Commit failures before raising the generic login error. A transaction
+    // serializes concurrent LAN attempts and survives process restarts.
+    final row = await db.transaction<Map<String, Object?>?>((txn) async {
+      await txn.execute('CREATE TABLE IF NOT EXISTS pin_attempts (user_id TEXT PRIMARY KEY, failures INTEGER NOT NULL, until_ms INTEGER NOT NULL)');
+      final rows = await txn.query('users',
+          where: 'display_name = ? COLLATE NOCASE AND is_active = 1',
+          whereArgs: [displayName.trim()], limit: 1);
+      if (rows.isEmpty) return null;
+      final user = rows.single;
+      final id = user['id'];
+      final attempts = await txn.query('pin_attempts', where: 'user_id = ?', whereArgs: [id]);
+      final now = _now();
+      if (attempts.isNotEmpty && (attempts.single['until_ms'] as int) > now) return null;
+      Future<void> audit(String action) async {
+        final event = _id();
+        await txn.insert('audit_logs', {
+          'id': event, 'entity_type': 'authentication', 'entity_id': event,
+          'actor_user_id': action == 'pin_success' ? id : null,
+          'details_json': jsonEncode({'subject': id}),
+          'action': action, 'created_at_utc_ms': now,
+        });
+      }
+      final stored = user['pin_hash'] as String?;
+      if (stored == null || !_verifyPin(pin, stored)) {
+        final count = attempts.isEmpty ? 1 : (attempts.single['failures'] as int) + 1;
+        await audit(count >= 5 ? 'pin_lockout' : 'pin_failure');
+        await txn.rawInsert('INSERT OR REPLACE INTO pin_attempts VALUES (?, ?, ?)',
+            [id, count >= 5 ? 0 : count, count >= 5 ? now + 300000 : 0]);
+        return null;
+      }
+      await audit('pin_success');
+      await txn.delete('pin_attempts', where: 'user_id = ?', whereArgs: [id]);
+      return user;
+    });
+    if (row == null) throw const AuthException('Invalid name or PIN.');
     final userId = row['id'] as String;
     final roleOverrides = await db.query(
       'staff_role_overrides',

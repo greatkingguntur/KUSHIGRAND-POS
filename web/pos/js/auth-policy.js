@@ -5,7 +5,7 @@ const ROLE_WORKSPACES=Object.freeze({
  server:Object.freeze(["waiter"]),
  kitchen:Object.freeze(["kitchen"])
 });
-export function workspaceRolesForRole(role){return [...(ROLE_WORKSPACES[role]||[])];}
+export function workspaceRolesForRole(role){return [...(ROLE_WORKSPACES[role==="waiter"?"server":role]||[])];}
 export function isVerifiedSession(session){return Boolean(session?.user?.id&&session.user.email_confirmed_at);}
 function isPrivilegedSupabaseKey(key){
  if(/^sb_secret_/i.test(key))return true;
