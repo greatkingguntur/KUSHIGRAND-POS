@@ -53,7 +53,9 @@ jobs:
       # rejects that nested reference, so create the Pages tarball explicitly
       # and upload it with an immutable action SHA instead.
       - name: Package public website for GitHub Pages
-        run: tar --dereference --hard-dereference --directory BalajiProduct --create --file artifact.tar .
+        run: |
+          node ops/package-pages.mjs "$RUNNER_TEMP/site"
+          tar --dereference --hard-dereference --directory "$RUNNER_TEMP/site" --create --file artifact.tar .
 
       - name: Upload public website artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

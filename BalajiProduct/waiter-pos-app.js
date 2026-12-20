@@ -212,7 +212,8 @@ async function ensureFloorPlanChairs(){
  })().catch(error=>{console.warn("Automatic floor-plan chair creation failed:",error);msg("Tables are saved, but automatic chair creation failed: "+(error.message||"check floor-design permissions"),true);}).finally(()=>{chairSyncPromise=null;});
  return chairSyncPromise;
 }
-async function refresh(){
+const refresh=window.serializePosRefresh?.(readWorkspace) || readWorkspace;
+async function readWorkspace(){
  const [t,m,o,k,g]=await Promise.all([
  client.from("dining_tables").select("id,name,section,capacity,status,operational_status,shape,position_x,position_y,merge_group_id").eq("restaurant_id",rid).order("section").order("sort_order"),
  client.from("menu_items").select("id,name,price_paise,category_id,is_vegetarian").eq("restaurant_id",rid).eq("is_available",true).order("sort_order"),

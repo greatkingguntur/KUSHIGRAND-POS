@@ -31,7 +31,8 @@ async function serviceError(error){
  return (status?"HTTP "+status+": ":"")+detail;
 }
 
-async function load(){
+const load=window.serializePosRefresh?.(readWorkspace) || readWorkspace;
+async function readWorkspace(){
  const [c,i,t,o]=await Promise.all([
   client.from("menu_categories").select("id,name,sort_order,is_active").eq("restaurant_id",restaurantId).order("sort_order"),
   client.from("menu_items").select("id,category_id,name,description,price_paise,is_available,is_vegetarian,sort_order").eq("restaurant_id",restaurantId).order("sort_order"),
