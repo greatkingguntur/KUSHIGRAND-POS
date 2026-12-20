@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kushigrand_pos/domain/financial_calculations.dart';
 void main(){
- final fixture=jsonDecode(File('test/fixtures/financial-certification.json').readAsStringSync()) as Map<String,dynamic>;
+ final fixture=jsonDecode(File('web/pos/tests/fixtures/financial-certification.json').readAsStringSync()) as Map<String,dynamic>;
  group('shared integer-paise certification fixtures',(){
   for(final c in fixture['rounding'] as List){test(c['name'] as String,(){expect(roundRatioHalfUpPaise(c['numerator'] as int,c['denominator'] as int),c['expectedPaise']);});}
   for(final c in fixture['gst'] as List){test(c['name'] as String,(){final tax=calculateTaxPaise(basePaise:c['basePaise'] as int,rateBasisPoints:c['rateBasisPoints'] as int,taxInclusive:c['taxInclusive'] as bool);expect(tax,c['taxPaise']);final split=allocateGstPaise(tax!,c['supplyType'] as String)!;expect(split.cgstPaise,c['components']['cgstPaise']);expect(split.sgstPaise,c['components']['sgstPaise']);expect(split.igstPaise,c['components']['igstPaise']);});}
