@@ -13,7 +13,7 @@ class ProductionReadinessTests(unittest.TestCase):
         for app, app_id in readiness.ANDROID_IDS.items():
             self.assertIn(f"app: {app}", source)
             self.assertIn(app_id, source)
-        self.assertIn("apksigner verify", source)
+        self.assertIn("verify --verbose --print-certs", source)
         self.assertIn("jarsigner -verify", source)
 
     def test_external_acceptance_is_never_claimed_as_ci_verified(self):

@@ -92,7 +92,7 @@ def check():
         for app, app_id in ANDROID_IDS.items():
             if f"app: {app}" not in source or app_id not in source:
                 errors.append(f"Signed Android release matrix missing {app}/{app_id}")
-        for marker in ("ANDROID_KEYSTORE_BASE64", "apksigner verify", "jarsigner -verify", "SHA256SUMS"):
+        for marker in ("ANDROID_KEYSTORE_BASE64", "verify --verbose --print-certs", "jarsigner -verify", "SHA256SUMS"):
             if marker not in source:
                 errors.append(f"Android artifact verification missing: {marker}")
         if not errors:
