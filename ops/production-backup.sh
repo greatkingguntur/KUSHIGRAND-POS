@@ -36,13 +36,16 @@ docker run --rm --network host \
   pg_isready --timeout=15
 echo "Session Pooler is accepting connections. Starting custom-format logical dump."
 
-# Verbose progress makes failures diagnosable in Actions logs without exposing row data.
+# Write the archive into a bind-mounted directory instead of piping binary
+# data through docker stdout, which previously left the host-side dump empty.
 set +e
 timeout --signal=TERM --kill-after=30s 20m docker run --rm --network host \
+  --user "$(id -u):$(id -g)" \
+  --mount "type=bind,source=$workdir,target=/backup" \
   -e PGHOST="$pg_host" -e PGPORT=5432 -e PGUSER="$pg_user" \
   -e PGPASSWORD -e PGDATABASE=postgres -e PGSSLMODE=require \
   -e PGCONNECT_TIMEOUT=30 postgres:18-alpine \
-  pg_dump --verbose --no-owner --no-acl --format=custom --compress=6 --file=- > "$dump"
+  pg_dump --verbose --no-owner --no-acl --format=custom --compress=6 --file=/backup/production.dump
 status=$?
 set -e
 if [[ "$status" -ne 0 ]]; then
