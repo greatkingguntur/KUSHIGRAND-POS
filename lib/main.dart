@@ -821,7 +821,7 @@ class _PosShellState extends State<PosShell> {
       10 => PayrollPage(actor: widget.session),
       11 => KioskPage(actor: widget.session),
       12 => BusinessManagementPage(actor: widget.session),
-      13 => const HotelManagementPage(),
+      13 => HotelManagementPage(actor: widget.session),
       _ => FeaturePlaceholder(title: destinations[index].label),
     };
   }
@@ -899,7 +899,11 @@ class _PosShellState extends State<PosShell> {
       );
     }
     if (posAppMode == 'kiosk') return KioskPage(actor: widget.session, dedicatedMode: true);
-    if (posAppMode == 'hotel') return const HotelManagementPage();
+    if (posAppMode == 'hotel') {
+      return HotelManagementPage(
+        actor: widget.session, onSwitch: widget.onSwitch, onSignOut: widget.onSignOut,
+      );
+    }
     if (posAppMode == 'kitchen') {
       return _buildRestrictedTerminalShell(
         context,
