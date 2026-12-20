@@ -1,7 +1,8 @@
 import { analyzePaymentBreakdown, nextPaymentMethod } from "./payment-policy.js";
+import { formatPaise } from "./shared-business-rules.js";
 import { calculateBillingTotal } from "./billing-calculation.js";
 import { subscribeRestaurantChanges } from "./realtime.js";
-const money=v=>"₹"+(Number(v||0)/100).toFixed(2);
+const money=v=>formatPaise(Number(v||0));
 const node=(t,v,c)=>{const n=document.createElement(t);if(v!==undefined)n.textContent=v;if(c)n.className=c;return n;};
 const key=()=> "webpos-"+crypto.randomUUID();
 export async function mountBillingWorkspace({client,restaurant,device}){

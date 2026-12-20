@@ -1,10 +1,4 @@
-const ALLOWED_WORKSPACES = Object.freeze({
-  owner: ["master", "billing", "waiter", "kitchen"],
-  manager: ["master", "billing", "waiter", "kitchen"],
-  cashier: ["billing"],
-  server: ["waiter"],
-  kitchen: ["kitchen"],
-});
+import { canAccessWorkspace, normalizeRole } from "./shared-business-rules.js";
 
 export async function loadRestaurantMemberships(client) {
   const { data: { user }, error: authError } = await client.auth.getUser();
@@ -21,11 +15,12 @@ export async function loadRestaurantMemberships(client) {
     const restaurant = Array.isArray(membership.restaurants)
       ? membership.restaurants[0] : membership.restaurants;
     if (!restaurant) return [];
+    const role=normalizeRole(membership.role);
     return [{
       id: restaurant.id,
       name: restaurant.name || "Restaurant",
-      role: membership.role,
-      allowedWorkspaces: [...(ALLOWED_WORKSPACES[membership.role] || [])],
+      role,
+      allowedWorkspaces: ["master","billing","waiter","kitchen","hotel","delivery"].filter(workspace=>canAccessWorkspace(role,workspace)),
     }];
   });
 }
