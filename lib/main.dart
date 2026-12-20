@@ -18,6 +18,7 @@ import 'data/sync_queue_repository.dart';
 import 'pages/billing_page.dart';
 import 'pages/kiosk_page.dart';
 import 'pages/business_management_page.dart';
+import 'pages/hotel_management_page.dart';
 import 'pages/menu_page.dart';
 import 'pages/kitchen_page.dart';
 import 'pages/dining_tables_page.dart';
@@ -683,6 +684,7 @@ class _PosShellState extends State<PosShell> {
       10 => PayrollPage(actor: widget.session),
       11 => KioskPage(actor: widget.session),
       12 => BusinessManagementPage(actor: widget.session),
+      13 => const HotelManagementPage(),
       _ => FeaturePlaceholder(title: destinations[index].label),
     };
   }
@@ -724,6 +726,7 @@ class _PosShellState extends State<PosShell> {
     NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Payroll'),
     NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront), label: 'Kiosk'),
     NavigationDestination(icon: Icon(Icons.business_center_outlined), selectedIcon: Icon(Icons.business_center), label: 'Business'),
+    NavigationDestination(icon: Icon(Icons.hotel_outlined), selectedIcon: Icon(Icons.hotel), label: 'Hotel'),
   ];
 
   @override
@@ -759,6 +762,7 @@ class _PosShellState extends State<PosShell> {
       );
     }
     if (posAppMode == 'kiosk') return KioskPage(actor: widget.session, dedicatedMode: true);
+    if (posAppMode == 'hotel') return const HotelManagementPage();
     if (posAppMode == 'kitchen') {
       return _buildRestrictedTerminalShell(
         context,
@@ -814,6 +818,7 @@ class _PosShellState extends State<PosShell> {
               _drawerItem(context, 10),
               _drawerItem(context, 11),
               _drawerItem(context, 12),
+              _drawerItem(context, 13),
             ])),
             const Divider(height: 1),
             ListTile(
