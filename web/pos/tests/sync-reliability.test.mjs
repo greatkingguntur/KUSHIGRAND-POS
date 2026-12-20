@@ -32,8 +32,9 @@ test('conflict resolution is deterministic for both replicas', () => {
   const incoming = { revision: 7, updatedAtMs: 100, sourceDeviceId: 'web-b', value: 'B' };
   assert.equal(resolveSyncConflict(local, incoming), incoming);
   assert.equal(resolveSyncConflict(incoming, local), incoming);
-  assert.equal(resolveSyncConflict(local, { ...incoming, revision: 8 }), 
-    resolveSyncConflict({ ...incoming, revision: 8 }, local));
+  const higherRevision = { ...incoming, revision: 8 };
+  assert.deepEqual(resolveSyncConflict(local, higherRevision), higherRevision);
+  assert.deepEqual(resolveSyncConflict(higherRevision, local), higherRevision);
 });
 
 test('higher revision wins before timestamps and device tie-breaks', () => {
