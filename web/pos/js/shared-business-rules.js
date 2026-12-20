@@ -25,7 +25,8 @@ export function normalizeRole(role){
 }
 export function canAccessWorkspace(role,workspace){
  const key=String(workspace??"").trim().toLowerCase();
- return Boolean(key&&WORKSPACE_ROLES[normalizeRole(role)]?.includes(key));
+ const roles=WORKSPACE_ROLES[normalizeRole(role)];
+ return Boolean(key && Array.isArray(roles) && roles.includes(key));
 }
 export function normalizeOrderStatus(status){
  const value=String(status??"").trim().toLowerCase().replace(/[ -]+/g,"_");

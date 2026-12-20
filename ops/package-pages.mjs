@@ -6,7 +6,7 @@ const repo = fileURLToPath(new URL("../", import.meta.url));
 const out = resolve(process.argv[2]);
 await mkdir(out);
 await cp(resolve(repo, "BalajiProduct"), out, {recursive:true,
-  filter: source => !["node_modules","playwright-report","test-results"].includes(source.split("/").at(-1))});
+  filter: source => !["node_modules","playwright-report","test-results","tests","scripts","package.json","package-lock.json","playwright.config.mjs","local.config.mjs"].includes(source.split("/").at(-1)) && !source.endsWith(".md")});
 const pos = resolve(out, "web/pos");
 await mkdir(pos, {recursive:true});
 await cp(resolve(repo, "web/pos/js"), resolve(pos,"js"), {recursive:true});

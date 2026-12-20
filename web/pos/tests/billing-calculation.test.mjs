@@ -20,3 +20,9 @@ test("ignores cancelled lines even if their snapshots are malformed",()=>{
 
 test("splits CGST and SGST without losing an odd paise",()=>{const result=calculateBillingTotal([{quantity:1,unit_price_paise:101}],0,"cgst_sgst",5);assert.equal(result.valid,true);assert.equal(result.taxPaise,5);assert.equal(result.cgstPaise,2);assert.equal(result.sgstPaise,3);assert.equal(result.igstPaise,0);});
 test("keeps IGST as one component and no components when tax is disabled",()=>{const igst=calculateBillingTotal([{quantity:1,unit_price_paise:1000}],0,"igst",18);assert.equal(igst.igstPaise,180);assert.equal(igst.cgstPaise,0);assert.equal(igst.sgstPaise,0);const none=calculateBillingTotal([{quantity:1,unit_price_paise:1000}],0,"none",0);assert.equal(none.taxPaise,0);assert.equal(none.cgstPaise,0);assert.equal(none.sgstPaise,0);assert.equal(none.igstPaise,0);});
+
+test("service charge is added once after discount and GST",()=>{
+ const items=[{quantity:1,unit_price_paise:10000}];
+ assert.equal(calculateBillingTotal(items,1000,"igst",18,500).totalPaise,11120);
+ assert.equal(calculateBillingTotal(items,0,"none",0,-1).valid,false);
+});

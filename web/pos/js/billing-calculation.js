@@ -1,4 +1,5 @@
-export function calculateBillingTotal(items,discountPaise,taxMode,taxRate){
+export function calculateBillingTotal(items,discountPaise,taxMode,taxRate,serviceChargePaise=0){
+ if(!Number.isSafeInteger(serviceChargePaise)||serviceChargePaise<0)return {valid:false,error:"Check the service charge."};
  if(!Array.isArray(items))return {valid:false,error:"Bill items are unavailable."};
  const billable=items.filter(item=>item&&item.status!=="cancelled");
  if(!billable.length)return {valid:false,error:"Order has no billable items or exceeds the checkout limit."};
@@ -7,7 +8,7 @@ export function calculateBillingTotal(items,discountPaise,taxMode,taxRate){
  if(!Number.isSafeInteger(subtotalPaise)||subtotalPaise<=0||subtotalPaise>100000000)return {valid:false,error:"Order has no billable items or exceeds the checkout limit."};
  if(!Number.isSafeInteger(discountPaise)||discountPaise<0||discountPaise>subtotalPaise)return {valid:false,error:"Check the discount amount."};
  if(!["none","cgst_sgst","igst"].includes(taxMode)||!Number.isFinite(taxRate)||taxRate<0||taxRate>100||(taxMode==="none"&&taxRate!==0))return {valid:false,error:"Check the GST mode and rate."};
- const taxablePaise=subtotalPaise-discountPaise;const taxPaise=taxMode==="none"?0:Math.round(taxablePaise*taxRate/100);const cgstPaise=taxMode==="cgst_sgst"?Math.floor(taxPaise/2):0;const sgstPaise=taxMode==="cgst_sgst"?taxPaise-cgstPaise:0;const igstPaise=taxMode==="igst"?taxPaise:0;const totalPaise=taxablePaise+taxPaise;
+ const taxablePaise=subtotalPaise-discountPaise;const taxPaise=taxMode==="none"?0:Math.round(taxablePaise*taxRate/100);const cgstPaise=taxMode==="cgst_sgst"?Math.floor(taxPaise/2):0;const sgstPaise=taxMode==="cgst_sgst"?taxPaise-cgstPaise:0;const igstPaise=taxMode==="igst"?taxPaise:0;const totalPaise=taxablePaise+taxPaise+serviceChargePaise;
  if(!Number.isSafeInteger(totalPaise))return {valid:false,error:"Bill total is outside the supported range."};
  return {valid:true,error:"",subtotalPaise,discountPaise,taxPaise,cgstPaise,sgstPaise,igstPaise,totalPaise};
 }

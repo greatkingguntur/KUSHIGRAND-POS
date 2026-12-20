@@ -11,14 +11,35 @@ export function subscribeRestaurantChanges(client, restaurantId, onChange, table
   for (const table of uniqueTables) {
     if (typeof table!=="string"||!TABLES.includes(table)) throw new Error("Unsupported realtime table: " + table);
   }
+  let disconnected=false, closed=false;
   const channel = client.channel("web-pos:" + restaurantId);
   for (const table of uniqueTables) {
     channel.on("postgres_changes", {
       event: "*", schema: "public", table, filter: "restaurant_id=eq." + restaurantId,
-    }, (payload) => onChange({ table, ...payload }));
+    }, (payload) => { if(!closed) onChange({ ...payload, table }); });
   }
-  channel.subscribe();
-  return () => { void client.removeChannel(channel); };
+
+  const recover=()=>{
+    if(closed)return;
+    disconnected=false;
+    onChange({table:uniqueTables[0],eventType:"RESYNC"});
+  };
+  const visible=()=>{if(document.visibilityState==="visible")recover();};
+  channel.subscribe(status=>{
+    if(closed)return;
+
+    if(status==="SUBSCRIBED" && disconnected)recover();
+    if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status))disconnected=true;
+  });
+  globalThis.addEventListener?.("online",recover);
+  globalThis.document?.addEventListener?.("visibilitychange",visible);
+  return () => {
+    if(closed)return;
+    closed=true;
+    globalThis.removeEventListener?.("online",recover);
+    globalThis.document?.removeEventListener?.("visibilitychange",visible);
+    void client.removeChannel(channel);
+  };
 }
 export { TABLES as REALTIME_POS_TABLES };
 
