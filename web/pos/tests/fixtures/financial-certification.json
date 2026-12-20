@@ -1,0 +1,76 @@
+{
+  "currency": "INR",
+  "unit": "paise",
+  "rounding": [
+    {
+      "name": "half paise rounds up",
+      "numerator": 5,
+      "denominator": 2,
+      "expectedPaise": 3
+    },
+    {
+      "name": "below half paise rounds down",
+      "numerator": 4,
+      "denominator": 3,
+      "expectedPaise": 1
+    },
+    {
+      "name": "zero remains zero",
+      "numerator": 0,
+      "denominator": 7,
+      "expectedPaise": 0
+    }
+  ],
+  "gst": [
+    {
+      "name": "exclusive 5 percent",
+      "basePaise": 10100,
+      "rateBasisPoints": 500,
+      "taxInclusive": false,
+      "taxPaise": 505,
+      "supplyType": "intra_state",
+      "components": {
+        "cgstPaise": 252,
+        "sgstPaise": 253,
+        "igstPaise": 0
+      }
+    },
+    {
+      "name": "inclusive 18 percent",
+      "basePaise": 11800,
+      "rateBasisPoints": 1800,
+      "taxInclusive": true,
+      "taxPaise": 1800,
+      "supplyType": "inter_state",
+      "components": {
+        "cgstPaise": 0,
+        "sgstPaise": 0,
+        "igstPaise": 1800
+      }
+    }
+  ],
+  "settlement": [
+    {
+      "name": "partial payment",
+      "totalPaise": 10000,
+      "capturedPaise": 4000,
+      "refundedPaise": 0,
+      "expected": {
+        "netCapturedPaise": 4000,
+        "outstandingPaise": 6000,
+        "overpaidPaise": 0
+      }
+    },
+    {
+      "name": "partial refund restores due",
+      "totalPaise": 10000,
+      "capturedPaise": 10000,
+      "refundedPaise": 2500,
+      "expected": {
+        "netCapturedPaise": 7500,
+        "outstandingPaise": 2500,
+        "overpaidPaise": 0
+      }
+    }
+  ]
+}
