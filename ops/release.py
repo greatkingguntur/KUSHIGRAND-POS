@@ -119,13 +119,24 @@ def deploy(modes, versions):
         require(re.fullmatch(r"aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com", host), "Invalid pooler")
         os.environ.update(PGHOST=host, PGUSER="postgres." + ref, PGPORT="5432")
     sql = ["psql", "-X", "-v", "ON_ERROR_STOP=1"]
-    subprocess.run(sql + ["-f", "ops/health.sql"], check=True)
     if monitor:
+        subprocess.run(sql + ["-f", "ops/health.sql"], check=True)
         return
-    require(ENV["OPERATION"] == "release", "Invalid operation")
-    remote = subprocess.check_output(sql + ["-Atc",
-        "select version from supabase_migrations.schema_migrations order by version"], text=True).splitlines()
+    require(ENV["OPERATION"] in ("release", "rollback"), "Invalid operation")
+    def history():
+        exists = subprocess.check_output(sql + ["-Atc",
+            "select to_regclass('supabase_migrations.schema_migrations') is not null"], text=True)
+        if exists.strip() != "t":
+            return []
+        return subprocess.check_output(sql + ["-Atc",
+            "select version from supabase_migrations.schema_migrations order by version"], text=True).splitlines()
+
+    remote = history()
     require(remote == versions[:len(remote)], "Diverged migration history")
+    if environment == "production":
+        require(remote, "Production database must be initialized")
+    if remote:
+        subprocess.run(sql + ["-f", "ops/health.sql"], check=True)
     secrets = {s["name"] for s in api(ref, "secrets")}
     required = {"INTEGRATION_CREDENTIALS_ENCRYPTION_KEY"}
     if ENV["DIRECT_PAYMENTS"] == "true":
@@ -138,10 +149,12 @@ def deploy(modes, versions):
         if group & secrets:
             required |= group
     require(required <= secrets, f"Missing runtime secrets: {required - secrets}")
-    run("link", "--project-ref", ref)
-    run("db", "push", "--linked", "--dry-run")
-    run("db", "push", "--linked", "--yes")
-    report("Database updated through " + versions[-1])
+    if ENV["OPERATION"] == "release":
+        run("link", "--project-ref", ref)
+        run("db", "push", "--linked", "--dry-run")
+        run("db", "push", "--linked", "--yes")
+    require(history() == versions, "Database version mismatch")
+    report("Database verified through " + versions[-1])
     subprocess.run(sql + ["-f", "ops/health.sql"], check=True)
     for name, mode in modes.items():
         flags = ["--no-verify-jwt"] if mode == "handler" else []

@@ -32,3 +32,12 @@ class ReleaseTests(unittest.TestCase):
             when = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)
             self.assertEqual(r.backup_available({"backups":[
                 {"status":status, "inserted_at":when.isoformat()}]}), ok)
+
+    def test_workflow_gate(self):
+        import gate
+        runs = [dict(path=name, head_sha="current", head_branch="main", event="push",
+                     id=1, conclusion="success") for name in gate.REQUIRED]
+        self.assertFalse(gate.blocked(runs, "current"))
+        self.assertTrue(gate.blocked(runs, "other"))
+        runs.append(dict(runs[0], id=2, conclusion=None))
+        self.assertEqual(gate.blocked(runs, "current"), [runs[0]["path"]])
