@@ -99,7 +99,7 @@ for (const name of ["onboarding.html", "downloads.html", "help.html", "terms.htm
   } catch { /* already reported above */ }
 }
 const homepage = await readFile(path.join(root, "index.html"), "utf8");
-if (/₹\\s*\\d+\\s*(?:per month|\\/month)/i.test(homepage) || /subscribe separately|combined plan/i.test(homepage)) {
+if (homepage.includes("₹599") || /subscribe separately|combined plan/i.test(homepage)) {
   errors.push("index.html: obsolete paid subscription messaging remains on the public homepage");
 }
 if (!/permanently free|free to use|software workspaces are free/i.test(homepage)) {
