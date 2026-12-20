@@ -26,7 +26,7 @@ class ProductionTelemetry {
     try {
       final client = Supabase.instance.client;
       if (client.auth.currentSession == null) return;
-      final bytes = message.codeUnits;
+      final safeMessage = message.replaceAll(RegExp(r'\\s+'), ' ');\n      final bytes = safeMessage.codeUnits;
       final fingerprint = bytes.fold<int>(2166136261, (h, b) => ((h ^ b) * 16777619) & 0xffffffff).toRadixString(16).padLeft(8, '0');
       await client.functions.invoke('production-telemetry', body: {
         'source': kIsWeb ? 'flutter_web' : 'android',
@@ -35,7 +35,7 @@ class ProductionTelemetry {
         'severity': severity,
         'event_code': code,
         'fingerprint': fingerprint + fingerprint,
-        'message': message.replaceAll(RegExp(r'\\s+'), ' ').substring(0, message.length > 500 ? 500 : message.length),
+        'message': safeMessage.substring(0, safeMessage.length > 500 ? 500 : safeMessage.length),
       }).timeout(const Duration(seconds: 4));
     } catch (_) {
       // Telemetry is best-effort and must never interrupt billing or sync.
