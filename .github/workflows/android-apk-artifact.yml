@@ -215,18 +215,45 @@ jobs:
             sleep "$delay"
           done
 
-      - name: Verify all four APKs exist and report sizes
+      - name: Configure Hotel POS application ID
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle_file = Path("android/app/build.gradle.kts")
+          lines = gradle_file.read_text().splitlines()
+          matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one applicationId, found {len(matches)}")
+          lines[matches[0]] = '    applicationId = "com.funtastik.hotel"'
+          gradle_file.write_text("\\n".join(lines) + "\\n")
+          PY
+
+      - name: Build Hotel POS APK
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if flutter build apk --debug --dart-define=POS_APP=hotel --dart-define=SUPABASE_URL=https://fviuwzfjaajlcpmucoct.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB5; then
+              cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-hotel-pos.apk
+              exit 0
+            fi
+            if [[ "$attempt" -eq 5 ]]; then
+              echo "Hotel POS APK build failed after 5 attempts" >&2
+              exit 1
+            fi
+            sleep $((attempt * 30))
+          done
+      - name: Verify all five APKs exist and report sizes
         shell: bash
         run: |
           set -euo pipefail
-          for apk in master billing waiter kitchen; do
+          for apk in master billing waiter kitchen hotel; do
             test -s "build/pos-artifacts/funtastik-${apk}-pos.apk"
           done
           ls -lh build/pos-artifacts/*.apk
           sha256sum build/pos-artifacts/*.apk
-          test "$(find build/pos-artifacts -maxdepth 1 -name '*.apk' | wc -l)" -eq 4
+          test "$(find build/pos-artifacts -maxdepth 1 -name '*.apk' | wc -l)" -eq 5
 
-      - name: Publish all four Android APKs
+      - name: Publish all five Android APKs
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: funtastik-all-pos-apks-${{ github.sha }}
