@@ -213,3 +213,19 @@ for (const role of ["master", "waiter", "billing", "kitchen"]) {
     if (role === "kitchen") expect(text.rpcCalls.some(call => call.name === "update_kitchen_item_status")).toBe(true);
   });
 }
+
+test("explicit restaurant choice survives reordered results and rejects a revoked choice",async({page})=>{
+  await mockSupabaseCdn(page);
+  await page.goto("/BalajiProduct/login.html");
+  await page.addScriptTag({url:"/BalajiProduct/workspace-access.js"});
+  await page.evaluate(()=>{
+    const user={id:"staff-choice",email_confirmed_at:"2026-01-01"};
+    const rows=["East","West"].map(name=>({restaurant_id:name,restaurants:{name,status:"active"},role:"waiter"}));
+    window.chooseResult=window.FuntastikAccess.enter(window.__mockClient,user,rows).then(m=>m.restaurant_id);
+  });
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button",{name:"West · server"}).click();
+  expect(await page.evaluate(()=>window.chooseResult)).toBe("West");
+  expect(await page.evaluate(()=>window.FuntastikAccess.selected("staff-choice",[{restaurant_id:"West"},{restaurant_id:"East"}]).restaurant_id)).toBe("West");
+  expect(await page.evaluate(()=>window.FuntastikAccess.selected("staff-choice",[{restaurant_id:"North"},{restaurant_id:"East"}]))).toBeNull();
+});

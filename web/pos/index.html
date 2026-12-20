@@ -101,14 +101,16 @@ async function loadRestaurants(){
  }
 }
 async function selectRestaurant(restaurant){
- if(enrolledDevice){location.reload();return;}
+ if(enrolledDevice){FuntastikAccess.remember(session.user.id,restaurant.id);location.reload();return;}
+ show('terminal',false);
  selectedRestaurant=restaurant;availableRoles=[];
  FuntastikAccess.remember(session.user.id,restaurant.id);
  stopWatching?.();
- stopWatching=FuntastikAccess.watch(supabase,session.user.id,{restaurant_id:restaurant.id,role:restaurant.role},()=>{clearWorkspaceSession();location.reload();});
+ stopWatching=FuntastikAccess.watch(supabase,session.user.id,{restaurant_id:restaurant.id,role:restaurant.role},async ()=>{clearWorkspaceSession();await supabase.auth.signOut({scope:'local'});location.reload();});
  const candidates=workspaceRolesForRole(restaurant.role);
  for(const role of candidates){
   const {data,error}=await supabase.rpc('restaurant_has_app_entitlement',{p_restaurant_id:restaurant.id,p_app_role:role});
+  if(selectedRestaurant!==restaurant)return;
   if(!error&&data===true)availableRoles.push(role);
  }
  if(!availableRoles.length){message('restaurantMessage','No workspace is available for your role. Contact the restaurant owner.','error');return;}

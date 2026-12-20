@@ -245,8 +245,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       await WidgetsBinding.instance.endOfFrame;
       await _completeCloudSignIn(googleOwnerFlow: _requiredStaffRole == null, selectedId: id);
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Unable to switch restaurants. Please retry online.')));
+      }
     }
   }
 
@@ -448,12 +450,15 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 
   Future<void> _completeCloudSignIn({required bool googleOwnerFlow, String? selectedId}) async {
-    if (!mounted || _completingCloudSignIn) return;
+    if (!mounted || _completingCloudSignIn || session != null) return;
     _completingCloudSignIn = true;
     setState(() { submitting = true; error = null; });
     try {
       final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(googleOwnerFlow: _requiredStaffRole == null, selectedRestaurantId: selectedId, beforeOpen: _openWorkspace, requiredRole: _requiredStaffRole, onMembershipSelectionRequired: _chooseRestaurantMembership);
-      await _ensureMasterCloudEnrollment(cloud);
+      if (googleOwnerFlow) await _ensureMasterCloudEnrollment(cloud);
+      if (sb.Supabase.instance.client.auth.currentUser?.id != cloud.user.id) {
+        throw const AuthException('Session changed while signing in.');
+      }
       if (mounted) {
         setState(() {
           session = cloud;
@@ -556,7 +561,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         submitting = false;
       }); }
     } catch (e) {
-      await sb.Supabase.instance.client.auth.signOut();
+      await sb.Supabase.instance.client.auth.signOut(scope: sb.SignOutScope.local);
       if (mounted) setState(() { error = e.toString(); loading = false; submitting = false; });
     }
   }
@@ -587,11 +592,13 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         session: session!,
         standaloneBilling: standaloneBilling,
         onSignOut: () async {
+          _lock('Signing out…');
           await CloudTerminalSecureStore().clearOwnerCredentials();
           await sb.Supabase.instance.client.auth.signOut(scope: sb.SignOutScope.global);
           if (mounted) {
             setState(() {
               session = null;
+              error = null;
               showPassword = false;
               password.clear();
             });

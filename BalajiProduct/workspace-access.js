@@ -61,6 +61,7 @@
   }
   function watch(client, uid, row, expired) {
     let checking = false;
+    let pending = false;
     let stopped = false;
     const end = () => {
       if (stopped) return;
@@ -69,18 +70,23 @@
       expired();
     };
     async function check() {
-      if (checking || stopped) return;
+      if (stopped) return;
+      if (checking) { pending=true; return; }
       checking = true;
       try {
         const {data,error} = await client.auth.getUser();
         if (error || data?.user?.id !== uid || !data.user.email_confirmed_at) return end();
+        const sessions = await client.rpc("my_pos_sessions");
+        // Rolling upgrades can publish Pages before the additive migration.
+        if (sessions.error && sessions.error.code !== "PGRST202") return end();
+        if (!sessions.error && !sessions.data?.some(s => s.current_device)) return end();
         const result = await client.from("restaurant_memberships")
           .select("restaurant_id,role,restaurants!inner(status)").eq("user_id",uid)
           .eq("restaurant_id",row.restaurant_id).eq("status","active").eq("restaurants.status","active");
         if (result.error || !result.data?.some(m => m.restaurant_id === row.restaurant_id &&
             normalize(m.role) === normalize(row.role))) end();
       } catch { end(); }
-      finally { checking = false; }
+      finally { checking = false; if(pending){pending=false;void check();} }
     }
     client.auth.onAuthStateChange?.((event, session) => {
       if (event === "SIGNED_OUT" || (session && session.user.id !== uid)) end();
@@ -131,7 +137,11 @@
         location.replace("login.html");
       }));
       document.body.prepend(bar);
-      watch(client,uid,row,() => location.replace("login.html?expired=1"));
+      watch(client,uid,row,async () => {
+        document.body.replaceChildren(document.createTextNode("Access changed. Sign in again."));
+        try { await client.auth.signOut({scope:"local"}); }
+        finally { location.replace("login.html?expired=1"); }
+      });
     }
     return row;
   }

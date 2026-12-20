@@ -1,3 +1,4 @@
+import { staffDeletionError, businessBlockers } from "./policy.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { readBoundedJson } from "../sync-batch/request_body.ts";
 
@@ -57,28 +58,23 @@ Deno.serve(async (request: Request) => {
     .select("restaurant_id,role").eq("user_id", targetUserId);
   if (targetMembershipError) return json(500, { error: "target_membership_lookup_failed" });
   if (!targetMemberships?.length) return json(404, { error: "staff_membership_not_found" });
-  if (targetMemberships.some((m) => String(m.role).toLowerCase() === "owner")) {
-    return json(409, { error: "owner_accounts_cannot_be_deleted_from_staff_management" });
-  }
-  // Permanent Auth deletion is global. Do not silently remove access from any
-  // other restaurant the person belongs to.
-  if (targetMemberships.length !== 1 || targetMemberships[0].restaurant_id !== restaurantId) {
-    return json(409, { error: "staff_has_other_restaurant_memberships_remove_those_first" });
-  }
+  const refusal = staffDeletionError(targetMemberships,restaurantId);
+  if (refusal) return json(409,{error:refusal});
 
   const { data: ownedRestaurants, error: ownershipError } = await admin.from("restaurants")
     .select("id").eq("created_by", targetUserId).limit(1);
   if (ownershipError) return json(500, { error: "ownership_lookup_failed" });
   if (ownedRestaurants?.length) return json(409, { error: "staff_owns_a_restaurant_transfer_ownership_first" });
 
-  const { data: blockers, error: blockerError } = await admin.rpc("inspect_auth_user_delete_blockers", {
+  const { data: rawBlockers, error: blockerError } = await admin.rpc("inspect_auth_user_delete_blockers", {
     p_user_id: targetUserId,
   });
   if (blockerError) {
     console.error("staff Auth deletion preflight failed", blockerError);
     return json(500, { error: "auth_deletion_preflight_failed_apply_latest_migration" });
   }
-  if (Array.isArray(blockers) && blockers.length) {
+  const blockers=businessBlockers(rawBlockers);
+  if (blockers.length) {
     return json(409, { error: "auth_user_has_restrictive_business_history", blockers });
   }
 
@@ -92,7 +88,7 @@ Deno.serve(async (request: Request) => {
     action: "staff_auth_account_permanently_deleted",
     entity_type: "auth_user",
     entity_id: targetUserId,
-    details: { staff_email: targetAuth.user.email ?? null, role: targetMemberships[0].role },
+    details: { role: targetMemberships[0].role },
   });
   if (auditError) return json(500, { error: "deletion_audit_write_failed" });
 
@@ -103,7 +99,7 @@ Deno.serve(async (request: Request) => {
   if (invitationError) return json(500, { error: "staff_invitation_revocation_failed" });
 
   const { error: membershipDeleteError } = await admin.from("restaurant_memberships")
-    .delete().eq("restaurant_id", restaurantId).eq("user_id", targetUserId);
+    .delete().eq("restaurant_id", restaurantId).eq("user_id", targetUserId).neq("role","owner").select("id").single();
   if (membershipDeleteError) return json(500, { error: "staff_membership_removal_failed" });
 
   const { error: deleteError } = await admin.auth.admin.deleteUser(targetUserId);
