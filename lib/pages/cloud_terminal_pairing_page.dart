@@ -1,3 +1,4 @@
+import '../services/cloud_sync_runtime.dart';
 import '../services/cloud_config.dart';
 import '../services/workspace_storage.dart';
 // ignore: deprecated_member_use
@@ -84,6 +85,7 @@ class _CloudTerminalPairingPageState extends State<CloudTerminalPairingPage> {
         }
       }
       if (mounted) {
+        CloudSyncRuntime.instance.syncNow();
         setState(() => _message = 'Cloud ${_role.toUpperCase()} terminal paired. Its credential is stored in encrypted device storage. LAN connection remains a separate setting.');
       }
     } catch (e) {

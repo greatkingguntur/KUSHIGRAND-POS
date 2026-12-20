@@ -1,3 +1,4 @@
+import '../services/workspace_storage.dart';
 import '../services/cloud_config.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -99,17 +100,19 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
         });
       }
       if (session == null && mounted) {
-        setState(() => _error = 'Your Google session is unavailable. Sign out of Funtastik and sign in again with Google.');
+        setState(() => _error = 'Your account session is unavailable. Sign out of Funtastik and sign in again.');
       }
     } catch (e) {
-      if (mounted) setState(() { _error = 'Could not load your Google account workspace. $e'; _loading = false; });
+      if (mounted) setState(() { _error = 'Could not load your account workspace. $e'; _loading = false; });
     }
   }
 
   Future<void> _loadRestaurants(CloudOwnerSession session) async {
     final api = _ownerApi();
     try {
-      final rows = await api.listRestaurants(session);
+      final rows = (await api.listRestaurants(session))
+          .where((row) => widget.actor.restaurantId == null || row.id == widget.actor.restaurantId)
+          .toList();
       if (!mounted) return;
       setState(() {
         _session = session;
@@ -118,7 +121,7 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
         if (_restaurantId == null || !rows.any((r) => r.id == _restaurantId)) {
           _restaurantId = rows.any((r) => r.id == preferredId)
               ? preferredId
-              : (rows.isEmpty ? null : rows.first.id);
+              : (rows.length == 1 ? rows.single.id : null);
         }
       });
     } finally { api.close(); }
@@ -197,13 +200,14 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
     setState(() { _busy = true; _error = null; _message = null; });
     final api = _deviceApi();
     try {
+      await WorkspaceStorage.checkPairing(restaurantId);
       final id = await api.registerDevice(
         session: session, restaurantId: restaurantId,
         displayName: _deviceName.text, appRole: _role, platform: 'android');
       final activated = await api.activateDevice(
         session: session, restaurantId: restaurantId, deviceId: id);
       if (!activated) {
-        throw StateError('Terminal activation was rejected. Check platform approval, subscription entitlements and Master terminal requirements.');
+        throw StateError('Terminal activation was rejected. Check device approval, restaurant access and Master terminal requirements.');
       }
       final credential = await api.issueCredential(
         session: session, restaurantId: restaurantId, deviceId: id);
@@ -240,7 +244,16 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
       _deviceBlockReason = null;
       _message = 'Cloud access check resumed. The terminal will verify its current server-side status.';
     });
-    await CloudSyncRuntime.instance.syncNow();
+    final runtime = CloudSyncRuntime.instance;
+    await runtime.syncNow();
+    final reason = await _store.readDeviceCredentialBlockReason();
+    if (!mounted) return;
+    setState(() {
+      _deviceBlockReason = reason;
+      _error = runtime.lastError;
+      _message = runtime.isBusy ? 'Sync in progress.' :
+          (_error == null ? 'Cloud synchronization completed.' : null);
+    });
   }
 
   Future<void> _removeLocalCredential() async {
@@ -277,7 +290,7 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
           else if (_session == null) ...[
             const Card(child: Padding(
               padding: EdgeInsets.all(16),
-              child: Text('Cloud POS uses the Google account already signed in to Funtastik. No separate cloud password is required. Return to the sign-in screen and sign in with Google, then reopen Cloud POS setup.'))),
+              child: Text('Cloud POS uses the account already signed in to Funtastik. No separate cloud password is required. Return to the sign-in screen and sign in, then reopen Cloud POS setup.'))),
           ] else ...[
             Card(child: ListTile(
               leading: const Icon(Icons.cloud_done_outlined),
@@ -339,6 +352,12 @@ class _CloudTerminalSetupPageState extends State<CloudTerminalSetupPage> {
                 icon: const Icon(Icons.phonelink_setup),
                 label: Text(_busy ? 'Enrolling…' : 'Enroll this device')),
             ],
+            if (_device != null && _deviceBlockReason == null)
+              TextButton.icon(
+                onPressed: _busy ? null : _retryCloudAccess,
+                icon: const Icon(Icons.sync),
+                label: const Text('Sync now'),
+              ),
             if (_deviceBlockReason != null)
               Card(
                 color: Theme.of(context).colorScheme.errorContainer,

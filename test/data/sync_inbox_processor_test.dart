@@ -144,6 +144,41 @@ void main() {
     expect(rows.single['status'], 'rejected');
   });
 
+  test('initial cloud menu fills gaps once without overwriting local edits', () async {
+    Future<int> download(int price) => processor.fillMissingMenu(
+      restaurantId: 'restaurant-a',
+      categories: [
+        {'id': 'remote-category', 'restaurant_id': 'restaurant-a',
+         'sync_source_id': 'category-1', 'name': 'Hot drinks'},
+      ],
+      items: [
+        {'id': 'item-1', 'restaurant_id': 'restaurant-a',
+         'category_id': 'remote-category', 'name': 'Tea', 'price_paise': price},
+      ],
+    );
+    expect(await download(1000), 2);
+    expect(await download(2000), 0);
+    final db = await database.database;
+    final item = (await db.query('menu_items', where: 'id = ?', whereArgs: ['item-1'])).single;
+    expect(item['category_id'], 'category-1');
+    expect(item['price_paise'], 1000);
+    expect(await db.query('sync_queue', where: 'entity_id = ?', whereArgs: ['item-1']), isEmpty);
+  });
+
+  test('initial menu refuses a mixed restaurant snapshot before writing', () async {
+    await expectLater(processor.fillMissingMenu(
+      restaurantId: 'restaurant-a',
+      categories: [
+        {'id': 'remote-category', 'restaurant_id': 'restaurant-a', 'name': 'Tea'},
+      ],
+      items: [
+        {'id': 'other-item', 'restaurant_id': 'restaurant-b'},
+      ],
+    ), throwsFormatException);
+    final db = await database.database;
+    expect(await db.query('categories', where: 'id = ?', whereArgs: ['remote-category']), isEmpty);
+  });
+
   test('applies cloud menu categories and items with stable IDs', () async {
     const categoryId = '11111111111141118111111111111111';
     const itemId = '22222222222242228222222222222222';

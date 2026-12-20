@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import '../services/cloud_sync_runtime.dart';
 
 import '../widgets/pos_responsive.dart';
 import '../data/app_database.dart';
@@ -26,8 +27,23 @@ class _MenuPageState extends State<MenuPage> {
   bool importingMenu = false;
   String? error;
 
+  void _onCloudChange() {
+    if (!mounted) return;
+    load(showLoading: false);
+  }
+
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    CloudSyncRuntime.instance.revision.addListener(_onCloudChange);
+    load();
+  }
+
+  @override
+  void dispose() {
+    CloudSyncRuntime.instance.revision.removeListener(_onCloudChange);
+    super.dispose();
+  }
 
   Future<void> load({bool showLoading = true}) async {
     // Do not unmount category chips while their selection gesture is settling.

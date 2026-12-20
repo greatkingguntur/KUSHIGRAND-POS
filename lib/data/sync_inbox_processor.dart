@@ -208,6 +208,55 @@ class SyncInboxProcessor {
     return InboxProcessResult(processed: processed, rejected: rejected);
   }
 
+  /// Older catalogue rows may predate change capture. Only fill gaps, never
+  /// overwrite local edits, resurrect queued deletions or echo rows to the outbox.
+  Future<int> fillMissingMenu({
+    required String restaurantId,
+    required List<Map<String, dynamic>> categories,
+    required List<Map<String, dynamic>> items,
+  }) async {
+    if (restaurantId.isEmpty ||
+        [...categories, ...items].any((r) => r['restaurant_id'] != restaurantId)) {
+      throw const FormatException('Unexpected restaurant in menu snapshot.');
+    }
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      final blocked = (await txn.rawQuery("""
+        SELECT entity_type, entity_id FROM sync_queue
+        WHERE entity_type IN ('menu_category','menu_item') AND status != 'synced'
+      """)).map((r) => (r['entity_type'], r['entity_id'])).toSet();
+      final parentIds = <String, String>{};
+      var count = 0;
+      for (final isCategory in [true, false]) {
+        final table = isCategory ? 'categories' : 'menu_items';
+        final type = isCategory ? 'menu_category' : 'menu_item';
+        final existing = (await txn.query(table, columns: ['id']))
+            .map((row) => row['id']).toSet();
+        for (final row in isCategory ? categories : items) {
+          final remote = row['id'] as String;
+          final id = (row['sync_source_id'] as String?) ?? remote;
+          if (isCategory) parentIds[remote] = id;
+          if (existing.contains(id) || blocked.contains((type, id))) continue;
+          final payload = {...row, 'id': id};
+          final parent = row['category_id'];
+          if (parent != null) {
+            if (!parentIds.containsKey(parent)) continue;
+            payload['category_id'] = parentIds[parent];
+          }
+          final event = {'entity_id': id};
+          if (isCategory) {
+            await _applyMenuCategory(txn, event, payload);
+          } else {
+            await _applyMenuItem(txn, event, payload);
+          }
+          existing.add(id);
+          count++;
+        }
+      }
+      return count;
+    });
+  }
+
   Future<void> _applyMenuCategory(
     Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
   ) async {
