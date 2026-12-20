@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { calculateBillingTotal } from "../js/billing-calculation.js";
-test("matches database aggregate rounding and excludes cancelled items",()=>{const result=calculateBillingTotal([{quantity:0.333,unit_price_paise:101,status:"pending"},{quantity:0.333,unit_price_paise:101,status:"pending"},{quantity:1,unit_price_paise:500,status:"cancelled"}],0,"none",0);assert.equal(result.valid,true);assert.equal(result.subtotalPaise,67);assert.equal(result.totalPaise,67);});
+test("matches database aggregate rounding and excludes cancelled items",()=>{const result=calculateBillingTotal([{quantity:0.333,unit_price_paise:101,status:"pending"},{quantity:0.333,unit_price_paise:101,status:"pending"},{quantity:1,unit_price_paise:500,status:"cancelled"}],0,"none",0);assert.equal(result.valid,true);assert.equal(result.subtotalPaise,68);assert.equal(result.totalPaise,68);});
 test("applies discount before GST",()=>{const result=calculateBillingTotal([{quantity:1,unit_price_paise:10000,status:"pending"}],1000,"igst",18);assert.deepEqual(result,{valid:true,error:"",subtotalPaise:10000,discountPaise:1000,taxPaise:1620,cgstPaise:0,sgstPaise:0,igstPaise:1620,totalPaise:10620});});
 test("rejects nonzero GST rate when tax mode is none and invalid discounts",()=>{assert.equal(calculateBillingTotal([{quantity:1,unit_price_paise:1000}],0,"none",18).valid,false);assert.equal(calculateBillingTotal([{quantity:1,unit_price_paise:1000}],1001,"igst",5).valid,false);});
 
@@ -26,3 +26,5 @@ test("service charge is added once after discount and GST",()=>{
  assert.equal(calculateBillingTotal(items,1000,"igst",18,500).totalPaise,11120);
  assert.equal(calculateBillingTotal(items,0,"none",0,-1).valid,false);
 });
+
+test("rounds each billable line before aggregating, matching Android paise arithmetic",()=>{\n const result=calculateBillingTotal([{quantity:0.333,unit_price_paise:101},{quantity:0.333,unit_price_paise:101}],0,"none",0);\n assert.equal(result.valid,true);\n assert.equal(result.subtotalPaise,68);\n});\n
