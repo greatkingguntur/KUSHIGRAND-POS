@@ -1,6 +1,6 @@
 begin;
 select plan(7);
-select has_table('public','production_diagnostic_events');
+select has_table('public','production_diagnostic_events','production diagnostic event table exists');
 select ok((select relrowsecurity from pg_class where oid='public.production_diagnostic_events'::regclass),'diagnostic events enforce RLS');
 select ok(not has_table_privilege('anon','public.production_diagnostic_events','INSERT')
  and not has_table_privilege('authenticated','public.production_diagnostic_events','INSERT'),
