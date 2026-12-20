@@ -15,6 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build-signed-android:
+    if: github.ref == 'refs/heads/main'
     name: Build signed ${{ matrix.app }} APK and AAB
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -23,14 +24,19 @@ jobs:
       matrix:
         include:
           - app: master
+            mode: main
             application_id: com.kushigrand.pos
           - app: billing
+            mode: billing
             application_id: com.kushigrand.billing
           - app: waiter
+            mode: server
             application_id: com.kushigrand.server
           - app: kitchen
+            mode: kitchen
             application_id: com.kushigrand.kitchen
           - app: hotel
+            mode: hotel
             application_id: com.funtastik.hotel
     steps:
       - name: Check out source
@@ -78,10 +84,21 @@ jobs:
       - name: Configure application ID and release signing
         run: python3 ops/android_release.py configure-gradle --app "${{ matrix.app }}"
       - name: Build signed release APK
-        run: flutter build apk --release --dart-define=POS_APP="${{ matrix.app }}" --dart-define-from-file=build/pos-client.json
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: flutter build apk --release --dart-define=POS_APP="${{ matrix.mode }}" --dart-define-from-file=build/pos-client.json
       - name: Build signed release Android App Bundle
-        run: flutter build appbundle --release --dart-define=POS_APP="${{ matrix.app }}" --dart-define-from-file=build/pos-client.json
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: flutter build appbundle --release --dart-define=POS_APP="${{ matrix.mode }}" --dart-define-from-file=build/pos-client.json
       - name: Verify package identity, signatures and checksums
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         shell: bash
         run: |
           set -euo pipefail
@@ -92,8 +109,11 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
-          jarsigner -verify -strict -certs "$AAB"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/aapt" dump badging "$APK" | grep -F "package: name='${{ matrix.application_id }}'"
+          jarsigner -verify -strict -certs -keystore "$ANDROID_KEYSTORE_PATH" -storepass:env ANDROID_KEYSTORE_PASSWORD "$AAB" "$ANDROID_KEY_ALIAS"
+          AAPT="$(dirname "$APKSIGNER")/aapt"
+          test -x "$AAPT"
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/package.txt"
+          grep -F "package: name='${{ matrix.application_id }}'" "$RUNNER_TEMP/package.txt"
           mkdir -p release-artifacts
           cp "$APK" "release-artifacts/funtastik-${{ matrix.app }}-pos.apk"
           cp "$AAB" "release-artifacts/funtastik-${{ matrix.app }}-pos.aab"

@@ -13,8 +13,16 @@ class ProductionReadinessTests(unittest.TestCase):
         for app, app_id in readiness.ANDROID_IDS.items():
             self.assertIn(f"app: {app}", source)
             self.assertIn(app_id, source)
+            mode = {"master": "main", "waiter": "server"}.get(app, app)
+            self.assertRegex(source, rf"- app: {app}\s+mode: {mode}\s+application_id: {app_id}")
+        self.assertEqual(source.count('POS_APP="${{ matrix.mode }}"'), 2)
         self.assertIn("verify --verbose --print-certs", source)
         self.assertIn("jarsigner -verify", source)
+        self.assertIn('dirname "$APKSIGNER"', source)
+        for step in source.split("      - name: Build signed release ")[1:]:
+            build = step.split("      - name: ", 1)[0]
+            for key in ["ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"]:
+                self.assertIn("secrets." + key, build)
 
     def test_external_acceptance_is_never_claimed_as_ci_verified(self):
         report = readiness.report()

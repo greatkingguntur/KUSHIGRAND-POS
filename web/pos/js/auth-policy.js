@@ -1,11 +1,9 @@
-const ROLE_WORKSPACES=Object.freeze({
- owner:Object.freeze(["master","billing","waiter","kitchen"]),
- manager:Object.freeze(["master","billing","waiter","kitchen"]),
- cashier:Object.freeze(["billing"]),
- server:Object.freeze(["waiter"]),
- kitchen:Object.freeze(["kitchen"])
-});
-export function workspaceRolesForRole(role){return [...(ROLE_WORKSPACES[role==="waiter"?"server":role]||[])];}
+import { WORKSPACE_ROLES, normalizeRole } from "./shared-business-rules.js";
+
+export function workspaceRolesForRole(role) {
+  const roles = WORKSPACE_ROLES[normalizeRole(role)];
+  return Array.isArray(roles) ? [...roles] : [];
+}
 export function isVerifiedSession(session){return Boolean(session?.user?.id&&session.user.email_confirmed_at);}
 function isPrivilegedSupabaseKey(key){
  if(/^sb_secret_/i.test(key))return true;

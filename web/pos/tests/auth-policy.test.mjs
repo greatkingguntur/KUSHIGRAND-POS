@@ -34,3 +34,9 @@ test("browser Supabase config rejects service-role and secret keys",()=>{
  assert.equal(isValidSupabaseConfig({url,key:anonJwt}),true);
  assert.equal(isValidSupabaseConfig({url,key:"sb_publishable_test"}),true);
 });
+
+test("legacy service roles normalize and unknown roles cannot open workspaces",()=>{
+ assert.deepEqual(workspaceRolesForRole(" Waiter "),["waiter"]);
+ assert.deepEqual(workspaceRolesForRole("__proto__"),[]);
+ assert.deepEqual(workspaceRolesForRole("constructor"),[]);
+});

@@ -34,3 +34,18 @@ test("a failed read does not block subsequent refreshes", async () => {
   await refresh();
   assert.equal(calls, 2);
 });
+
+test("reconnected workspaces reload once and ignore disposed channels",()=>{
+ const stub=clientStub();
+ let status;
+ stub.channel.subscribe=fn=>{status=fn;};
+ const events=[];
+ const stop=subscribeRestaurantChanges(stub.client,"tenant",event=>events.push(event),["restaurant_orders"]);
+ status("SUBSCRIBED");
+ status("CHANNEL_ERROR");
+ status("SUBSCRIBED");
+ stop();
+ status("TIMED_OUT");
+ status("SUBSCRIBED");
+ assert.deepEqual(events,[{table:"restaurant_orders",eventType:"RESYNC"}]);
+});
