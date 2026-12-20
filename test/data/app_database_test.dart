@@ -30,6 +30,17 @@ void main() {
     expect(columns.map((row) => row['name']), contains('source_kind'));
   });
 
+  test('creates local sync entity version and conflict ledgers', () async {
+    final tables = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('sync_entity_versions', 'sync_entity_conflicts')",
+    );
+    expect(tables.map((row) => row['name']), containsAll(['sync_entity_versions', 'sync_entity_conflicts']));
+    final versionColumns = await db.rawQuery('PRAGMA table_info(sync_entity_versions)');
+    expect(versionColumns.map((row) => row['name']), containsAll(['tenant_type', 'tenant_id', 'entity_type', 'entity_id', 'entity_version', 'last_event_id']));
+    final conflictColumns = await db.rawQuery('PRAGMA table_info(sync_entity_conflicts)');
+    expect(conflictColumns.map((row) => row['name']), containsAll(['event_id', 'expected_version', 'server_version', 'conflict_kind', 'status', 'resolution']));
+  });
+
   test('creates all core POS tables and indexes', () async {
     final rows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
