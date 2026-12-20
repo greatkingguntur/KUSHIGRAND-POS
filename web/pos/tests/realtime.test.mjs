@@ -49,3 +49,34 @@ test("reconnected workspaces reload once and ignore disposed channels",()=>{
  status("SUBSCRIBED");
  assert.deepEqual(events,[{table:"restaurant_orders",eventType:"RESYNC"}]);
 });
+
+import { subscribeHotelChanges, REALTIME_HOTEL_TABLES } from "../js/realtime.js";
+test("hotel realtime uses hotel_id tenant filter and supports hotel lifecycle tables", () => {
+  const stub = clientStub();
+  const stop = subscribeHotelChanges(stub.client, "hotel-1", () => {}, ["hotel_rooms", "hotel_reservations", "hotel_rooms"]);
+  const subscriptions = stub.calls.filter(call => call[0] === "postgres_changes");
+  assert.equal(subscriptions.length, 2);
+  assert.deepEqual(subscriptions[0][1], {
+    event: "*", schema: "public", table: "hotel_rooms", filter: "hotel_id=eq.hotel-1",
+  });
+  assert.ok(REALTIME_HOTEL_TABLES.includes("hotel_reservations"));
+  stop();
+});
+test("hotel realtime rejects invalid tenant IDs and tables", () => {
+  const stub = clientStub();
+  assert.throws(() => subscribeHotelChanges(stub.client, "hotel-1,or(id.eq.x)", () => {}), /valid hotel/);
+  assert.throws(() => subscribeHotelChanges(stub.client, "hotel-1", () => {}, ["restaurant_orders"]), /Unsupported hotel/);
+});
+test("hotel reconnect requests authoritative resync and disposed channels stay silent", () => {
+  const stub = clientStub();
+  let status;
+  stub.channel.subscribe = callback => { status = callback; };
+  const events = [];
+  const stop = subscribeHotelChanges(stub.client, "hotel-1", event => events.push(event), ["hotel_rooms"]);
+  status("SUBSCRIBED");
+  status("CHANNEL_ERROR");
+  status("SUBSCRIBED");
+  stop();
+  status("TIMED_OUT");
+  assert.deepEqual(events, [{ table: "hotel_rooms", eventType: "RESYNC" }]);
+});
