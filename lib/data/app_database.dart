@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 29;
+  static const int schemaVersion = 30;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -62,6 +62,7 @@ class AppDatabase {
     await _upgradeDiningTableOperationsSchema(db);
     await _upgradeReservationTableAssignmentsSchema(db);
     await _createCloudSyncSchema(db);
+    await _createSyncVersionConflictSchema(db);
     await _upgradeCloudSyncOperationsSchema(db);
     await _createPaymentRefundSchema(db);
     await _ensureMenuImageColumn(db);
@@ -228,6 +229,9 @@ class AppDatabase {
     }
     if (oldVersion < 27) {
       await _ensureMenuImageColumn(db);
+    }
+    if (oldVersion < 30) {
+      await _createSyncVersionConflictSchema(db);
     }
     await _createKioskSchema(db);
     await _createKioskOrderingSchema(db);
@@ -414,6 +418,36 @@ class AppDatabase {
       }
     }
     await _createCloudSyncSchema(db);
+  }
+
+  /// Durable per-entity version and conflict records used by sync reconciliation.
+  /// These ledgers never overwrite business rows; conflict resolution is explicit.
+  Future<void> _createSyncVersionConflictSchema(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS sync_entity_versions (
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      local_version INTEGER NOT NULL DEFAULT 0 CHECK (local_version >= 0),
+      remote_version INTEGER NOT NULL DEFAULT 0 CHECK (remote_version >= 0),
+      last_event_id TEXT,
+      updated_at_utc_ms INTEGER NOT NULL,
+      PRIMARY KEY (entity_type, entity_id)
+    )''');
+    await db.execute('''CREATE TABLE IF NOT EXISTS sync_entity_conflicts (
+      id TEXT PRIMARY KEY,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      local_version INTEGER NOT NULL CHECK (local_version >= 0),
+      remote_version INTEGER NOT NULL CHECK (remote_version >= 0),
+      local_payload_json TEXT NOT NULL,
+      remote_payload_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','resolved_local','resolved_remote','rejected')),
+      resolution_note TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      resolved_at_utc_ms INTEGER
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_sync_conflicts_status ON sync_entity_conflicts(status, created_at_utc_ms)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_sync_conflicts_entity ON sync_entity_conflicts(entity_type, entity_id, status)');
   }
 
   Future<void> _createCloudSyncSchema(Database db) async {

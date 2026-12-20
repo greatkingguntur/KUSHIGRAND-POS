@@ -30,6 +30,23 @@ void main() {
     expect(columns.map((row) => row['name']), contains('source_kind'));
   });
 
+  test('creates durable entity version and conflict ledgers', () async {
+    final versions = await db.rawQuery('PRAGMA table_info(sync_entity_versions)');
+    expect(versions.map((row) => row['name']), containsAll([
+      'entity_type', 'entity_id', 'local_version', 'remote_version', 'last_event_id',
+    ]));
+    final conflicts = await db.rawQuery('PRAGMA table_info(sync_entity_conflicts)');
+    expect(conflicts.map((row) => row['name']), containsAll([
+      'id', 'entity_type', 'entity_id', 'local_version', 'remote_version',
+      'local_payload_json', 'remote_payload_json', 'status', 'resolution_note',
+    ]));
+    await db.insert('sync_entity_versions', {
+      'entity_type': 'menu_item', 'entity_id': 'item-1',
+      'local_version': 2, 'remote_version': 1, 'updated_at_utc_ms': 1,
+    });
+    expect(await db.query('sync_entity_versions'), hasLength(1));
+  });
+
   test('creates all core POS tables and indexes', () async {
     final rows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
@@ -55,6 +72,8 @@ void main() {
       'kot_items',
       'sync_queue',
       'cloud_sync_cursors',
+      'sync_entity_versions',
+      'sync_entity_conflicts',
       'kiosk_settings',
       'kiosk_checkout_attempts',
       'kiosk_token_sequences',
