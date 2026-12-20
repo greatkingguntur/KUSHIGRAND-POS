@@ -6,7 +6,8 @@ on:
     branches: [main]
 
   push:
-    branches: [main, 'feat/**']
+    branches: [main, 'feat/**',
+      'feature/**']
     paths:
       - 'ops/**'
       - '.github/workflows/supabase-production-deploy.yml'
