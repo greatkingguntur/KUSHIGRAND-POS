@@ -8,10 +8,10 @@ select has_table('public','kitchen_ticket_items','station-routed KOT items have 
 select has_column('public','kitchen_ticket_items','sync_source_id','KOT item identity is preserved');
 select has_column('public','kitchen_ticket_items','kitchen_note','KOT modifications preserve kitchen instructions');
 select has_function('public','apply_sync_canonical_entity',array['uuid','uuid','text','text','text','jsonb'],'canonical sync dispatcher remains available');
-select ok(position('kot_item_status' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'item-level KOT transitions are accepted');
-select ok(position('kot_item_cancelled' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'KOT cancellation is synchronized');
-select ok(position('kot_item_modified' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'KOT quantity and kitchen note changes are synchronized');
-select ok(position('kot_tickets' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'waiter order snapshots include routed KOT tickets');
+select ok(position('apply_sync_canonical_entity_pre_phase4' in pg_get_functiondef('public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0 and position('kot_item_status' in pg_get_functiondef('public.apply_sync_canonical_entity_pre_phase4(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'item-level KOT transitions remain delegated to the prior canonical handler');
+select ok(position('kot_item_cancelled' in pg_get_functiondef('public.apply_sync_canonical_entity_pre_phase4(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'KOT cancellation remains synchronized by the prior canonical handler');
+select ok(position('kot_item_modified' in pg_get_functiondef('public.apply_sync_canonical_entity_pre_phase4(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'KOT quantity and kitchen note changes remain synchronized by the prior canonical handler');
+select ok(position('kot_tickets' in pg_get_functiondef('public.apply_sync_canonical_entity_pre_phase4(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,'waiter order snapshots retain routed KOT tickets in the prior canonical handler');
 select ok(not has_function_privilege('authenticated','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'clients cannot bypass trusted sync ingestion');
 select ok(has_function_privilege('service_role','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'trusted sync backend can apply waiter and KOT events');
 select ok(exists(select 1 from pg_trigger where tgname='web_sync_waiter_order_change' and not tgisinternal),'Web waiter orders publish a complete snapshot after commit');
