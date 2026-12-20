@@ -143,6 +143,12 @@ class SyncInboxProcessor {
               case 'stock_movement':
                 await _applyStockMovement(txn, event, decoded);
                 break;
+              case 'ingredient':
+                await _applyIngredient(txn, event, decoded);
+                break;
+              case 'recipe_component':
+                await _applyRecipeComponents(txn, event, decoded);
+                break;
               case 'ingredient_movement':
                 await _applyIngredientMovement(txn, event, decoded);
                 break;
@@ -1743,6 +1749,110 @@ class SyncInboxProcessor {
   /// Applies an ingredient ledger delta from one authenticated terminal.
   /// The master computes its own balance; the terminal's stock_after value is
   /// intentionally ignored. Source-device namespacing makes keys globally unique.
+  Future<void> _applyIngredient(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final id = payload['id'];
+    final name = payload['name'];
+    final unit = payload['unit_code'];
+    final stock = payload['stock_quantity_milli'];
+    final threshold = payload['low_stock_threshold_milli'];
+    final active = payload['is_active'];
+    final createdAt = payload['created_at_utc_ms'];
+    final updatedAt = payload['updated_at_utc_ms'];
+    if (id is! String || id.isEmpty || id != event['entity_id'] ||
+        name is! String || name.trim().isEmpty || name.length > 120 ||
+        !const ['g', 'ml', 'each'].contains(unit) ||
+        stock is! int || stock < 0 || threshold is! int || threshold < 0 ||
+        active is! bool || createdAt is! int || createdAt <= 0 ||
+        updatedAt is! int || updatedAt < createdAt) {
+      throw const FormatException('Ingredient sync payload is invalid.');
+    }
+    final existing = await txn.query('ingredients',
+      where: 'id = ?', whereArgs: [id], limit: 1);
+    final values = <String, Object?>{
+      'name': name.trim(), 'unit_code': unit,
+      'stock_quantity_milli': stock,
+      'low_stock_threshold_milli': threshold,
+      'is_active': active ? 1 : 0,
+      'updated_at_utc_ms': updatedAt,
+    };
+    if (existing.isNotEmpty) {
+      final current = existing.single;
+      final currentUpdated = current['updated_at_utc_ms'] as int;
+      if (currentUpdated > updatedAt) return;
+      if (currentUpdated == updatedAt) {
+        final same = values.entries.every((entry) => current[entry.key] == entry.value);
+        if (same) return;
+        throw StateError('Ingredient update conflicts with an existing record at the same version.');
+      }
+      await txn.update('ingredients', values, where: 'id = ?', whereArgs: [id]);
+    } else {
+      final duplicate = await txn.query('ingredients', columns: ['id'],
+        where: 'name = ? COLLATE NOCASE', whereArgs: [name.trim()], limit: 1);
+      if (duplicate.isNotEmpty) {
+        throw StateError('A different local ingredient already uses this name.');
+      }
+      await txn.insert('ingredients', {
+        'id': id, ...values, 'created_at_utc_ms': createdAt,
+      });
+    }
+  }
+
+  Future<void> _applyRecipeComponents(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    final menuItemId = payload['id'];
+    final rawComponents = payload['components'];
+    if (menuItemId is! String || menuItemId.isEmpty ||
+        menuItemId != event['entity_id'] ||
+        rawComponents is! List || rawComponents.length > 500) {
+      throw const FormatException('Recipe sync payload is invalid.');
+    }
+    final menu = await txn.query('menu_items', columns: ['id'],
+      where: 'id = ?', whereArgs: [menuItemId], limit: 1);
+    if (menu.isEmpty) {
+      throw const SyncDependencyPending('Waiting for the menu item before applying its recipe.');
+    }
+    final normalized = <Map<String, Object?>>[];
+    final seen = <String>{};
+    for (final raw in rawComponents) {
+      if (raw is! Map<String, dynamic>) {
+        throw const FormatException('Recipe component must be an object.');
+      }
+      final ingredientId = raw['ingredient_id'];
+      final quantity = raw['quantity_per_menu_unit_milli'];
+      if (ingredientId is! String || ingredientId.isEmpty ||
+          quantity is! int || quantity <= 0 || quantity > 1000000000 ||
+          !seen.add(ingredientId)) {
+        throw const FormatException('Recipe component contains invalid or duplicate values.');
+      }
+      final ingredient = await txn.query('ingredients', columns: ['id', 'is_active'],
+        where: 'id = ?', whereArgs: [ingredientId], limit: 1);
+      if (ingredient.isEmpty) {
+        throw const SyncDependencyPending('Waiting for an ingredient before applying its recipe.');
+      }
+      if (ingredient.single['is_active'] != 1) {
+        throw StateError('Recipe references an inactive ingredient.');
+      }
+      normalized.add({
+        'ingredient_id': ingredientId,
+        'quantity_per_menu_unit_milli': quantity,
+      });
+    }
+    await txn.delete('recipe_components',
+      where: 'menu_item_id = ?', whereArgs: [menuItemId]);
+    for (final component in normalized) {
+      await txn.insert('recipe_components', {
+        'id': _id(), 'menu_item_id': menuItemId, ...component,
+      });
+    }
+  }
+
   Future<void> _applyIngredientMovement(
     Transaction txn,
     Map<String, Object?> event,
