@@ -912,6 +912,10 @@ class SyncInboxProcessor {
     );
     final paid = paidRows.single['paid'] as int;
     final total = order['total_paise'] as int;
+    if (payload.containsKey('checkout_total_paise') &&
+        payload['checkout_total_paise'] != total) {
+      throw StateError('Checkout total differs from the local order. Reconcile before applying payment.');
+    }
     if (amount > total - paid) {
       throw StateError('Incoming payment exceeds the order outstanding balance.');
     }

@@ -437,6 +437,27 @@ void main() {
     }
   });
 
+  test('rejects a Web capture against a different checkout total', () async {
+    await syncOrder();
+    await receive(
+      type: 'payment',
+      id: 'web-payment-1',
+      key: 'payment:web-payment-1',
+      payload: {
+        'id': 'web-payment-1',
+        'order_id': 'order-1',
+        'method': 'upi',
+        'amount_paise': 100,
+        'checkout_total_paise': 101,
+        'created_at_utc_ms': 2000,
+      },
+      receivedAt: 2000,
+    );
+    expect((await processor.processReceived()).rejected, 1);
+    final db = await database.database;
+    expect(await db.query('payments'), isEmpty);
+  });
+
   test('preserves Razorpay provider when a terminal payment syncs to Master', () async {
     await syncOrder();
     await receive(

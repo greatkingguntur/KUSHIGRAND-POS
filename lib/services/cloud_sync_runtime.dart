@@ -88,7 +88,7 @@ class CloudSyncRuntime with WidgetsBindingObserver {
       );
       // Authenticate and reconcile first. If the server has revoked this
       // terminal, do not claim outbound events from the durable queue.
-      await CloudSyncReconciler(AppDatabase.instance).pullAndApply(
+      final inbound = await CloudSyncReconciler(AppDatabase.instance).pullAndApply(
         client: client,
         restaurantId: credential.restaurantId,
         deviceId: credential.deviceId,
@@ -96,8 +96,9 @@ class CloudSyncRuntime with WidgetsBindingObserver {
       _lastResult = await client.syncPending(
         SyncQueueRepository(AppDatabase.instance),
       );
-      if (_lastResult['rejected']! > 0) {
-        _lastError = '${_lastResult['rejected']} cloud event(s) were rejected and need review.';
+      final rejected = inbound.rejected + _lastResult['rejected']!;
+      if (rejected > 0) {
+        _lastError = '$rejected cloud event(s) were rejected and need review.';
       }
     } on CloudPosApiException catch (error) {
       if (error.isPermanentAccessFailure) {
