@@ -12,11 +12,11 @@ export const ORDER_TRANSITIONS = Object.freeze({
  cancelled:[]
 });
 export const WORKSPACE_ROLES = Object.freeze({
- owner:["master","billing","waiter","kitchen","hotel","delivery"],
- manager:["master","billing","waiter","kitchen","hotel","delivery"],
- cashier:["billing","delivery"],
- server:["waiter","delivery"],
- waiter:["waiter","delivery"],
+ owner:["master","billing","waiter","kitchen"],
+ manager:["master","billing","waiter","kitchen"],
+ cashier:["billing"],
+ server:["waiter"],
+ waiter:["waiter"],
  kitchen:["kitchen"]
 });
 export function normalizeRole(role){
