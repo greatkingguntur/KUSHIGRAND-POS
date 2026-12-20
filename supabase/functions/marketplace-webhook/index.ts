@@ -30,20 +30,17 @@ Deno.serve(async (req) => {
   }
   const raw = await req.text();
   if (raw.length > 1024 * 1024) return json(413, { error: "payload_too_large" });
-  const secret = provider === "swiggy" ? Deno.env.get("SWIGGY_WEBHOOK_SECRET") : Deno.env.get("ZOMATO_WEBHOOK_SECRET");
-  if (!secret) return json(503, { error: "provider_webhook_secret_not_configured" });
-  if (!await validSignature(raw, req.headers.get("x-marketplace-signature"), secret)) {
-    return json(401, { error: "invalid_signature" });
-  }
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceKey) return json(503, { error: "server_not_configured" });
+  const supabase = createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
   let body: Record<string, unknown>;
   try { body = JSON.parse(raw); } catch { return json(400, { error: "invalid_json" }); }
   const eventId = String(body.event_id || req.headers.get("x-marketplace-event-id") || "");
   const eventType = String(body.event_type || "");
   if (!eventId || !eventType) return json(400, { error: "event_id_and_event_type_required" });
-
-  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
   const { data: connection, error: connectionError } = await supabase.from("delivery_partner_connections")
     .select("id,restaurant_id,provider_key,connection_status,live_enabled")
     .eq("id", connectionId).eq("provider_key", provider).maybeSingle();
@@ -56,6 +53,32 @@ Deno.serve(async (req) => {
     .eq("connection_kind", "delivery_partner").eq("connection_id", connection.id)
     .eq("tenant_kind", "restaurant").eq("tenant_id", connection.restaurant_id).maybeSingle();
   if (engineConnectionError || !engineConnection) return json(500, { error: "shared_integration_connection_missing" });
+  // Partner secrets are tenant/connection scoped and encrypted at rest by integration-engine-admin.
+  // Never fall back to a process-wide secret: that could validate one tenant's webhook against another.
+  const encryptionSecret = Deno.env.get("INTEGRATION_CREDENTIALS_ENCRYPTION_KEY");
+  if (!encryptionSecret) return json(503, { error: "credential_decryption_not_configured" });
+  try {
+    const decode = (value: string) => Uint8Array.from(atob(value), c => c.charCodeAt(0));
+    const keyBytes = decode(encryptionSecret);
+    if (keyBytes.length !== 32) return json(503, { error: "credential_key_invalid" });
+    const { data: stored, error: credentialError } = await supabase.from("integration_engine_credentials")
+      .select("ciphertext,nonce,key_version")
+      .eq("tenant_kind", "restaurant").eq("tenant_id", connection.restaurant_id)
+      .eq("connection_ref", engineConnection.id).maybeSingle();
+    if (credentialError) return json(500, { error: "credential_lookup_failed" });
+    if (!stored || stored.key_version !== "v1") return json(503, { error: "connection_credentials_unavailable" });
+    const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["decrypt"]);
+    const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decode(stored.nonce) }, key, decode(stored.ciphertext));
+    const credentials = JSON.parse(new TextDecoder().decode(plaintext)) as Record<string, unknown>;
+    const secret = String(credentials.webhook_secret || "");
+    if (secret.length < 8) return json(503, { error: "connection_webhook_secret_missing" });
+    if (!await validSignature(raw, req.headers.get("x-marketplace-signature"), secret)) {
+      return json(401, { error: "invalid_signature" });
+    }
+  } catch (error) {
+    console.error("Marketplace webhook credential verification failed", error);
+    return json(503, { error: "connection_credential_verification_failed" });
+  }
   const eventVersion = Number(body.event_version || 1);
   if (!Number.isInteger(eventVersion) || eventVersion < 1 || eventVersion > 100) return json(400, { error: "invalid_event_version" });
   const { data: engineEvent, error: engineInboxError } = await supabase.from("integration_engine_inbox")
