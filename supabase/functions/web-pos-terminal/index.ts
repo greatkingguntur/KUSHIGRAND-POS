@@ -54,7 +54,7 @@ Deno.serve(async (request: Request) => {
     owner: ["master", "billing", "waiter", "kitchen"],
     manager: ["master", "billing", "waiter", "kitchen"],
     cashier: ["billing"],
-    server: ["waiter"],
+    server: ["waiter"], waiter: ["waiter"],
     kitchen: ["kitchen"],
   };
   if (!allowedRole[membership.role]?.includes(String(appRole))) return json(403, { error: "role_not_permitted_for_terminal" });

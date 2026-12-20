@@ -28,8 +28,8 @@ async function refresh(){
  try{
   if(!client)throw new Error("Account services are not configured. Refresh the page and sign in again.");
   const {data:sessionData,error:sessionError}=await client.auth.getSession();if(sessionError)throw sessionError;if(!sessionData.session){window.location.replace("login.html");return;}
-  const {data:memberships,error:membershipError}=await client.from("restaurant_memberships").select("restaurant_id").eq("user_id",sessionData.session.user.id).eq("status","active");
-  if(membershipError)throw membershipError;const membership=memberships?.[0];if(!membership)throw new Error("Select an active hotel profile first. Create or activate the Kushi Grand restaurant membership.");
+  const {data:memberships,error:membershipError}=await client.from("restaurant_memberships").select("restaurant_id,role,restaurants!inner(name,status)").eq("user_id",sessionData.session.user.id).eq("status","active");
+  if(membershipError)throw membershipError;const membership=await FuntastikAccess.enter(client,sessionData.session.user,memberships);if(!membership)throw new Error("Select an active hotel profile first. Create or activate the Kushi Grand restaurant membership.");
   restaurantId=membership.restaurant_id;
   const {data:hotel,error:hotelError}=await client.from("restaurants").select("name").eq("id",restaurantId).single();if(hotelError)throw hotelError;
   const [bookingData,roomData]=await Promise.all([invoke("hospitality-room-reservations",{action:"list"}),invoke("hospitality-room-management",{action:"list"})]);

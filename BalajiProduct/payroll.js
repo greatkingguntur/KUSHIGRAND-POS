@@ -87,8 +87,8 @@ async function refresh(){
   const {data:s,error:se}=await client.auth.getSession();if(se||!s.session){location.replace("login.html");return;}user=s.session.user;
   const {data:m,error:me}=await client.from("restaurant_memberships").select("restaurant_id,role,permissions").eq("user_id",user.id).eq("status","active");
   if(me)throw me;
-  const membership=(m||[]).find(x=>["owner","manager"].includes(String(x.role).toLowerCase())||x.permissions?.payroll?.manage===true||x.permissions?.payroll?.admin===true);
-  if(!membership){notice("No active restaurant membership with payroll management permission was found.", "error");return;}
+  const eligible=(m||[]).filter(x=>["owner","manager"].includes(String(x.role).toLowerCase())||x.permissions?.payroll?.manage===true||x.permissions?.payroll?.admin===true);
+  const membership=await FuntastikAccess.enter(client,user,eligible);if(!membership){notice("No active restaurant membership with payroll management permission was found.", "error");return;}
   restaurantId=membership.restaurant_id;role=String(membership.role||"").toLowerCase();
   $("[data-restaurant-label]").textContent="Payroll workspace · "+(role==="owner"?"Owner":role==="manager"?"Manager":"Payroll manager");
   await loadEmployees();await loadRuns();await loadBalances();await loadAttendance();await loadLeave();await loadOverview();

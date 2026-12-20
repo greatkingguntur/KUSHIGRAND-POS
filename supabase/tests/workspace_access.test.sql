@@ -1,0 +1,11 @@
+begin;
+select plan(7);
+select ok(not has_table_privilege('anon','public.pos_access_signals','SELECT'),'private audit');
+select ok(not has_table_privilege('authenticated','public.pos_access_signals','INSERT'),'no client forgery');
+select ok(not has_function_privilege('anon','public.my_pos_sessions()','EXECUTE'),'sessions require authentication');
+select ok(not has_function_privilege('anon','public.set_pos_staff_role(uuid,uuid,text)','EXECUTE'),'no anonymous role changes');
+select is((select count(*) from public.my_pos_sessions()),0::bigint,'no sessions without identity');
+select throws_ok($$select public.set_pos_staff_role(gen_random_uuid(),gen_random_uuid(),'owner')$$,'42501','Invalid role change','cannot promote to owner');
+select throws_ok($$select public.set_pos_staff_role(gen_random_uuid(),gen_random_uuid(),'manager')$$,'42501','Invalid role change','no actor cannot change role');
+select * from finish();
+rollback;

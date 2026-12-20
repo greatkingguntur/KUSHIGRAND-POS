@@ -72,9 +72,9 @@ async function loadOverview(){
   const {data:sessionData,error:sessionError}=await client.auth.getSession();
   if(sessionError||!sessionData.session){window.location.replace("login.html");return;}
   const user=sessionData.session.user;
-  const memberships=await client.from("restaurant_memberships").select("restaurant_id,role").eq("user_id",user.id).eq("status","active");
+  const memberships=await client.from("restaurant_memberships").select("restaurant_id,role,restaurants!inner(name,status)").eq("user_id",user.id).eq("status","active").eq("restaurants.status","active");
   if(memberships.error)throw memberships.error;
-  const member=memberships.data?.[0];
+  const member=await FuntastikAccess.enter(client,user,memberships.data);
   if(member && !["owner","manager"].includes(String(member.role||"").toLowerCase())){
    const role=String(member.role||"").toLowerCase();
    const target=role==="cashier"?"billing-pos.html":role==="server"||role==="waiter"?"waiter-pos.html":role==="kitchen"?"kitchen-pos.html":"login.html";

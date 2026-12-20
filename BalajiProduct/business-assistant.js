@@ -10,7 +10,7 @@ async function init(){if(!db){message("Supabase configuration is unavailable.",t
 const {data,error:me}=await db.from("restaurant_memberships").select("restaurant_id,role,restaurants(name)").eq("user_id",user.id).eq("status","active").in("role",["owner","manager"]);
 if(me)throw me;const rows=data||[];const sel=$("[data-ai-restaurant]");sel.innerHTML=rows.map(x=>'<option value="'+esc(x.restaurant_id)+'">'+esc(x.restaurants?.name||"Restaurant")+' · '+esc(x.role)+'</option>').join("")||'<option value="">No owner or manager account found</option>';
 if(!rows.length){message("This workspace is restricted to active restaurant owners and managers.",true);return;}
-selectedId=rows[0].restaurant_id;sel.value=selectedId;sel.addEventListener("change",()=>{selectedId=sel.value;load().catch(e=>message(e.message,true));});
+selectedId=(await FuntastikAccess.enter(db,user,rows)).restaurant_id;sel.value=selectedId;sel.addEventListener("change",()=>{selectedId=sel.value;load().catch(e=>message(e.message,true));});
 const today=new Date(),from=new Date();from.setDate(today.getDate()-29);const fmt=d=>{const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10);};$("[data-ai-from]").value=fmt(from);$("[data-ai-to]").value=fmt(today);
 await load();}
 async function load(){if(!selectedId)return;message("Loading verified operational data…");const {p_from,p_to}=period();if(!p_from||!p_to||p_from>p_to)throw Error("Select a valid date range.");

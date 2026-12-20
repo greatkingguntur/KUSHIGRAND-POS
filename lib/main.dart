@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, setEquals;
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -31,6 +31,9 @@ import 'pages/staff_management_page.dart';
 import 'pages/settings_hub_page.dart';
 import 'pages/cloud_terminal_pairing_page.dart';
 import 'services/cloud_sync_runtime.dart';
+import 'services/workspace_storage.dart';
+import 'services/master_sync_runtime.dart';
+import 'services/database_maintenance_lock.dart';
 import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
 import 'services/cloud_owner_auth_service.dart';
@@ -50,6 +53,7 @@ Future<void> main() async {
     publishableKey: const String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: 'sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB5'),
     authOptions: const sb.FlutterAuthClientOptions(authFlowType: sb.AuthFlowType.pkce),
   );
+  await WorkspaceStorage.restore();
   await AppDatabase.instance.database;
   // WorkManager is an Android background execution service. The Web app
   // keeps foreground cloud sync, but must not initialize the native worker.
@@ -133,6 +137,120 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   bool _completingCloudSignIn = false;
   bool _googleOAuthPending = false;
   Timer? _googleOAuthWatchdog;
+  Timer? _accessTimer;
+  sb.RealtimeChannel? _signals;
+  final _offlineAge = Stopwatch();
+  bool _checkingAccess = false;
+
+  void _stopAccess() {
+    _accessTimer?.cancel();
+    final signals = _signals;
+    _signals = null;
+    if (signals != null) sb.Supabase.instance.client.removeChannel(signals);
+  }
+
+  void _lock(String message) {
+    if (!mounted || session == null) return;
+    _stopAccess();
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() {
+      session = null;
+      loading = false;
+      submitting = false;
+      password.clear();
+      error = message;
+    });
+  }
+
+  void _watchAccess(AuthSession active) {
+    _stopAccess();
+    password.clear();
+    if (active.restaurantId == null) return;
+    _offlineAge..reset()..start();
+    _accessTimer = Timer.periodic(const Duration(seconds: 30), (_) => _verifyAccess());
+    _signals = sb.Supabase.instance.client.channel('access-${active.user.id}')
+      .onPostgresChanges(event: sb.PostgresChangeEvent.insert, schema: 'public',
+        table: 'pos_access_signals',
+        filter: sb.PostgresChangeFilter(type: sb.PostgresChangeFilterType.eq,
+          column: 'user_id', value: active.user.id),
+        callback: (_) => _verifyAccess())
+      .subscribe();
+  }
+
+  Future<void> _verifyAccess() async {
+    final active = session;
+    if (active == null || active.restaurantId == null) return;
+    if (_offlineAge.elapsed >= const Duration(minutes: 15)) {
+      _lock('Offline access expired. Reconnect and sign in.');
+      return;
+    }
+    if (_checkingAccess) return;
+    _checkingAccess = true;
+    try {
+      final client = sb.Supabase.instance.client;
+      final rows = await CloudOwnerAuthService(AppDatabase.instance).loadMemberships();
+      if (!mounted || session != active) return;
+      if (client.auth.currentUser?.id != active.user.id ||
+          !rows.any((m) => m.restaurantId == active.restaurantId &&
+              m.role == active.user.role && setEquals(
+                CloudOwnerAuthService.permissionsFrom(m.permissions, m.role), active.user.permissions))) {
+        _lock('Your restaurant access changed. Sign in again.');
+        return;
+      }
+      _offlineAge.reset();
+    } on sb.FunctionException catch (e) {
+      if (session == active && (e.status == 401 || e.status == 403)) {
+        _lock('Session ended. Sign in again.');
+      }
+    } catch (_) {
+      // A transport outage cannot extend the last successful authorization.
+    } finally {
+      _checkingAccess = false;
+    }
+  }
+
+  Future<void> _openWorkspace(String id) async {
+    final user = sb.Supabase.instance.client.auth.currentUser!;
+    final runtime = CloudSyncRuntime.instance;
+    runtime.stop();
+    try {
+      await TerminalSyncRuntime.instance.stopAndWait();
+      await MasterSyncRuntime.instance.stop();
+      while (runtime.isBusy) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      if (kIsWeb) {
+        await WorkspaceStorage.open(id, user.id);
+      } else {
+        final lock = await DatabaseMaintenanceLock.forApplicationDatabase();
+        await lock.synchronized(() => WorkspaceStorage.open(id, user.id));
+      }
+    } finally {
+      runtime.start();
+    }
+  }
+
+  Future<void> _switchWorkspace() async {
+    if (_completingCloudSignIn || session == null) return;
+    final previous = session;
+    try {
+      final rows = await CloudOwnerAuthService(AppDatabase.instance).loadMemberships();
+      if (!mounted || previous != session) return;
+      final eligible = rows.where((m) => _requiredStaffRole == null
+          ? ['owner', 'manager'].contains(m.role) : m.role == _requiredStaffRole).toList();
+      final id = await _chooseRestaurantMembership(eligible);
+      if (id == null || !mounted || session != previous || id == previous?.restaurantId) return;
+      _stopAccess();
+      setState(() { session = null; loading = true; });
+      await WidgetsBinding.instance.endOfFrame;
+      await _completeCloudSignIn(googleOwnerFlow: _requiredStaffRole == null, selectedId: id);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to switch restaurants. Please retry online.')));
+    }
+  }
+
+
 
   @override
   void initState() {
@@ -145,7 +263,14 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         // Google flow is pending, not only signedIn, to avoid a stuck button
         // if the SDK restores/emits the session through another event.
         final authSession = event.session;
-        if (authSession != null) {
+        if (event.event == sb.AuthChangeEvent.signedOut) {
+          _lock('Session ended. Sign in again.');
+          return;
+        }
+        if (session != null && authSession?.user.id != session?.user.id) {
+          _lock('Account changed. Sign in again.');
+        }
+        if (authSession != null && session == null) {
           final provider = authSession.user.appMetadata['provider']?.toString();
           if (_googleOAuthPending || provider == 'google') {
             _googleOAuthWatchdog?.cancel();
@@ -171,6 +296,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     // Some Android browsers return to the app after the OAuth callback has
     // completed without a timely stream notification. Re-check the persisted
     // Supabase session when the app becomes active.
+    if (state == AppLifecycleState.resumed && session != null) {
+      _verifyAccess();
+      return;
+    }
     if (state == AppLifecycleState.resumed && session == null) {
       // Allow the SDK's deep-link handler a moment to exchange the PKCE code,
       // then inspect the persisted session as a fallback.
@@ -283,6 +412,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Future<String?> _chooseRestaurantMembership(
     List<CloudRestaurantMembership> memberships,
   ) async {
+    final last = await WorkspaceStorage.last(sb.Supabase.instance.client.auth.currentUser!.id);
     if (!mounted) return null;
     return showDialog<String>(
       context: context,
@@ -300,7 +430,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
               return ListTile(
                 leading: const CircleAvatar(child: Icon(Icons.storefront_outlined)),
                 title: Text(membership.restaurantName),
-                subtitle: Text('Role: ${membership.role}'),
+                subtitle: Text(membership.restaurantId == last ? '${membership.role} · Last used' : membership.role),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(dialogContext).pop(membership.restaurantId),
               );
@@ -317,16 +447,17 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _completeCloudSignIn({required bool googleOwnerFlow}) async {
+  Future<void> _completeCloudSignIn({required bool googleOwnerFlow, String? selectedId}) async {
     if (!mounted || _completingCloudSignIn) return;
     _completingCloudSignIn = true;
     setState(() { submitting = true; error = null; });
     try {
-      final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(googleOwnerFlow: googleOwnerFlow, requiredRole: googleOwnerFlow ? null : _requiredStaffRole, onMembershipSelectionRequired: _chooseRestaurantMembership);
+      final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(googleOwnerFlow: _requiredStaffRole == null, selectedRestaurantId: selectedId, beforeOpen: _openWorkspace, requiredRole: _requiredStaffRole, onMembershipSelectionRequired: _chooseRestaurantMembership);
       await _ensureMasterCloudEnrollment(cloud);
       if (mounted) {
         setState(() {
           session = cloud;
+          _watchAccess(cloud);
           adminLogin = false;
           setup = false;
           loading = false;
@@ -334,7 +465,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         });
       }
     } catch (e) {
-      if (mounted) { setState(() { error = e.toString(); submitting = false; }); }
+      if (mounted) { setState(() { error = e.toString(); loading = false; submitting = false; }); }
     } finally {
       _completingCloudSignIn = false;
       _googleOAuthPending = false;
@@ -409,6 +540,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         password: password.text,
       );
       final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(
+        googleOwnerFlow: _requiredStaffRole == null, beforeOpen: _openWorkspace,
         requiredRole: _requiredStaffRole,
         onMembershipSelectionRequired: _chooseRestaurantMembership,
       );
@@ -418,13 +550,14 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       }
       if (mounted) { setState(() {
         session = cloud;
+        _watchAccess(cloud);
         adminLogin = false;
         loading = false;
         submitting = false;
       }); }
     } catch (e) {
       await sb.Supabase.instance.client.auth.signOut();
-      if (mounted) setState(() { error = e.toString(); submitting = false; });
+      if (mounted) setState(() { error = e.toString(); loading = false; submitting = false; });
     }
   }
 
@@ -437,6 +570,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _stopAccess();
     _cloudAuthSubscription?.cancel();
     _googleOAuthWatchdog?.cancel();
     email.dispose();
@@ -448,10 +582,13 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     if (session != null) {
       return PosShell(
+        key: ValueKey(session!.restaurantId),
+        onSwitch: _switchWorkspace,
         session: session!,
         standaloneBilling: standaloneBilling,
         onSignOut: () async {
-          await sb.Supabase.instance.client.auth.signOut();
+          await CloudTerminalSecureStore().clearOwnerCredentials();
+          await sb.Supabase.instance.client.auth.signOut(scope: sb.SignOutScope.global);
           if (mounted) {
             setState(() {
               session = null;
@@ -643,9 +780,10 @@ class AccountWorkspacePage extends StatelessWidget {
 }
 
 class PosShell extends StatefulWidget {
-  const PosShell({super.key, required this.session, required this.onSignOut, this.standaloneBilling = false});
+  const PosShell({super.key, this.onSwitch, required this.session, required this.onSignOut, this.standaloneBilling = false});
   final AuthSession session;
   final VoidCallback onSignOut;
+  final VoidCallback? onSwitch;
   final bool standaloneBilling;
 
   @override
@@ -850,7 +988,8 @@ class _PosShellState extends State<PosShell> {
         actions: [
           if (MediaQuery.sizeOf(context).width >= 600)
             Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Center(child: Text(widget.session.user.displayName))),
-          IconButton(tooltip: 'Sign out', onPressed: widget.onSignOut, icon: const Icon(Icons.logout)),
+          IconButton(tooltip: 'Switch restaurant', onPressed: widget.onSwitch, icon: const Icon(Icons.swap_horiz)),
+          IconButton(tooltip: 'Sign out all devices', onPressed: widget.onSignOut, icon: const Icon(Icons.logout)),
           AnimatedBuilder(
             animation: TerminalSyncRuntime.instance,
             builder: (context, _) {
@@ -989,8 +1128,9 @@ class _PosShellState extends State<PosShell> {
               );
             },
           ),
+          IconButton(tooltip: 'Switch restaurant', onPressed: widget.onSwitch, icon: const Icon(Icons.swap_horiz)),
           IconButton(
-            tooltip: 'Sign out',
+            tooltip: 'Sign out all devices',
             onPressed: widget.onSignOut,
             icon: const Icon(Icons.logout),
           ),
@@ -1051,8 +1191,9 @@ class _PosShellState extends State<PosShell> {
               );
             },
           ),
+          IconButton(tooltip: 'Switch restaurant', onPressed: widget.onSwitch, icon: const Icon(Icons.swap_horiz)),
           IconButton(
-            tooltip: 'Sign out',
+            tooltip: 'Sign out all devices',
             onPressed: widget.onSignOut,
             icon: const Icon(Icons.logout),
           ),

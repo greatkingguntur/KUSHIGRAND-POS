@@ -21,6 +21,16 @@ void main() {
 
   tearDown(() async => database.close());
 
+  test('PIN throttle persists across repositories and expires', () async {
+    await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');
+    for (var i = 0; i < 5; i++) {
+      await expectLater(auth.signIn(displayName: 'owner', pin: '0000'), throwsA(isA<AuthException>()));
+    }
+    await expectLater(AuthRepository(database).signIn(displayName: 'OWNER', pin: '1234'), throwsA(isA<AuthException>()));
+    await (await database.database).execute('UPDATE pin_attempts SET until_ms = 0');
+    expect((await auth.signIn(displayName: 'Owner', pin: '1234')).isOwner, isTrue);
+  });
+
   test('owner bootstrap is one-time and stores a salted password hash', () async {
     expect(await auth.needsOwnerSetup(), isTrue);
     await auth.bootstrapOwner(displayName: 'Owner', pin: '1234');

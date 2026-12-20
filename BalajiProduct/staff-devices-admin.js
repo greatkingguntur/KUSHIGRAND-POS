@@ -67,6 +67,7 @@
       '<td>' + esc(device.platform) + '</td><td>' + esc(device.app_version || '—') + '</td>' +
       '<td>' + esc(device.status === 'active' && device.last_seen_at && Date.now() - new Date(device.last_seen_at).getTime() <= 5 * 60 * 1000 ? 'Online' : device.status === 'active' ? 'Offline' : device.status) + '</td>' +
       '<td>' + esc(device.status) + '</td><td>' + esc(formatDate(device.last_seen_at)) + '</td><td>' +
+      (device.status === "active" ? '<button type="button" data-rotate="'+esc(device.id)+'">Rotate credential</button>' : "") +
       (device.status !== "revoked" ? '<button type="button" data-delete-terminal="' + esc(device.id) + '" aria-label="Permanently delete terminal" title="Permanently delete terminal and history" style="padding:5px 10px;background:#a52828;color:white">−</button>' : "—") +
       '</td></tr>').join("") : '<tr><td colspan="8">No registered terminals found.</td></tr>';
   }
@@ -108,7 +109,7 @@
     if (error || !data.session) { say("Please sign in again to manage staff and terminals.", "error"); return; }
     const membership = await client.from("restaurant_memberships")
       .select("restaurant_id,role").eq("user_id", data.session.user.id).eq("status", "active")
-      .in("role", ["owner", "manager"]).limit(1).maybeSingle();
+      .eq("restaurant_id",root.dataset.restaurantId).in("role", ["owner", "manager"]).maybeSingle();
     if (membership.error || !membership.data) {
       say("Only an active restaurant owner or manager can manage staff invitations and POS terminals.", "error");
       return;
@@ -166,6 +167,24 @@
     } catch (error) { say("Could not permanently delete invitation: " + (error.message || "Unknown error"), "error"); button.disabled = false; }
   });
   terminalList.addEventListener("click", async event => {
+    const rotate=event.target.closest("button[data-rotate]");
+    if(rotate && restaurantId && confirm("Invalidate this terminal credential now? The replacement is shown once.")){
+      rotate.disabled=true;
+      try {
+        const result=await invoke("manage-device-credential",{action:"rotate",device_id:rotate.dataset.rotate});
+        if(!result.token)throw Error("No credential returned");
+        const dialog=document.createElement("dialog");
+        const output=document.createElement("textarea");
+        output.readOnly=true;output.value=result.token;
+        const close=document.createElement("button");
+        close.textContent="Done";close.onclick=()=>dialog.close();
+        dialog.append("Transfer this credential securely. It disappears in 60 seconds.",output,close);
+        dialog.onclose=()=>{output.value="";dialog.remove();};
+        document.body.append(dialog);dialog.showModal();
+        setTimeout(()=>dialog.close(),60000);
+      }catch(e){say(e.message,"error");}finally{rotate.disabled=false;}
+      return;
+    }
     const button = event.target.closest("[data-delete-terminal]");
     if (!button || !restaurantId) return;
     const row = button.closest("tr");
@@ -179,5 +198,7 @@
     } catch (error) { say("Could not permanently delete terminal: " + (error.message || "Unknown error"), "error"); button.disabled = false; }
   });
   $('[data-more-device-refresh]').addEventListener("click", refresh);
-  initialize().catch(error => say(error.message || "Unable to initialize staff management.", "error"));
+  const start=()=>{if(root.dataset.restaurantId)initialize().catch(error=>say(error.message,"error"));};
+  document.addEventListener("funtastik:workspace-ready",start);
+  start();
 })();

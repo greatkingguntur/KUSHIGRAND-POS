@@ -80,6 +80,7 @@ class CloudOwnerAuthService {
     String? requiredRole,
     bool googleOwnerFlow = false,
     String? selectedRestaurantId,
+    Future<void> Function(String id)? beforeOpen,
     Future<String?> Function(List<CloudRestaurantMembership>)? onMembershipSelectionRequired,
   }) async {
     final client = sb.Supabase.instance.client;
@@ -130,13 +131,17 @@ class CloudOwnerAuthService {
       throw AuthException(error.message);
     }
 
+    if (client.auth.currentUser?.id != user.id) {
+      throw const AuthException('Account changed. Sign in again.');
+    }
+    if (selected != null) await beforeOpen?.call(selected.restaurantId);
     final role = selected?.role ?? 'account';
     final displayName = (user.userMetadata?['full_name'] ??
             user.userMetadata?['name'] ??
             user.email ??
             'Funtastik Account')
         .toString();
-    final permissions = _permissionsFrom(selected?.permissions, role);
+    final permissions = permissionsFrom(selected?.permissions, role);
 
     // The local SQLite role constraint intentionally remains compatible
     // with legacy offline records. "server" is stored as cashier plus the
@@ -174,7 +179,7 @@ class CloudOwnerAuthService {
     );
   }
 
-  static Set<PosPermission> _permissionsFrom(Object? raw, String role) {
+  static Set<PosPermission> permissionsFrom(Object? raw, String role) {
     final result = <PosPermission>{};
     if (raw is Map) {
       for (final permission in PosPermission.values) {
@@ -187,6 +192,9 @@ class CloudOwnerAuthService {
       }
     }
     if (role == 'owner') return PosPermission.values.toSet();
+    if (raw == null || (raw is Map && !PosPermission.values.any((p) => raw.containsKey(p.name)))) {
+      return AuthRepository.defaultsFor(role);
+    }
     return result;
   }
 }

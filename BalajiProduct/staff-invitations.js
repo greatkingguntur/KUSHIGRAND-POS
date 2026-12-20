@@ -38,6 +38,8 @@
       option.textContent = restaurant.name;
       return option;
     }));
+    const selected=FuntastikAccess.selected(session.session.user.id,memberships||[]);
+    if(restaurants.length>1) restaurantSelect.value=selected?.restaurant_id||"";
   }
 
   form?.addEventListener("submit", async (event) => {

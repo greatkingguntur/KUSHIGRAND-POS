@@ -87,7 +87,7 @@ footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin
 </section>
 <footer><a href="privacy.html">Privacy policy</a><a href="mailto:support@funtastikpos.co.in">Support</a><span>© 2026 Funtastik POS</span></footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="dashboard.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="workspace-access.js"></script><script src="supabase-config.js"></script><script src="dashboard.js"></script>
 <script>document.querySelectorAll("[data-signout]").forEach(button=>button.addEventListener("click",async()=>{const c=window.funtastikDashboardClient;if(c)await c.auth.signOut();window.location.href="login.html";}));</script>
 <script src="workspace-header-nav.js?v=20261212-medium-header-nav" defer></script>
 </body></html>

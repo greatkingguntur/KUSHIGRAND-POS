@@ -1,3 +1,4 @@
+import 'workspace_storage.dart';
 import 'dart:ui';
 
 import 'package:flutter/widgets.dart';
@@ -28,6 +29,7 @@ void terminalBackgroundCallbackDispatcher() {
         await DatabaseMaintenanceLock.forApplicationDatabase();
     return maintenanceLock.synchronized(() async {
       var succeeded = true;
+      await WorkspaceStorage.restore();
       final lanConfig = await TerminalConnectionSettings().read();
       if (lanConfig != null) {
         final lanSucceeded = await TerminalBackgroundSyncRunner.runOnce(

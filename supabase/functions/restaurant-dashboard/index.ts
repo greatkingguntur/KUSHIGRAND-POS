@@ -26,7 +26,7 @@ Deno.serve(async(req:Request)=>{
   // Core identity/status fields are sufficient to render the workspace; timezone
   // and currency safely default in the browser when absent.
   const [restaurantResult,deviceResult]=await Promise.all([
-    admin.from("restaurants").select("id,name,status,timezone,currency_code,created_at").in("id",ids),
+    admin.from("restaurants").select("id,name,status,timezone,currency_code,created_at").eq("status","active").in("id",ids),
     admin.from("pos_devices").select("id,restaurant_id,display_name,app_role,platform,status,last_seen_at,created_at").in("restaurant_id",ids).order("created_at",{ascending:false})
   ]);
   if(restaurantResult.error){

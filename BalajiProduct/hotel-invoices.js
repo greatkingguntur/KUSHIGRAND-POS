@@ -6,8 +6,8 @@ function message(s,error=false){const n=$("[data-message]");n.textContent=s;n.hi
 async function start(){try{
  if(!client)throw new Error("Account services are unavailable.");
  const {data:{session},error}=await client.auth.getSession();if(error)throw error;if(!session){location.href="login.html";return;}
- const {data:members,error:me}=await client.from("restaurant_memberships").select("restaurant_id").eq("user_id",session.user.id).eq("status","active");if(me)throw me;
- restaurantId=members?.[0]?.restaurant_id;if(!restaurantId)throw new Error("An active restaurant membership is required.");
+ const {data:members,error:me}=await client.from("restaurant_memberships").select("restaurant_id,role,restaurants!inner(name,status)").eq("user_id",session.user.id).eq("status","active");if(me)throw me;
+ restaurantId=(await FuntastikAccess.enter(client,session.user,members))?.restaurant_id;if(!restaurantId)throw new Error("An active restaurant membership is required.");
  const {data:folios,error:fe}=await client.from("hospitality_guest_folios").select("id,stay_id,status,subtotal_paise,discount_paise,tax_paise,total_paise,paid_paise,updated_at").eq("restaurant_id",restaurantId).eq("status","open").order("updated_at",{ascending:false});if(fe)throw fe;
  const {data:invoices,error:ie}=await client.from("hospitality_invoices").select("*").eq("restaurant_id",restaurantId).order("invoice_issued_at",{ascending:false}).limit(50);if(ie)throw ie;
  const {data:settings}=await client.from("hospitality_tax_settings").select("*").eq("restaurant_id",restaurantId).maybeSingle();
