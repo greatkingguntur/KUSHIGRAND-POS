@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const migration=await readFile(new URL('../../supabase/migrations/202612310223_pr9_production_monitoring.sql',import.meta.url),'utf8');
-const edge=await readFile(new URL('../../supabase/functions/production-telemetry/index.ts',import.meta.url),'utf8');
+const migration=await readFile(new URL('../../../supabase/migrations/202612310223_pr9_production_monitoring.sql',import.meta.url),'utf8');
+const edge=await readFile(new URL('../../../supabase/functions/production-telemetry/index.ts',import.meta.url),'utf8');
 const browser=await readFile(new URL('../js/production-monitoring.js',import.meta.url),'utf8');
-const flutter=await readFile(new URL('../../lib/services/production_telemetry.dart',import.meta.url),'utf8');
+const flutter=await readFile(new URL('../../../lib/services/production_telemetry.dart',import.meta.url),'utf8');
 
 test('diagnostic storage is tenant-scoped and RLS protected',()=>{
  assert.match(migration,/enable row level security/i);
