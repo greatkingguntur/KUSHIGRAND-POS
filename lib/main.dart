@@ -452,7 +452,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     _completingCloudSignIn = true;
     setState(() { submitting = true; error = null; });
     try {
-      final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(googleOwnerFlow: _requiredStaffRole == null, selectedRestaurantId: selectedId, beforeOpen: _openWorkspace, requiredRole: _requiredStaffRole, onMembershipSelectionRequired: _chooseRestaurantMembership);
+      final currentUserId = sb.Supabase.instance.client.auth.currentUser?.id;
+      final preferredRestaurantId = currentUserId == null
+          ? null
+          : await WorkspaceStorage.last(currentUserId);
+      final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(googleOwnerFlow: _requiredStaffRole == null, selectedRestaurantId: selectedId, preferredRestaurantId: preferredRestaurantId, beforeOpen: _openWorkspace, requiredRole: _requiredStaffRole, onMembershipSelectionRequired: _chooseRestaurantMembership);
       if (sb.Supabase.instance.client.auth.currentUser?.id != cloud.user.id) {
         throw const AuthException('Session changed while signing in.');
       }
