@@ -1,0 +1,108 @@
+name: Android Production Release
+on:
+  workflow_dispatch:
+    inputs:
+      release_channel:
+        description: Distribution channel
+        required: true
+        type: choice
+        options: [internal, production]
+        default: internal
+permissions:
+  contents: read
+concurrency:
+  group: funtastik-android-production-release
+  cancel-in-progress: false
+jobs:
+  build-signed-android:
+    name: Build signed ${{ matrix.app }} APK and AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: master
+            application_id: com.kushigrand.pos
+          - app: billing
+            application_id: com.kushigrand.billing
+          - app: waiter
+            application_id: com.kushigrand.server
+          - app: kitchen
+            application_id: com.kushigrand.kitchen
+          - app: hotel
+            application_id: com.funtastik.hotel
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Validate centralized application version
+        run: python3 ops/android_release.py validate-version
+      - name: Prepare Android configuration
+        run: python3 ops/release.py client
+      - name: Set up Java
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Flutter SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$HOME/flutter"
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+          "$HOME/flutter/bin/flutter" --version
+      - name: Install dependencies and generate Android runner
+        run: |
+          flutter pub get
+          bash tool/ensure_android_platform.sh
+      - name: Configure private release signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing required GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          install -d -m 700 android/keystore
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/keystore/funtastik-release.jks
+          chmod 600 android/keystore/funtastik-release.jks
+          keytool -list -keystore android/keystore/funtastik-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null
+          echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/android/keystore/funtastik-release.jks" >> "$GITHUB_ENV"
+      - name: Configure application ID and release signing
+        run: python3 ops/android_release.py configure-gradle --app "${{ matrix.app }}"
+      - name: Build signed release APK
+        run: flutter build apk --release --dart-define=POS_APP="${{ matrix.app }}" --dart-define-from-file=build/pos-client.json
+      - name: Build signed release Android App Bundle
+        run: flutter build appbundle --release --dart-define=POS_APP="${{ matrix.app }}" --dart-define-from-file=build/pos-client.json
+      - name: Verify package identity, signatures and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          AAB=build/app/outputs/bundle/release/app-release.aab
+          test -s "$APK"
+          test -s "$AAB"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          jarsigner -verify -strict -certs "$AAB"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/aapt" dump badging "$APK" | grep -F "package: name='${{ matrix.application_id }}'"
+          mkdir -p release-artifacts
+          cp "$APK" "release-artifacts/funtastik-${{ matrix.app }}-pos.apk"
+          cp "$AAB" "release-artifacts/funtastik-${{ matrix.app }}-pos.aab"
+          (cd release-artifacts && sha256sum *.apk *.aab > SHA256SUMS)
+          cat release-artifacts/SHA256SUMS
+      - name: Upload signed release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: funtastik-${{ matrix.app }}-${{ inputs.release_channel }}-${{ github.sha }}
+          path: release-artifacts/*
+          if-no-files-found: error
+          retention-days: 30
