@@ -17,6 +17,6 @@ int? calculateTaxPaise({required int basePaise,required int rateBasisPoints,requ
 ({int netCapturedPaise,int outstandingPaise,int overpaidPaise})? calculateOutstandingPaise(int totalPaise,int capturedPaise,{int refundedPaise=0}){
  if(totalPaise<0||capturedPaise<0||refundedPaise<0||refundedPaise>capturedPaise)return null;
  final net=capturedPaise-refundedPaise;
- return (netCapturedPaise:net,outstandingPaise:(totalPaise-net).clamp(0,totalPaise),overpaidPaise:(net-totalPaise).clamp(0,net));
+ return (netCapturedPaise:net,outstandingPaise:totalPaise>net?totalPaise-net:0,overpaidPaise:net>totalPaise?net-totalPaise:0);
 }
 bool isBalancedJournalPaise({required int debitsPaise,required int creditsPaise})=>debitsPaise>0&&creditsPaise>0&&debitsPaise==creditsPaise;
