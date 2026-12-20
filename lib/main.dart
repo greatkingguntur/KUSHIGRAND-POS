@@ -1232,16 +1232,16 @@ class _DashboardPageState extends State<DashboardPage> {
                         ? 3
                         : 2;
                 final actions = <_DashboardAction>[
-                  _DashboardAction('Billing', 'Take orders and collect payments', Icons.point_of_sale_rounded, 1),
-                  _DashboardAction('Menu', 'Items, categories and modifiers', Icons.restaurant_menu_rounded, 2),
-                  _DashboardAction('Orders', 'Order history and bill closure', Icons.receipt_long_rounded, 3),
-                  _DashboardAction('Kitchen', 'KOT queue and preparation', Icons.soup_kitchen_rounded, 4),
-                  _DashboardAction('Tables', 'Floor and table operations', Icons.table_restaurant_rounded, 5),
-                  _DashboardAction('Reports', 'Sales and business summaries', Icons.analytics_rounded, 6),
-                  _DashboardAction('Inventory', 'Stock and ingredient control', Icons.inventory_2_rounded, 7),
-                  _DashboardAction('Settings', 'Restaurant and device settings', Icons.settings_rounded, 8),
-                  _DashboardAction('Payroll', 'Staff pay and attendance', Icons.account_balance_wallet_rounded, 10),
-                  _DashboardAction('Kiosk', 'Self-service ordering', Icons.storefront_rounded, 11),
+                  const _DashboardAction('Billing', 'Take orders and collect payments', Icons.point_of_sale_rounded, 1),
+                  const _DashboardAction('Menu', 'Items, categories and modifiers', Icons.restaurant_menu_rounded, 2),
+                  const _DashboardAction('Orders', 'Order history and bill closure', Icons.receipt_long_rounded, 3),
+                  const _DashboardAction('Kitchen', 'KOT queue and preparation', Icons.soup_kitchen_rounded, 4),
+                  const _DashboardAction('Tables', 'Floor and table operations', Icons.table_restaurant_rounded, 5),
+                  const _DashboardAction('Reports', 'Sales and business summaries', Icons.analytics_rounded, 6),
+                  const _DashboardAction('Inventory', 'Stock and ingredient control', Icons.inventory_2_rounded, 7),
+                  const _DashboardAction('Settings', 'Restaurant and device settings', Icons.settings_rounded, 8),
+                  const _DashboardAction('Payroll', 'Staff pay and attendance', Icons.account_balance_wallet_rounded, 10),
+                  const _DashboardAction('Kiosk', 'Self-service ordering', Icons.storefront_rounded, 11),
                 ];
                 return GridView.builder(
                   shrinkWrap: true,
