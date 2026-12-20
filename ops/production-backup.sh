@@ -37,12 +37,15 @@ docker run --rm --network host \
 echo "Session Pooler is accepting connections. Starting custom-format logical dump."
 
 # Verbose progress makes failures diagnosable in Actions logs without exposing row data.
-if ! timeout --signal=TERM --kill-after=30s 20m docker run --rm --network host \
+set +e
+timeout --signal=TERM --kill-after=30s 20m docker run --rm --network host \
   -e PGHOST="$pg_host" -e PGPORT=5432 -e PGUSER="$pg_user" \
   -e PGPASSWORD -e PGDATABASE=postgres -e PGSSLMODE=require \
   -e PGCONNECT_TIMEOUT=30 postgres:18-alpine \
-  pg_dump --verbose --no-owner --no-acl --format=custom --compress=6 --file=- > "$dump"; then
-  status=$?
+  pg_dump --verbose --no-owner --no-acl --format=custom --compress=6 --file=- > "$dump"
+status=$?
+set -e
+if [[ "$status" -ne 0 ]]; then
   echo "PostgreSQL logical dump failed (exit $status). Check the preceding pg_dump diagnostic; no deployment will proceed." >&2
   exit "$status"
 fi
