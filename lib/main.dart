@@ -593,8 +593,15 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         standaloneBilling: standaloneBilling,
         onSignOut: () async {
           _lock('Signing out…');
-          await CloudTerminalSecureStore().clearOwnerCredentials();
-          await sb.Supabase.instance.client.auth.signOut(scope: sb.SignOutScope.global);
+          try {
+            await CloudTerminalSecureStore().clearOwnerCredentials();
+            await sb.Supabase.instance.client.auth.signOut(scope: sb.SignOutScope.global);
+          } catch (_) {
+            if (mounted) {
+              setState(() => error = 'Global sign-out could not be confirmed. Reconnect and retry.');
+            }
+            return;
+          }
           if (mounted) {
             setState(() {
               session = null;

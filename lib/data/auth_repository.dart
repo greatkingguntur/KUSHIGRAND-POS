@@ -140,13 +140,24 @@ class AuthRepository {
       final attempts = await txn.query('pin_attempts', where: 'user_id = ?', whereArgs: [id]);
       final now = _now();
       if (attempts.isNotEmpty && (attempts.single['until_ms'] as int) > now) return null;
+      Future<void> audit(String action) async {
+        final event = _id();
+        await txn.insert('audit_logs', {
+          'id': event, 'entity_type': 'authentication', 'entity_id': event,
+          'actor_user_id': action == 'pin_success' ? id : null,
+          'details_json': jsonEncode({'subject': id}),
+          'action': action, 'created_at_utc_ms': now,
+        });
+      }
       final stored = user['pin_hash'] as String?;
       if (stored == null || !_verifyPin(pin, stored)) {
         final count = attempts.isEmpty ? 1 : (attempts.single['failures'] as int) + 1;
+        await audit(count >= 5 ? 'pin_lockout' : 'pin_failure');
         await txn.rawInsert('INSERT OR REPLACE INTO pin_attempts VALUES (?, ?, ?)',
             [id, count >= 5 ? 0 : count, count >= 5 ? now + 300000 : 0]);
         return null;
       }
+      await audit('pin_success');
       await txn.delete('pin_attempts', where: 'user_id = ?', whereArgs: [id]);
       return user;
     });

@@ -15,6 +15,19 @@ class WorkspaceStorage {
   static Future<String?> last(String user) =>
       _storage.read(key: 'pos.restaurant.$user');
 
+  static Future<void> checkPairing(String id) async {
+    final active = await _storage.read(key: _active);
+    final device = await CloudTerminalSecureStore().readDeviceCredential();
+    final bound = active ?? device?.restaurantId;
+    if (bound != null && bound != id) {
+      throw const AuthException('Switch restaurants before pairing this terminal.');
+    }
+    if (active == null) {
+      await _storage.write(key: _original, value: id);
+      await _storage.write(key: _active, value: id);
+    }
+  }
+
   static Future<void> restore() async {
     final active = await _storage.read(key: _active);
     final original = await _storage.read(key: _original);

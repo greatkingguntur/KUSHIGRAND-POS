@@ -20,6 +20,7 @@ class AppDatabase {
   final String? _databasePath;
   Future<Database>? _databaseFuture;
   String _file = databaseFileName;
+  String get backupFolder => _file == databaseFileName ? 'backups' : 'backups_$_file';
 
   Future<void> useWorkspace(String? restaurantId) async {
     if (restaurantId != null && !RegExp(r'^[a-fA-F0-9-]{36}$').hasMatch(restaurantId)) {

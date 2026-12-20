@@ -27,6 +27,9 @@ void main() {
       await expectLater(auth.signIn(displayName: 'owner', pin: '0000'), throwsA(isA<AuthException>()));
     }
     await expectLater(AuthRepository(database).signIn(displayName: 'OWNER', pin: '1234'), throwsA(isA<AuthException>()));
+    final locks = await (await database.database).query('audit_logs', where: "action='pin_lockout'");
+    expect(locks, hasLength(1));
+    expect(locks.single['details_json'], isNot(contains('pin_hash')));
     await (await database.database).execute('UPDATE pin_attempts SET until_ms = 0');
     expect((await auth.signIn(displayName: 'Owner', pin: '1234')).isOwner, isTrue);
   });
