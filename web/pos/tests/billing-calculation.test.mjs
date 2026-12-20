@@ -27,4 +27,8 @@ test("service charge is added once after discount and GST",()=>{
  assert.equal(calculateBillingTotal(items,0,"none",0,-1).valid,false);
 });
 
-test("rounds each billable line before aggregating, matching Android paise arithmetic",()=>{\n const result=calculateBillingTotal([{quantity:0.333,unit_price_paise:101},{quantity:0.333,unit_price_paise:101}],0,"none",0);\n assert.equal(result.valid,true);\n assert.equal(result.subtotalPaise,68);\n});\n
+test("rounds each billable line before aggregating, matching Android paise arithmetic",()=>{
+ const result=calculateBillingTotal([{quantity:0.333,unit_price_paise:101},{quantity:0.333,unit_price_paise:101}],0,"none",0);
+ assert.equal(result.valid,true);
+ assert.equal(result.subtotalPaise,68);
+});
