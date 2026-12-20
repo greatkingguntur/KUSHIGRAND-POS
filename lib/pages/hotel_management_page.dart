@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import 'package:webview_flutter/webview_flutter.dart';
@@ -45,7 +46,9 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
     final client = sb.Supabase.instance.client;
     final id = actor.restaurantId;
     if (id == null || client.auth.currentUser?.id != actor.user.id ||
-        !(actor.isOwner || actor.user.role == 'manager')) return null;
+        !(actor.isOwner || actor.user.role == 'manager')) {
+      return null;
+    }
     final membership = await client.from('restaurant_memberships')
         .select('role').eq('restaurant_id', id).eq('user_id', actor.user.id)
         .eq('status', 'active').maybeSingle();
