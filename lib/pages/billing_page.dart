@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_interpolation_to_compose_strings, curly_braces_in_flow_control_structures
+import '../services/cloud_sync_runtime.dart';
 import 'dart:math';
 
 // ignore: deprecated_member_use
@@ -198,10 +199,17 @@ class _BillingPageState extends State<BillingPage> {
 
   static String money(int paise) => '₹${(paise / 100).toStringAsFixed(2)}';
 
+  void _onCloudChange() {
+    if (!mounted) return;
+    loadMenu(showLoading: false, restoreCheckout: false);
+    loadTables();
+  }
+
   @override
   void initState() {
     super.initState();
     selectedTableId = widget.initialTableId;
+    CloudSyncRuntime.instance.revision.addListener(_onCloudChange);
     _syncWasBusy = TerminalSyncRuntime.instance.isBusy;
     TerminalSyncRuntime.instance.addListener(_onTerminalSyncChanged);
     loadMenu();
@@ -222,6 +230,7 @@ class _BillingPageState extends State<BillingPage> {
 
   @override
   void dispose() {
+    CloudSyncRuntime.instance.revision.removeListener(_onCloudChange);
     TerminalSyncRuntime.instance.removeListener(_onTerminalSyncChanged);
     searchController.dispose();
       super.dispose();

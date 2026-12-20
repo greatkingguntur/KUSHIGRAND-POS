@@ -2,6 +2,10 @@ import '../services/cloud_config.dart';
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
+
+import '../data/sync_inbox_processor.dart';
+import 'workspace_storage.dart';
 
 import '../data/app_database.dart';
 import '../data/sync_queue_repository.dart';
@@ -22,6 +26,9 @@ class CloudSyncRuntime with WidgetsBindingObserver {
   static final CloudSyncRuntime instance = CloudSyncRuntime._();
 
   final CloudTerminalSecureStore _secureStore = CloudTerminalSecureStore();
+  final revision = ValueNotifier<int>(0);
+  String? _loadedMenu;
+  bool _queued = false;
   Timer? _timer;
   bool _started = false;
   bool _busy = false;
@@ -53,6 +60,8 @@ class CloudSyncRuntime with WidgetsBindingObserver {
   void stop() {
     if (!_started) return;
     _started = false;
+    _loadedMenu = null;
+    _queued = false;
     _timer?.cancel();
     _timer = null;
     WidgetsBinding.instance.removeObserver(this);
@@ -64,8 +73,42 @@ class CloudSyncRuntime with WidgetsBindingObserver {
     if (_foreground && _started) syncNow();
   }
 
+  Future<int> _fillMenu(String restaurant, String device) async {
+    final api = sb.Supabase.instance.client;
+    final user = api.auth.currentUser?.id;
+    final key = '$restaurant:$device:$user';
+    if (user == null || _loadedMenu == key) return 0;
+    Future<List<Map<String, dynamic>>> read(String table, String columns) async {
+      final all = <Map<String, dynamic>>[];
+      while (true) {
+        final page = await api.from(table).select(columns)
+            .eq('restaurant_id', restaurant).order('id')
+            .range(all.length, all.length + 199)
+            .timeout(const Duration(seconds: 15));
+        all.addAll(page);
+        if (page.length < 200) return all;
+      }
+    }
+    const base = 'id,restaurant_id,sync_source_id,name,sort_order';
+    final categories = await read('menu_categories', '$base,is_active');
+    final items = await read('menu_items',
+        '$base,category_id,description,price_paise,sku,is_available,is_vegetarian,tax_rate_basis_points,source_page,needs_review');
+    if (!_started || api.auth.currentUser?.id != user ||
+        await WorkspaceStorage.activeRestaurant() != restaurant) {
+      return 0;
+    }
+    final count = await SyncInboxProcessor(AppDatabase.instance).fillMissingMenu(
+        restaurantId: restaurant, categories: categories, items: items);
+    if (_started) _loadedMenu = key;
+    return count;
+  }
+
   Future<void> syncNow() async {
-    if (_busy || !_started || !_foreground) return;
+    if (!_started || !_foreground) return;
+    if (_busy) {
+      _queued = true;
+      return;
+    }
     if (cloudUrl.isEmpty || cloudKey.isEmpty) return;
     _busy = true;
     _lastAttemptAt = DateTime.now();
@@ -78,7 +121,15 @@ class CloudSyncRuntime with WidgetsBindingObserver {
         return;
       }
       final credential = await _secureStore.readDeviceCredential();
-      if (credential == null) return;
+      if (credential == null) {
+        _lastError = 'Cloud sync requires device enrollment or pairing.';
+        return;
+      }
+      final active = await WorkspaceStorage.activeRestaurant();
+      if (active != null && active != credential.restaurantId) {
+        _lastError = 'Switch to the enrolled restaurant before syncing.';
+        return;
+      }
       client = CloudPosApiClient(
         supabaseUrl: Uri.parse(cloudUrl),
         publishableKey: cloudKey,
@@ -93,6 +144,14 @@ class CloudSyncRuntime with WidgetsBindingObserver {
         restaurantId: credential.restaurantId,
         deviceId: credential.deviceId,
       );
+      if (inbound.processed > 0) revision.value++;
+      try {
+        final added = await _fillMenu(credential.restaurantId, credential.deviceId);
+        if (added > 0) revision.value++;
+      } catch (_) {
+        // Snapshot failure must not prevent outbound delivery.
+        _lastError = 'Menu download incomplete. Cloud sync will retry.';
+      }
       _lastResult = await client.syncPending(
         SyncQueueRepository(AppDatabase.instance),
       );
@@ -112,6 +171,10 @@ class CloudSyncRuntime with WidgetsBindingObserver {
     } finally {
       client?.close(force: true);
       _busy = false;
+      if (_queued) {
+        _queued = false;
+        unawaited(syncNow());
+      }
     }
   }
 }

@@ -336,6 +336,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     final existingDeviceCredential = await store.readDeviceCredential();
     if (existingDeviceCredential != null &&
         existingDeviceCredential.restaurantId == actor.restaurantId) {
+      // Retry a previous authorization denial on a fresh verified owner sign-in.
+      // Revoked or invalid secrets still require re-enrollment.
+      if (await store.readDeviceCredentialBlockReason() == 'not_authorized') {
+        await store.clearDeviceCredentialBlock();
+      }
+      unawaited(CloudSyncRuntime.instance.syncNow());
       return;
     }
     // This installation has one active terminal credential slot. When the
@@ -394,7 +400,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         token: credential.token,
         tokenVersion: credential.tokenVersion,
       );
-      await CloudSyncRuntime.instance.syncNow();
+      unawaited(CloudSyncRuntime.instance.syncNow());
     } catch (error) {
       // Cloud enrollment must never prevent an otherwise valid POS login.
       debugPrint('Master cloud enrollment was not completed: $error');

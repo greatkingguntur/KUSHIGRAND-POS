@@ -1,6 +1,7 @@
 // ignore_for_file: prefer_interpolation_to_compose_strings, curly_braces_in_flow_control_structures
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import '../services/cloud_sync_runtime.dart';
 
 import '../widgets/pos_responsive.dart';
 import 'package:printing/printing.dart';
@@ -35,12 +36,19 @@ class _OrdersPageState extends State<OrdersPage> {
 
   @override
   void dispose() {
+    CloudSyncRuntime.instance.revision.removeListener(_onCloudChange);
     super.dispose();
+  }
+
+  void _onCloudChange() {
+    if (!mounted) return;
+    refresh(showLoading: false);
   }
 
   @override
   void initState() {
     super.initState();
+    CloudSyncRuntime.instance.revision.addListener(_onCloudChange);
     refresh();
   }
 

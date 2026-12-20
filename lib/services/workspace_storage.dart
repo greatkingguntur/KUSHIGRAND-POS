@@ -12,6 +12,8 @@ class WorkspaceStorage {
   static const _original = 'pos.legacy.restaurant';
   static const _active = 'pos.active.restaurant';
 
+  static Future<String?> activeRestaurant() => _storage.read(key: _active);
+
   static Future<String?> last(String user) =>
       _storage.read(key: 'pos.restaurant.$user');
 
