@@ -84,6 +84,33 @@ try {
   errors.push("CNAME file is missing");
 }
 
+
+const pr7Pages = ["onboarding.html", "downloads.html", "help.html", "terms.html", "account-deletion.html", "public-site.css", "help-search.js"];
+for (const name of pr7Pages) {
+  try { await access(path.join(root, name)); }
+  catch { errors.push(`PR7 public resource is missing: ${name}`); }
+}
+for (const name of ["onboarding.html", "downloads.html", "help.html", "terms.html", "account-deletion.html"]) {
+  try {
+    const source = await readFile(path.join(root, name), "utf8");
+    if (!/<main[\\s>]/i.test(source)) errors.push(`${name}: semantic main landmark is missing`);
+    if (!/<nav[^>]+aria-label=/i.test(source)) errors.push(`${name}: accessible navigation label is missing`);
+    if (!source.includes("public-site.css")) errors.push(`${name}: shared public design system is missing`);
+  } catch { /* already reported above */ }
+}
+const homepage = await readFile(path.join(root, "index.html"), "utf8");
+if (homepage.includes("₹599") || /subscribe separately|combined plan/i.test(homepage)) {
+  errors.push("index.html: obsolete paid subscription messaging remains on the public homepage");
+}
+if (!/permanently free|free to use|software workspaces are free/i.test(homepage)) {
+  errors.push("index.html: clear free-access statement is missing");
+}
+const downloadPage = await readFile(path.join(root, "downloads.html"), "utf8");
+if (!downloadPage.includes("Production package not yet published")) errors.push("downloads.html: unverified release status must be explicit");
+if (!downloadPage.includes("android-production-release.yml")) errors.push("downloads.html: production release workflow link is missing");
+const helpPage = await readFile(path.join(root, "help.html"), "utf8");
+if (!helpPage.includes("help-search.js")) errors.push("help.html: searchable help script is missing");
+
 if (errors.length) {
   console.error("Public website validation failed:");
   for (const error of errors) console.error(` - ${error}`);
