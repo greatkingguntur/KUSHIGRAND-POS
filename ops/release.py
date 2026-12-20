@@ -106,7 +106,7 @@ def database_connection(ref, environment):
     if environment == "production":
         require(host, "Production requires SUPABASE_POOLER_HOST; direct database endpoints may resolve to IPv6, which GitHub-hosted runners cannot reach.")
     if host:
-        require(re.fullmatch(r"aws-\\d+-[a-z0-9-]+\\.pooler\\.supabase\\.com", host),
+        require(re.fullmatch(r"aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com", host),
                 "Invalid SUPABASE_POOLER_HOST. Use the Supabase Session Pooler host.")
         return host, "postgres." + ref
     return f"db.{ref}.supabase.co", "postgres"
