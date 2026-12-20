@@ -77,3 +77,6 @@ verify_jwt = false
 
 [functions.funtastik-business-assistant]
 verify_jwt = false
+
+[functions.production-telemetry]
+verify_jwt = false
