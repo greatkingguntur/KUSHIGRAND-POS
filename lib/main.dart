@@ -36,6 +36,7 @@ import 'services/master_sync_runtime.dart';
 import 'services/database_maintenance_lock.dart';
 import 'services/terminal_sync_runtime.dart';
 import 'services/terminal_background_sync.dart';
+import 'services/production_telemetry.dart';
 import 'services/cloud_owner_auth_service.dart';
 import 'services/cloud_restaurant_membership.dart';
 import 'services/cloud_pos_device_enrollment_service.dart';
@@ -53,6 +54,7 @@ Future<void> main() async {
     publishableKey: const String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: 'sb_publishable_UeD1aXFZeJn18vaiQ54oUA_UqNwsMB5'),
     authOptions: const sb.FlutterAuthClientOptions(authFlowType: sb.AuthFlowType.pkce),
   );
+  ProductionTelemetry.instance.install();
   await WorkspaceStorage.restore();
   await AppDatabase.instance.database;
   // WorkManager is an Android background execution service. The Web app

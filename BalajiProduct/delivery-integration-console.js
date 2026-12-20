@@ -16,13 +16,18 @@ async function load(){
  if(!["owner","manager"].includes(role)){box.hidden=true;return;}
  box.hidden=false;
  try{
-  const [cs,ins,outs,logs]=await Promise.all([
+  const [cs,ins,outs,logs,health]=await Promise.all([
    db.from("integration_engine_connections").select("id,connection_id,provider_key,connection_status,last_success_at,last_error,updated_at").eq("tenant_kind","restaurant").eq("tenant_id",restaurantId).order("updated_at",{ascending:false}),
    db.from("integration_engine_inbox").select("id,provider_key,event_type,status,attempts,last_error,received_at,connection_ref").eq("tenant_kind","restaurant").eq("tenant_id",restaurantId).order("received_at",{ascending:false}).limit(50),
    db.from("integration_engine_outbox").select("id,event_type,status,attempts,last_error,created_at,connection_ref").eq("tenant_kind","restaurant").eq("tenant_id",restaurantId).order("created_at",{ascending:false}).limit(50),
-   db.from("integration_engine_activity_logs").select("event_type,status,message,created_at").eq("tenant_kind","restaurant").eq("tenant_id",restaurantId).order("created_at",{ascending:false}).limit(20)
+   db.from("integration_engine_activity_logs").select("event_type,status,message,created_at").eq("tenant_kind","restaurant").eq("tenant_id",restaurantId).order("created_at",{ascending:false}).limit(20),
+   db.rpc("production_health_snapshot",{p_restaurant_id:restaurantId,p_hours:24})
   ]);
   for(const r of [cs,ins,outs,logs])if(r.error)throw r.error;
+  if(health.error)throw health.error;
+  const snapshot=health.data||{},diagnostics=snapshot.diagnostics||{},system=snapshot.integrations||{};
+  const healthNode=$("[data-production-health]");
+  if(healthNode)healthNode.innerHTML='<div class="metrics"><div class="metric"><strong>'+esc(diagnostics.total||0)+'</strong><span>Diagnostics · 24h</span></div><div class="metric"><strong>'+esc(diagnostics.errors||0)+'</strong><span>Errors / fatal</span></div><div class="metric"><strong>'+esc(system.failed_connections||0)+'</strong><span>Failed connections</span></div><div class="metric"><strong>'+esc(system.inbox_dead_letter||0)+'</strong><span>Inbox dead letters</span></div><div class="metric"><strong>'+esc(system.outbox_dead_letter||0)+'</strong><span>Outbox dead letters</span></div><div class="metric"><strong>'+esc(system.open_circuits||0)+'</strong><span>Open circuit breakers</span></div></div><p class="muted">Updated '+time(snapshot.generated_at)+'. Database/storage and Edge Function platform metrics, plus alert delivery, are configured separately in Supabase project monitoring.</p>';
   connections=cs.data||[];
   const incoming=ins.data||[],outgoing=outs.data||[];
   $("[data-engine-connections]").innerHTML=connections.map(c=>'<tr><td>'+esc(c.provider_key)+'</td><td>'+esc(c.connection_status)+'</td><td>'+time(c.last_success_at)+'</td><td>'+esc(c.last_error||"—")+'</td><td><button type="button" data-engine-health="'+esc(c.connection_id)+'">Refresh</button></td></tr>').join("")||'<tr><td colspan="5">No shared delivery connections registered.</td></tr>';
