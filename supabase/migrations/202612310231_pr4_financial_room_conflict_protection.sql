@@ -129,7 +129,7 @@ grant execute on function public.hotel_try_assign_reservation_rooms(uuid,uuid[],
 
 create table if not exists public.hotel_room_allocation_audit (
  id bigint generated always as identity primary key, hotel_id uuid not null references public.hotel_properties(id) on delete cascade,
- allocation_id uuid, reservation_id uuid not null, room_id uuid not null,
+ allocation_id uuid, reservation_id uuid not null, room_id uuid,
  action text not null check(action in ('insert','update','delete')), actor_id uuid references auth.users(id) on delete set null,
  before_state jsonb, after_state jsonb, created_at timestamptz not null default now()
 );
@@ -146,7 +146,7 @@ begin
  elsif tg_op='UPDATE' then r:=to_jsonb(new); b:=to_jsonb(old); a:=r;
  else r:=to_jsonb(new); b:=null; a:=r; end if;
  insert into public.hotel_room_allocation_audit(hotel_id,allocation_id,reservation_id,room_id,action,actor_id,before_state,after_state)
- values((r->>'hotel_id')::uuid,nullif(r->>'id','')::uuid,(r->>'reservation_id')::uuid,(r->>'room_id')::uuid,lower(tg_op),auth.uid(),
+ values((r->>'hotel_id')::uuid,case when tg_table_name='hotel_reservation_room_allocations' then nullif(r->>'id','')::uuid else null end,coalesce(nullif(r->>'reservation_id','')::uuid,nullif(r->>'id','')::uuid),nullif(r->>'room_id','')::uuid,lower(tg_op),auth.uid(),
  case when b is null then null else jsonb_build_object('check_in_date',b->'check_in_date','check_out_date',b->'check_out_date','is_active',b->'is_active') end,
  case when a is null then null else jsonb_build_object('check_in_date',a->'check_in_date','check_out_date',a->'check_out_date','is_active',a->'is_active') end);
  if tg_op='DELETE' then return old; else return new; end if;
@@ -154,6 +154,9 @@ end; $$;
 revoke all on function public.audit_hotel_room_allocation_mutation() from public,anon,authenticated;
 drop trigger if exists hotel_room_allocations_pr4_audit on public.hotel_reservation_room_allocations;
 create trigger hotel_room_allocations_pr4_audit after insert or update or delete on public.hotel_reservation_room_allocations
+for each row execute function public.audit_hotel_room_allocation_mutation();
+drop trigger if exists hotel_reservations_pr4_audit on public.hotel_reservations;
+create trigger hotel_reservations_pr4_audit after insert or update of room_id,check_in_date,check_out_date,status or delete on public.hotel_reservations
 for each row execute function public.audit_hotel_room_allocation_mutation();
 commit;
 notify pgrst,'reload schema';
