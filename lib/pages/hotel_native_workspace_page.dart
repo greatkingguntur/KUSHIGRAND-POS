@@ -197,10 +197,14 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                               firstDate: DateTime.now().subtract(const Duration(days: 365)),
                               lastDate: DateTime.now().add(const Duration(days: 3650)),
                             );
-                            if (picked != null) setDialogState(() {
-                              checkIn = DateTime(picked.year, picked.month, picked.day);
-                              if (!checkOut.isAfter(checkIn)) checkOut = checkIn.add(const Duration(days: 1));
-                            });
+                            if (picked != null) {
+                              setDialogState(() {
+                                checkIn = DateTime(picked.year, picked.month, picked.day);
+                                if (!checkOut.isAfter(checkIn)) {
+                                  checkOut = checkIn.add(const Duration(days: 1));
+                                }
+                              });
+                            }
                           },
                         ),
                         OutlinedButton.icon(
