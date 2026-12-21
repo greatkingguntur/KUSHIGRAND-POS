@@ -1,0 +1,150 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// Native room-service ordering using the existing atomic hotel food-order RPC.
+class HotelRoomServicePage extends StatefulWidget {
+  const HotelRoomServicePage({super.key, required this.hotelId, required this.restaurantId});
+  final String hotelId;
+  final String restaurantId;
+  @override
+  State<HotelRoomServicePage> createState() => _HotelRoomServicePageState();
+}
+
+class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
+  final _client = Supabase.instance.client;
+  final _notes = TextEditingController();
+  late Future<void> _loading;
+  List<Map<String, dynamic>> _stays = [];
+  List<Map<String, dynamic>> _menu = [];
+  final Map<String, int> _quantities = {};
+  String? _stayId;
+  bool _busy = false;
+  String? _loadError;
+
+  @override
+  void initState() { super.initState(); _loading = _load(); }
+  @override
+  void dispose() { _notes.dispose(); super.dispose(); }
+
+  Future<void> _load() async {
+    try {
+      final values = await Future.wait([
+        _client.from('hotel_reservations').select('id, room_id, guest_id, status')
+          .eq('hotel_id', widget.hotelId).eq('status', 'checked_in'),
+        _client.from('menu_items').select('id, name, price_paise, is_available')
+          .eq('restaurant_id', widget.restaurantId).eq('is_available', true).order('name'),
+        _client.from('hotel_rooms').select('id, room_number').eq('hotel_id', widget.hotelId),
+        _client.from('hotel_guests').select('id, full_name').eq('hotel_id', widget.hotelId),
+      ]);
+      final rooms = {for (final r in values[2] as List) r['id'].toString(): r['room_number']?.toString() ?? '—'};
+      final guests = {for (final g in values[3] as List) g['id'].toString(): g['full_name']?.toString() ?? 'Guest'};
+      if (!mounted) return;
+      setState(() {
+        _stays = (values[0] as List).map((row) {
+          final stay = Map<String, dynamic>.from(row as Map);
+          stay['room_number'] = rooms[stay['room_id']?.toString()] ?? '—';
+          stay['guest_name'] = guests[stay['guest_id']?.toString()] ?? 'Guest';
+          return stay;
+        }).toList();
+        _menu = (values[1] as List).map((row) => Map<String, dynamic>.from(row as Map)).toList();
+        if (_stayId == null || !_stays.any((stay) => stay['id'] == _stayId)) {
+          _stayId = _stays.isEmpty ? null : _stays.first['id'].toString();
+        }
+        _loadError = null;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _loadError = error.toString());
+      rethrow;
+    }
+  }
+
+  int get _totalPaise => _menu.fold<int>(0, (total, item) =>
+    total + ((int.tryParse(item['price_paise']?.toString() ?? '') ?? 0) *
+      (_quantities[item['id'].toString()] ?? 0)));
+  String _money(Object? value) => '₹${((int.tryParse(value?.toString() ?? '') ?? 0) / 100).toStringAsFixed(2)}';
+
+  Future<void> _submit() async {
+    final stayId = _stayId;
+    final items = _menu.where((item) => (_quantities[item['id'].toString()] ?? 0) > 0)
+      .map((item) => <String, Object?>{
+        'menu_item_id': item['id'], 'quantity': _quantities[item['id'].toString()],
+        'option_ids': <String>[],
+      }).toList();
+    if (stayId == null || items.isEmpty || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final orderId = await _client.rpc('place_hotel_food_order', params: {
+        'p_hotel_id': widget.hotelId, 'p_reservation_id': stayId,
+        'p_items': items, 'p_notes': _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+      });
+      if (!mounted) return;
+      setState(() { _quantities.clear(); _notes.clear(); });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('KOT sent and guest folio charged · ${orderId.toString()}')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Room-service order failed: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Room Service POS'), actions: [
+      IconButton(onPressed: _busy ? null : () => setState(() => _loading = _load()),
+        tooltip: 'Refresh', icon: const Icon(Icons.refresh)),
+    ]),
+    body: FutureBuilder<void>(future: _loading, builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+      if (_loadError != null) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
+        mainAxisSize: MainAxisSize.min, children: [
+          Text('Unable to load room-service data: $_loadError'),
+          TextButton(onPressed: () => setState(() => _loading = _load()), child: const Text('Retry')),
+        ],
+      )));
+      if (_stays.isEmpty) return const Center(child: Padding(padding: EdgeInsets.all(24),
+        child: Text('No checked-in guests are available. Check in a reservation first.')));
+      return ListView(padding: const EdgeInsets.all(16), children: [
+        Text('Occupied room / guest', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          value: _stayId, isExpanded: true, decoration: const InputDecoration(border: OutlineInputBorder()),
+          items: _stays.map((stay) => DropdownMenuItem(value: stay['id'].toString(),
+            child: Text('Room ${stay['room_number']} · ${stay['guest_name']}'))).toList(),
+          onChanged: _busy ? null : (value) => setState(() => _stayId = value),
+        ),
+        const SizedBox(height: 18),
+        Text('Available menu', style: Theme.of(context).textTheme.titleLarge),
+        if (_menu.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('No available menu items found.')),
+        for (final item in _menu) Card(child: ListTile(
+          title: Text(item['name']?.toString() ?? 'Menu item'),
+          subtitle: Text(_money(item['price_paise'])),
+          trailing: SizedBox(width: 132, child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            IconButton(onPressed: _busy ? null : () => setState(() {
+              final id = item['id'].toString(); final count = _quantities[id] ?? 0;
+              if (count > 0) _quantities[id] = count - 1;
+            }), icon: const Icon(Icons.remove_circle_outline)),
+            Text('${_quantities[item['id'].toString()] ?? 0}'),
+            IconButton(onPressed: _busy ? null : () => setState(() {
+              final id = item['id'].toString(); final count = _quantities[id] ?? 0;
+              if (count < 100) _quantities[id] = count + 1;
+            }), icon: const Icon(Icons.add_circle_outline)),
+          ])),
+        )),
+        const SizedBox(height: 12),
+        TextField(controller: _notes, maxLength: 500,
+          decoration: const InputDecoration(labelText: 'Order notes', border: OutlineInputBorder())),
+        const SizedBox(height: 12),
+        Text('Order total: ${_money(_totalPaise)}', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 12),
+        FilledButton.icon(onPressed: _busy || _totalPaise <= 0 ? null : _submit,
+          icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.restaurant),
+          label: Text(_busy ? 'Sending order…' : 'Send KOT to Kitchen & charge folio')),
+      ]);
+    }),
+  );
+}

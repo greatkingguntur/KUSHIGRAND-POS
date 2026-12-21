@@ -6,6 +6,7 @@ import '../data/auth_repository.dart';
 import '../data/app_database.dart';
 import '../data/hotel_workspace_repository.dart';
 import 'hotel_native_workspace_page.dart';
+import 'hotel_room_service_page.dart';
 
 class HotelManagementPage extends StatefulWidget {
   const HotelManagementPage({super.key, required this.actor, this.onSwitch, this.onSignOut});
@@ -189,6 +190,21 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
               for (final status in ['available','occupied','reserved','cleaning','maintenance','blocked'])
                 Chip(label: Text('$status · ${rooms.where((r) => r['operational_status'] == status).length}')),
             ]),
+            Card(child: ListTile(
+              leading: const Icon(Icons.room_service_outlined),
+              title: const Text('Room Service POS'),
+              subtitle: const Text('Create guest orders, send kitchen tickets and charge the guest folio'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => HotelRoomServicePage(
+                    hotelId: hotel['id'] as String,
+                    restaurantId: widget.actor.restaurantId!,
+                  ),
+                ));
+                if (mounted) await _refresh();
+              },
+            )),
             const Divider(),
             for (final item in _workspaces)
               ListTile(
