@@ -109,7 +109,7 @@ begin
   execute format('select %I from public.%I where id=$1',v_tenant_column,v_table)
     into v_existing_tenant using v_id;
   if found and v_existing_tenant is distinct from
-      case when v_tenant_column='restaurant_id' then p_restaurant_id else v_hotel_id end then
+      (case when v_tenant_column='restaurant_id' then p_restaurant_id else v_hotel_id end) then
     raise exception 'Existing hotel entity belongs to a different tenant' using errcode='42501';
   end if;
 
