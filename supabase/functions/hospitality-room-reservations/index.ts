@@ -21,6 +21,14 @@ Deno.serve(async(req:Request)=>{
  const restaurantId=String(body.restaurant_id||""),action=String(body.action||"");
  if(!uuid.test(restaurantId))return json(400,{error:"invalid_restaurant_id"});
  const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+ const logRoomConflict=async(operation:string,roomId:string,reservationId:string|null,request:Record<string,unknown>,failure:{code?:string,message?:string})=>{
+  const {error:logError}=await admin.from("hospitality_room_reservation_conflicts").insert({
+   restaurant_id:restaurantId,room_id:roomId,reservation_id:reservationId,operation,
+   request_payload:request,conflict_code:failure.code||"23P01",
+   conflict_message:String(failure.message||"Room allocation conflict").slice(0,500),actor_id:identity.user.id
+  });
+  if(logError)console.error("Unable to persist room allocation conflict audit",logError);
+ };
  const {data:membership,error:membershipError}=await admin.from("restaurant_memberships").select("role").eq("restaurant_id",restaurantId).eq("user_id",identity.user.id).eq("status","active").maybeSingle();
  if(membershipError)return json(500,{error:"membership_lookup_failed"});
  if(!membership||!["owner","manager"].includes(membership.role))return json(403,{error:"owner_or_manager_required"});
@@ -69,7 +77,7 @@ Deno.serve(async(req:Request)=>{
    const mode=body.advance_payment_mode==null||body.advance_payment_mode===""?null:String(body.advance_payment_mode);
    if(!Number.isSafeInteger(advance)||advance<0||(advance>0&&!["cash","upi","card"].includes(String(mode)))||(mode!==null&&!["cash","upi","card"].includes(mode)))return json(400,{error:"invalid_advance_payment"});
    const {data,error}=await admin.rpc("hospitality_create_reservation",{p_restaurant_id:restaurantId,p_room_id:roomId,p_check_in_at:new Date(String(checkIn)).toISOString(),p_check_out_at:new Date(String(checkOut)).toISOString(),p_guest_ids:guests,p_primary_guest_id:primary,p_special_requests:typeof body.special_requests==="string"?body.special_requests.trim().slice(0,2000):null,p_advance_amount_paise:advance,p_advance_payment_mode:mode,p_advance_reference:typeof body.advance_reference==="string"?body.advance_reference.trim().slice(0,120):null,p_created_by:identity.user.id});
-   if(error){if(error.message.includes("room_already_reserved"))return json(409,{error:"room_already_reserved"});if(error.message.includes("room_unavailable"))return json(409,{error:"room_unavailable"});if(error.message.includes("guest_not_found"))return json(400,{error:"guest_not_found_or_inactive"});if(error.message.includes("invalid_"))return json(400,{error:"invalid_reservation"});throw error;}
+   if(error){if(error.message.includes("room_already_reserved")||error.message.includes("room_unavailable")){await logRoomConflict("create",roomId,null,{room_id:roomId,check_in_at:checkIn,check_out_at:checkOut},error);return json(409,{error:error.message.includes("room_already_reserved")?"room_already_reserved":"room_unavailable"});}if(error.message.includes("guest_not_found"))return json(400,{error:"guest_not_found_or_inactive"});if(error.message.includes("invalid_"))return json(400,{error:"invalid_reservation"});throw error;}
    return json(201,{reservation:data});
   }
   if(action==="extend_stay"){
@@ -138,7 +146,7 @@ Deno.serve(async(req:Request)=>{
    const roomId=String(body.room_id||""),checkIn=body.check_in_at,checkOut=body.check_out_at;
    if(!uuid.test(roomId)||!validDate(checkIn)||!validDate(checkOut)||Date.parse(String(checkOut))<=Date.parse(String(checkIn)))return json(400,{error:"invalid_reservation_period"});
    const {data,error}=await admin.rpc("hospitality_update_reservation",{p_restaurant_id:restaurantId,p_reservation_id:reservationId,p_check_in_at:new Date(String(checkIn)).toISOString(),p_check_out_at:new Date(String(checkOut)).toISOString(),p_room_id:roomId,p_updated_by:identity.user.id});
-   if(error){if(error.message.includes("room_already_reserved")||error.message.includes("room_unavailable"))return json(409,{error:"room_unavailable"});if(error.message.includes("not_modifiable"))return json(409,{error:"reservation_not_modifiable"});throw error;}
+   if(error){if(error.message.includes("room_already_reserved")||error.message.includes("room_unavailable")){await logRoomConflict("update",roomId,reservationId,{room_id:roomId,check_in_at:checkIn,check_out_at:checkOut},error);return json(409,{error:"room_unavailable"});}if(error.message.includes("not_modifiable"))return json(409,{error:"reservation_not_modifiable"});throw error;}
    return json(200,{reservation:data});
   }
   if(action==="cancel"){
