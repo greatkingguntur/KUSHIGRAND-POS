@@ -94,6 +94,24 @@ void main() {
     expect(failures.single.containsKey('idempotency_key'), isFalse);
   });
 
+  test('operator recovery requeues failed events without changing idempotency', () async {
+    final claimed = (await sync.claimBatch(nowUtcMs: 100000)).single;
+    final key = claimed['idempotency_key'] as String;
+    expect(await sync.reject(key, reason: 'Temporary operator hold', nowUtcMs: 100100), isTrue);
+    expect(await sync.retryFailedEvents(nowUtcMs: 100200), 1);
+    final retry = (await sync.claimBatch(nowUtcMs: 100200)).single;
+    expect(retry['idempotency_key'], key);
+    expect(retry['attempt_count'], 1);
+  });
+
+  test('health snapshot reports queue counts and outstanding age', () async {
+    final snapshot = await sync.getHealthSnapshot(nowUtcMs: 200000);
+    expect(snapshot['pending'], 1);
+    expect(snapshot['failed'], 0);
+    expect(snapshot['oldest_outstanding_age_ms'], greaterThanOrEqualTo(0));
+    expect(snapshot['last_activity_utc_ms'], isNotNull);
+  });
+
   test('rejects invalid batch limits and unknown acknowledgements', () async {
     await expectLater(sync.claimBatch(limit: 0), throwsArgumentError);
     expect(await sync.acknowledge('not-a-real-event'), isFalse);

@@ -194,6 +194,57 @@ class SyncQueueRepository {
     );
   }
 
+  /// Requeues failed deliveries for an operator-requested recovery attempt.
+  /// Keeps the original event ID and idempotency key so a retry cannot create
+  /// a second business operation on the server.
+  Future<int> retryFailedEvents({int limit = 100, int? nowUtcMs}) async {
+    if (limit < 1 || limit > 500) {
+      throw ArgumentError.value(limit, 'limit', 'Must be between 1 and 500.');
+    }
+    final now = nowUtcMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'sync_queue',
+        columns: ['id'],
+        where: "status = 'failed'",
+        orderBy: 'updated_at_utc_ms ASC, id ASC',
+        limit: limit,
+      );
+      for (final row in rows) {
+        await txn.update('sync_queue', {
+          'status': 'pending',
+          'attempt_count': 0,
+          'next_attempt_utc_ms': null,
+          'last_error': null,
+          'updated_at_utc_ms': now,
+        }, where: "id = ? AND status = 'failed'", whereArgs: [row['id']]);
+      }
+      return rows.length;
+    });
+  }
+
+  /// Health snapshot exposes queue counts and the oldest outstanding age,
+  /// without exposing payloads, event IDs, or idempotency keys.
+  Future<Map<String, int?>> getHealthSnapshot({int? nowUtcMs}) async {
+    final now = nowUtcMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
+    final db = await _database.database;
+    final counts = await getStats();
+    final oldest = await db.rawQuery(
+      "SELECT MIN(created_at_utc_ms) AS oldest FROM sync_queue WHERE status IN ('pending', 'in_progress', 'failed')");
+    final last = await db.rawQuery(
+      "SELECT MAX(updated_at_utc_ms) AS latest FROM sync_queue");
+    final oldestValue = oldest.single['oldest'] as int?;
+    return {
+      'pending': counts['pending'],
+      'in_progress': counts['in_progress'],
+      'synced': counts['synced'],
+      'failed': counts['failed'],
+      'oldest_outstanding_age_ms': oldestValue == null ? 0 : (now - oldestValue).clamp(0, now),
+      'last_activity_utc_ms': last.single['latest'] as int?,
+    };
+  }
+
   Future<Map<String, int>> getStats() async {
     final db = await _database.database;
     final rows = await db.rawQuery(
