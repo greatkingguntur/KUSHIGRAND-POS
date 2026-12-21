@@ -187,10 +187,20 @@ class CloudPosApiClient {
     }
 
     final resultsByKey = <String, Map<String, dynamic>>{};
+    final ambiguousKeys = <String>{};
     for (final raw in rawResults) {
-      if (raw is Map<String, dynamic> &&
-          raw['idempotency_key'] is String) {
-        resultsByKey[raw['idempotency_key'] as String] = raw;
+      if (raw is! Map<String, dynamic> ||
+          raw['idempotency_key'] is! String) {
+        continue;
+      }
+      final key = raw['idempotency_key'] as String;
+      if (resultsByKey.containsKey(key)) {
+        // Never let an ambiguous response acknowledge an outbox event. A
+        // duplicate key can otherwise overwrite a rejection with acceptance
+        // (or vice versa) depending on response order.
+        ambiguousKeys.add(key);
+      } else {
+        resultsByKey[key] = raw;
       }
     }
 
@@ -200,7 +210,7 @@ class CloudPosApiClient {
     for (final event in batch) {
       final key = event['idempotency_key'] as String;
       final result = resultsByKey[key];
-      final status = result?['status'];
+      final status = ambiguousKeys.contains(key) ? null : result?['status'];
       if (status == 'accepted' || status == 'duplicate') {
         final acknowledged = await queue.acknowledge(key);
         if (!acknowledged) {
