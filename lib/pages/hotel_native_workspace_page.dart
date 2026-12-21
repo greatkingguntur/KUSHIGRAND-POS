@@ -15,12 +15,14 @@ class HotelNativeWorkspacePage extends StatefulWidget {
     required this.hotelId,
     required this.entityType,
     required this.restaurantId,
+    this.initialRecordId,
   });
 
   final String title;
   final String hotelId;
   final String restaurantId;
   final String entityType;
+  final String? initialRecordId;
 
   @override
   State<HotelNativeWorkspacePage> createState() => _HotelNativeWorkspacePageState();
@@ -50,6 +52,22 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   void initState() {
     super.initState();
     _records = _load();
+    if (widget.initialRecordId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openInitialRecord());
+    }
+  }
+
+  Future<void> _openInitialRecord() async {
+    final id = widget.initialRecordId;
+    if (id == null || !mounted) return;
+    try {
+      final record = await _repository.get(entityType: widget.entityType, entityId: id);
+      if (record != null && mounted) await _edit(record);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to open room: $error')),
+      );
+    }
   }
 
   Future<List<Map<String, Object?>>> _load() => _repository.listForHotel(
@@ -77,7 +95,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       for (final field in fields)
         field: TextEditingController(text: existing?[field]?.toString() ?? ''),
     };
-    final accepted = await showDialog<bool>(
+    bool? accepted;
+    try {
+      accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(existing == null ? 'Add ${widget.title}' : 'Edit ${widget.title}'),
@@ -108,6 +128,14 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         ],
       ),
     );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to open editor: $error')),
+      );
+      return;
+    } finally {
+      // Controllers are disposed below only after the dialog has fully closed.
+    }
     if (accepted == true) {
       final id = existing?['id']?.toString() ?? _newId();
       final payload = <String, Object?>{
