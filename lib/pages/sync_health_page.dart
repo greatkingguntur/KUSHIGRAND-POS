@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
@@ -54,7 +55,9 @@ class _SyncHealthPageState extends State<SyncHealthPage> {
       }
       setState(() { _diagnostics = value; _loading = false; });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       setState(() { _error = error.toString(); _loading = false; });
     }
   }
@@ -94,7 +97,9 @@ class _SyncHealthPageState extends State<SyncHealthPage> {
         ],
       ),
     );
-    if (approved != true) return;
+    if (approved != true) {
+      return;
+    }
     try {
       final changed = await _recovery.retryDeadLetterById(id);
       if (!mounted) return;
