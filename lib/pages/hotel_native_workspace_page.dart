@@ -586,6 +586,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         entityType: 'hotel_room_allocation',
         hotelId: widget.hotelId,
       );
+      if (!mounted) return;
       final activeAllocations = allocations.where((item) =>
         item['reservation_id']?.toString() == id &&
         item['is_active'] != false && item['is_active'] != 0,
