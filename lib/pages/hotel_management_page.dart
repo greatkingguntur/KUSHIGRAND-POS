@@ -179,9 +179,9 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Row(children: [
-                              const Icon(Icons.bed_outlined),
-                              const Spacer(),
-                              const Icon(Icons.chevron_right),
+                              Icon(Icons.bed_outlined),
+                              Spacer(),
+                              Icon(Icons.chevron_right),
                             ]),
                             Text('Room $roomNumber', style: Theme.of(context).textTheme.titleMedium),
                             Text(status, style: Theme.of(context).textTheme.bodySmall),
