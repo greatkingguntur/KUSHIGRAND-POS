@@ -39,22 +39,36 @@ def manifest():
     return modes
 
 
+def verify_migration_checksums(checksums, manifest_lines):
+    recorded = {}
+    for line in manifest_lines:
+        parts = line.split("  ", 1)
+        require(len(parts) == 2 and re.fullmatch(r"[0-9a-f]{64}", parts[0]),
+                "Invalid migration checksum entry")
+        digest, name = parts
+        require(name not in recorded, "Duplicate migration checksum entry " + name)
+        recorded[name] = digest
+    require(set(recorded) == set(checksums),
+            "Migration checksum inventory drift. Append new checksums only.")
+    for name, digest in checksums.items():
+        require(recorded[name] == digest, "Migration checksum drift: " + name)
+
+
 def migrations():
     files = sorted(
         Path("supabase/migrations").glob("*.sql"),
         key=lambda path: (int(path.name.split("_")[0]), path.name),
     )
     versions = []
-    hashes = []
+    checksums = {}
     for path in files:
         version = path.name.split("_")[0]
         data = path.read_bytes()
         require(re.fullmatch(r"\d{12,14}", version) and data.strip(), path.name)
         require(version not in versions, "Duplicate migration " + version)
         versions.append(version)
-        hashes.append(hashlib.sha256(data).hexdigest() + "  " + path.name)
-    require(versions and hashes == Path("ops/migrations.sha256").read_text().splitlines(),
-            "Migration checksum drift. Append new checksums only.")
+        checksums[path.name] = hashlib.sha256(data).hexdigest()
+    verify_migration_checksums(checksums, Path("ops/migrations.sha256").read_text().splitlines())
     return sorted(versions)
 
 

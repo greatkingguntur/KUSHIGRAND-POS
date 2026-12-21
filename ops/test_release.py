@@ -11,6 +11,21 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(r.manifest()[r.PAYMENT], "handler")
         self.assertGreaterEqual(len(r.migrations()), 225)
 
+    def test_migration_checksums_ignore_manifest_append_order(self):
+        checksums = {"202612240008_new.sql": "a" * 64,
+                     "202612220001_old.sql": "b" * 64}
+        r.verify_migration_checksums(
+            checksums,
+            ["b" * 64 + "  202612220001_old.sql",
+             "a" * 64 + "  202612240008_new.sql"],
+        )
+        with self.assertRaisesRegex(ValueError, "checksum drift"):
+            r.verify_migration_checksums(
+                checksums,
+                ["c" * 64 + "  202612220001_old.sql",
+                 "a" * 64 + "  202612240008_new.sql"],
+            )
+
     def test_duplicate(self):
         with self.assertRaises(ValueError):
             r.unique([("sync", "handler"), ("sync", "gateway")])
