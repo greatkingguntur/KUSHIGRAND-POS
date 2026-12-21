@@ -1,5 +1,6 @@
 import 'dart:math';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../data/app_database.dart';
@@ -132,9 +133,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           await _refresh();
         }
       } catch (error) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        if (mounted) { ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Unable to save: $error')),
-        );
+        ); }
       }
     }
     for (final controller in controllers.values) {
@@ -153,9 +154,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       );
       await _refresh();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+      if (mounted) { ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Unable to deactivate: $error')),
-      );
+      ); }
     }
   }
 
@@ -210,8 +211,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                   onTap: () => _edit(row),
                   trailing: PopupMenuButton<String>(
                     onSelected: (value) {
-                      if (value == 'edit') _edit(row);
-                      if (value == 'deactivate') _deactivate(row);
+                      if (value == 'edit') { _edit(row); }
+                      if (value == 'deactivate') { _deactivate(row); }
                     },
                     itemBuilder: (_) => const [
                       PopupMenuItem(value: 'edit', child: Text('Edit')),
