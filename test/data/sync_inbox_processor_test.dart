@@ -1859,8 +1859,11 @@ void main() {
     await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 11,
       entityType: 'hotel_guest', entityId: guest, operation: 'upsert',
       payload: {'id': guest, 'hotel_id': hotel, 'full_name': 'Guest One'});
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 12,
+      entityType: 'hotel_property', entityId: hotel, operation: 'upsert',
+      payload: {'id': hotel, 'restaurant_id': 'restaurant-hotel'});
     final applied = await processor.processReceived();
-    expect(applied.processed, 2);
+    expect(applied.processed, 3);
     expect(applied.rejected, 0);
     final rows = await db.query('hotel_sync_entities',
       where: 'entity_id IN (?, ?)', whereArgs: [guest, reservation]);
@@ -1872,6 +1875,9 @@ void main() {
     const source = 'e5555555-5555-4555-8555-555555555555';
     const hotel = 'f6666666-6666-4666-8666-666666666666';
     const roomType = 'a7777777-7777-4777-8777-777777777777';
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 199,
+      entityType: 'hotel_property', entityId: hotel, operation: 'upsert',
+      payload: {'id': hotel, 'restaurant_id': 'restaurant-hotel'});
     await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 200,
       entityType: 'hotel_room_type', entityId: roomType, operation: 'upsert',
       payload: {'id': roomType, 'hotel_id': hotel, 'name': 'Deluxe'});
@@ -1896,6 +1902,9 @@ void main() {
     const source = 'b8888888-8888-4888-8888-888888888888';
     const hotel = 'c9999999-9999-4999-8999-999999999999';
     const guest = 'daaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 300,
+      entityType: 'hotel_property', entityId: hotel, operation: 'upsert',
+      payload: {'id': hotel, 'restaurant_id': 'restaurant-hotel'});
     await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 301,
       entityType: 'hotel_guest', entityId: guest, operation: 'upsert',
       payload: {'id': guest, 'hotel_id': hotel, 'full_name': 'Retained Guest'});
