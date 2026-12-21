@@ -58,6 +58,29 @@ void main() {
     expect(claimed.single['entity_id'], roomId);
   });
 
+  test('loads tenant-scoped hotel and room snapshots for offline dashboard', () async {
+    await hotels.save(
+      entityType: 'hotel_property', entityId: 'hotel-a', hotelId: 'hotel-a',
+      payload: {'restaurant_id': 'restaurant-a', 'display_name': 'Offline Hotel'},
+    );
+    await hotels.save(
+      entityType: 'hotel_room', entityId: 'room-a1', hotelId: 'hotel-a',
+      payload: {'room_number': 'A1', 'operational_status': 'available'},
+    );
+    await hotels.save(
+      entityType: 'hotel_property', entityId: 'hotel-b', hotelId: 'hotel-b',
+      payload: {'restaurant_id': 'restaurant-b', 'display_name': 'Other Hotel'},
+    );
+    final property = await hotels.getPropertyForRestaurant('restaurant-a');
+    expect(property?['id'], 'hotel-a');
+    expect(property?['display_name'], 'Offline Hotel');
+    final rooms = await hotels.listForHotel(entityType: 'hotel_room', hotelId: 'hotel-a');
+    expect(rooms, hasLength(1));
+    expect(rooms.single['room_number'], 'A1');
+    expect(await hotels.getPropertyForRestaurant('restaurant-b'), isNotNull);
+    expect(await hotels.getPropertyForRestaurant('unknown'), isNull);
+  });
+
   test('rejects cross-hotel payloads before writing', () async {
     await expectLater(hotels.save(
       entityType: 'hotel_room',
