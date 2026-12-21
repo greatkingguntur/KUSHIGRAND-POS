@@ -1,5 +1,5 @@
 begin;
-select plan(7);
+select plan(8);
 
 -- Isolated fixtures; the transaction is rolled back after assertions.
 insert into auth.users (id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
@@ -41,6 +41,8 @@ select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002'
 select set_config('request.jwt.claims','{"sub":"10000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
 select ok(public.is_hotel_member('30000000-0000-4000-8000-000000000002'),'Tenant B owner can access Hotel B membership');
 select is((select count(*)::integer from public.hotel_properties),1,'Tenant B owner can see only one hotel property');
+
+select is((select count(*)::integer from public.cloud_change_events where restaurant_id in ('20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002')),0,'unattributed bootstrap fixtures do not create invalid device-less cloud events');
 
 select * from finish();
 rollback;
