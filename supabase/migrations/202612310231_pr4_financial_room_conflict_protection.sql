@@ -186,7 +186,7 @@ grant select,insert on public.hospitality_room_reservation_audit to service_role
 
 create or replace function public.guard_hospitality_room_reservation_overlap()
 returns trigger language plpgsql security definer set search_path=''
-as $
+as $$
 declare v_rooms uuid[];
 begin
  if tg_op='DELETE' then return old; end if;
@@ -210,7 +210,7 @@ on public.hospitality_reservations for each row execute function public.guard_ho
 
 create or replace function public.audit_hospitality_room_reservation()
 returns trigger language plpgsql security definer set search_path=''
-as $
+as $$
 declare r public.hospitality_reservations%rowtype; b jsonb; a jsonb;
 begin
  if tg_op='DELETE' then r:=old; b:=to_jsonb(old); a:=null;
@@ -230,7 +230,7 @@ for each row execute function public.audit_hospitality_room_reservation();
 -- Reusing a refund key with different financial data is a conflict, not a successful retry.
 create or replace function public.record_billing_refund(p_restaurant_id uuid,p_payment_transaction_id uuid,p_amount_paise integer,p_reason text,p_idempotency_key text)
 returns jsonb language plpgsql security definer set search_path=''
-as $
+as $$
 declare u uuid:=auth.uid(); p public.payment_transactions%rowtype; e public.billing_refunds%rowtype; rid uuid; n integer;
 begin
  if u is null then raise exception 'Authentication required' using errcode='28000'; end if;
