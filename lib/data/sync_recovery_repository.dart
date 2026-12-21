@@ -80,6 +80,14 @@ class SyncRecoveryRepository {
     for (final row in inboxRows) {
       inbox[row['status'] as String] = row['count'] as int;
     }
+    final syncStatusRows = await db.rawQuery(
+      "SELECT MAX(CASE WHEN status='synced' THEN updated_at_utc_ms END) AS last_success_ms, "
+      "SUM(CASE WHEN status='pending' AND (next_attempt_utc_ms IS NULL OR next_attempt_utc_ms<=?) THEN 1 ELSE 0 END) AS retry_due, "
+      "SUM(CASE WHEN status='pending' AND next_attempt_utc_ms> ? THEN 1 ELSE 0 END) AS retry_scheduled "
+      "FROM sync_queue",
+      [DateTime.now().toUtc().millisecondsSinceEpoch,
+       DateTime.now().toUtc().millisecondsSinceEpoch],
+    );
     final failures = await db.query(
       'sync_queue',
       columns: [
@@ -113,6 +121,12 @@ class SyncRecoveryRepository {
       'inbox': inbox,
       'dead_letters': failures,
       'rejected_inbox_events': rejections,
+      'sync_status': {
+        'last_successful_sync_utc_ms': syncStatusRows.single['last_success_ms'],
+        'retry_due': (syncStatusRows.single['retry_due'] as num?)?.toInt() ?? 0,
+        'retry_scheduled': (syncStatusRows.single['retry_scheduled'] as num?)?.toInt() ?? 0,
+        'conflicts': inbox['rejected'] ?? 0,
+      },
     };
   }
 }
