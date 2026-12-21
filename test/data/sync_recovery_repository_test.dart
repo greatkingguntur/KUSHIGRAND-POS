@@ -113,4 +113,24 @@ void main() {
     await expectLater(recovery.getDiagnostics(recentFailureLimit: 0), throwsArgumentError);
     await expectLater(recovery.retryDeadLetter('  '), throwsArgumentError);
   });
+  test('retries a dead letter by opaque row id without changing identity or payload', () async {
+    final db = await database.database;
+    await db.insert('sync_queue', {
+      'id': 'dead-letter-by-id', 'entity_type': 'order',
+      'entity_id': 'order-opaque', 'operation': 'upsert',
+      'payload_json': '{"id":"order-opaque","total_paise":500}',
+      'idempotency_key': 'device-b:order-opaque', 'status': 'failed',
+      'attempt_count': 8, 'next_attempt_utc_ms': null,
+      'last_error': 'network unavailable',
+      'created_at_utc_ms': 10, 'updated_at_utc_ms': 20,
+    });
+    expect(await recovery.retryDeadLetterById('dead-letter-by-id', nowUtcMs: 30), isTrue);
+    final row = (await db.query('sync_queue')).single;
+    expect(row['status'], 'pending');
+    expect(row['idempotency_key'], 'device-b:order-opaque');
+    expect(row['payload_json'], '{"id":"order-opaque","total_paise":500}');
+    expect(row['attempt_count'], 0);
+    expect(await recovery.retryDeadLetterById('dead-letter-by-id'), isFalse);
+  });
+
 }
