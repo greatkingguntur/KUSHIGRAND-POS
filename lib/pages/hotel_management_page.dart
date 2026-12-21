@@ -8,6 +8,7 @@ import '../data/hotel_workspace_repository.dart';
 import 'hotel_native_workspace_page.dart';
 import 'hotel_room_service_page.dart';
 import 'hotel_finance_page.dart';
+import 'hotel_housekeeping_page.dart';
 
 class HotelManagementPage extends StatefulWidget {
   const HotelManagementPage({super.key, required this.actor, this.onSwitch, this.onSignOut});
@@ -191,6 +192,18 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
               for (final status in ['available','occupied','reserved','cleaning','maintenance','blocked'])
                 Chip(label: Text('$status · ${rooms.where((r) => r['operational_status'] == status).length}')),
             ]),
+            Card(child: ListTile(
+              leading: const Icon(Icons.cleaning_services_outlined),
+              title: const Text('Housekeeping & Room Readiness'),
+              subtitle: const Text('Staff tasks, cleaning workflow, inspections, supplies and room readiness'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => HotelHousekeepingPage(hotelId: hotel['id'] as String),
+                ));
+                if (mounted) await _refresh();
+              },
+            )),
             Card(child: ListTile(
               leading: const Icon(Icons.receipt_long_outlined),
               title: const Text('Guest Folios & Finance'),
