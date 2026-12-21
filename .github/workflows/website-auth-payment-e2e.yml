@@ -7,20 +7,6 @@ on:
   push:
     branches: [main, 'feat/**',
       'feature/**']
-    paths:
-      - 'ops/**'
-      - '.github/workflows/supabase-production-deploy.yml'
-      - "BalajiProduct/**"
-      - "supabase/**"
-      - "supabase/migrations/202612310151_remove_ambiguous_hotel_food_order_rpc.sql"
-      - "lib/main.dart"
-      - "lib/data/auth_repository.dart"
-      - "lib/services/cloud_owner_auth_service.dart"
-      - "lib/services/cloud_pos_device_enrollment_service.dart"
-      - "lib/services/cloud_restaurant_membership.dart"
-      - "test/services/cloud_restaurant_membership_test.dart"
-      - "docs/sync/PR3_DEVICE_ENROLLMENT_AUTH.md"
-      - ".github/workflows/website-auth-payment-e2e.yml"
 permissions:
   contents: read
 jobs:

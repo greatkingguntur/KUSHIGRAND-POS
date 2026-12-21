@@ -9,11 +9,6 @@ on:
       - main
       - 'feat/**'
       - 'feature/**'
-    paths:
-      - 'ops/**'
-      - '.github/workflows/supabase-production-deploy.yml'
-      - 'supabase/**'
-      - '.github/workflows/cloud-database-ci.yml'
   workflow_dispatch:
 
 permissions:
