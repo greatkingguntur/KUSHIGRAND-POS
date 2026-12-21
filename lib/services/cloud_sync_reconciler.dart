@@ -112,15 +112,10 @@ class CloudSyncReconciler {
       // The inbox writes above are independently committed and idempotent.
       // A crash before this cursor update safely replays the same page.
       if (nextCursor > cursor) {
-        await db.transaction((txn) async {
-          await txn.insert('cloud_sync_cursors', {
-            'restaurant_id': restaurantId,
-            'device_id': deviceId,
-            'sequence_id': nextCursor,
-            'updated_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
-          }, conflictAlgorithm: ConflictAlgorithm.replace);
-        });
-        cursor = nextCursor;
+        // Multiple foreground/background sync triggers can overlap. Never let
+        // a slower response overwrite a cursor committed by a newer page.
+        cursor = await db.transaction((txn) =>
+          advanceCursor(txn, restaurantId, deviceId, nextCursor));
       }
 
       final result = await processor.processReceived();
@@ -140,6 +135,36 @@ class CloudSyncReconciler {
       rejected: rejected,
       morePending: hasMore,
     );
+  }
+
+  /// Advances a cursor monotonically, including when reconciliation calls
+  /// overlap and complete out of order. Returns the durable cursor value.
+  static Future<int> advanceCursor(
+    Transaction txn,
+    String restaurantId,
+    String deviceId,
+    int candidate,
+  ) async {
+    if (candidate < 0) throw ArgumentError.value(candidate, 'candidate');
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.rawInsert('''
+      INSERT INTO cloud_sync_cursors
+        (restaurant_id, device_id, sequence_id, updated_at_utc_ms)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(restaurant_id, device_id) DO UPDATE SET
+        sequence_id = MAX(cloud_sync_cursors.sequence_id, excluded.sequence_id),
+        updated_at_utc_ms = CASE
+          WHEN excluded.sequence_id > cloud_sync_cursors.sequence_id
+          THEN excluded.updated_at_utc_ms
+          ELSE cloud_sync_cursors.updated_at_utc_ms
+        END
+    ''', [restaurantId, deviceId, candidate, now]);
+    final rows = await txn.query('cloud_sync_cursors',
+      columns: ['sequence_id'],
+      where: 'restaurant_id = ? AND device_id = ?',
+      whereArgs: [restaurantId, deviceId], limit: 1);
+    if (rows.isEmpty) throw StateError('Cloud sync cursor was not persisted.');
+    return rows.single['sequence_id'] as int;
   }
 
   Future<int> _readCursor(Database db, String restaurantId, String deviceId) async {
