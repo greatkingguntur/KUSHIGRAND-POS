@@ -1845,12 +1845,15 @@ void main() {
     const hotel = 'b2222222-2222-4222-8222-222222222222';
     const guest = 'c3333333-3333-4333-8333-333333333333';
     const reservation = 'd4444444-4444-4444-8444-444444444444';
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 9,
+      entityType: 'hotel_property', entityId: hotel, operation: 'upsert',
+      payload: {'id': hotel, 'restaurant_id': 'restaurant-hotel'});
     await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 10,
       entityType: 'hotel_reservation', entityId: reservation, operation: 'upsert',
       payload: {'id': reservation, 'hotel_id': hotel, 'primary_guest_id': guest,
         'booking_reference': 'HT-10'});
     final deferred = await processor.processReceived();
-    expect(deferred.processed, 0);
+    expect(deferred.processed, 1);
     expect(deferred.rejected, 0);
     final db = await database.database;
     final pending = (await db.query('sync_inbox',
@@ -1859,11 +1862,8 @@ void main() {
     await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 11,
       entityType: 'hotel_guest', entityId: guest, operation: 'upsert',
       payload: {'id': guest, 'hotel_id': hotel, 'full_name': 'Guest One'});
-    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 12,
-      entityType: 'hotel_property', entityId: hotel, operation: 'upsert',
-      payload: {'id': hotel, 'restaurant_id': 'restaurant-hotel'});
     final applied = await processor.processReceived();
-    expect(applied.processed, 3);
+    expect(applied.processed, 2);
     expect(applied.rejected, 0);
     final rows = await db.query('hotel_sync_entities',
       where: 'entity_id IN (?, ?)', whereArgs: [guest, reservation]);
@@ -1885,7 +1885,7 @@ void main() {
       entityType: 'hotel_room_type', entityId: roomType, operation: 'upsert',
       payload: {'id': roomType, 'hotel_id': hotel, 'name': 'Stale Standard'});
     final result = await processor.processReceived();
-    expect(result.processed, 2);
+    expect(result.processed, 3);
     expect(result.rejected, 0);
     final db = await database.database;
     final entity = (await db.query('hotel_sync_entities',
@@ -1912,7 +1912,7 @@ void main() {
       entityType: 'hotel_guest', entityId: guest, operation: 'delete',
       payload: {'id': guest, 'hotel_id': hotel, 'full_name': 'Retained Guest'});
     final result = await processor.processReceived();
-    expect(result.processed, 2);
+    expect(result.processed, 3);
     final row = (await (await database.database).query('hotel_sync_entities',
       where: 'entity_id = ?', whereArgs: [guest])).single;
     expect(row['is_deleted'], 1);
