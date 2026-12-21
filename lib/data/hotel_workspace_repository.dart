@@ -1,4 +1,4 @@
-import 'dart:convert';
+typedef HotelWorkspaceWrite = ({\n  String entityType,\n  String entityId,\n  String hotelId,\n  Map<String, Object?> payload,\n});\n\nimport 'dart:convert';
 import 'dart:math';
 
 import 'package:sqflite/sqflite.dart';
@@ -37,39 +37,56 @@ class HotelWorkspaceRepository {
     required String entityId,
     required String hotelId,
     required Map<String, Object?> payload,
-  }) async {
-    _validate(entityType, entityId, hotelId, payload);
+  }) => saveMany(writes: [
+    (
+      entityType: entityType,
+      entityId: entityId,
+      hotelId: hotelId,
+      payload: payload,
+    ),
+  ]);
+
+  /// Commits related hotel snapshots and their outbox events atomically.
+  /// Multi-room reservations use this so a reservation cannot be queued without
+  /// its additional room assignments (or vice versa).
+  Future<void> saveMany({required List<HotelWorkspaceWrite> writes}) async {
+    if (writes.isEmpty) return;
+    for (final write in writes) {
+      _validate(write.entityType, write.entityId, write.hotelId, write.payload);
+    }
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
-    final eventId = _newEventId();
-    final snapshot = <String, Object?>{
-      ...payload,
-      'id': entityId,
-      if (entityType == 'hotel_property') 'hotel_id': entityId,
-      if (entityType != 'hotel_property') 'hotel_id': hotelId,
-    };
-    final encoded = jsonEncode(snapshot);
     final db = await _database.database;
     await db.transaction((txn) async {
-      await txn.insert('hotel_sync_entities', {
-        'entity_type': entityType,
-        'entity_id': entityId,
-        'hotel_id': entityType == 'hotel_property' ? entityId : hotelId,
-        'payload_json': encoded,
-        'is_deleted': 0,
-        'updated_at_utc_ms': now,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-      await txn.insert('sync_queue', {
-        'id': eventId,
-        'entity_type': entityType,
-        'entity_id': entityId,
-        'operation': 'upsert',
-        'payload_json': encoded,
-        'idempotency_key': eventId,
-        'status': 'pending',
-        'attempt_count': 0,
-        'created_at_utc_ms': now,
-        'updated_at_utc_ms': now,
-      });
+      for (final write in writes) {
+        final eventId = _newEventId();
+        final snapshot = <String, Object?>{
+          ...write.payload,
+          'id': write.entityId,
+          if (write.entityType == 'hotel_property') 'hotel_id': write.entityId,
+          if (write.entityType != 'hotel_property') 'hotel_id': write.hotelId,
+        };
+        final encoded = jsonEncode(snapshot);
+        await txn.insert('hotel_sync_entities', {
+          'entity_type': write.entityType,
+          'entity_id': write.entityId,
+          'hotel_id': write.entityType == 'hotel_property' ? write.entityId : write.hotelId,
+          'payload_json': encoded,
+          'is_deleted': 0,
+          'updated_at_utc_ms': now,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        await txn.insert('sync_queue', {
+          'id': eventId,
+          'entity_type': write.entityType,
+          'entity_id': write.entityId,
+          'operation': 'upsert',
+          'payload_json': encoded,
+          'idempotency_key': eventId,
+          'status': 'pending',
+          'attempt_count': 0,
+          'created_at_utc_ms': now,
+          'updated_at_utc_ms': now,
+        });
+      }
     });
   }
 
