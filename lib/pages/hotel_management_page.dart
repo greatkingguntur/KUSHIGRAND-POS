@@ -1,15 +1,9 @@
-import 'dart:async';
-import 'dart:convert';
-
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' as sb;
-import 'package:webview_flutter/webview_flutter.dart';
-
 import '../data/auth_repository.dart';
 import '../data/app_database.dart';
 import '../data/hotel_workspace_repository.dart';
-import '../services/cloud_config.dart';
+import 'hotel_native_workspace_page.dart';
 
 class HotelManagementPage extends StatefulWidget {
   const HotelManagementPage({super.key, required this.actor, this.onSwitch, this.onSignOut});
@@ -23,16 +17,16 @@ class HotelManagementPage extends StatefulWidget {
 
 class _HotelManagementPageState extends State<HotelManagementPage> {
   static const _workspaces = <_HotelWorkspace>[
-    _HotelWorkspace('Reservations', 'Bookings, availability and room allocation', Icons.calendar_month_outlined, 'hotel-reservations.html'),
-    _HotelWorkspace('Guest management', 'Guest profiles, registration and history', Icons.people_alt_outlined, 'hotel-customer-data.html'),
-    _HotelWorkspace('Guest check-in', 'Arrival review, check-in and check-out', Icons.login_outlined, 'hotel-guest-checkin-review.html'),
-    _HotelWorkspace('Guest folios', 'Charges, payments, invoices and settlement', Icons.receipt_long_outlined, 'hotel-guest-folio-management.html'),
-    _HotelWorkspace('Housekeeping', 'Room status, cleaning and inspections', Icons.cleaning_services_outlined, 'hotel-housekeeping.html'),
-    _HotelWorkspace('Maintenance', 'Maintenance requests and room readiness', Icons.handyman_outlined, 'hotel-maintenance.html'),
-    _HotelWorkspace('Laundry and linen', 'Laundry processing and linen replenishment', Icons.local_laundry_service_outlined, 'hotel-laundry.html'),
-    _HotelWorkspace('Room service', 'Guest requests and kitchen fulfilment', Icons.room_service_outlined, 'hotel-food-ordering.html'),
-    _HotelWorkspace('Channel manager', 'Rates, inventory, OTA sync and reconciliation', Icons.sync_alt_outlined, 'hotel-lifecycle-control.html'),
-    _HotelWorkspace('Guest portal settings', 'Branding, booking and digital check-in', Icons.public_outlined, 'hotel-guest-portal-settings.html'),
+    _HotelWorkspace('Reservations', 'Bookings, availability and room allocation', Icons.calendar_month_outlined, 'hotel_reservation'),
+    _HotelWorkspace('Guest management', 'Guest profiles, registration and history', Icons.people_alt_outlined, 'hotel_guest'),
+    _HotelWorkspace('Guest check-in', 'Arrival review, check-in and check-out', Icons.login_outlined, 'hotel_reservation'),
+    _HotelWorkspace('Guest folios', 'Charges, payments, invoices and settlement', Icons.receipt_long_outlined, 'hotel_guest_folio'),
+    _HotelWorkspace('Housekeeping', 'Room status, cleaning and inspections', Icons.cleaning_services_outlined, 'hotel_housekeeping_task'),
+    _HotelWorkspace('Maintenance', 'Maintenance requests and room readiness', Icons.handyman_outlined, 'hotel_maintenance_request'),
+    _HotelWorkspace('Laundry and linen', 'Laundry processing and linen replenishment', Icons.local_laundry_service_outlined, 'hotel_housekeeping_task'),
+    _HotelWorkspace('Room service', 'Guest requests and kitchen fulfilment', Icons.room_service_outlined, 'hotel_housekeeping_task'),
+    _HotelWorkspace('Channel manager', 'Rates, inventory, OTA sync and reconciliation', Icons.sync_alt_outlined, 'hotel_room_type'),
+    _HotelWorkspace('Guest portal settings', 'Branding, booking and digital check-in', Icons.public_outlined, 'hotel_property'),
   ];
 
   late Future<Map<String, dynamic>?> _hotel;
@@ -131,7 +125,7 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () async {
                   await Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => _HotelDetail(item, widget.actor, hotel['id'] as String),
+                    builder: (_) => HotelNativeWorkspacePage(title: item.title, hotelId: hotel['id'] as String, restaurantId: widget.actor.restaurantId!, entityType: item.entityType),
                   ));
                   if (mounted) await _refresh();
                 },
@@ -148,108 +142,10 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
   );
 }
 
-class _HotelDetail extends StatefulWidget {
-  const _HotelDetail(this.item, this.actor, this.hotelId);
-  final _HotelWorkspace item;
-  final AuthSession actor;
-  final String hotelId;
-
-  @override
-  State<_HotelDetail> createState() => _HotelDetailState();
-}
-
-class _HotelDetailState extends State<_HotelDetail> {
-  late final WebViewController _controller;
-  late final StreamSubscription<sb.AuthState> _events;
-  late final Uri _url;
-  bool _failed = false;
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _url = Uri.https('funtastikpos.co.in', '/${widget.item.path}',
-        {'androidHotel': '1', 'hotel_id': widget.hotelId});
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setNavigationDelegate(NavigationDelegate(
-        onNavigationRequest: (request) => request.url == _url.toString()
-            ? NavigationDecision.navigate : NavigationDecision.prevent,
-        onPageFinished: (url) async {
-          if (mounted && url == _url.toString()) await _bind();
-        },
-        onWebResourceError: (error) {
-          if (mounted && error.isForMainFrame == true) _fail();
-        },
-      ))
-      ..loadRequest(_url);
-    _events = sb.Supabase.instance.client.auth.onAuthStateChange.listen((event) {
-      if (!mounted) return;
-      if (event.session?.user.id != widget.actor.user.id) {
-        _fail();
-      } else if (!_loading && !_failed) {
-        _bind();
-      }
-    }, onError: (Object _) => _fail());
-  }
-
-  void _fail() {
-    if (mounted) setState(() { _failed = true; _loading = false; });
-  }
-
-  Future<void> _bind() async {
-    try {
-      final expected = _url.toString();
-      if (!mounted || await _controller.currentUrl() != expected || !mounted) return;
-      final session = sb.Supabase.instance.client.auth.currentSession;
-      if (session == null || session.isExpired || session.user.emailConfirmedAt == null || session.user.id != widget.actor.user.id ||
-          cloudUrl != 'https://fviuwzfjaajlcpmucoct.supabase.co') {
-        _fail();
-        return;
-      }
-      // Never serialize the native refresh token or write credentials to web storage.
-      final payload = jsonEncode({
-        'token': session.accessToken,
-        'user': {'id': session.user.id, 'email': session.user.email, 'email_confirmed_at': session.user.emailConfirmedAt},
-        'restaurant': widget.actor.restaurantId,
-        'hotel': widget.hotelId,
-      });
-      final ok = await _controller.runJavaScriptReturningResult(
-        'window.top === window && location.href === ${jsonEncode(expected)} && '
-        'typeof window.bindHotelSession === "function" && window.bindHotelSession($payload)',
-      );
-      if (mounted) setState(() { _loading = false; _failed = ok.toString() != 'true'; });
-    } catch (_) {
-      _fail();
-    }
-  }
-
-  @override
-  void dispose() {
-    _events.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.item.title)),
-    body: _failed ? Center(child: TextButton(
-      onPressed: () {
-        setState(() { _failed = false; _loading = true; });
-        _controller.loadRequest(_url);
-      },
-      child: const Text('Unable to connect to Hotel POS. Retry'),
-    )) : Stack(children: [
-      WebViewWidget(controller: _controller),
-      if (_loading) const LinearProgressIndicator(),
-    ]),
-  );
-}
-
 class _HotelWorkspace {
-  const _HotelWorkspace(this.title, this.subtitle, this.icon, this.path);
+  const _HotelWorkspace(this.title, this.subtitle, this.icon, this.entityType);
   final String title;
   final String subtitle;
   final IconData icon;
-  final String path;
+  final String entityType;
 }
