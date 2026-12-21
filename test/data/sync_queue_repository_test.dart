@@ -139,4 +139,22 @@ void main() {
       ['z-menu-item', 'c-group', 'b-option', 'a-assignment']);
   });
 
+  test('increments local entity version once across outbox delivery retries', () async {
+    final first = (await sync.claimBatch(nowUtcMs: 100000, leaseDurationMs: 1000)).single;
+    final key = first['idempotency_key'] as String;
+    final db = await database.database;
+    final before = (await db.query('sync_entity_versions',
+      where: 'entity_type = ? AND entity_id = ?',
+      whereArgs: ['order', first['entity_id']])).single;
+    expect(before['local_version'], 1);
+    final second = (await sync.claimBatch(nowUtcMs: 101000, leaseDurationMs: 1000)).single;
+    expect(second['idempotency_key'], key);
+    final after = (await db.query('sync_entity_versions',
+      where: 'entity_type = ? AND entity_id = ?',
+      whereArgs: ['order', first['entity_id']])).single;
+    expect(after['local_version'], 1);
+    expect(await db.query('sync_local_version_events',
+      where: 'event_id = ?', whereArgs: [key]), hasLength(1));
+  });
+
 }
