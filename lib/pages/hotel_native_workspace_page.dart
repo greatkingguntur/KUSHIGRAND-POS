@@ -508,7 +508,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     final currentStatus = reservation['status']?.toString() ?? 'pending';
     final allowed = switch (currentStatus) {
       'pending' => const {'confirmed', 'cancelled', 'no_show'},
-      'confirmed' => const {'cancelled', 'no_show'},
+      'confirmed' => const {'checked_in', 'cancelled', 'no_show'},
+      'checked_in' => const {'checked_out'},
       _ => const <String>{},
     };
     if (!allowed.contains(targetStatus)) {
@@ -524,6 +525,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         builder: (dialogContext) => AlertDialog(
           title: Text(switch (targetStatus) {
             'confirmed' => 'Confirm reservation',
+            'checked_in' => 'Check in guest',
+            'checked_out' => 'Check out guest',
             'cancelled' => 'Cancel reservation',
             'no_show' => 'Mark guest as no-show',
             _ => 'Update reservation',
@@ -533,6 +536,10 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text('Reservation ${reservation['reservation_number'] ?? reservation['id']}'),
+              if (targetStatus == 'checked_in' || targetStatus == 'checked_out')
+                Text(targetStatus == 'checked_in'
+                    ? 'The guest will be marked as checked in. The room assignment will remain active.'
+                    : 'The guest will be checked out and active room allocations will be released.'),
               if (targetStatus == 'cancelled' || targetStatus == 'no_show') ...[
                 const SizedBox(height: 12),
                 TextField(
@@ -555,7 +562,12 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(reasonController.text.trim()),
-              child: Text(targetStatus == 'confirmed' ? 'Confirm' : 'Continue'),
+              child: Text(switch (targetStatus) {
+                'confirmed' => 'Confirm',
+                'checked_in' => 'Check in',
+                'checked_out' => 'Check out',
+                _ => 'Continue',
+              }),
             ),
           ],
         ),
@@ -570,11 +582,22 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       }
       final id = reservation['id']?.toString();
       if (id == null || id.isEmpty) return;
-      final now = DateTime.now().toUtc().toIso8601String();
       final allocations = await _repository.listForHotel(
         entityType: 'hotel_room_allocation',
         hotelId: widget.hotelId,
       );
+      final activeAllocations = allocations.where((item) =>
+        item['reservation_id']?.toString() == id &&
+        item['is_active'] != false && item['is_active'] != 0,
+      ).toList();
+      if (targetStatus == 'checked_in' &&
+          reservation['room_id'] == null && activeAllocations.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Assign at least one room before checking in this guest.')),
+        );
+        return;
+      }
+      final now = DateTime.now().toUtc().toIso8601String();
       final writes = <HotelWorkspaceWrite>[
         (
           entityType: 'hotel_reservation',
@@ -583,6 +606,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           payload: {
             ...reservation,
             'status': targetStatus,
+            if (targetStatus == 'checked_in') 'checked_in_at': now,
+            if (targetStatus == 'checked_out') 'checked_out_at': now,
             if (targetStatus == 'cancelled') 'cancellation_reason': reason,
             if (targetStatus == 'cancelled') 'cancelled_at': now,
             if (targetStatus == 'no_show' && reason.isNotEmpty)
@@ -593,11 +618,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           },
         ),
       ];
-      if (targetStatus == 'cancelled' || targetStatus == 'no_show') {
-        for (final allocation in allocations.where((item) =>
-          item['reservation_id']?.toString() == id &&
-          item['is_active'] != false && item['is_active'] != 0,
-        )) {
+      if (targetStatus == 'cancelled' || targetStatus == 'no_show' ||
+          targetStatus == 'checked_out') {
+        for (final allocation in activeAllocations) {
           final allocationId = allocation['id']?.toString();
           if (allocationId == null || allocationId.isEmpty) continue;
           writes.add((
@@ -617,7 +640,11 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       await _repository.saveMany(writes: writes);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Reservation marked $targetStatus and queued for synchronization.')),
+          SnackBar(content: Text(switch (targetStatus) {
+            'checked_in' => 'Guest checked in. Room assignment saved and queued for synchronization.',
+            'checked_out' => 'Guest checked out. Active room allocations released and queued for synchronization.',
+            _ => 'Reservation marked $targetStatus and queued for synchronization.',
+          })),
         );
         await _refresh();
       }
@@ -801,6 +828,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                       if (value == 'edit') { _edit(row); }
                       if (value == 'deactivate') { _deactivate(row); }
                       if (value == 'confirm') { _changeReservationStatus(row, 'confirmed'); }
+                      if (value == 'check_in') { _changeReservationStatus(row, 'checked_in'); }
+                      if (value == 'check_out') { _changeReservationStatus(row, 'checked_out'); }
                       if (value == 'cancel') { _changeReservationStatus(row, 'cancelled'); }
                       if (value == 'no_show') { _changeReservationStatus(row, 'no_show'); }
                     },
@@ -811,6 +840,10 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                         const PopupMenuItem(value: 'edit', child: Text('Edit')),
                         if (isReservation && status == 'pending')
                           const PopupMenuItem(value: 'confirm', child: Text('Confirm reservation')),
+                        if (isReservation && status == 'confirmed')
+                          const PopupMenuItem(value: 'check_in', child: Text('Check in guest')),
+                        if (isReservation && status == 'checked_in')
+                          const PopupMenuItem(value: 'check_out', child: Text('Check out guest')),
                         if (isReservation && (status == 'pending' || status == 'confirmed')) ...[
                           const PopupMenuItem(value: 'cancel', child: Text('Cancel reservation')),
                           if (status == 'confirmed')
