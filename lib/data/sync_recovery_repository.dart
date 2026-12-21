@@ -46,6 +46,30 @@ class SyncRecoveryRepository {
     });
   }
 
+  /// Re-queues one reviewed dead-letter by its opaque local row id.
+  /// Payload and idempotency identity remain immutable.
+  Future<bool> retryDeadLetterById(String queueId, {int? nowUtcMs}) async {
+    final id = queueId.trim();
+    if (id.isEmpty) throw ArgumentError('A queue record id is required.');
+    final now = nowUtcMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      final changed = await txn.update(
+        'sync_queue',
+        {
+          'status': 'pending',
+          'attempt_count': 0,
+          'next_attempt_utc_ms': null,
+          'last_error': null,
+          'updated_at_utc_ms': now,
+        },
+        where: "id = ? AND status = 'failed'",
+        whereArgs: [id],
+      );
+      return changed == 1;
+    });
+  }
+
   /// Returns a compact operational snapshot without exposing payloads,
   /// credentials, or idempotency keys.
   Future<Map<String, Object?>> getDiagnostics({int recentFailureLimit = 20}) async {
@@ -91,6 +115,7 @@ class SyncRecoveryRepository {
     final failures = await db.query(
       'sync_queue',
       columns: [
+        'id',
         'entity_type',
         'entity_id',
         'operation',
