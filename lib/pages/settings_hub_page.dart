@@ -9,6 +9,7 @@ import 'kitchen_station_management_page.dart';
 import 'staff_management_page.dart';
 import 'restaurant_profile_page.dart';
 import 'cloud_terminal_setup_page.dart';
+import 'sync_health_page.dart';
 
 class SettingsHubPage extends StatelessWidget {
   const SettingsHubPage({super.key, required this.actor, this.appRole = 'main'});
@@ -56,6 +57,20 @@ class SettingsHubPage extends StatelessWidget {
             onTap: canManage
                 ? () => Navigator.of(context).push(MaterialPageRoute<void>(
                       builder: (_) => CloudTerminalSetupPage(actor: actor, appRole: appRole),
+                    ))
+                : null,
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.monitor_heart_outlined),
+            title: const Text('Sync health and recovery'),
+            subtitle: const Text('Inspect pending, failed and rejected events, check connectivity and safely retry reviewed failures.'),
+            trailing: const Icon(Icons.chevron_right),
+            enabled: canManage,
+            onTap: canManage
+                ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => SyncHealthPage(actor: actor),
                     ))
                 : null,
           ),
