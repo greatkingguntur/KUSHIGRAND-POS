@@ -7,6 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../data/auth_repository.dart';
+import '../data/app_database.dart';
+import '../data/hotel_workspace_repository.dart';
 import '../services/cloud_config.dart';
 
 class HotelManagementPage extends StatefulWidget {
@@ -49,13 +51,30 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
         !(actor.isOwner || actor.user.role == 'manager')) {
       return null;
     }
-    final membership = await client.from('restaurant_memberships')
-        .select('role').eq('restaurant_id', id).eq('user_id', actor.user.id)
-        .eq('status', 'active').maybeSingle();
-    if (!['owner', 'manager'].contains(membership?['role'])) return null;
-    return client.from('hotel_properties')
-        .select('id, display_name, hotel_rooms(room_number, operational_status, is_active)')
-        .eq('restaurant_id', id).maybeSingle();
+    try {
+      final membership = await client.from('restaurant_memberships')
+          .select('role').eq('restaurant_id', id).eq('user_id', actor.user.id)
+          .eq('status', 'active').maybeSingle();
+      if (!['owner', 'manager'].contains(membership?['role'])) return null;
+      return await client.from('hotel_properties')
+          .select('id, display_name, hotel_rooms(room_number, operational_status, is_active)')
+          .eq('restaurant_id', id).maybeSingle();
+    } catch (_) {
+      // The native dashboard can still open the last cloud-confirmed snapshot
+      // while offline. Workspace mutations are queued by the hotel repository.
+      final local = HotelWorkspaceRepository(AppDatabase.instance);
+      final property = await local.getPropertyForRestaurant(id);
+      if (property == null) return null;
+      final hotelId = property['id'];
+      if (hotelId is! String || hotelId.isEmpty) return null;
+      final rooms = await local.listForHotel(entityType: 'hotel_room', hotelId: hotelId);
+      return {
+        'id': hotelId,
+        'display_name': property['display_name'] ?? property['name'] ?? 'Hotel',
+        'hotel_rooms': rooms,
+        'offline_snapshot': true,
+      };
+    }
   }
 
   Future<void> _refresh() async {
