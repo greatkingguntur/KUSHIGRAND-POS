@@ -186,15 +186,17 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           return Center(child: Text('Unable to load local records: ${snapshot.error}'));
         }
         final rows = snapshot.data ?? const [];
-        if (rows.isEmpty) return Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (rows.isEmpty) {
+          return Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.hotel_outlined, size: 48),
             const SizedBox(height: 12),
             Text('No local ${widget.title.toLowerCase()} yet.'),
             const SizedBox(height: 8),
-            FilledButton.icon(onPressed: () => _edit(), icon: const Icon(Icons.add), label: const Text('Create first record')),
-          ]),
-        );
+              FilledButton.icon(onPressed: () => _edit(), icon: const Icon(Icons.add), label: const Text('Create first record')),
+            ]),
+          );
+        }
         return RefreshIndicator(
           onRefresh: _refresh,
           child: ListView.builder(
