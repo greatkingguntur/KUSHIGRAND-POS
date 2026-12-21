@@ -246,9 +246,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                         DropdownButtonFormField<int>(
                           initialValue: requestedRoomCount,
                           decoration: const InputDecoration(labelText: 'Rooms requested', border: OutlineInputBorder()),
-                          items: List.generate(20 - (selectedRoomIds.length < 1 ? 1 : selectedRoomIds.length) + 1,
+                          items: List.generate(20 - (selectedRoomIds.isEmpty ? 1 : selectedRoomIds.length) + 1,
                             (index) {
-                              final count = (selectedRoomIds.length < 1 ? 1 : selectedRoomIds.length) + index;
+                              final count = (selectedRoomIds.isEmpty ? 1 : selectedRoomIds.length) + index;
                               return DropdownMenuItem(value: count, child: Text('$count'));
                             },
                           ),
