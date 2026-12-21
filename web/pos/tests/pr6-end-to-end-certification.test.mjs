@@ -51,7 +51,7 @@ test("Web restaurant and hotel realtime suites cover tenant filters and reconnec
 
 test("database suites cover tenant isolation, trusted ingestion, idempotency and conflict protection", () => {
   const suites = [
-    ["supabase/tests/hotel_pr1_tenant_isolation.test.sql", ["row level security", "tenant"]],
+    ["supabase/tests/hotel_pr1_tenant_isolation.test.sql", ["is_hotel_member", "hotel_properties"]],
     ["supabase/tests/trusted_sync_ingestion.test.sql", ["idempotency", "device"]],
     ["supabase/tests/cross_platform_sync_versions.test.sql", ["sync_entity_versions", "sync_entity_conflicts", "service_role"]],
     ["supabase/tests/pr4_financial_room_conflict_protection.test.sql", ["payment", "room", "overlap"]],
@@ -120,7 +120,7 @@ test("financial and room-allocation suites are required release evidence", () =>
   const hotel = read("supabase/tests/hotel_pr2_room_allocation_housekeeping_test.sql");
   for (const [source, markers] of [
     [financial, ["payment_transactions_pr4_idempotency_idx", "hotel_room_allocations_pr4_lock", "no_overlap"]],
-    [settlement, ["settlement", "idempotency"]],
+    [settlement, ["review_delivery_settlement_line", "retry_delivery_marketplace_event"]],
     [hotel, ["room", "allocation"]],
   ]) for (const marker of markers) {
     assert.ok(source.toLowerCase().includes(marker.toLowerCase()),
