@@ -41,10 +41,10 @@ class _HotelHousekeepingPageState extends State<HotelHousekeepingPage>{
     final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setD)=>AlertDialog(
       title:const Text('New housekeeping task'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:title,decoration:const InputDecoration(labelText:'Task title')),
-        DropdownButtonFormField<String>(value:roomId,decoration:const InputDecoration(labelText:'Room'),items:rooms.map((r)=>DropdownMenuItem(value:r['id'].toString(),child:Text('Room ${r['room_number']}'))).toList(),onChanged:(v)=>setD(()=>roomId=v!)),
-        DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'Task type'),items:['cleaning','turnover','deep_clean','linen','other'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>type=v!)),
-        DropdownButtonFormField<String>(value:priority,decoration:const InputDecoration(labelText:'Priority'),items:['low','normal','high','urgent'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>priority=v!)),
-        DropdownButtonFormField<String>(value:assigned,decoration:const InputDecoration(labelText:'Assign staff'),items:[const DropdownMenuItem(value:null,child:Text('Unassigned')),...staff.map((s)=>DropdownMenuItem(value:s['id'].toString(),child:Text(s['display_name']?.toString()??'Staff')))],onChanged:(v)=>setD(()=>assigned=v)),
+        DropdownButtonFormField<String>(initialValue:roomId,decoration:const InputDecoration(labelText:'Room'),items:rooms.map((r)=>DropdownMenuItem(value:r['id'].toString(),child:Text('Room ${r['room_number']}'))).toList(),onChanged:(v)=>setD(()=>roomId=v!)),
+        DropdownButtonFormField<String>(initialValue:type,decoration:const InputDecoration(labelText:'Task type'),items:['cleaning','turnover','deep_clean','linen','other'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>type=v!)),
+        DropdownButtonFormField<String>(initialValue:priority,decoration:const InputDecoration(labelText:'Priority'),items:['low','normal','high','urgent'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>priority=v!)),
+        DropdownButtonFormField<String>(initialValue:assigned,decoration:const InputDecoration(labelText:'Assign staff'),items:[const DropdownMenuItem(value:null,child:Text('Unassigned')),...staff.map((s)=>DropdownMenuItem(value:s['id'].toString(),child:Text(s['display_name']?.toString()??'Staff')))],onChanged:(v)=>setD(()=>assigned=v)),
         TextField(controller:notes,decoration:const InputDecoration(labelText:'Notes')),
       ])),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Create'))])));
     if(ok!=true)return;
@@ -53,7 +53,7 @@ class _HotelHousekeepingPageState extends State<HotelHousekeepingPage>{
   }
   Future<void> assign(Map<String,dynamic> t)async{
     String? id=t['assigned_staff_id']?.toString();
-    final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setD)=>AlertDialog(title:const Text('Assign staff'),content:DropdownButtonFormField<String>(value:id,items:[const DropdownMenuItem(value:null,child:Text('Unassigned')),...staff.map((s)=>DropdownMenuItem(value:s['id'].toString(),child:Text(s['display_name']?.toString()??'Staff')))],onChanged:(v)=>setD(()=>id=v)),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Save'))])));
+    final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setD)=>AlertDialog(title:const Text('Assign staff'),content:DropdownButtonFormField<String>(initialValue:id,items:[const DropdownMenuItem(value:null,child:Text('Unassigned')),...staff.map((s)=>DropdownMenuItem(value:s['id'].toString(),child:Text(s['display_name']?.toString()??'Staff')))],onChanged:(v)=>setD(()=>id=v)),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Save'))])));
     if(ok!=true)return;
     try{await db.from('hotel_housekeeping_tasks').update({'assigned_staff_id':id,'status':id==null?'open':'assigned'}).eq('id',t['id']).eq('hotel_id',widget.hotelId);await load();}catch(e){msg('Assignment failed: $e');}
   }
@@ -78,8 +78,8 @@ class _HotelHousekeepingPageState extends State<HotelHousekeepingPage>{
     if(supplies.isEmpty||rooms.isEmpty){msg('No supplies or rooms are configured.');return;}
     String supply=supplies.first['id'].toString(),roomId=rooms.first['id'].toString();final qty=TextEditingController(text:'1');
     final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setD)=>AlertDialog(title:const Text('Issue supplies'),content:Column(mainAxisSize:MainAxisSize.min,children:[
-      DropdownButtonFormField<String>(value:supply,items:supplies.map((s)=>DropdownMenuItem(value:s['id'].toString(),child:Text('${s['item_name']} · ${s['on_hand']}'))).toList(),onChanged:(v)=>setD(()=>supply=v!)),
-      DropdownButtonFormField<String>(value:roomId,items:rooms.map((r)=>DropdownMenuItem(value:r['id'].toString(),child:Text('Room ${r['room_number']}'))).toList(),onChanged:(v)=>setD(()=>roomId=v!)),
+      DropdownButtonFormField<String>(initialValue:supply,items:supplies.map((s)=>DropdownMenuItem(value:s['id'].toString(),child:Text('${s['item_name']} · ${s['on_hand']}'))).toList(),onChanged:(v)=>setD(()=>supply=v!)),
+      DropdownButtonFormField<String>(initialValue:roomId,items:rooms.map((r)=>DropdownMenuItem(value:r['id'].toString(),child:Text('Room ${r['room_number']}'))).toList(),onChanged:(v)=>setD(()=>roomId=v!)),
       TextField(controller:qty,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Quantity')),
     ]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Issue'))])));
     if(ok!=true)return;
