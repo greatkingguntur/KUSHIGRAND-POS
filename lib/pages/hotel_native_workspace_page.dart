@@ -108,6 +108,12 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       final rooms = await _repository.listForHotel(
         entityType: 'hotel_room', hotelId: widget.hotelId,
       );
+      final reservations = await _repository.listForHotel(
+        entityType: 'hotel_reservation', hotelId: widget.hotelId,
+      );
+      final allocations = await _repository.listForHotel(
+        entityType: 'hotel_room_allocation', hotelId: widget.hotelId,
+      );
       if (!mounted) return;
 
       String? guestId = (existing?['guest_id'] ?? existing?['primary_guest_id'])?.toString();
@@ -135,13 +141,57 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           context: context,
           builder: (dialogContext) => StatefulBuilder(
             builder: (context, setDialogState) {
+              bool isRoomAvailable(Map<String, Object?> room) {
+                final candidateId = room['id']?.toString();
+                if (candidateId == null || candidateId.isEmpty) return false;
+                final operational = room['operational_status']?.toString().toLowerCase();
+                final housekeeping = room['housekeeping_status']?.toString().toLowerCase();
+                if (const {'maintenance', 'blocked', 'occupied', 'cleaning', 'out_of_order'}
+                    .contains(operational) ||
+                    const {'dirty', 'in_progress', 'out_of_order'}
+                    .contains(housekeeping)) {
+                  return false;
+                }
+                bool overlaps(Map<String, Object?> record) {
+                  final start = DateTime.tryParse(record['check_in_date']?.toString() ?? '');
+                  final end = DateTime.tryParse(record['check_out_date']?.toString() ?? '');
+                  return start != null && end != null &&
+                      checkIn.isBefore(end) && start.isBefore(checkOut);
+                }
+
+                final reservationConflict = reservations.any((reservation) {
+                  if (reservation['id']?.toString() == existing?['id']?.toString()) {
+                    return false;
+                  }
+                  final status = reservation['status']?.toString();
+                  return reservation['room_id']?.toString() == candidateId &&
+                      const {'pending', 'confirmed', 'checked_in'}.contains(status) &&
+                      overlaps(reservation);
+                });
+                if (reservationConflict) return false;
+
+                final allocationConflict = allocations.any((allocation) {
+                  if (allocation['reservation_id']?.toString() ==
+                      existing?['id']?.toString()) {
+                    return false;
+                  }
+                  return allocation['room_id']?.toString() == candidateId &&
+                      allocation['is_active'] != false &&
+                      allocation['is_active'] != 0 &&
+                      overlaps(allocation);
+                });
+                return !allocationConflict;
+              }
+
               final matchingRooms = rooms.where((room) =>
                 roomTypeId == null ||
                 room['room_type_id']?.toString() == roomTypeId ||
                 room['room_type']?.toString() == roomTypeId).toList();
-              if (roomId != null && !matchingRooms.any((r) => r['id']?.toString() == roomId)) {
-                roomId = null;
-              }
+              final selectedRoom = matchingRooms.where(
+                (room) => room['id']?.toString() == roomId,
+              );
+              final selectedRoomUnavailable =
+                  selectedRoom.isNotEmpty && !isRoomAvailable(selectedRoom.first);
               return AlertDialog(
                 title: Text(existing == null ? 'New reservation' : 'Edit reservation'),
                 content: SizedBox(
@@ -179,13 +229,22 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           decoration: const InputDecoration(labelText: 'Room (optional — allocate later)', border: OutlineInputBorder()),
                           items: [
                             const DropdownMenuItem<String?>(value: null, child: Text('Allocate later')),
-                            ...matchingRooms.map((room) => DropdownMenuItem<String?>(
+                            ...matchingRooms.where((room) =>
+                              isRoomAvailable(room) || room['id']?.toString() == roomId,
+                            ).map((room) => DropdownMenuItem<String?>(
                               value: room['id']?.toString(),
-                              child: Text('Room ${room['room_number'] ?? '—'} · ${room['operational_status'] ?? 'unknown'}'),
+                              child: Text('Room ${room['room_number'] ?? '—'} · Available'),
                             )).where((item) => item.value != null),
                           ],
                           onChanged: (value) => setDialogState(() => roomId = value),
                         ),
+                        if (selectedRoomUnavailable) ...[
+                          const SizedBox(height: 8),
+                          const Text(
+                            'This room is not ready or is already allocated for overlapping dates. Choose another room or allocate later.',
+                            style: TextStyle(color: Colors.red),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                         OutlinedButton.icon(
                           icon: const Icon(Icons.calendar_today),
@@ -263,7 +322,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                 actions: [
                   TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
                   FilledButton(
-                    onPressed: guests.isEmpty || roomTypes.isEmpty || guestId == null || roomTypeId == null || !checkOut.isAfter(checkIn)
+                    onPressed: guests.isEmpty || roomTypes.isEmpty || guestId == null || roomTypeId == null || !checkOut.isAfter(checkIn) || selectedRoomUnavailable
                       ? null
                       : () => Navigator.of(dialogContext).pop({
                         'guest_id': guestId,
