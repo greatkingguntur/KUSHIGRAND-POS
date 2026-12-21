@@ -111,24 +111,7 @@ class SyncInboxProcessor {
                 );
               }
               switch (event['entity_type']) {
-              case 'hotel_property':
-      case 'hotel_building':
-      case 'hotel_floor':
-      case 'hotel_room_type':
-      case 'hotel_room':
-      case 'hotel_guest':
-      case 'hotel_reservation':
-      case 'hotel_room_allocation':
-      case 'hotel_housekeeping_task':
-      case 'hotel_maintenance_request':
-      case 'hotel_maintenance_work_order':
-      case 'hotel_guest_folio':
-      case 'hotel_folio_charge':
-      case 'hotel_folio_payment':
-        await _applyHotelEntity(txn, event, payload);
-        break;
-      case 'menu_category':
-                await _applyMenuCategory(txn, event, decoded);
+              case 'menu_category':                await _applyMenuCategory(txn, event, decoded);
                 break;
               case 'menu_item':
                 await _applyMenuItem(txn, event, decoded);
@@ -2749,6 +2732,22 @@ class SyncInboxProcessor {
     }
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     switch (event['entity_type']) {
+      case 'hotel_property':
+      case 'hotel_building':
+      case 'hotel_floor':
+      case 'hotel_room_type':
+      case 'hotel_room':
+      case 'hotel_guest':
+      case 'hotel_reservation':
+      case 'hotel_room_allocation':
+      case 'hotel_housekeeping_task':
+      case 'hotel_maintenance_request':
+      case 'hotel_maintenance_work_order':
+      case 'hotel_guest_folio':
+      case 'hotel_folio_charge':
+      case 'hotel_folio_payment':
+        await _applyHotelEntity(txn, event, payload);
+        break;
       case 'menu_category':
         await txn.update('categories', {'is_active': 0, 'updated_at_utc_ms': now},
           where: 'id = ?', whereArgs: [entityId]);
