@@ -90,7 +90,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: TextField(
-                      controller: controllers[field],
+                      controller: controllers[field]!,
                       decoration: InputDecoration(
                         labelText: field.replaceAll('_', ' '),
                         border: const OutlineInputBorder(),
