@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/app_database.dart';
 import '../data/auth_repository.dart';
@@ -49,7 +49,9 @@ class _SyncHealthPageState extends State<SyncHealthPage> {
     setState(() { _loading = true; _error = null; });
     try {
       final value = await _recovery.getDiagnostics(recentFailureLimit: 50);
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       setState(() { _diagnostics = value; _loading = false; });
     } catch (error) {
       if (!mounted) return;
