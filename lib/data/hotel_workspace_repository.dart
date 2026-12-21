@@ -1,9 +1,11 @@
-typedef HotelWorkspaceWrite = ({\n  String entityType,\n  String entityId,\n  String hotelId,\n  Map<String, Object?> payload,\n});\n\nimport 'dart:convert';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:sqflite/sqflite.dart';
 
 import 'app_database.dart';
+
+typedef HotelWorkspaceWrite = ({String entityType, String entityId, String hotelId, Map<String, Object?> payload});
 
 /// Durable local store and outbox producer for Android hotel workspaces.
 ///
