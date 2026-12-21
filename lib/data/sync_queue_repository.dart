@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:sqflite/sqflite.dart';
+
 import 'app_database.dart';
 
 /// Local outbox lifecycle for device-to-master synchronization.
@@ -83,6 +85,24 @@ class SyncQueueRepository {
             'next_attempt_utc_ms': null, 'updated_at_utc_ms': now,
           }, where: 'id = ?', whereArgs: [row['id']]);
           continue;
+        }
+        final entityType = row['entity_type'] as String;
+        final entityId = row['entity_id'] as String;
+        final idempotencyKey = row['idempotency_key'] as String;
+        final versionRows = await txn.query('sync_entity_versions',
+          columns: ['local_version', 'remote_version', 'last_event_id'],
+          where: 'entity_type = ? AND entity_id = ?',
+          whereArgs: [entityType, entityId], limit: 1);
+        final prior = versionRows.isEmpty ? null : versionRows.single;
+        final priorLocal = prior == null ? 0 : prior['local_version'] as int;
+        final priorRemote = prior == null ? 0 : prior['remote_version'] as int;
+        // One local version per durable outbox event, not per delivery retry.
+        if (prior == null || prior['last_event_id'] != idempotencyKey) {
+          await txn.insert('sync_entity_versions', {
+            'entity_type': entityType, 'entity_id': entityId,
+            'local_version': priorLocal + 1, 'remote_version': priorRemote,
+            'last_event_id': idempotencyKey, 'updated_at_utc_ms': now,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
         claimed.add({
           'id': row['id'],
