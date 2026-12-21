@@ -357,4 +357,45 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('PR2 schema upgrade preserves pending inbox rows and adds hotel mirror', () async {
+    final directory = await Directory.systemTemp.createTemp('funtastik-v30-');
+    final path = '${directory.path}/pos-v30.db';
+    final legacy = await databaseFactory.openDatabase(path,
+      options: OpenDatabaseOptions(version: 30, onCreate: (db, version) async {
+        await db.execute('''CREATE TABLE sync_inbox (
+          id TEXT PRIMARY KEY, source_device_id TEXT NOT NULL,
+          source_kind TEXT NOT NULL DEFAULT 'cloud',
+          entity_type TEXT NOT NULL, entity_id TEXT NOT NULL,
+          operation TEXT NOT NULL, payload_json TEXT NOT NULL,
+          idempotency_key TEXT NOT NULL UNIQUE,
+          status TEXT NOT NULL DEFAULT 'received',
+          received_at_utc_ms INTEGER NOT NULL,
+          processed_at_utc_ms INTEGER, last_error TEXT
+        )''');
+        await db.insert('sync_inbox', {
+          'id': 'pending-hotel-v30', 'source_device_id': 'source-v30',
+          'source_kind': 'cloud', 'entity_type': 'hotel_guest',
+          'entity_id': 'guest-v30', 'operation': 'upsert',
+          'payload_json': '{"id":"guest-v30","hotel_id":"hotel-v30"}',
+          'idempotency_key': 'source-v30:cloud:44',
+          'status': 'received', 'received_at_utc_ms': 44,
+        });
+      }),
+    );
+    await legacy.close();
+    final upgraded = AppDatabase(databasePath: path);
+    final db = await upgraded.database;
+    expect(await db.getVersion(), AppDatabase.schemaVersion);
+    final columns = await db.rawQuery('PRAGMA table_info(sync_inbox)');
+    expect(columns.map((row) => row['name']), contains('remote_version'));
+    final pending = (await db.query('sync_inbox',
+      where: 'id = ?', whereArgs: ['pending-hotel-v30'])).single;
+    expect(pending['status'], 'received');
+    expect(pending['entity_id'], 'guest-v30');
+    expect(pending['remote_version'], isNull);
+    expect(await db.query('hotel_sync_entities'), isEmpty);
+    await upgraded.close();
+    await directory.delete(recursive: true);
+  });
+
 }
