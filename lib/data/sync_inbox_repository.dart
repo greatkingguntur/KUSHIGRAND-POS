@@ -16,6 +16,22 @@ class SyncInboxRepository {
 
   final AppDatabase _database;
 
+  static Object? _canonicalJsonValue(Object? value) {
+    if (value is Map) {
+      final keys = value.keys.map((key) => key.toString()).toList()..sort();
+      return <String, Object?>{
+        for (final key in keys) key: _canonicalJsonValue(value[key]),
+      };
+    }
+    if (value is List) {
+      return value.map(_canonicalJsonValue).toList(growable: false);
+    }
+    return value;
+  }
+
+  static String _encodeCanonical(Map<String, Object?> payload) =>
+      jsonEncode(_canonicalJsonValue(payload));
+
   static String _newId() {
     final random = Random.secure();
     return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
@@ -88,7 +104,7 @@ class SyncInboxRepository {
     if (payload.length > 500 || jsonEncode(payload).length > 1024 * 1024) {
       throw ArgumentError('Sync payload exceeds the supported size.');
     }
-    final encoded = jsonEncode(payload);
+    final encoded = _encodeCanonical(payload);
     final now = receivedAtUtcMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
     final db = await _database.database;
     return db.transaction((txn) async {
