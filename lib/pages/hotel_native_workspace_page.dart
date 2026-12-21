@@ -545,9 +545,11 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         await _refresh();
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to update room status: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to update room status: $error')),
+        );
+      }
     }
   }
 
@@ -737,7 +739,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       }
       if (targetStatus == 'cancelled' || targetStatus == 'no_show' ||
           targetStatus == 'checked_out') {
-        for (final allocation of activeAllocations) {
+        for (final allocation in activeAllocations) {
           final allocationId = allocation['id']?.toString();
           if (allocationId == null || allocationId.isEmpty) continue;
           writes.add((
