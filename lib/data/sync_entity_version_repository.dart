@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:sqflite/sqflite.dart';
+
 import 'app_database.dart';
 
 /// Transactional access to the local sync version and conflict ledgers.
