@@ -85,6 +85,22 @@ footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin
 <div class="metric"><small>Rooms under maintenance</small><strong data-hotel-maintenance>—</strong></div>
 </div>
 </section>
+<section class="overview" aria-label="Synchronization health" data-sync-health>
+<div class="section-heading"><div><h1>Sync Health & Recovery</h1><p class="restaurant-name">Device connectivity, queued work, failed deliveries and conflict decisions.</p></div><button type="button" data-sync-refresh>Refresh sync status</button></div>
+<div class="metric-grid">
+<div class="metric"><small>Pending events</small><strong data-sync-pending>—</strong></div>
+<div class="metric"><small>Failed events</small><strong data-sync-failed>—</strong></div>
+<div class="metric"><small>Online devices</small><strong data-sync-online>—</strong></div>
+<div class="metric"><small>Open conflicts</small><strong data-sync-conflicts>—</strong></div>
+</div>
+<div class="sales-split">
+<div class="metric"><small>Last successful sync</small><strong data-sync-last-success style="font-size:1rem">—</strong></div>
+<div class="metric"><small>Retry status</small><strong data-sync-retry style="font-size:1rem">—</strong></div>
+</div>
+<div class="panel"><h2>Registered devices</h2><div data-sync-devices class="muted">Loading device status…</div></div>
+<div class="panel" style="margin-top:12px"><h2>Open sync conflicts</h2><p class="muted">Review the entity and conflict type. Decisions are recorded in the audit trail; these controls do not replay financial transactions.</p><div data-sync-conflict-list class="muted">Loading conflicts…</div></div>
+<p class="dash-message" data-sync-message role="status" aria-live="polite" hidden></p>
+</section>
 <footer><a href="privacy.html">Privacy policy</a><a href="mailto:support@funtastikpos.co.in">Support</a><span>© 2026 Funtastik POS</span></footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="workspace-access.js"></script><script src="supabase-config.js"></script><script src="dashboard.js"></script>
