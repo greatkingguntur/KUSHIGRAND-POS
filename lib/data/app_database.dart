@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 30;
+  static const int schemaVersion = 31;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -64,6 +64,7 @@ class AppDatabase {
     await _createCloudSyncSchema(db);
     await _createSyncVersionConflictSchema(db);
     await _upgradeCloudSyncOperationsSchema(db);
+    await _createHotelSyncSchema(db);
     await _createPaymentRefundSchema(db);
     await _ensureMenuImageColumn(db);
     await _createKioskSchema(db);
@@ -232,6 +233,9 @@ class AppDatabase {
     }
     if (oldVersion < 30) {
       await _createSyncVersionConflictSchema(db);
+    }
+    if (oldVersion < 31) {
+      await _createHotelSyncSchema(db);
     }
     await _createKioskSchema(db);
     await _createKioskOrderingSchema(db);
@@ -420,6 +424,31 @@ class AppDatabase {
     await _createCloudSyncSchema(db);
   }
 
+  /// Adds PR2 hotel inbox storage and remote feed sequence tracking.
+  /// This is additive for existing installations and preserves pending receipts.
+  Future<void> _createHotelSyncSchema(Database db) async {
+    final inbox = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sync_inbox'",
+    );
+    if (inbox.isNotEmpty) {
+      final columns = await db.rawQuery('PRAGMA table_info(sync_inbox)');
+      if (!columns.any((column) => column['name'] == 'remote_version')) {
+        await db.execute(
+          'ALTER TABLE sync_inbox ADD COLUMN remote_version INTEGER CHECK (remote_version IS NULL OR remote_version >= 0)',
+        );
+      }
+    }
+    await db.execute('''CREATE TABLE IF NOT EXISTS hotel_sync_entities (
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      hotel_id TEXT,
+      payload_json TEXT NOT NULL,
+      is_deleted INTEGER NOT NULL DEFAULT 0 CHECK (is_deleted IN (0,1)),
+      updated_at_utc_ms INTEGER NOT NULL,
+      PRIMARY KEY (entity_type, entity_id)
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_hotel_sync_entities_hotel ON hotel_sync_entities(hotel_id, entity_type, is_deleted)');
+  }
   /// Durable per-entity version and conflict records used by sync reconciliation.
   /// These ledgers never overwrite business rows; conflict resolution is explicit.
   Future<void> _createSyncVersionConflictSchema(Database db) async {
