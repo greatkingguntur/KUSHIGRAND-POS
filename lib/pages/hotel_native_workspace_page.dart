@@ -500,6 +500,57 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     }
   }
 
+  Future<void> _changeRoomStatus(Map<String, Object?> room, String status) async {
+    final id = room['id']?.toString();
+    if (id == null || id.isEmpty || !mounted) return;
+    final current = room['operational_status']?.toString().toLowerCase();
+    if (current == 'occupied' && status != 'maintenance' && status != 'blocked') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Check out the guest before changing an occupied room status.')),
+      );
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Update room status'),
+        content: Text('Change room ${room['room_number'] ?? '—'} to ${status.replaceAll('_', ' ')}?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Update')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final now = DateTime.now().toUtc().toIso8601String();
+      await _repository.save(
+        entityType: 'hotel_room',
+        entityId: id,
+        hotelId: widget.hotelId,
+        payload: {
+          ...room,
+          'id': id,
+          'hotel_id': widget.hotelId,
+          'operational_status': status,
+          if (status == 'cleaning') 'housekeeping_status': 'dirty',
+          if (status == 'available') 'housekeeping_status': 'clean',
+          'updated_at': now,
+        },
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Room status updated to ${status.replaceAll('_', ' ')} and queued for synchronization.')),
+        );
+        await _refresh();
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to update room status: $error')),
+      );
+    }
+  }
+
   Future<void> _changeReservationStatus(
     Map<String, Object?> reservation,
     String targetStatus,
@@ -599,6 +650,12 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         return;
       }
       final now = DateTime.now().toUtc().toIso8601String();
+      final roomIds = <String>{
+        if (reservation['room_id']?.toString().isNotEmpty == true)
+          reservation['room_id'].toString(),
+        ...activeAllocations.map((item) => item['room_id']?.toString() ?? '')
+            .where((roomId) => roomId.isNotEmpty),
+      };
       final writes = <HotelWorkspaceWrite>[
         (
           entityType: 'hotel_reservation',
@@ -619,9 +676,68 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           },
         ),
       ];
+      if (targetStatus == 'checked_in' || targetStatus == 'checked_out' ||
+          targetStatus == 'cancelled' || targetStatus == 'no_show') {
+        for (final roomId in roomIds) {
+          final room = await _repository.get(
+            entityType: 'hotel_room',
+            entityId: roomId,
+          );
+          if (room == null) continue;
+          final currentRoomStatus = room['operational_status']?.toString().toLowerCase();
+          if (targetStatus == 'checked_in' || targetStatus == 'checked_out') {
+            writes.add((
+              entityType: 'hotel_room',
+              entityId: roomId,
+              hotelId: widget.hotelId,
+              payload: {
+                ...room,
+                'id': roomId,
+                'hotel_id': widget.hotelId,
+                'operational_status': targetStatus == 'checked_in' ? 'occupied' : 'cleaning',
+                if (targetStatus == 'checked_out') 'housekeeping_status': 'dirty',
+                'updated_at': now,
+              },
+            ));
+          } else if (currentRoomStatus == 'reserved') {
+            writes.add((
+              entityType: 'hotel_room',
+              entityId: roomId,
+              hotelId: widget.hotelId,
+              payload: {
+                ...room,
+                'id': roomId,
+                'hotel_id': widget.hotelId,
+                'operational_status': 'available',
+                'updated_at': now,
+              },
+            ));
+          }
+          if (targetStatus == 'checked_out') {
+            final taskId = _newId();
+            writes.add((
+              entityType: 'hotel_housekeeping_task',
+              entityId: taskId,
+              hotelId: widget.hotelId,
+              payload: {
+                'id': taskId,
+                'hotel_id': widget.hotelId,
+                'room_id': roomId,
+                'task_type': 'turnover',
+                'status': 'open',
+                'priority': 'high',
+                'title': 'Guest checkout room turnover',
+                'notes': 'Automatically created after checkout of reservation ${reservation['reservation_number'] ?? id}.',
+                'created_at': now,
+                'updated_at': now,
+              },
+            ));
+          }
+        }
+      }
       if (targetStatus == 'cancelled' || targetStatus == 'no_show' ||
           targetStatus == 'checked_out') {
-        for (final allocation in activeAllocations) {
+        for (final allocation of activeAllocations) {
           final allocationId = allocation['id']?.toString();
           if (allocationId == null || allocationId.isEmpty) continue;
           writes.add((
@@ -833,12 +949,23 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                       if (value == 'check_out') { _changeReservationStatus(row, 'checked_out'); }
                       if (value == 'cancel') { _changeReservationStatus(row, 'cancelled'); }
                       if (value == 'no_show') { _changeReservationStatus(row, 'no_show'); }
+                      if (value == 'room_available') { _changeRoomStatus(row, 'available'); }
+                      if (value == 'room_cleaning') { _changeRoomStatus(row, 'cleaning'); }
+                      if (value == 'room_maintenance') { _changeRoomStatus(row, 'maintenance'); }
+                      if (value == 'room_blocked') { _changeRoomStatus(row, 'blocked'); }
                     },
                     itemBuilder: (_) {
                       final isReservation = widget.entityType == 'hotel_reservation';
+                      final isRoom = widget.entityType == 'hotel_room';
                       final status = row['status']?.toString() ?? 'pending';
                       return [
                         const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                        if (isRoom) ...[
+                          const PopupMenuItem(value: 'room_available', child: Text('Mark available')),
+                          const PopupMenuItem(value: 'room_cleaning', child: Text('Mark cleaning')),
+                          const PopupMenuItem(value: 'room_maintenance', child: Text('Mark maintenance')),
+                          const PopupMenuItem(value: 'room_blocked', child: Text('Block room')),
+                        ],
                         if (isReservation && status == 'pending')
                           const PopupMenuItem(value: 'confirm', child: Text('Confirm reservation')),
                         if (isReservation && status == 'confirmed')
