@@ -180,7 +180,7 @@ class SyncInboxRepository {
     if (payload.length > 500 || jsonEncode(payload).length > 1024 * 1024) {
       throw ArgumentError('Cloud sync payload exceeds the supported size.');
     }
-    final encoded = jsonEncode(payload);
+    final encoded = _encodeCanonical(payload);
     // Prefer the origin event identity so LAN and cloud copies converge on
     // the same inbox receipt. Sequence identity remains the safe fallback for
     // older feeds that do not carry the originating idempotency key.
@@ -198,6 +198,14 @@ class SyncInboxRepository {
             row['payload_json'] == encoded;
         if (!sameEvent) {
           throw StateError('Cloud sequence conflict: this sequence was already used for different content.');
+        }
+        // A LAN copy may have arrived first. Preserve its receipt and
+        // attach the authoritative cloud sequence so entity-version checks
+        // remain effective regardless of which transport delivered first.
+        final previousVersion = row['remote_version'] as int?;
+        if (previousVersion == null || sequenceId > previousVersion) {
+          await txn.update('sync_inbox', {'remote_version': sequenceId},
+            where: 'id = ?', whereArgs: [row['id']]);
         }
         return InboxReceipt(id: row['id'] as String, duplicate: true,
           status: row['status'] as String);
