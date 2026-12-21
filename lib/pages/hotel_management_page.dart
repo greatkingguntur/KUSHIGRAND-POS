@@ -19,17 +19,20 @@ class HotelManagementPage extends StatefulWidget {
 
 class _HotelManagementPageState extends State<HotelManagementPage> {
   static const _workspaces = <_HotelWorkspace>[
-    _HotelWorkspace('Room management', 'Rooms, status and room type assignment', Icons.bed_outlined, 'hotel_room'),
+    _HotelWorkspace('Room management', 'Create, edit and manage room status', Icons.bed_outlined, 'hotel_room'),
+    _HotelWorkspace('Room types', 'Room categories, capacity and base rates', Icons.king_bed_outlined, 'hotel_room_type'),
+    _HotelWorkspace('Buildings', 'Manage hotel buildings', Icons.apartment_outlined, 'hotel_building'),
+    _HotelWorkspace('Floors', 'Manage floors and building layout', Icons.layers_outlined, 'hotel_floor'),
     _HotelWorkspace('Reservations', 'Bookings, availability and room allocation', Icons.calendar_month_outlined, 'hotel_reservation'),
-    _HotelWorkspace('Guest management', 'Guest profiles, registration and history', Icons.people_alt_outlined, 'hotel_guest'),
-    _HotelWorkspace('Guest check-in', 'Arrival review, check-in and check-out', Icons.login_outlined, 'hotel_reservation'),
-    _HotelWorkspace('Guest folios', 'Charges, payments, invoices and settlement', Icons.receipt_long_outlined, 'hotel_guest_folio'),
-    _HotelWorkspace('Housekeeping', 'Room status, cleaning and inspections', Icons.cleaning_services_outlined, 'hotel_housekeeping_task'),
-    _HotelWorkspace('Maintenance', 'Maintenance requests and room readiness', Icons.handyman_outlined, 'hotel_maintenance_request'),
-    _HotelWorkspace('Laundry and linen', 'Laundry processing and linen replenishment', Icons.local_laundry_service_outlined, 'hotel_housekeeping_task'),
-    _HotelWorkspace('Room service', 'Guest requests and kitchen fulfilment', Icons.room_service_outlined, 'hotel_housekeeping_task'),
-    _HotelWorkspace('Channel manager', 'Rates, inventory, OTA sync and reconciliation', Icons.sync_alt_outlined, 'hotel_room_type'),
-    _HotelWorkspace('Guest portal settings', 'Branding, booking and digital check-in', Icons.public_outlined, 'hotel_property'),
+    _HotelWorkspace('Room allocation', 'Reservation room assignments', Icons.meeting_room_outlined, 'hotel_room_allocation'),
+    _HotelWorkspace('Guest management', 'Guest profiles and registration', Icons.people_alt_outlined, 'hotel_guest'),
+    _HotelWorkspace('Guest check-in / check-out', 'Reservation lifecycle and arrivals/departures', Icons.login_outlined, 'hotel_reservation'),
+    _HotelWorkspace('Guest folios', 'Charges, balances and settlement records', Icons.receipt_long_outlined, 'hotel_guest_folio'),
+    _HotelWorkspace('Folio charges', 'Guest folio charge records', Icons.request_quote_outlined, 'hotel_folio_charge'),
+    _HotelWorkspace('Folio payments', 'Guest folio payment records', Icons.payments_outlined, 'hotel_folio_payment'),
+    _HotelWorkspace('Housekeeping', 'Cleaning tasks and room readiness', Icons.cleaning_services_outlined, 'hotel_housekeeping_task'),
+    _HotelWorkspace('Maintenance requests', 'Room maintenance requests', Icons.handyman_outlined, 'hotel_maintenance_request'),
+    _HotelWorkspace('Maintenance work orders', 'Assigned work, progress and completion', Icons.build_outlined, 'hotel_maintenance_work_order'),
   ];
 
   late Future<Map<String, dynamic>?> _hotel;

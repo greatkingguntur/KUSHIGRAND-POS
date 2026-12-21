@@ -41,10 +41,10 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     'hotel_floor': ['name', 'floor_number'],
     'hotel_housekeeping_task': ['room_id', 'task_type', 'status', 'priority', 'notes'],
     'hotel_maintenance_request': ['room_id', 'title', 'description', 'priority', 'status'],
-    'hotel_maintenance_work_order': ['request_id', 'title', 'status', 'assigned_to'],
-    'hotel_guest_folio': ['reservation_id', 'guest_id', 'status', 'currency'],
-    'hotel_folio_charge': ['folio_id', 'description', 'amount_paise', 'charge_type'],
-    'hotel_folio_payment': ['folio_id', 'amount_paise', 'payment_method', 'reference'],
+    'hotel_maintenance_work_order': ['work_order_number', 'title', 'issue_description', 'status', 'priority', 'category', 'estimated_cost', 'actual_cost', 'resolution_notes'],
+    'hotel_guest_folio': ['reservation_id', 'guest_id', 'status', 'currency_code'],
+    'hotel_folio_charge': ['folio_id', 'description', 'amount', 'charge_type'],
+    'hotel_folio_payment': ['folio_id', 'amount', 'payment_method', 'reference'],
     'hotel_room_allocation': ['reservation_id', 'room_id', 'status'],
   };
 
