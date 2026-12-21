@@ -232,13 +232,14 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
     }catch(e){_snack('Invoice unavailable: $e');}
   }
   Future<void> _refund(Map<String,dynamic> f) async {
+    final amount=TextEditingController();
+    final reason=TextEditingController();
     try{
       final ps=await _client.from('hospitality_folio_payments').select('id,amount_paise,payment_method')
         .eq('restaurant_id',widget.restaurantId).eq('folio_id',f['id']);
       if(!mounted)return;
       if(ps.isEmpty){_snack('No payments available for refund.');return;}
-      String? pid=ps.last['id'] as String?;final amount=TextEditingController(text:((ps.last['amount_paise'] as num).toInt()/100).toStringAsFixed(2));
-      final reason=TextEditingController();
+      String? pid=ps.last['id'] as String?;amount.text=((ps.last['amount_paise'] as num).toInt()/100).toStringAsFixed(2);
       final ok=await showDialog<bool>(context:context,builder:(d)=>StatefulBuilder(builder:(c,setD)=>AlertDialog(
         title:const Text('Request refund'),content:Column(mainAxisSize:MainAxisSize.min,children:[
           DropdownButtonFormField<String>(initialValue:pid,items:ps.map((p)=>DropdownMenuItem<String>(value:p['id'] as String,child:Text('${p['payment_method']} · ${_money(p['amount_paise'])}'))).toList(),onChanged:(v)=>setD(()=>pid=v)),
