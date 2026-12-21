@@ -52,7 +52,7 @@ test("Web restaurant and hotel realtime suites cover tenant filters and reconnec
 test("database suites cover tenant isolation, trusted ingestion, idempotency and conflict protection", () => {
   const suites = [
     ["supabase/tests/hotel_pr1_tenant_isolation.test.sql", ["is_hotel_member", "hotel_properties"]],
-    ["supabase/tests/trusted_sync_ingestion.test.sql", ["idempotency", "device"]],
+    ["supabase/tests/trusted_sync_ingestion.test.sql", ["sync_operation_receipts", "service_role"]],
     ["supabase/tests/cross_platform_sync_versions.test.sql", ["sync_entity_versions", "sync_entity_conflicts", "service_role"]],
     ["supabase/tests/pr4_financial_room_conflict_protection.test.sql", ["payment", "room", "overlap"]],
     ["supabase/tests/pr5_offline_recovery_sync_monitoring.test.sql", ["resolve_offline_sync_conflict", "retry_due"]],
