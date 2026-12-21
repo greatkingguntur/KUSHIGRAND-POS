@@ -124,7 +124,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       final notes = TextEditingController(text: existing?['internal_notes']?.toString() ?? '');
 
       // Do not allow stale selections when local reference records are absent.
-      if (!guests.any((g) => g['id']?.toString() == guestId)) guestId = null;
+      if (!guests.any((g) => g['id']?.toString() == guestId)) {
+        guestId = null;
+      }
       if (!roomTypes.any((t) => t['id']?.toString() == roomTypeId)) roomTypeId = null;
       if (!rooms.any((r) => r['id']?.toString() == roomId)) roomId = null;
 
@@ -150,7 +152,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         DropdownButtonFormField<String>(
-                          value: guestId,
+                          initialValue: guestId,
                           isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Guest', border: OutlineInputBorder()),
                           items: guests.map((guest) => DropdownMenuItem(
@@ -161,7 +163,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
-                          value: roomTypeId,
+                          initialValue: roomTypeId,
                           isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Room type', border: OutlineInputBorder()),
                           items: roomTypes.map((type) => DropdownMenuItem(
@@ -172,7 +174,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String?>(
-                          value: roomId,
+                          initialValue: roomId,
                           isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Room (optional — allocate later)', border: OutlineInputBorder()),
                           items: [
@@ -216,21 +218,21 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<int>(
-                          value: adults,
+                          initialValue: adults,
                           decoration: const InputDecoration(labelText: 'Adults', border: OutlineInputBorder()),
                           items: List.generate(20, (i) => i + 1).map((v) => DropdownMenuItem(value: v, child: Text('$v'))).toList(),
                           onChanged: (v) => setDialogState(() => adults = v ?? 1),
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<int>(
-                          value: children,
+                          initialValue: children,
                           decoration: const InputDecoration(labelText: 'Children', border: OutlineInputBorder()),
                           items: List.generate(21, (i) => i).map((v) => DropdownMenuItem(value: v, child: Text('$v'))).toList(),
                           onChanged: (v) => setDialogState(() => children = v ?? 0),
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
-                          value: source,
+                          initialValue: source,
                           decoration: const InputDecoration(labelText: 'Booking source', border: OutlineInputBorder()),
                           items: const [
                             DropdownMenuItem(value: 'walk_in', child: Text('Walk-in')),
