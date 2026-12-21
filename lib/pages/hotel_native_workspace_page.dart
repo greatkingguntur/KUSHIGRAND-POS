@@ -94,52 +94,59 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   }
 
   Future<void> _edit([Map<String, Object?>? existing]) async {
+    if (!mounted) return;
     final fields = _fields[widget.entityType] ?? ['name', 'description', 'status'];
     final controllers = <String, TextEditingController>{
       for (final field in fields)
         field: TextEditingController(text: existing?[field]?.toString() ?? ''),
     };
-    bool? accepted;
+
     try {
-      accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(existing == null ? 'Add ${widget.title}' : 'Edit ${widget.title}'),
-        content: SizedBox(
-          width: 480,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final field in fields)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: TextField(
-                      controller: controllers[field]!,
-                      decoration: InputDecoration(
-                        labelText: field.replaceAll('_', ' '),
-                        border: const OutlineInputBorder(),
+      // A dismissed or cancelled dialog is a normal outcome. Do not attempt
+      // persistence unless the user explicitly confirms Save locally.
+      final accepted = await showDialog<bool>(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(existing == null ? 'Add ${widget.title}' : 'Edit ${widget.title}'),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final field in fields)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: TextField(
+                        controller: controllers[field]!,
+                        decoration: InputDecoration(
+                          labelText: field.replaceAll('_', ' '),
+                          border: const OutlineInputBorder(),
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
+          actions: [
+            TextButton(
+              // Explicitly return false; Cancel must never be interpreted as
+              // a save, delete, or implicit dismissal.
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Save locally'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Save locally')),
-        ],
-      ),
-    );
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Unable to open editor: $error')),
-        );
-      }
-    }
-    if (accepted == true) {
+      );
+
+      if (accepted != true || !mounted) return;
+
       final id = existing?['id']?.toString() ?? _newId();
       final payload = <String, Object?>{
         ...?existing,
@@ -150,27 +157,31 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         for (final entry in controllers.entries)
           if (entry.value.text.trim().isNotEmpty) entry.key: entry.value.text.trim(),
       };
-      try {
-        await _repository.save(
-          entityType: widget.entityType,
-          entityId: id,
-          hotelId: widget.hotelId,
-          payload: payload,
+
+      await _repository.save(
+        entityType: widget.entityType,
+        entityId: id,
+        hotelId: widget.hotelId,
+        payload: payload,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Saved on this device and queued for synchronization.')),
         );
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Saved on this device and queued for synchronization.')),
-          );
-          await _refresh();
-        }
-      } catch (error) {
-        if (mounted) { ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Unable to save: $error')),
-        ); }
+        await _refresh();
       }
-    }
-    for (final controller in controllers.values) {
-      controller.dispose();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to complete hotel editor: $error')),
+        );
+      }
+    } finally {
+      // The dialog is gone before controllers are disposed, and every exit
+      // path (Save, Cancel, barrier dismissal, or exception) disposes once.
+      for (final controller in controllers.values) {
+        controller.dispose();
+      }
     }
   }
 
