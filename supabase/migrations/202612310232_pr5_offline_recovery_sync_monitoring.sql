@@ -103,7 +103,7 @@ begin
   if auth.uid() is null then
     raise exception 'Authentication required' using errcode='28000';
   end if;
-  if p_resolution not in ('keep_server','discard_local') then
+  if p_resolution is null or p_resolution not in ('keep_server','discard_local') then
     raise exception 'Resolution must be keep_server or discard_local' using errcode='22023';
   end if;
   if v_reason is null or char_length(v_reason)>1000 then
