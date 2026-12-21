@@ -2685,6 +2685,15 @@ class SyncInboxProcessor {
     if (type != 'hotel_property' && (hotelId is! String || hotelId.isEmpty)) {
       throw const FormatException('Hotel sync entity has no hotel tenant.');
     }
+    if (type != 'hotel_property') {
+      final property = await txn.query('hotel_sync_entities',
+        columns: ['entity_id'],
+        where: "entity_type = 'hotel_property' AND entity_id = ? AND is_deleted = 0",
+        whereArgs: [hotelId], limit: 1);
+      if (property.isEmpty) {
+        throw SyncDependencyPending('Waiting for hotel property $hotelId before applying $type $id.');
+      }
+    }
     const dependencies = <String, (String, String)>{
       'hotel_floor': ('hotel_building', 'building_id'),
       'hotel_room': ('hotel_room_type', 'room_type_id'),
@@ -2697,6 +2706,30 @@ class SyncInboxProcessor {
       'hotel_folio_payment': ('hotel_guest_folio', 'folio_id'),
     };
     final dependency = dependencies[type];
+    if (type == 'hotel_room_allocation' || type == 'hotel_guest_folio') {
+      final roomId = payload['room_id'];
+      if (roomId is String && roomId.isNotEmpty) {
+        final room = await txn.query('hotel_sync_entities',
+          columns: ['entity_id'],
+          where: "entity_type = 'hotel_room' AND entity_id = ? AND is_deleted = 0",
+          whereArgs: [roomId], limit: 1);
+        if (room.isEmpty) {
+          throw SyncDependencyPending('Waiting for hotel_room $roomId before applying $type $id.');
+        }
+      }
+    }
+    if (type == 'hotel_maintenance_work_order') {
+      final roomId = payload['room_id'];
+      if (roomId is String && roomId.isNotEmpty) {
+        final room = await txn.query('hotel_sync_entities',
+          columns: ['entity_id'],
+          where: "entity_type = 'hotel_room' AND entity_id = ? AND is_deleted = 0",
+          whereArgs: [roomId], limit: 1);
+        if (room.isEmpty) {
+          throw SyncDependencyPending('Waiting for hotel_room $roomId before applying $type $id.');
+        }
+      }
+    }
     if (dependency != null) {
       final parentId = payload[dependency.$2];
       if (parentId is String && parentId.isNotEmpty) {
