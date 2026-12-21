@@ -28,7 +28,7 @@ class _HotelHousekeepingPageState extends State<HotelHousekeepingPage>{
         staff=List<Map<String,dynamic>>.from(r[2] as List); inspections=List<Map<String,dynamic>>.from(r[3] as List);
         supplies=List<Map<String,dynamic>>.from(r[4] as List); loading=false;error=null;
       });
-    }catch(e){if(mounted)setState(()=>{loading=false,error=e.toString()});}
+    }catch(e){if(mounted)setState(() { loading=false; error=e.toString(); });}
   }
   String room(String? id){final x=rooms.where((r)=>r['id']==id).firstOrNull;return x==null?'Room': 'Room ${x['room_number']}';}
   String staffName(String? id){final x=staff.where((s)=>s['id']==id).firstOrNull;return x?['display_name']?.toString()??'Unassigned';}
