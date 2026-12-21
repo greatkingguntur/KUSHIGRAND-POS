@@ -584,9 +584,11 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
             ...reservation,
             'status': targetStatus,
             if (targetStatus == 'cancelled') 'cancellation_reason': reason,
-            if (targetStatus == 'no_show') 'no_show_notes': reason,
             if (targetStatus == 'cancelled') 'cancelled_at': now,
-            if (targetStatus == 'confirmed') 'confirmed_at': now,
+            if (targetStatus == 'no_show' && reason.isNotEmpty)
+              'internal_notes': [reservation['internal_notes'], 'No-show: $reason']
+                  .where((value) => value != null && value.toString().trim().isNotEmpty)
+                  .join('\\n'),
             'updated_at': now,
           },
         ),
