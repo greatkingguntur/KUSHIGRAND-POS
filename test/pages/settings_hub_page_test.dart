@@ -52,6 +52,12 @@ void main() {
       MaterialApp(home: SettingsHubPage(actor: sessionFor('manager'))),
     );
 
+    await tester.scrollUntilVisible(
+      find.text('Staff and terminals'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(tileFor(tester, 'Staff and terminals').enabled, isTrue);
     await tester.scrollUntilVisible(
       find.text('Thermal printers'),
