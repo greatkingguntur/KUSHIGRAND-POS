@@ -40,7 +40,7 @@ def manifest():
 
 
 def migrations():
-    files = sorted(Path("supabase/migrations").glob("*.sql"))
+    files = sorted(Path("supabase/migrations").glob("*.sql"),\n                   key=lambda path: (int(path.name.split("_")[0]), path.name))
     versions = []
     hashes = []
     for path in files:
