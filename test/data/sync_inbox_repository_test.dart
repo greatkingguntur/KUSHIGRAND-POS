@@ -157,6 +157,40 @@ void main() {
     ), throwsStateError);
   });
 
+  test('cloud and LAN copies share the original event identity', () async {
+    const key = 'shared-event-identity-0001';
+    final lan = await inbox.receive(
+      sourceDeviceId: deviceId, pairingToken: pairingToken,
+      entityType: 'order', entityId: 'shared-order', operation: 'upsert',
+      idempotencyKey: key, payload: {'id': 'shared-order', 'total_paise': 900},
+    );
+    final cloud = await inbox.receiveCloud(
+      sourceDeviceId: deviceId, sequenceId: 42,
+      entityType: 'order', entityId: 'shared-order', operation: 'upsert',
+      idempotencyKey: key,
+      payload: {'id': 'shared-order', 'total_paise': 900},
+    );
+    expect(cloud.duplicate, isTrue);
+    expect(cloud.id, lan.id);
+    expect(await inbox.getReceived(), hasLength(1));
+  });
+
+  test('cloud event with reused identity but changed payload is rejected', () async {
+    const key = 'shared-event-identity-0002';
+    await inbox.receive(
+      sourceDeviceId: deviceId, pairingToken: pairingToken,
+      entityType: 'order', entityId: 'shared-order-2', operation: 'upsert',
+      idempotencyKey: key, payload: {'id': 'shared-order-2', 'total_paise': 900},
+    );
+    await expectLater(inbox.receiveCloud(
+      sourceDeviceId: deviceId, sequenceId: 43,
+      entityType: 'order', entityId: 'shared-order-2', operation: 'upsert',
+      idempotencyKey: key,
+      payload: {'id': 'shared-order-2', 'total_paise': 1200},
+    ), throwsStateError);
+    expect(await inbox.getReceived(), hasLength(1));
+  });
+
   test('durably stores cloud delete and command events for explicit processor rejection', () async {
     const source = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
     final deleted = await inbox.receiveCloud(
