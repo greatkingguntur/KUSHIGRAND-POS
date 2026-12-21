@@ -17,7 +17,10 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
   late Future<void> _loading;
   List<Map<String, dynamic>> _stays = [];
   List<Map<String, dynamic>> _menu = [];
+  List<Map<String, dynamic>> _optionGroups = [];
+  List<Map<String, dynamic>> _menuOptions = [];
   final Map<String, int> _quantities = {};
+  final Map<String, Set<String>> _selectedOptions = {};
   final Map<String, String> _specialInstructions = {};
   String? _stayId;
   bool _busy = false;
@@ -37,6 +40,8 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
           .eq('restaurant_id', widget.restaurantId).eq('is_available', true).order('name'),
         _client.from('hotel_rooms').select('id, room_number').eq('hotel_id', widget.hotelId),
         _client.from('hotel_guests').select('id, full_name').eq('hotel_id', widget.hotelId),
+        _client.from('menu_option_groups').select('*').eq('restaurant_id', widget.restaurantId).eq('is_active', true).order('sort_order'),
+        _client.from('menu_item_options').select('*').eq('restaurant_id', widget.restaurantId).eq('is_active', true).order('sort_order'),
       ]);
       final rooms = {for (final r in values[2] as List) r['id'].toString(): r['room_number']?.toString() ?? '—'};
       final guests = {for (final g in values[3] as List) g['id'].toString(): g['full_name']?.toString() ?? 'Guest'};
@@ -49,6 +54,8 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
           return stay;
         }).toList();
         _menu = (values[1] as List).map((row) => Map<String, dynamic>.from(row as Map)).toList();
+        _optionGroups = (values[4] as List).map((row) => Map<String, dynamic>.from(row as Map)).toList();
+        _menuOptions = (values[5] as List).map((row) => Map<String, dynamic>.from(row as Map)).toList();
         if (_stayId == null || !_stays.any((stay) => stay['id'] == _stayId)) {
           _stayId = _stays.isEmpty ? null : _stays.first['id'].toString();
         }
@@ -60,17 +67,69 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
     }
   }
 
+  int _itemUnitPaise(Map<String, dynamic> item) {
+    final id = item['id'].toString();
+    final selected = _selectedOptions[id] ?? <String>{};
+    final delta = _menuOptions.where((option) => selected.contains(option['id'].toString()))
+      .fold<int>(0, (sum, option) => sum + (int.tryParse(option['price_delta_paise']?.toString() ?? '') ?? 0));
+    return (int.tryParse(item['price_paise']?.toString() ?? '') ?? 0) + delta;
+  }
+
   int get _totalPaise => _menu.fold<int>(0, (total, item) =>
-    total + ((int.tryParse(item['price_paise']?.toString() ?? '') ?? 0) *
-      (_quantities[item['id'].toString()] ?? 0)));
+    total + (_itemUnitPaise(item) * (_quantities[item['id'].toString()] ?? 0)));
+
   String _money(Object? value) => '₹${((int.tryParse(value?.toString() ?? '') ?? 0) / 100).toStringAsFixed(2)}';
+
+  List<Map<String, dynamic>> _groupsFor(String itemId) => _optionGroups
+    .where((group) => group['menu_item_id'].toString() == itemId).toList();
+
+  List<Map<String, dynamic>> _optionsFor(Map<String, dynamic> group) => _menuOptions
+    .where((option) => option['option_group_id']?.toString() == group['id'].toString()).toList();
+
+  bool _hasRequiredSelections() {
+    for (final item in _menu) {
+      final itemId = item['id'].toString();
+      if ((_quantities[itemId] ?? 0) == 0) continue;
+      final selected = _selectedOptions[itemId] ?? <String>{};
+      for (final group in _groupsFor(itemId)) {
+        final options = _optionsFor(group);
+        final count = options.where((option) => selected.contains(option['id'].toString())).length;
+        final minimum = int.tryParse(group['min_selections']?.toString() ?? '') ?? 0;
+        final required = group['is_required'] == true;
+        final effectiveMinimum = required && minimum == 0 ? 1 : minimum;
+        final maximum = int.tryParse(group['max_selections']?.toString() ?? '') ?? 20;
+        if (count < effectiveMinimum || count > maximum) return false;
+      }
+    }
+    return true;
+  }
+
+  void _toggleOption(String itemId, Map<String, dynamic> group, String optionId, bool checked) {
+    final selected = Set<String>.from(_selectedOptions[itemId] ?? <String>{});
+    final groupOptions = _optionsFor(group).map((option) => option['id'].toString()).toSet();
+    final maximum = int.tryParse(group['max_selections']?.toString() ?? '') ?? 20;
+    final single = group['selection_mode'] == 'single' || maximum == 1;
+    if (checked) {
+      if (single) selected.removeAll(groupOptions);
+      final count = selected.intersection(groupOptions).length;
+      if (!single && count >= maximum) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Choose up to $maximum options in ${group['name']}.')));
+        return;
+      }
+      selected.add(optionId);
+    } else {
+      selected.remove(optionId);
+    }
+    setState(() => _selectedOptions[itemId] = selected);
+  }
 
   Future<void> _submit() async {
     final stayId = _stayId;
     final items = _menu.where((item) => (_quantities[item['id'].toString()] ?? 0) > 0)
       .map((item) => <String, Object?>{
         'menu_item_id': item['id'], 'quantity': _quantities[item['id'].toString()],
-        'option_ids': <String>[],
+        'option_ids': (_selectedOptions[item['id'].toString()] ?? <String>{}).toList(),
         'special_instructions': _specialInstructions[item['id'].toString()]?.trim() ?? '',
       }).toList();
     if (stayId == null || items.isEmpty || _busy) return;
@@ -81,7 +140,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
         'p_items': items, 'p_notes': _notes.text.trim().isEmpty ? null : _notes.text.trim(),
       });
       if (!mounted) { return; }
-      setState(() { _quantities.clear(); _specialInstructions.clear(); _notes.clear(); });
+      setState(() { _quantities.clear(); _selectedOptions.clear(); _specialInstructions.clear(); _notes.clear(); });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('KOT sent and guest folio charged · ${orderId.toString()}')),
       );
@@ -129,6 +188,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
         for (final item in _menu) Builder(builder: (context) {
           final id = item['id'].toString();
           final quantity = _quantities[id] ?? 0;
+          final groups = _groupsFor(id);
           return Card(child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -136,7 +196,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(item['name']?.toString() ?? 'Menu item',
                     style: Theme.of(context).textTheme.titleMedium),
-                  Text(_money(item['price_paise'])),
+                  Text(_money(_itemUnitPaise(item))),
                 ])),
                 IconButton(onPressed: _busy ? null : () => setState(() {
                   if (quantity > 0) _quantities[id] = quantity - 1;
@@ -146,6 +206,27 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
                   if (quantity < 100) _quantities[id] = quantity + 1;
                 }), icon: const Icon(Icons.add_circle_outline)),
               ]),
+              if (quantity > 0) ...groups.map((group) {
+                final options = _optionsFor(group);
+                final selected = _selectedOptions[id] ?? <String>{};
+                final required = group['is_required'] == true;
+                return Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${group['name']}${required ? ' · Required' : ' · Optional'}',
+                      style: Theme.of(context).textTheme.titleSmall),
+                    for (final option in options) CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: selected.contains(option['id'].toString()),
+                      onChanged: _busy ? null : (checked) => _toggleOption(
+                        id, group, option['id'].toString(), checked ?? false),
+                      title: Text(option['name']?.toString() ?? 'Option'),
+                      subtitle: Text('${(int.tryParse(option['price_delta_paise']?.toString() ?? '') ?? 0) >= 0 ? '+' : ''}${_money(option['price_delta_paise'])}'),
+                    ),
+                  ]),
+                );
+              }),
               if (quantity > 0) Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: TextFormField(
@@ -171,10 +252,10 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
         const SizedBox(height: 12),
         Text('Order total: ${_money(_totalPaise)}', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 12),
-        FilledButton.icon(onPressed: _busy || _totalPaise <= 0 ? null : _submit,
+        FilledButton.icon(onPressed: _busy || _totalPaise <= 0 || !_hasRequiredSelections() ? null : _submit,
           icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
             : const Icon(Icons.restaurant),
-          label: Text(_busy ? 'Sending order…' : 'Send KOT to Kitchen & charge folio')),
+          label: Text(_busy ? 'Sending order…' : (!_hasRequiredSelections() ? 'Complete required menu selections' : 'Send KOT to Kitchen & charge folio'))),
       ]);
     }),
   );
