@@ -134,10 +134,64 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
                 },
               ),
             const Divider(),
-            for (final room in rooms)
-              ListTile(leading: const Icon(Icons.bed_outlined),
-                title: Text("Room ${room['room_number']}"),
-                trailing: Text(room['operational_status'] as String)),
+            const SizedBox(height: 12),
+            Text('Rooms', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            if (rooms.isEmpty)
+              const Card(child: Padding(
+                padding: EdgeInsets.all(20),
+                child: Text('No rooms have been added yet. Open Room management to create the first room.'),
+              ))
+            else
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 220,
+                  mainAxisExtent: 112,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                ),
+                itemCount: rooms.length,
+                itemBuilder: (context, index) {
+                  final room = Map<String, dynamic>.from(rooms[index] as Map);
+                  final roomNumber = room['room_number']?.toString() ?? '—';
+                  final status = room['operational_status']?.toString() ?? 'unknown';
+                  return Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () async {
+                        await Navigator.of(context).push(MaterialPageRoute<void>(
+                          builder: (_) => HotelNativeWorkspacePage(
+                            title: 'Room management',
+                            hotelId: hotel['id'] as String,
+                            restaurantId: widget.actor.restaurantId!,
+                            entityType: 'hotel_room',
+                            initialRecordId: room['id']?.toString(),
+                          ),
+                        ));
+                        if (mounted) await _refresh();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(children: [
+                              const Icon(Icons.bed_outlined),
+                              const Spacer(),
+                              const Icon(Icons.chevron_right),
+                            ]),
+                            Text('Room $roomNumber', style: Theme.of(context).textTheme.titleMedium),
+                            Text(status, style: Theme.of(context).textTheme.bodySmall),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
           ],
         ));
       },
