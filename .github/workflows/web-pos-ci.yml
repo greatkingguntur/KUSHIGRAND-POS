@@ -4,19 +4,9 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-
   push:
-    branches: [main, 'feat/**',
-      'feature/**']
+    branches: [main, 'feat/**', 'feature/**']
 
-
-      - "lib/main.dart"
-      - "lib/data/auth_repository.dart"
-      - "lib/services/cloud_owner_auth_service.dart"
-      - "lib/services/cloud_pos_device_enrollment_service.dart"
-      - "lib/services/cloud_restaurant_membership.dart"
-      - "test/services/cloud_restaurant_membership_test.dart"
-      - "docs/sync/PR3_DEVICE_ENROLLMENT_AUTH.md"
 permissions:
   contents: read
 
@@ -57,13 +47,4 @@ jobs:
         working-directory: web/pos
         run: npx playwright test
 
-# Explicit main-branch CI refresh trigger; no workflow behavior changed.
-# Manual main verification refresh: harmless workflow-file-only commit.
-# Trigger main-branch verification after PR merge.
-# Manual main-branch verification trigger refresh (no runtime behavior change).
-# Manual main-branch verification refresh: comment-only commit to run Web POS CI.
-# CI refresh for kiosk merge verification; no executable workflow behavior changed.
-
-# Kiosk PR3 main-branch verification refresh; existing workflow behavior is unchanged.
-
-# Phase 6 final-main verification refresh; no runtime behavior changed.
+# Web POS CI workflow syntax repaired; retain push and pull-request validation.
