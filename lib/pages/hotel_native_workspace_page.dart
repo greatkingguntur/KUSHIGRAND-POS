@@ -233,17 +233,17 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                             value: type['id']?.toString(),
                             child: Text(type['name']?.toString() ?? 'Unnamed room type'),
                           )).where((item) => item.value != null).toList(),
-                          onChanged: (value) => setDialogState(() { roomTypeId = value; roomId = null; }),
+                          onChanged: existing == null ? (value) => setDialogState(() { roomTypeId = value; selectedRoomIds.clear(); }) : null,
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<int>(
                           initialValue: requestedRoomCount,
                           decoration: const InputDecoration(labelText: 'Rooms requested', border: OutlineInputBorder()),
-                          items: List.generate(20 - selectedRoomIds.length + 1,
-                            (index) => DropdownMenuItem(
-                              value: selectedRoomIds.length + index,
-                              child: Text('${selectedRoomIds.length + index}'),
-                            ),
+                          items: List.generate(20 - (selectedRoomIds.length < 1 ? 1 : selectedRoomIds.length) + 1,
+                            (index) {
+                              final count = (selectedRoomIds.length < 1 ? 1 : selectedRoomIds.length) + index;
+                              return DropdownMenuItem(value: count, child: Text('$count'));
+                            },
                           ),
                           onChanged: (value) {
                             if (value != null) {
