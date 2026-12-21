@@ -18,6 +18,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
   List<Map<String, dynamic>> _stays = [];
   List<Map<String, dynamic>> _menu = [];
   final Map<String, int> _quantities = {};
+  final Map<String, String> _specialInstructions = {};
   String? _stayId;
   bool _busy = false;
   String? _loadError;
@@ -70,6 +71,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
       .map((item) => <String, Object?>{
         'menu_item_id': item['id'], 'quantity': _quantities[item['id'].toString()],
         'option_ids': <String>[],
+        'special_instructions': _specialInstructions[item['id'].toString()]?.trim() ?? '',
       }).toList();
     if (stayId == null || items.isEmpty || _busy) return;
     setState(() => _busy = true);
@@ -79,7 +81,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
         'p_items': items, 'p_notes': _notes.text.trim().isEmpty ? null : _notes.text.trim(),
       });
       if (!mounted) { return; }
-      setState(() { _quantities.clear(); _notes.clear(); });
+      setState(() { _quantities.clear(); _specialInstructions.clear(); _notes.clear(); });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('KOT sent and guest folio charged · ${orderId.toString()}')),
       );
@@ -124,25 +126,45 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
         const SizedBox(height: 18),
         Text('Available menu', style: Theme.of(context).textTheme.titleLarge),
         if (_menu.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('No available menu items found.')),
-        for (final item in _menu) Card(child: ListTile(
-          title: Text(item['name']?.toString() ?? 'Menu item'),
-          subtitle: Text(_money(item['price_paise'])),
-          trailing: SizedBox(width: 132, child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-            IconButton(onPressed: _busy ? null : () => setState(() {
-              final id = item['id'].toString(); final count = _quantities[id] ?? 0;
-              if (count > 0) {
-                _quantities[id] = count - 1;
-              }
-            }), icon: const Icon(Icons.remove_circle_outline)),
-            Text('${_quantities[item['id'].toString()] ?? 0}'),
-            IconButton(onPressed: _busy ? null : () => setState(() {
-              final id = item['id'].toString(); final count = _quantities[id] ?? 0;
-              if (count < 100) {
-                _quantities[id] = count + 1;
-              }
-            }), icon: const Icon(Icons.add_circle_outline)),
-          ])),
-        )),
+        for (final item in _menu) Builder(builder: (context) {
+          final id = item['id'].toString();
+          final quantity = _quantities[id] ?? 0;
+          return Card(child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(item['name']?.toString() ?? 'Menu item',
+                    style: Theme.of(context).textTheme.titleMedium),
+                  Text(_money(item['price_paise'])),
+                ])),
+                IconButton(onPressed: _busy ? null : () => setState(() {
+                  if (quantity > 0) _quantities[id] = quantity - 1;
+                }), icon: const Icon(Icons.remove_circle_outline)),
+                Text('$quantity'),
+                IconButton(onPressed: _busy ? null : () => setState(() {
+                  if (quantity < 100) _quantities[id] = quantity + 1;
+                }), icon: const Icon(Icons.add_circle_outline)),
+              ]),
+              if (quantity > 0) Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: TextFormField(
+                  key: ValueKey('room-service-note-$id'),
+                  initialValue: _specialInstructions[id] ?? '',
+                  enabled: !_busy,
+                  maxLength: 500,
+                  decoration: const InputDecoration(
+                    labelText: 'Preparation instructions for this item',
+                    hintText: 'e.g. less spicy, no onion',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  onChanged: (value) => _specialInstructions[id] = value,
+                ),
+              ),
+            ]),
+          ));
+        }),
         const SizedBox(height: 12),
         TextField(controller: _notes, maxLength: 500,
           decoration: const InputDecoration(labelText: 'Order notes', border: OutlineInputBorder())),
