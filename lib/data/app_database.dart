@@ -448,6 +448,14 @@ class AppDatabase {
       PRIMARY KEY (entity_type, entity_id)
     )''');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_hotel_sync_entities_hotel ON hotel_sync_entities(hotel_id, entity_type, is_deleted)');
+    await db.execute('''CREATE TABLE IF NOT EXISTS sync_local_version_events (
+      event_id TEXT PRIMARY KEY,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      local_version INTEGER NOT NULL CHECK (local_version > 0),
+      created_at_utc_ms INTEGER NOT NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_sync_local_version_entity ON sync_local_version_events(entity_type, entity_id, local_version)');
   }
   /// Durable per-entity version and conflict records used by sync reconciliation.
   /// These ledgers never overwrite business rows; conflict resolution is explicit.
