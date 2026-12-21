@@ -1,5 +1,5 @@
 begin;
-select plan(22);
+select plan(26);
 
 select has_function('public','apply_sync_canonical_entity',array['uuid','uuid','text','text','text','jsonb'],
   'trusted canonical dispatcher is available');
@@ -148,6 +148,35 @@ select ok(
   position('apply_sync_canonical_entity_pre_hotel' in pg_get_functiondef(
     'public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)'::regprocedure))>0,
   'existing restaurant and inventory sync behavior is preserved');
+
+
+select ok(
+  position('public.cloud_change_events' in pg_get_functiondef(
+    'public.read_cloud_changes(uuid,uuid,uuid,bigint,integer)'::regprocedure))>0
+  and position('c.restaurant_id = p_restaurant_id' in pg_get_functiondef(
+    'public.read_cloud_changes(uuid,uuid,uuid,bigint,integer)'::regprocedure))>0,
+  'hotel events use the same tenant-scoped durable cloud change feed');
+
+select ok(
+  position('c.sequence_id > p_after_sequence_id' in pg_get_functiondef(
+    'public.read_cloud_changes(uuid,uuid,uuid,bigint,integer)'::regprocedure))>0
+  and position('order by c.sequence_id' in lower(pg_get_functiondef(
+    'public.read_cloud_changes(uuid,uuid,uuid,bigint,integer)'::regprocedure)))>0,
+  'cloud feed pages are strictly ordered after the supplied durable cursor');
+
+select ok(
+  position('source_idempotency_key as idempotency_key' in pg_get_functiondef(
+    'public.read_cloud_changes(uuid,uuid,uuid,bigint,integer)'::regprocedure))>0
+  and position('source_device_id' in pg_get_functiondef(
+    'public.read_cloud_changes(uuid,uuid,uuid,bigint,integer)'::regprocedure))>0,
+  'cloud feed preserves source device and original event identity for deduplication');
+
+select ok(
+  position('v_count = p_limit' in pg_get_functiondef(
+    'public.read_cloud_changes(uuid,uuid,uuid,bigint,integer)'::regprocedure))>0
+  and position('next_cursor' in pg_get_functiondef(
+    'public.read_cloud_changes(uuid,uuid,uuid,bigint,integer)'::regprocedure))>0,
+  'cloud feed returns a bounded page cursor and continuation indicator');
 
 select * from finish();
 rollback;
