@@ -178,7 +178,7 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(children: [
+                            const Row(children: [
                               const Icon(Icons.bed_outlined),
                               const Spacer(),
                               const Icon(Icons.chevron_right),
