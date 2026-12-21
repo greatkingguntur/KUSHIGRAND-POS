@@ -185,6 +185,7 @@ class SyncInboxRepository {
         'id': id, 'source_device_id': source, 'source_kind': 'cloud',
         'entity_type': type, 'entity_id': entity, 'operation': operation,
         'payload_json': encoded, 'idempotency_key': scopedKey,
+        'remote_version': sequenceId,
         'status': 'received', 'received_at_utc_ms': now,
       });
       return InboxReceipt(id: id, duplicate: false, status: 'received');
