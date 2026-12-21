@@ -85,7 +85,7 @@ async function loadOverview(){
   if(!member){$("[data-restaurant-name]").textContent="No active restaurant linked";notice("Your account is connected, but no active restaurant membership was found. Open Master POS to complete restaurant setup.");return;}
   const restaurantResult=await client.from("restaurants").select("id,name,timezone,currency_code").eq("id",member.restaurant_id).single();
   if(restaurantResult.error)throw restaurantResult.error;
-  restaurant=restaurantResult.data;$("[data-restaurant-name]").textContent=restaurant.name;await loadHotelOverview(restaurant.id);
+  restaurant=restaurantResult.data;window.funtastikActiveRestaurantId=restaurant.id;$("[data-restaurant-name]").textContent=restaurant.name;await loadHotelOverview(restaurant.id);
   const now=new Date(),todayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate()),tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
   const monthStart=new Date(monthCursor.getFullYear(),monthCursor.getMonth(),1),monthEnd=new Date(monthCursor.getFullYear(),monthCursor.getMonth()+1,1);
   const [todayPayments,todayOrders,occupied,kots,monthPayments]=await Promise.all([
