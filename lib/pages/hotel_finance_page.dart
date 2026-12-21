@@ -148,28 +148,44 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
   Future<void> _payment(Map<String,dynamic> f) async {
     final due=(f['total_paise'] as num).toInt()-(f['paid_paise'] as num).toInt();
     if(due<=0){_snack('No outstanding balance.');return;}
-    final amount=TextEditingController(text:(due/100).toStringAsFixed(2));
-    final ref=TextEditingController(); String method='cash';
+    final amounts=<TextEditingController>[TextEditingController(text:(due/100).toStringAsFixed(2))];
+    final refs=<TextEditingController>[TextEditingController()];
+    final methods=<String>['cash'];
     final ok=await showDialog<bool>(context:context,builder:(d)=>StatefulBuilder(builder:(c,setD)=>AlertDialog(
-      title:const Text('Record payment'),content:Column(mainAxisSize:MainAxisSize.min,children:[
+      title:const Text('Split / partial payment'),
+      content:SizedBox(width:480,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         Text('Outstanding: ${_money(due)}'),
-        TextField(controller:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Amount ₹')),
-        DropdownButtonFormField<String>(initialValue:method,decoration:const InputDecoration(labelText:'Method'),
-          items:const [DropdownMenuItem(value:'cash',child:Text('Cash')),DropdownMenuItem(value:'card',child:Text('Card')),
-            DropdownMenuItem(value:'upi',child:Text('UPI')),DropdownMenuItem(value:'bank_transfer',child:Text('Bank transfer'))],
-          onChanged:(v)=>setD(()=>method=v??'cash')),
-        TextField(controller:ref,decoration:const InputDecoration(labelText:'Reference (optional)')),
-      ]),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancel')),
-        FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Record'))])));
-    if(ok!=true)return;
+        for(var i=0;i<amounts.length;i++)Card(child:Padding(padding:const EdgeInsets.all(8),child:Column(children:[
+          Row(children:[Expanded(child:Text('Payment ${i+1}',style:const TextStyle(fontWeight:FontWeight.bold))),
+            if(amounts.length>1)IconButton(onPressed:()=>setD((){amounts.removeAt(i).dispose();refs.removeAt(i).dispose();methods.removeAt(i);}),icon:const Icon(Icons.remove_circle_outline))]),
+          TextField(controller:amounts[i],keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Amount ₹')),
+          DropdownButtonFormField<String>(initialValue:methods[i],decoration:const InputDecoration(labelText:'Method'),
+            items:const [DropdownMenuItem(value:'cash',child:Text('Cash')),DropdownMenuItem(value:'card',child:Text('Card')),
+              DropdownMenuItem(value:'upi',child:Text('UPI')),DropdownMenuItem(value:'bank_transfer',child:Text('Bank transfer'))],
+            onChanged:(v)=>setD(()=>methods[i]=v??'cash')),
+          TextField(controller:refs[i],decoration:const InputDecoration(labelText:'Reference (optional)')),
+        ]))),
+        Align(alignment:Alignment.centerLeft,child:TextButton.icon(
+          onPressed:amounts.length>=4?null:()=>setD((){amounts.add(TextEditingController());refs.add(TextEditingController());methods.add('cash');}),
+          icon:const Icon(Icons.add),label:const Text('Add payment method (up to 4)'))),
+      ]))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Record payments'))])));
+    if(ok!=true){for(final x in amounts){x.dispose();}for(final x in refs){x.dispose();}return;}
     try{
-      final n=_paise(amount.text);if(n>due)throw const FormatException('Payment exceeds balance.');
+      final entries=<Map<String,dynamic>>[];var total=0;
+      for(var i=0;i<amounts.length;i++){
+        final n=_paise(amounts[i].text);total+=n;
+        entries.add({'idempotency_key':_uuid(),'amount_paise':n,'payment_method':methods[i],'reference':refs[i].text.trim()});
+      }
+      if(total>due)throw const FormatException('Combined payments exceed the outstanding balance.');
+      if(total<=0)throw const FormatException('Enter at least one payment.');
       final key=_uuid();
       await _rpc('settle_hospitality_guest_folio',{
-        'p_restaurant_id':widget.restaurantId,'p_folio_id':f['id'],
-        'p_payments':[{'idempotency_key':key,'amount_paise':n,'payment_method':method,'reference':ref.text.trim()}],
+        'p_restaurant_id':widget.restaurantId,'p_folio_id':f['id'],'p_payments':entries,
         'p_discount_amount_paise':0,'p_discount_reason':null,'p_discount_idempotency_key':null},key);
     }catch(e){_snack('Payment not saved: $e');}
+    finally{for(final x in amounts){x.dispose();}for(final x in refs){x.dispose();}}
   }
 
   Future<void> _history(Map<String,dynamic> f) async {
@@ -181,6 +197,8 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
           .eq('restaurant_id',widget.restaurantId).eq('folio_id',f['id']).order('received_at'),
         _client.from('hospitality_folio_refunds').select('amount_paise,status,reason,created_at')
           .eq('restaurant_id',widget.restaurantId).eq('folio_id',f['id']).order('created_at'),
+        _client.from('hospitality_folio_financial_audit').select('event_type,details,created_at')
+          .eq('restaurant_id',widget.restaurantId).eq('folio_id',f['id']).order('created_at'),
       ]);
       if(!mounted)return;
       await showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('Folio history'),
@@ -191,6 +209,8 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
           for(final x in res[1])ListTile(dense:true,title:Text(x['payment_method'].toString()),subtitle:Text(x['reference']?.toString()??''),trailing:Text(_money(x['amount_paise']))),
           const Divider(),const Text('Refunds',style:TextStyle(fontWeight:FontWeight.bold)),
           for(final x in res[2])ListTile(dense:true,title:Text(x['status'].toString()),subtitle:Text(x['reason'].toString()),trailing:Text(_money(x['amount_paise']))),
+          if(res.length>3)...[const Divider(),const Text('Financial audit trail',style:TextStyle(fontWeight:FontWeight.bold)),
+            for(final x in res[3])ListTile(dense:true,title:Text(x['event_type'].toString()),subtitle:Text((x['details']??{}).toString()),subtitleMaxLines:3)],
         ]))),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Close'))]));
     }catch(e){_snack('History unavailable: $e');}
   }
@@ -223,7 +243,7 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
         title:const Text('Request refund'),content:Column(mainAxisSize:MainAxisSize.min,children:[
           DropdownButtonFormField<String>(initialValue:pid,items:ps.map((p)=>DropdownMenuItem<String>(value:p['id'] as String,child:Text('${p['payment_method']} · ${_money(p['amount_paise'])}'))).toList(),onChanged:(v)=>setD(()=>pid=v)),
           TextField(controller:amount,decoration:const InputDecoration(labelText:'Amount ₹')),
-          TextField(controller:reason,decoration:const InputDecoration(labelText:'Reason')),
+          TextField(controller:reason,decoration:const InputDecoration(labelText:'Reason (3–240 characters)')),
         ]),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancel')),
           FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Request'))])));
       if(!mounted||ok!=true||pid==null)return;
@@ -232,7 +252,41 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
         'p_amount_paise':_paise(amount.text),'p_reason':reason.text.trim(),'p_idempotency_key':_uuid()});
       _snack('Refund requested; owner/manager approval is required.');await _load();
     }catch(e){_snack('Refund request failed: $e');}
+    finally{amount.dispose();reason.dispose();}
   }
+
+  Future<void> _reviewRefunds(Map<String,dynamic> f) async {
+    try{
+      final rows=await _client.from('hospitality_folio_refunds').select('id,amount_paise,status,reason,refund_method,reference')
+        .eq('restaurant_id',widget.restaurantId).eq('folio_id',f['id']).order('created_at',ascending:false);
+      if(!mounted)return;
+      if(rows.isEmpty){_snack('No refund requests for this folio.');return;}
+      await showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('Refund review & processing'),
+        content:SizedBox(width:480,child:SingleChildScrollView(child:Column(children:[
+          for(final x in rows)Card(child:Padding(padding:const EdgeInsets.all(8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text('${x['status']} · ${_money(x['amount_paise'])}',style:const TextStyle(fontWeight:FontWeight.bold)),
+            Text(x['reason'].toString()),
+            if(x['status']=='requested')Wrap(children:[
+              TextButton(onPressed:()async{try{await _client.rpc('review_hospitality_folio_refund',params:{
+                'p_restaurant_id':widget.restaurantId,'p_refund_id':x['id'],'p_approve':true,'p_review_note':'Approved in native Hotel POS'});
+                if(d.mounted)Navigator.pop(d);_snack('Refund approved.');await _load();}catch(e){_snack('Approval failed: $e');}},
+                child:const Text('Approve')),
+              TextButton(onPressed:()async{try{await _client.rpc('review_hospitality_folio_refund',params:{
+                'p_restaurant_id':widget.restaurantId,'p_refund_id':x['id'],'p_approve':false,'p_review_note':'Rejected in native Hotel POS'});
+                if(d.mounted)Navigator.pop(d);_snack('Refund rejected.');await _load();}catch(e){_snack('Rejection failed: $e');}},
+                child:const Text('Reject'))]),
+            if(x['status']=='approved')TextButton(onPressed:()async{
+              final ref=TextEditingController();
+              try{await _client.rpc('complete_hospitality_folio_refund',params:{
+                'p_restaurant_id':widget.restaurantId,'p_refund_id':x['id'],'p_refund_method':x['refund_method']??'cash','p_reference':ref.text.trim()});
+                if(d.mounted)Navigator.pop(d);_snack('Refund processed and credit note recorded.');await _load();
+              }catch(e){_snack('Refund processing failed: $e');}finally{ref.dispose();}
+            },child:const Text('Process refund / issue credit note')),
+          ]))),
+        ]))),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Close'))]));
+    }catch(e){_snack('Refund approvals unavailable: $e');}
+  }
+
   Future<void> _checkout(Map<String,dynamic> f) async {
     final due=(f['total_paise'] as num).toInt()-(f['paid_paise'] as num).toInt();
     final s=f['stay'] as Map<String,dynamic>?;
@@ -269,6 +323,7 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
         OutlinedButton(onPressed:()=>_history(f),child:const Text('History')),
         OutlinedButton(onPressed:()=>_invoice(f),child:const Text('Invoice')),
         OutlinedButton(onPressed:paid<=0?null:()=>_refund(f),child:const Text('Refund')),
+        OutlinedButton(onPressed:()=>_reviewRefunds(f),child:const Text('Refund approvals')),
         OutlinedButton(onPressed:!active||due!=0?null:()=>_checkout(f),child:const Text('Checkout')),
       ]),
     ])));
