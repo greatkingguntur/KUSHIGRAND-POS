@@ -76,6 +76,24 @@ class SyncInboxProcessor {
             if (decoded is! Map<String, dynamic>) {
               throw const FormatException('Sync payload must be a JSON object.');
             }
+            final remoteVersion = event['remote_version'];
+            if (remoteVersion is int) {
+              final versionRows = await txn.query('sync_entity_versions',
+                columns: ['local_version', 'remote_version'],
+                where: 'entity_type = ? AND entity_id = ?',
+                whereArgs: [event['entity_type'], event['entity_id']], limit: 1);
+              final localVersion = versionRows.isEmpty ? 0 : versionRows.single['local_version'] as int;
+              final priorRemote = versionRows.isEmpty ? 0 : versionRows.single['remote_version'] as int;
+              if (remoteVersion <= priorRemote) {
+                await txn.update('sync_inbox', {
+                  'status': 'processed',
+                  'processed_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+                  'last_error': 'Ignored stale remote version $remoteVersion; current version is $priorRemote.',
+                }, where: 'id = ?', whereArgs: [event['id']]);
+                applied = true;
+                return;
+              }
+            }
             if (event['operation'] == 'delete') {
               await _applyDelete(txn, event, decoded);
             } else if (event['operation'] == 'command') {
@@ -206,6 +224,21 @@ class SyncInboxProcessor {
               }
             } else {
               throw const FormatException('Unsupported sync operation.');
+            }
+            if (remoteVersion is int) {
+              final versionRows = await txn.query('sync_entity_versions',
+                columns: ['local_version'],
+                where: 'entity_type = ? AND entity_id = ?',
+                whereArgs: [event['entity_type'], event['entity_id']], limit: 1);
+              final localVersion = versionRows.isEmpty ? 0 : versionRows.single['local_version'] as int;
+              await txn.insert('sync_entity_versions', {
+                'entity_type': event['entity_type'],
+                'entity_id': event['entity_id'],
+                'local_version': localVersion,
+                'remote_version': remoteVersion,
+                'last_event_id': event['id'],
+                'updated_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+              }, conflictAlgorithm: ConflictAlgorithm.replace);
             }
             await txn.update('sync_inbox', {
               'status': 'processed',
