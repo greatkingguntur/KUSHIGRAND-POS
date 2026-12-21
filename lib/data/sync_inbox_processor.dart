@@ -2693,12 +2693,39 @@ class SyncInboxProcessor {
         throw SyncDependencyPending('Waiting for hotel property $hotelId before applying $type $id.');
       }
     }
+    // Enforce every non-null structural foreign key before accepting a hotel
+    // snapshot. Previously hotel_room checked room_type_id only, allowing a
+    // room to be mirrored before its required building/floor and leaving the
+    // Android hotel hierarchy inconsistent until a later manual repair.
+    const requiredDependencies = <String, List<(String, String)>>{
+      'hotel_floor': [('hotel_building', 'building_id')],
+      'hotel_room': [
+        ('hotel_building', 'building_id'),
+        ('hotel_floor', 'floor_id'),
+        ('hotel_room_type', 'room_type_id'),
+      ],
+      'hotel_room_allocation': [
+        ('hotel_reservation', 'reservation_id'),
+        ('hotel_room', 'room_id'),
+      ],
+      'hotel_housekeeping_task': [('hotel_room', 'room_id')],
+      'hotel_maintenance_work_order': [('hotel_room', 'room_id')],
+    };
+    for (final required in requiredDependencies[type] ?? const <(String, String)>[]) {
+      final parentId = payload[required.$2];
+      if (parentId is! String || parentId.isEmpty) {
+        throw FormatException('$type requires ${required.$2}.');
+      }
+      final parent = await txn.query('hotel_sync_entities',
+        columns: ['entity_id'],
+        where: 'entity_type = ? AND entity_id = ? AND is_deleted = 0',
+        whereArgs: [required.$1, parentId], limit: 1);
+      if (parent.isEmpty) {
+        throw SyncDependencyPending('Waiting for ${required.$1} $parentId before applying $type $id.');
+      }
+    }
     const dependencies = <String, (String, String)>{
-      'hotel_floor': ('hotel_building', 'building_id'),
-      'hotel_room': ('hotel_room_type', 'room_type_id'),
       'hotel_reservation': ('hotel_guest', 'primary_guest_id'),
-      'hotel_room_allocation': ('hotel_reservation', 'reservation_id'),
-      'hotel_housekeeping_task': ('hotel_room', 'room_id'),
       'hotel_maintenance_request': ('hotel_room', 'room_id'),
       'hotel_guest_folio': ('hotel_reservation', 'reservation_id'),
       'hotel_folio_charge': ('hotel_guest_folio', 'folio_id'),

@@ -1919,4 +1919,66 @@ void main() {
     expect(jsonDecode(row['payload_json'] as String)['full_name'], 'Retained Guest');
   });
 
+  test('defers hotel rooms until their building, floor and room type exist', () async {
+    const source = 'c1111111-1111-4111-8111-111111111111';
+    const hotel = 'c2222222-2222-4222-8222-222222222222';
+    const building = 'c3333333-3333-4333-8333-333333333333';
+    const floor = 'c4444444-4444-4444-8444-444444444444';
+    const roomType = 'c5555555-5555-4555-8555-555555555555';
+    const room = 'c6666666-6666-4666-8666-666666666666';
+
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 301,
+      entityType: 'hotel_property', entityId: hotel, operation: 'upsert',
+      payload: {'id': hotel, 'restaurant_id': 'restaurant-hotel'});
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 302,
+      entityType: 'hotel_building', entityId: building, operation: 'upsert',
+      payload: {'id': building, 'hotel_id': hotel, 'name': 'Main'});
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 303,
+      entityType: 'hotel_room_type', entityId: roomType, operation: 'upsert',
+      payload: {'id': roomType, 'hotel_id': hotel, 'name': 'Deluxe'});
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 304,
+      entityType: 'hotel_room', entityId: room, operation: 'upsert',
+      payload: {'id': room, 'hotel_id': hotel, 'building_id': building,
+        'floor_id': floor, 'room_type_id': roomType, 'room_number': '101'});
+
+    final deferred = await processor.processReceived();
+    expect(deferred.processed, 3);
+    expect(deferred.rejected, 0);
+    final db = await database.database;
+    final pending = (await db.query('sync_inbox',
+      where: "entity_id = ? AND status = 'received'", whereArgs: [room])).single;
+    expect(pending['last_error'], contains('hotel_floor'));
+    expect(await db.query('hotel_sync_entities',
+      where: 'entity_type = ? AND entity_id = ?', whereArgs: ['hotel_room', room]), isEmpty);
+
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 305,
+      entityType: 'hotel_floor', entityId: floor, operation: 'upsert',
+      payload: {'id': floor, 'hotel_id': hotel, 'building_id': building, 'name': 'First'});
+    final applied = await processor.processReceived();
+    expect(applied.processed, 2);
+    expect(applied.rejected, 0);
+    final mirroredRoom = (await db.query('hotel_sync_entities',
+      where: 'entity_type = ? AND entity_id = ?', whereArgs: ['hotel_room', room])).single;
+    expect(jsonDecode(mirroredRoom['payload_json'] as String)['floor_id'], floor);
+  });
+
+  test('rejects hotel room snapshots missing required hierarchy references', () async {
+    const source = 'd1111111-1111-4111-8111-111111111111';
+    const hotel = 'd2222222-2222-4222-8222-222222222222';
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 401,
+      entityType: 'hotel_property', entityId: hotel, operation: 'upsert',
+      payload: {'id': hotel, 'restaurant_id': 'restaurant-hotel'});
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 402,
+      entityType: 'hotel_room', entityId: 'd3333333-3333-4333-8333-333333333333',
+      operation: 'upsert',
+      payload: {'id': 'd3333333-3333-4333-8333-333333333333', 'hotel_id': hotel});
+    final result = await processor.processReceived();
+    expect(result.processed, 1);
+    expect(result.rejected, 1);
+    final rejected = (await (await database.database).query('sync_inbox',
+      where: "entity_id = ? AND status = 'rejected'",
+      whereArgs: ['d3333333-3333-4333-8333-333333333333'])).single;
+    expect(rejected['last_error'], contains('building_id'));
+  });
+
 }
