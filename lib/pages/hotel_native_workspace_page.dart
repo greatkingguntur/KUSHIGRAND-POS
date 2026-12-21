@@ -118,7 +118,21 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
 
       String? guestId = (existing?['guest_id'] ?? existing?['primary_guest_id'])?.toString();
       String? roomTypeId = existing?['room_type_id']?.toString();
-      String? roomId = existing?['room_id']?.toString();
+      final existingReservationId = existing?['id']?.toString();
+      final existingRoomAllocations = allocations.where((allocation) =>
+        allocation['reservation_id']?.toString() == existingReservationId,
+      ).toList();
+      final selectedRoomIds = <String>{
+        if (existing?['room_id']?.toString().isNotEmpty == true)
+          existing!['room_id'].toString(),
+        ...existingRoomAllocations.map((allocation) => allocation['room_id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty),
+      };
+      selectedRoomIds.removeWhere((id) => !rooms.any((room) => room['id']?.toString() == id));
+      var requestedRoomCount = int.tryParse(existing?['rooms_count']?.toString() ?? '') ?? 1;
+      if (requestedRoomCount < selectedRoomIds.length) {
+        requestedRoomCount = selectedRoomIds.length;
+      }
       var checkIn = DateTime.tryParse(existing?['check_in_date']?.toString() ?? '') ??
           DateTime.now().add(const Duration(days: 1));
       var checkOut = DateTime.tryParse(existing?['check_out_date']?.toString() ?? '') ??
@@ -134,8 +148,6 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         guestId = null;
       }
       if (!roomTypes.any((t) => t['id']?.toString() == roomTypeId)) roomTypeId = null;
-      if (!rooms.any((r) => r['id']?.toString() == roomId)) roomId = null;
-
       try {
         final result = await showDialog<Map<String, Object?>>(
           context: context,
@@ -187,11 +199,12 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                 roomTypeId == null ||
                 room['room_type_id']?.toString() == roomTypeId ||
                 room['room_type']?.toString() == roomTypeId).toList();
-              final selectedRoom = matchingRooms.where(
-                (room) => room['id']?.toString() == roomId,
-              );
-              final selectedRoomUnavailable =
-                  selectedRoom.isNotEmpty && !isRoomAvailable(selectedRoom.first);
+              final selectedRoomsUnavailable = selectedRoomIds.any((selectedId) {
+                final selected = matchingRooms.where(
+                  (room) => room['id']?.toString() == selectedId,
+                );
+                return selected.isEmpty || !isRoomAvailable(selected.first);
+              });
               return AlertDialog(
                 title: Text(existing == null ? 'New reservation' : 'Edit reservation'),
                 content: SizedBox(
@@ -223,25 +236,59 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           onChanged: (value) => setDialogState(() { roomTypeId = value; roomId = null; }),
                         ),
                         const SizedBox(height: 12),
-                        DropdownButtonFormField<String?>(
-                          initialValue: roomId,
-                          isExpanded: true,
-                          decoration: const InputDecoration(labelText: 'Room (optional — allocate later)', border: OutlineInputBorder()),
-                          items: [
-                            const DropdownMenuItem<String?>(value: null, child: Text('Allocate later')),
-                            ...matchingRooms.where((room) =>
-                              isRoomAvailable(room) || room['id']?.toString() == roomId,
-                            ).map((room) => DropdownMenuItem<String?>(
-                              value: room['id']?.toString(),
-                              child: Text('Room ${room['room_number'] ?? '—'} · Available'),
-                            )).where((item) => item.value != null),
-                          ],
-                          onChanged: (value) => setDialogState(() => roomId = value),
+                        DropdownButtonFormField<int>(
+                          initialValue: requestedRoomCount,
+                          decoration: const InputDecoration(labelText: 'Rooms requested', border: OutlineInputBorder()),
+                          items: List.generate(20 - selectedRoomIds.length + 1,
+                            (index) => DropdownMenuItem(
+                              value: selectedRoomIds.length + index,
+                              child: Text('${selectedRoomIds.length + index}'),
+                            ),
+                          ),
+                          onChanged: (value) {
+                            if (value != null) {
+                              setDialogState(() => requestedRoomCount = value);
+                            }
+                          },
                         ),
-                        if (selectedRoomUnavailable) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Select up to $requestedRoomCount rooms of this room type. Leave all unselected to allocate later.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        ...matchingRooms.where((room) =>
+                          isRoomAvailable(room) ||
+                          selectedRoomIds.contains(room['id']?.toString()),
+                        ).map((room) {
+                          final id = room['id']?.toString();
+                          if (id == null || id.isEmpty) return const SizedBox.shrink();
+                          final selected = selectedRoomIds.contains(id);
+                          return CheckboxListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: selected,
+                            title: Text('Room ${room['room_number'] ?? '—'}'),
+                            subtitle: Text(selected ? 'Selected' : 'Available'),
+                            onChanged: (checked) {
+                              if (existing != null && selected) return;
+                              setDialogState(() {
+                                if (checked == true && selectedRoomIds.length < requestedRoomCount) {
+                                  selectedRoomIds.add(id);
+                                } else if (checked != true) {
+                                  selectedRoomIds.remove(id);
+                                }
+                              });
+                            },
+                          );
+                        }),
+                        if (matchingRooms.isEmpty) ...[
+                          const SizedBox(height: 8),
+                          const Text('No rooms match this room type.', style: TextStyle(color: Colors.orange)),
+                        ],
+                        if (selectedRoomsUnavailable || selectedRoomIds.length > requestedRoomCount) ...[
                           const SizedBox(height: 8),
                           const Text(
-                            'This room is not ready or is already allocated for overlapping dates. Choose another room or allocate later.',
+                            'A selected room is no longer available or the selected count exceeds the requested rooms. Review the selection.',
                             style: TextStyle(color: Colors.red),
                           ),
                         ],
@@ -322,13 +369,13 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                 actions: [
                   TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
                   FilledButton(
-                    onPressed: guests.isEmpty || roomTypes.isEmpty || guestId == null || roomTypeId == null || !checkOut.isAfter(checkIn) || selectedRoomUnavailable
+                    onPressed: guests.isEmpty || roomTypes.isEmpty || guestId == null || roomTypeId == null || !checkOut.isAfter(checkIn) || selectedRoomsUnavailable || selectedRoomIds.length > requestedRoomCount
                       ? null
                       : () => Navigator.of(dialogContext).pop({
                         'guest_id': guestId,
                         'primary_guest_id': guestId,
                         'room_type_id': roomTypeId,
-                        'room_id': roomId,
+                        'room_id': selectedRoomIds.isEmpty ? null : selectedRoomIds.first,
                         'check_in_date': _dateOnly(checkIn),
                         'check_out_date': _dateOnly(checkOut),
                         'adults': adults,
@@ -354,15 +401,41 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           'restaurant_id': widget.restaurantId,
           'reservation_number': existing?['reservation_number'] ?? 'RES-${DateTime.now().millisecondsSinceEpoch}',
           'status': existing?['status'] ?? 'pending',
-          'rooms_count': 1,
+          'rooms_count': requestedRoomCount,
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         };
-        await _repository.save(
-          entityType: 'hotel_reservation',
-          entityId: id,
-          hotelId: widget.hotelId,
-          payload: payload,
-        );
+        final writes = <HotelWorkspaceWrite>[
+          (
+            entityType: 'hotel_reservation',
+            entityId: id,
+            hotelId: widget.hotelId,
+            payload: payload,
+          ),
+        ];
+        final selectedAdditionalRoomIds = selectedRoomIds.skip(1).toSet();
+        for (final roomId in selectedAdditionalRoomIds) {
+          final prior = existingRoomAllocations.where(
+            (allocation) => allocation['room_id']?.toString() == roomId,
+          );
+          final allocationId = prior.isEmpty ? _newId() : prior.first['id'].toString();
+          writes.add((
+            entityType: 'hotel_room_allocation',
+            entityId: allocationId,
+            hotelId: widget.hotelId,
+            payload: {
+              if (prior.isNotEmpty) ...prior.first,
+              'id': allocationId,
+              'hotel_id': widget.hotelId,
+              'reservation_id': id,
+              'room_id': roomId,
+              'check_in_date': _dateOnly(checkIn),
+              'check_out_date': _dateOnly(checkOut),
+              'is_active': true,
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            },
+          ));
+        }
+        await _repository.saveMany(writes: writes);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Reservation saved locally and queued for synchronization.')),
