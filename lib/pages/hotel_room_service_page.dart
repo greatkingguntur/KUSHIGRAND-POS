@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -38,7 +39,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
       ]);
       final rooms = {for (final r in values[2] as List) r['id'].toString(): r['room_number']?.toString() ?? '—'};
       final guests = {for (final g in values[3] as List) g['id'].toString(): g['full_name']?.toString() ?? 'Guest'};
-      if (!mounted) return;
+      if (!mounted) { return; }
       setState(() {
         _stays = (values[0] as List).map((row) {
           final stay = Map<String, dynamic>.from(row as Map);
@@ -53,7 +54,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
         _loadError = null;
       });
     } catch (error) {
-      if (mounted) setState(() => _loadError = error.toString());
+      if (mounted) { setState(() => _loadError = error.toString()); }
       rethrow;
     }
   }
@@ -77,15 +78,15 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
         'p_hotel_id': widget.hotelId, 'p_reservation_id': stayId,
         'p_items': items, 'p_notes': _notes.text.trim().isEmpty ? null : _notes.text.trim(),
       });
-      if (!mounted) return;
+      if (!mounted) { return; }
       setState(() { _quantities.clear(); _notes.clear(); });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('KOT sent and guest folio charged · ${orderId.toString()}')),
       );
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+      if (mounted) { ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Room-service order failed: $error')),
-      );
+      ); }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -111,7 +112,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
         Text('Occupied room / guest', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
-          value: _stayId, isExpanded: true, decoration: const InputDecoration(border: OutlineInputBorder()),
+          initialValue: _stayId, isExpanded: true, decoration: const InputDecoration(border: OutlineInputBorder()),
           items: _stays.map((stay) => DropdownMenuItem(value: stay['id'].toString(),
             child: Text('Room ${stay['room_number']} · ${stay['guest_name']}'))).toList(),
           onChanged: _busy ? null : (value) => setState(() => _stayId = value),
