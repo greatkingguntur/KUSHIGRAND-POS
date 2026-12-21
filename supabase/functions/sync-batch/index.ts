@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { readBoundedJson } from "./request_body.ts";
+import { validateSyncOperation } from "./operation_validation.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -96,18 +97,12 @@ Deno.serve(async (request: Request) => {
 
   const results: Record<string, unknown>[] = [];
   for (const item of operations) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) {
-      results.push({ status: "rejected", error: "invalid_operation" });
+    const validation = validateSyncOperation(item);
+    if (!validation.valid) {
+      results.push(validation.result);
       continue;
     }
-    const op = item as Record<string, unknown>;
-    const requiredStrings = ["idempotency_key", "entity_type", "entity_id", "operation"];
-    if (requiredStrings.some((key) => typeof op[key] !== "string") ||
-        !Number.isInteger(op.schema_version) || !op.payload ||
-        typeof op.payload !== "object" || Array.isArray(op.payload)) {
-      results.push({ status: "rejected", error: "invalid_operation" });
-      continue;
-    }
+    const op = validation.operation;
     if (op.operation !== "upsert" && op.operation !== "delete") {
       results.push({
         status: "rejected",
