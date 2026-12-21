@@ -93,7 +93,23 @@ class SyncInboxProcessor {
                 );
               }
               switch (event['entity_type']) {
-              case 'menu_category':
+              case 'hotel_property':
+      case 'hotel_building':
+      case 'hotel_floor':
+      case 'hotel_room_type':
+      case 'hotel_room':
+      case 'hotel_guest':
+      case 'hotel_reservation':
+      case 'hotel_room_allocation':
+      case 'hotel_housekeeping_task':
+      case 'hotel_maintenance_request':
+      case 'hotel_maintenance_work_order':
+      case 'hotel_guest_folio':
+      case 'hotel_folio_charge':
+      case 'hotel_folio_payment':
+        await _applyHotelEntity(txn, event, payload);
+        break;
+      case 'menu_category':
                 await _applyMenuCategory(txn, event, decoded);
                 break;
               case 'menu_item':
@@ -163,6 +179,22 @@ class SyncInboxProcessor {
                 break;
               case 'supplier':
                 await _applySupplier(txn, event, decoded);
+                break;
+              case 'hotel_property':
+              case 'hotel_building':
+              case 'hotel_floor':
+              case 'hotel_room_type':
+              case 'hotel_room':
+              case 'hotel_guest':
+              case 'hotel_reservation':
+              case 'hotel_room_allocation':
+              case 'hotel_housekeeping_task':
+              case 'hotel_maintenance_request':
+              case 'hotel_maintenance_work_order':
+              case 'hotel_guest_folio':
+              case 'hotel_folio_charge':
+              case 'hotel_folio_payment':
+                await _applyHotelEntity(txn, event, decoded);
                 break;
               case 'purchase':
                 if (!await _applyPurchase(txn, event, decoded)) {
@@ -2609,6 +2641,64 @@ class SyncInboxProcessor {
       }),
       'created_at_utc_ms': now,
     });
+  }
+
+  /// Stores complete hotel snapshots in a durable, tenant-scoped Android mirror.
+  /// Dependency checks run before writes; missing parents leave the inbox item
+  /// received so a later parent event can unblock it.
+  Future<void> _applyHotelEntity(
+    Transaction txn,
+    Map<String, Object?> event,
+    Map<String, dynamic> payload,
+  ) async {
+    const supported = {
+      'hotel_property','hotel_building','hotel_floor','hotel_room_type',
+      'hotel_room','hotel_guest','hotel_reservation','hotel_room_allocation',
+      'hotel_housekeeping_task','hotel_maintenance_request',
+      'hotel_maintenance_work_order','hotel_guest_folio','hotel_folio_charge',
+      'hotel_folio_payment',
+    };
+    final type = event['entity_type'];
+    final id = event['entity_id'];
+    if (type is! String || !supported.contains(type) ||
+        id is! String || id.isEmpty || (payload['id'] != null && payload['id'] != id)) {
+      throw const FormatException('Hotel sync entity identity is invalid.');
+    }
+    final hotelId = payload['hotel_id'] ?? (type == 'hotel_property' ? payload['id'] : null);
+    if (type != 'hotel_property' && (hotelId is! String || hotelId.isEmpty)) {
+      throw const FormatException('Hotel sync entity has no hotel tenant.');
+    }
+    const dependencies = <String, (String, String)>{
+      'hotel_floor': ('hotel_building', 'building_id'),
+      'hotel_room': ('hotel_room_type', 'room_type_id'),
+      'hotel_reservation': ('hotel_guest', 'primary_guest_id'),
+      'hotel_room_allocation': ('hotel_reservation', 'reservation_id'),
+      'hotel_housekeeping_task': ('hotel_room', 'room_id'),
+      'hotel_maintenance_request': ('hotel_room', 'room_id'),
+      'hotel_maintenance_work_order': ('hotel_maintenance_request', 'request_id'),
+      'hotel_guest_folio': ('hotel_reservation', 'reservation_id'),
+      'hotel_folio_charge': ('hotel_guest_folio', 'folio_id'),
+      'hotel_folio_payment': ('hotel_guest_folio', 'folio_id'),
+    };
+    final dependency = dependencies[type];
+    if (dependency != null) {
+      final parentId = payload[dependency.$2];
+      if (parentId is String && parentId.isNotEmpty) {
+        final parent = await txn.query('hotel_sync_entities',
+          columns: ['entity_id'],
+          where: 'entity_type = ? AND entity_id = ? AND is_deleted = 0',
+          whereArgs: [dependency.$1, parentId], limit: 1);
+        if (parent.isEmpty) {
+          throw SyncDependencyPending('Waiting for ${dependency.$1} $parentId before applying $type $id.');
+        }
+      }
+    }
+    await txn.insert('hotel_sync_entities', {
+      'entity_type': type, 'entity_id': id, 'hotel_id': hotelId,
+      'payload_json': jsonEncode(payload),
+      'is_deleted': event['operation'] == 'delete' ? 1 : 0,
+      'updated_at_utc_ms': DateTime.now().toUtc().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   /// Applies only reversible catalogue tombstones. Financial and historical
