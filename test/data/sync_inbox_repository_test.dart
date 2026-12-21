@@ -175,6 +175,25 @@ void main() {
     expect(await inbox.getReceived(), hasLength(1));
   });
 
+  test('cross-transport duplicate comparison ignores JSON object key order', () async {
+    const key = 'shared-event-identity-0003';
+    final lan = await inbox.receive(
+      sourceDeviceId: deviceId, pairingToken: pairingToken,
+      entityType: 'order', entityId: 'shared-order-3', operation: 'upsert',
+      idempotencyKey: key,
+      payload: {'id': 'shared-order-3', 'details': {'a': 1, 'b': 2}},
+    );
+    final cloud = await inbox.receiveCloud(
+      sourceDeviceId: deviceId, sequenceId: 44,
+      entityType: 'order', entityId: 'shared-order-3', operation: 'upsert',
+      idempotencyKey: key,
+      payload: {'details': {'b': 2, 'a': 1}, 'id': 'shared-order-3'},
+    );
+    expect(cloud.duplicate, isTrue);
+    expect(cloud.id, lan.id);
+    expect(await inbox.getReceived(), hasLength(1));
+  });
+
   test('cloud event with reused identity but changed payload is rejected', () async {
     const key = 'shared-event-identity-0002';
     await inbox.receive(
