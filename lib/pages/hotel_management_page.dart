@@ -56,9 +56,15 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
           .select('role').eq('restaurant_id', id).eq('user_id', actor.user.id)
           .eq('status', 'active').maybeSingle();
       if (!['owner', 'manager'].contains(membership?['role'])) return null;
-      return await client.from('hotel_properties')
+      final property = await client.from('hotel_properties')
           .select('id, display_name, hotel_rooms(id, room_number, operational_status, is_active)')
           .eq('restaurant_id', id).maybeSingle();
+      if (property == null) return null;
+      return _withOperationalCounts(
+        Map<String, dynamic>.from(property),
+        HotelWorkspaceRepository(AppDatabase.instance),
+        property['id'] as String,
+      );
     } catch (_) {
       // The native dashboard can still open the last cloud-confirmed snapshot
       // while offline. Workspace mutations are queued by the hotel repository.
@@ -68,13 +74,60 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
       final hotelId = property['id'];
       if (hotelId is! String || hotelId.isEmpty) return null;
       final rooms = await local.listForHotel(entityType: 'hotel_room', hotelId: hotelId);
-      return {
+      return _withOperationalCounts({
         'id': hotelId,
         'display_name': property['display_name'] ?? property['name'] ?? 'Hotel',
         'hotel_rooms': rooms,
         'offline_snapshot': true,
-      };
+      }, local, hotelId);
     }
+  }
+
+  Future<Map<String, dynamic>> _withOperationalCounts(
+    Map<String, dynamic> hotel,
+    HotelWorkspaceRepository repository,
+    String hotelId,
+  ) async {
+    // Dashboard counts are derived from the same tenant-scoped local snapshots
+    // used by the native workspaces, so they remain available offline.
+    Future<List<Map<String, Object?>>> safeList(String type) async {
+      try {
+        return await repository.listForHotel(entityType: type, hotelId: hotelId);
+      } catch (_) {
+        return const [];
+      }
+    }
+
+    final results = await Future.wait([
+      safeList('hotel_reservation'),
+      safeList('hotel_guest'),
+      safeList('hotel_housekeeping_task'),
+      safeList('hotel_maintenance_request'),
+      safeList('hotel_guest_folio'),
+    ]);
+    final reservations = results[0];
+    final tasks = results[2];
+    final maintenance = results[3];
+    final folios = results[4];
+    bool activeStatus(Map<String, Object?> row, Set<String> terminal) =>
+        !terminal.contains(row['status']?.toString().toLowerCase());
+
+    return {
+      ...hotel,
+      'operational_counts': {
+        'reservations': reservations.where((row) =>
+          activeStatus(row, {'cancelled', 'checked_out', 'no_show'})).length,
+        'arrivals': reservations.where((row) =>
+          row['status']?.toString() == 'confirmed').length,
+        'guests': results[1].length,
+        'housekeeping': tasks.where((row) =>
+          !{'completed', 'cancelled'}.contains(row['status']?.toString().toLowerCase())).length,
+        'maintenance': maintenance.where((row) =>
+          !{'completed', 'cancelled', 'closed'}.contains(row['status']?.toString().toLowerCase())).length,
+        'open_folios': folios.where((row) =>
+          !{'closed', 'settled', 'cancelled'}.contains(row['status']?.toString().toLowerCase())).length,
+      },
+    };
   }
 
   Future<void> _refresh() async {
@@ -120,6 +173,18 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
             Text(hotel['display_name'] as String, style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 12),
             Text('${rooms.length} active rooms'),
+            if (hotel['offline_snapshot'] == true)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text('Offline snapshot · counts reflect the latest locally synchronized data'),
+              ),
+            const SizedBox(height: 12),
+            _HotelOperationsSummary(
+              counts: Map<String, dynamic>.from(
+                hotel['operational_counts'] as Map? ?? const {},
+              ),
+            ),
+            const SizedBox(height: 12),
             Wrap(spacing: 8, children: [
               for (final status in ['available','occupied','reserved','cleaning','maintenance','blocked'])
                 Chip(label: Text('$status · ${rooms.where((r) => r['operational_status'] == status).length}')),
@@ -200,6 +265,58 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
       },
     ),
   );
+}
+
+
+class _HotelOperationsSummary extends StatelessWidget {
+  const _HotelOperationsSummary({required this.counts});
+
+  final Map<String, dynamic> counts;
+
+  @override
+  Widget build(BuildContext context) {
+    const items = <(String, String, IconData)>[
+      ('Reservations', 'reservations', Icons.calendar_month_outlined),
+      ('Arrivals', 'arrivals', Icons.login_outlined),
+      ('Guests', 'guests', Icons.people_alt_outlined),
+      ('Housekeeping', 'housekeeping', Icons.cleaning_services_outlined),
+      ('Maintenance', 'maintenance', Icons.handyman_outlined),
+      ('Open folios', 'open_folios', Icons.receipt_long_outlined),
+    ];
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 760 ? 3 : 2;
+      return GridView.count(
+        crossAxisCount: columns,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+        childAspectRatio: 2.6,
+        children: [
+          for (final item in items)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(children: [
+                  Icon(item.$3, size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text('${counts[item.$2] ?? 0}',
+                        style: Theme.of(context).textTheme.titleLarge),
+                      Text(item.$1, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  )),
+                ]),
+              ),
+            ),
+        ],
+      );
+    });
+  }
 }
 
 class _HotelWorkspace {
