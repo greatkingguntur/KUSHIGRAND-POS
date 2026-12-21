@@ -1,0 +1,14 @@
+begin;
+select plan(10);
+select has_function('public','get_enterprise_health_snapshot',array['uuid']);
+select has_function('public','resolve_offline_sync_conflict',array['uuid','text','text']);
+select ok(not has_function_privilege('anon','public.resolve_offline_sync_conflict(uuid,text,text)','execute'),'anonymous users cannot resolve sync conflicts');
+select ok(has_function_privilege('authenticated','public.resolve_offline_sync_conflict(uuid,text,text)','execute'),'authenticated calls are guarded by tenant role checks');
+select ok(position('has_restaurant_role' in pg_get_functiondef('public.resolve_offline_sync_conflict(uuid,text,text)'::regprocedure))>0,'conflict resolution checks owner or manager role');
+select ok(position('for update' in lower(pg_get_functiondef('public.resolve_offline_sync_conflict(uuid,text,text)'::regprocedure)))>0,'conflict decisions lock the row against concurrent resolutions');
+select ok(position('offline_sync_conflict_resolved' in pg_get_functiondef('public.resolve_offline_sync_conflict(uuid,text,text)'::regprocedure))>0,'conflict decisions are audited');
+select ok(position('last_successful_sync_at' in pg_get_functiondef('public.get_enterprise_health_snapshot(uuid)'::regprocedure))>0,'health snapshot reports last successful sync');
+select ok(position('retry_due' in pg_get_functiondef('public.get_enterprise_health_snapshot(uuid)'::regprocedure))>0,'health snapshot reports due retries');
+select ok(position('open_conflicts' in pg_get_functiondef('public.get_enterprise_health_snapshot(uuid)'::regprocedure))>0,'health snapshot reports open conflict count');
+select * from finish();
+rollback;
