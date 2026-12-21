@@ -79,10 +79,9 @@ class SyncInboxProcessor {
             final remoteVersion = event['remote_version'];
             if (remoteVersion is int) {
               final versionRows = await txn.query('sync_entity_versions',
-                columns: ['local_version', 'remote_version'],
+                columns: ['remote_version'],
                 where: 'entity_type = ? AND entity_id = ?',
                 whereArgs: [event['entity_type'], event['entity_id']], limit: 1);
-              final localVersion = versionRows.isEmpty ? 0 : versionRows.single['local_version'] as int;
               final priorRemote = versionRows.isEmpty ? 0 : versionRows.single['remote_version'] as int;
               if (remoteVersion <= priorRemote) {
                 await txn.update('sync_inbox', {
