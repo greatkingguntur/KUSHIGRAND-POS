@@ -111,7 +111,8 @@ class SyncInboxProcessor {
                 );
               }
               switch (event['entity_type']) {
-              case 'menu_category':                await _applyMenuCategory(txn, event, decoded);
+              case 'menu_category':
+                await _applyMenuCategory(txn, event, decoded);
                 break;
               case 'menu_item':
                 await _applyMenuItem(txn, event, decoded);
