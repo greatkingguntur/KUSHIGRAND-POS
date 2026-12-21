@@ -100,14 +100,18 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
     ]),
     body: FutureBuilder<void>(future: _loading, builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-      if (_loadError != null) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
-        mainAxisSize: MainAxisSize.min, children: [
-          Text('Unable to load room-service data: $_loadError'),
-          TextButton(onPressed: () => setState(() => _loading = _load()), child: const Text('Retry')),
-        ],
-      )));
-      if (_stays.isEmpty) return const Center(child: Padding(padding: EdgeInsets.all(24),
-        child: Text('No checked-in guests are available. Check in a reservation first.')));
+      if (_loadError != null) {
+        return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            Text('Unable to load room-service data: $_loadError'),
+            TextButton(onPressed: () => setState(() => _loading = _load()), child: const Text('Retry')),
+          ],
+        )));
+      }
+      if (_stays.isEmpty) {
+        return const Center(child: Padding(padding: EdgeInsets.all(24),
+          child: Text('No checked-in guests are available. Check in a reservation first.')));
+      }
       return ListView(padding: const EdgeInsets.all(16), children: [
         Text('Occupied room / guest', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
