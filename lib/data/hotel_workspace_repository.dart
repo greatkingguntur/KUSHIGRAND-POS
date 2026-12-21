@@ -113,6 +113,45 @@ class HotelWorkspaceRepository {
     });
   }
 
+  /// Finds the locally mirrored hotel property for the signed-in restaurant.
+  /// Used as an offline dashboard fallback; it never crosses tenant boundaries.
+  Future<Map<String, Object?>?> getPropertyForRestaurant(String restaurantId) async {
+    if (restaurantId.trim().isEmpty) return null;
+    final db = await _database.database;
+    final rows = await db.query('hotel_sync_entities',
+      columns: ['payload_json'],
+      where: "entity_type = 'hotel_property' AND is_deleted = 0",
+      orderBy: 'updated_at_utc_ms DESC');
+    for (final row in rows) {
+      final decoded = jsonDecode(row['payload_json'] as String);
+      if (decoded is Map && decoded['restaurant_id'] == restaurantId) {
+        return Map<String, Object?>.from(decoded);
+      }
+    }
+    return null;
+  }
+
+  /// Returns locally mirrored entities for one hotel and entity type.
+  Future<List<Map<String, Object?>>> listForHotel({
+    required String entityType,
+    required String hotelId,
+  }) async {
+    if (!supportedEntityTypes.contains(entityType) || hotelId.trim().isEmpty) {
+      throw ArgumentError('A supported entity type and hotel ID are required.');
+    }
+    final db = await _database.database;
+    final rows = await db.query('hotel_sync_entities',
+      columns: ['payload_json'],
+      where: 'entity_type = ? AND hotel_id = ? AND is_deleted = 0',
+      whereArgs: [entityType, hotelId],
+      orderBy: 'updated_at_utc_ms DESC');
+    return rows.map((row) {
+      final decoded = jsonDecode(row['payload_json'] as String);
+      if (decoded is! Map) throw const FormatException('Stored hotel snapshot is invalid.');
+      return Map<String, Object?>.from(decoded);
+    }).toList(growable: false);
+  }
+
   Future<Map<String, Object?>?> get({
     required String entityType,
     required String entityId,
