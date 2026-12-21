@@ -1,3 +1,7 @@
+// The stable Flutter SDK still supports Material widgets; keep this file compatible
+// with the repository's current UI dependency while Flutter migrates Material APIs.
+// ignore_for_file: deprecated_member_use
+
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
@@ -211,6 +215,7 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
     try{
       final ps=await _client.from('hospitality_folio_payments').select('id,amount_paise,payment_method')
         .eq('restaurant_id',widget.restaurantId).eq('folio_id',f['id']);
+      if(!mounted)return;
       if(ps.isEmpty){_snack('No payments available for refund.');return;}
       String? pid=ps.last['id'] as String?;final amount=TextEditingController(text:((ps.last['amount_paise'] as num).toInt()/100).toStringAsFixed(2));
       final reason=TextEditingController();
