@@ -147,12 +147,15 @@ class SyncInboxRepository {
     required String entityId,
     required String operation,
     required Map<String, Object?> payload,
+    String? idempotencyKey,
     int? receivedAtUtcMs,
   }) async {
     final source = sourceDeviceId.trim();
     final type = entityType.trim();
     final entity = entityId.trim();
-    if (source.isEmpty || sequenceId < 1 || type.isEmpty || entity.isEmpty) {
+    final sharedKey = idempotencyKey?.trim();
+    if (source.isEmpty || sequenceId < 1 || type.isEmpty || entity.isEmpty ||
+        (sharedKey != null && (sharedKey.length < 8 || sharedKey.length > 160))) {
       throw ArgumentError('Cloud source, sequence and entity identity are required.');
     }
     if (operation != 'upsert' && operation != 'delete' && operation != 'command') {
@@ -162,7 +165,10 @@ class SyncInboxRepository {
       throw ArgumentError('Cloud sync payload exceeds the supported size.');
     }
     final encoded = jsonEncode(payload);
-    final scopedKey = '$source:cloud:$sequenceId';
+    // Prefer the origin event identity so LAN and cloud copies converge on
+    // the same inbox receipt. Sequence identity remains the safe fallback for
+    // older feeds that do not carry the originating idempotency key.
+    final scopedKey = '$source:${sharedKey ?? 'cloud:$sequenceId'}';
     final now = receivedAtUtcMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
     final db = await _database.database;
     return db.transaction((txn) async {
@@ -171,7 +177,7 @@ class SyncInboxRepository {
       if (existing.isNotEmpty) {
         final row = existing.single;
         final sameEvent = row['source_device_id'] == source &&
-            row['source_kind'] == 'cloud' && row['entity_type'] == type &&
+            row['entity_type'] == type &&
             row['entity_id'] == entity && row['operation'] == operation &&
             row['payload_json'] == encoded;
         if (!sameEvent) {
