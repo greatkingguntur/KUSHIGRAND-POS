@@ -553,6 +553,36 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     }
   }
 
+  Future<void> _changeHousekeepingStatus(Map<String, Object?> task, String targetStatus) async {
+    const allowed = {'open': {'in_progress', 'cancelled'}, 'in_progress': {'completed', 'open', 'cancelled'}};
+    final current = task['status']?.toString().toLowerCase() ?? 'open';
+    if (!(allowed[current]?.contains(targetStatus) ?? false)) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Cannot change housekeeping task from $current to $targetStatus.')));
+      return;
+    }
+    final id = task['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    try {
+      final now = DateTime.now().toUtc().toIso8601String();
+      final writes = <HotelWorkspaceWrite>[(entityType: 'hotel_housekeeping_task', entityId: id, hotelId: widget.hotelId, payload: {...task, 'id': id, 'hotel_id': widget.hotelId, 'status': targetStatus, if (targetStatus == 'in_progress') 'started_at': now, if (targetStatus == 'completed') 'completed_at': now, 'updated_at': now})];
+      final roomId = task['room_id']?.toString();
+      if (targetStatus == 'completed' && roomId != null && roomId.isNotEmpty) {
+        final room = await _repository.get(entityType: 'hotel_room', entityId: roomId);
+        if (room != null) {
+          final operational = room['operational_status']?.toString().toLowerCase();
+          writes.add((entityType: 'hotel_room', entityId: roomId, hotelId: widget.hotelId, payload: {...room, 'id': roomId, 'hotel_id': widget.hotelId, 'housekeeping_status': 'clean', if (operational == 'cleaning') 'operational_status': 'available', 'updated_at': now}));
+        }
+      }
+      await _repository.saveMany(writes: writes);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(targetStatus == 'completed' ? 'Cleaning completed. Room readiness updated and queued for synchronization.' : 'Housekeeping task marked $targetStatus and queued for synchronization.')));
+        await _refresh();
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to update housekeeping task: $error')));
+    }
+  }
+
   Future<void> _changeReservationStatus(
     Map<String, Object?> reservation,
     String targetStatus,
@@ -955,10 +985,14 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                       if (value == 'room_cleaning') { _changeRoomStatus(row, 'cleaning'); }
                       if (value == 'room_maintenance') { _changeRoomStatus(row, 'maintenance'); }
                       if (value == 'room_blocked') { _changeRoomStatus(row, 'blocked'); }
+                      if (value == 'housekeeping_start') { _changeHousekeepingStatus(row, 'in_progress'); }
+                      if (value == 'housekeeping_complete') { _changeHousekeepingStatus(row, 'completed'); }
+                      if (value == 'housekeeping_reopen') { _changeHousekeepingStatus(row, 'open'); }
                     },
                     itemBuilder: (_) {
                       final isReservation = widget.entityType == 'hotel_reservation';
                       final isRoom = widget.entityType == 'hotel_room';
+                      final isHousekeeping = widget.entityType == 'hotel_housekeeping_task';
                       final status = row['status']?.toString() ?? 'pending';
                       return [
                         const PopupMenuItem(value: 'edit', child: Text('Edit')),
@@ -967,6 +1001,12 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           const PopupMenuItem(value: 'room_cleaning', child: Text('Mark cleaning')),
                           const PopupMenuItem(value: 'room_maintenance', child: Text('Mark maintenance')),
                           const PopupMenuItem(value: 'room_blocked', child: Text('Block room')),
+                        ],
+                        if (isHousekeeping && status == 'open')
+                          const PopupMenuItem(value: 'housekeeping_start', child: Text('Start cleaning')),
+                        if (isHousekeeping && status == 'in_progress') ...[
+                          const PopupMenuItem(value: 'housekeeping_complete', child: Text('Complete cleaning')),
+                          const PopupMenuItem(value: 'housekeeping_reopen', child: Text('Reopen task')),
                         ],
                         if (isReservation && status == 'pending')
                           const PopupMenuItem(value: 'confirm', child: Text('Confirm reservation')),
