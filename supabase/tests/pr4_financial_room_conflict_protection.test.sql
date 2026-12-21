@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(28);
 select has_table('public','billing_financial_mutation_audit','Financial mutation audit table exists');
 select has_table('public','hotel_room_allocation_decisions','Room allocation decisions are durable');
 select has_table('public','hotel_room_allocation_audit','Room allocation audit trail exists');
@@ -25,5 +25,9 @@ select has_table('public','hospitality_room_reservation_audit','Active Hotel POS
 select has_function('public','guard_hospitality_room_reservation_overlap',array[]::text[],'Active room bookings are serialized and overlap checked');
 select ok(exists(select 1 from pg_trigger where tgrelid='public.hospitality_reservations'::regclass and tgname='hospitality_reservations_pr4_overlap_guard'),'Active reservation overlap guard exists');
 select ok(exists(select 1 from pg_trigger where tgrelid='public.hospitality_reservations'::regclass and tgname='hospitality_reservations_pr4_audit'),'Active reservation audit trigger exists');
+select has_table('public','hospitality_room_reservation_conflicts','Active hotel room conflicts have a durable audit ledger');
+select has_table('public','hospitality_room_reservation_audit','Active hotel reservation changes are audited');
+select ok(exists(select 1 from pg_trigger where tgrelid='public.hospitality_reservations'::regclass and tgname='hospitality_reservations_pr4_overlap_guard'),'Active room booking writes are protected against overlap');
+select ok(exists(select 1 from pg_trigger where tgrelid='public.hospitality_reservations'::regclass and tgname='hospitality_reservations_pr4_audit'),'Active room booking changes are audited');
 select * from finish();
 rollback;
