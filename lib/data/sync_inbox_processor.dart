@@ -2708,7 +2708,6 @@ class SyncInboxProcessor {
       'hotel_room_allocation': ('hotel_reservation', 'reservation_id'),
       'hotel_housekeeping_task': ('hotel_room', 'room_id'),
       'hotel_maintenance_request': ('hotel_room', 'room_id'),
-      'hotel_maintenance_work_order': ('hotel_maintenance_request', 'request_id'),
       'hotel_guest_folio': ('hotel_reservation', 'reservation_id'),
       'hotel_folio_charge': ('hotel_guest_folio', 'folio_id'),
       'hotel_folio_payment': ('hotel_guest_folio', 'folio_id'),
