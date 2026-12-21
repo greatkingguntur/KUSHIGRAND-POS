@@ -1840,4 +1840,74 @@ void main() {
       where: 'group_id IN (?, ?)', whereArgs: [firstGroup, secondGroup]), hasLength(2));
   });
 
+  test('applies hotel events transactionally and defers missing dependencies', () async {
+    const source = 'a1111111-1111-4111-8111-111111111111';
+    const hotel = 'b2222222-2222-4222-8222-222222222222';
+    const guest = 'c3333333-3333-4333-8333-333333333333';
+    const reservation = 'd4444444-4444-4444-8444-444444444444';
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 10,
+      entityType: 'hotel_reservation', entityId: reservation, operation: 'upsert',
+      payload: {'id': reservation, 'hotel_id': hotel, 'primary_guest_id': guest,
+        'booking_reference': 'HT-10'});
+    final deferred = await processor.processReceived();
+    expect(deferred.processed, 0);
+    expect(deferred.rejected, 0);
+    final db = await database.database;
+    final pending = (await db.query('sync_inbox',
+      where: "entity_id = ? AND status = 'received'", whereArgs: [reservation])).single;
+    expect(pending['last_error'], contains('hotel_guest'));
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 11,
+      entityType: 'hotel_guest', entityId: guest, operation: 'upsert',
+      payload: {'id': guest, 'hotel_id': hotel, 'full_name': 'Guest One'});
+    final applied = await processor.processReceived();
+    expect(applied.processed, 2);
+    expect(applied.rejected, 0);
+    final rows = await db.query('hotel_sync_entities',
+      where: 'entity_id IN (?, ?)', whereArgs: [guest, reservation]);
+    expect(rows, hasLength(2));
+    expect(rows.every((row) => row['is_deleted'] == 0), isTrue);
+  });
+
+  test('uses cloud sequence as entity version and ignores stale hotel events', () async {
+    const source = 'e5555555-5555-4555-8555-555555555555';
+    const hotel = 'f6666666-6666-4666-8666-666666666666';
+    const roomType = 'a7777777-7777-4777-8777-777777777777';
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 200,
+      entityType: 'hotel_room_type', entityId: roomType, operation: 'upsert',
+      payload: {'id': roomType, 'hotel_id': hotel, 'name': 'Deluxe'});
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 150,
+      entityType: 'hotel_room_type', entityId: roomType, operation: 'upsert',
+      payload: {'id': roomType, 'hotel_id': hotel, 'name': 'Stale Standard'});
+    final result = await processor.processReceived();
+    expect(result.processed, 2);
+    expect(result.rejected, 0);
+    final db = await database.database;
+    final entity = (await db.query('hotel_sync_entities',
+      where: 'entity_type = ? AND entity_id = ?',
+      whereArgs: ['hotel_room_type', roomType])).single;
+    expect(jsonDecode(entity['payload_json'] as String)['name'], 'Deluxe');
+    final version = (await db.query('sync_entity_versions',
+      where: 'entity_type = ? AND entity_id = ?',
+      whereArgs: ['hotel_room_type', roomType])).single;
+    expect(version['remote_version'], 200);
+  });
+
+  test('applies hotel tombstones without deleting historical payload', () async {
+    const source = 'b8888888-8888-4888-8888-888888888888';
+    const hotel = 'c9999999-9999-4999-8999-999999999999';
+    const guest = 'daaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 301,
+      entityType: 'hotel_guest', entityId: guest, operation: 'upsert',
+      payload: {'id': guest, 'hotel_id': hotel, 'full_name': 'Retained Guest'});
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 302,
+      entityType: 'hotel_guest', entityId: guest, operation: 'delete',
+      payload: {'id': guest, 'hotel_id': hotel, 'full_name': 'Retained Guest'});
+    final result = await processor.processReceived();
+    expect(result.processed, 2);
+    final row = (await (await database.database).query('hotel_sync_entities',
+      where: 'entity_id = ?', whereArgs: [guest])).single;
+    expect(row['is_deleted'], 1);
+    expect(jsonDecode(row['payload_json'] as String)['full_name'], 'Retained Guest');
+  });
+
 }
