@@ -500,6 +500,136 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     }
   }
 
+  Future<void> _changeReservationStatus(
+    Map<String, Object?> reservation,
+    String targetStatus,
+  ) async {
+    if (!mounted) return;
+    final currentStatus = reservation['status']?.toString() ?? 'pending';
+    final allowed = switch (currentStatus) {
+      'pending' => const {'confirmed', 'cancelled', 'no_show'},
+      'confirmed' => const {'cancelled', 'no_show'},
+      _ => const <String>{},
+    };
+    if (!allowed.contains(targetStatus)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Cannot change reservation from $currentStatus to $targetStatus.')),
+      );
+      return;
+    }
+    final reasonController = TextEditingController();
+    try {
+      final result = await showDialog<String?>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(switch (targetStatus) {
+            'confirmed' => 'Confirm reservation',
+            'cancelled' => 'Cancel reservation',
+            'no_show' => 'Mark guest as no-show',
+            _ => 'Update reservation',
+          }),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Reservation ${reservation['reservation_number'] ?? reservation['id']}'),
+              if (targetStatus == 'cancelled' || targetStatus == 'no_show') ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: reasonController,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: targetStatus == 'cancelled'
+                        ? 'Cancellation reason'
+                        : 'No-show notes',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Keep reservation'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(reasonController.text.trim()),
+              child: Text(targetStatus == 'confirmed' ? 'Confirm' : 'Continue'),
+            ),
+          ],
+        ),
+      );
+      if (result == null || !mounted) return;
+      final reason = result.trim();
+      if (targetStatus == 'cancelled' && reason.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Enter a cancellation reason before cancelling.')),
+        );
+        return;
+      }
+      final id = reservation['id']?.toString();
+      if (id == null || id.isEmpty) return;
+      final now = DateTime.now().toUtc().toIso8601String();
+      final allocations = await _repository.listForHotel(
+        entityType: 'hotel_room_allocation',
+        hotelId: widget.hotelId,
+      );
+      final writes = <HotelWorkspaceWrite>[
+        (
+          entityType: 'hotel_reservation',
+          entityId: id,
+          hotelId: widget.hotelId,
+          payload: {
+            ...reservation,
+            'status': targetStatus,
+            if (targetStatus == 'cancelled') 'cancellation_reason': reason,
+            if (targetStatus == 'no_show') 'no_show_notes': reason,
+            if (targetStatus == 'cancelled') 'cancelled_at': now,
+            if (targetStatus == 'confirmed') 'confirmed_at': now,
+            'updated_at': now,
+          },
+        ),
+      ];
+      if (targetStatus == 'cancelled' || targetStatus == 'no_show') {
+        for (final allocation in allocations.where((item) =>
+          item['reservation_id']?.toString() == id &&
+          item['is_active'] != false && item['is_active'] != 0,
+        )) {
+          final allocationId = allocation['id']?.toString();
+          if (allocationId == null || allocationId.isEmpty) continue;
+          writes.add((
+            entityType: 'hotel_room_allocation',
+            entityId: allocationId,
+            hotelId: widget.hotelId,
+            payload: {
+              ...allocation,
+              'is_active': false,
+              'status': 'released',
+              'released_at': now,
+              'updated_at': now,
+            },
+          ));
+        }
+      }
+      await _repository.saveMany(writes: writes);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Reservation marked $targetStatus and queued for synchronization.')),
+        );
+        await _refresh();
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to update reservation status: $error')),
+        );
+      }
+    } finally {
+      reasonController.dispose();
+    }
+  }
+
   Future<void> _edit([Map<String, Object?>? existing]) async {
     if (widget.entityType == 'hotel_reservation') {
       await _editReservation(existing);
@@ -668,11 +798,26 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                     onSelected: (value) {
                       if (value == 'edit') { _edit(row); }
                       if (value == 'deactivate') { _deactivate(row); }
+                      if (value == 'confirm') { _changeReservationStatus(row, 'confirmed'); }
+                      if (value == 'cancel') { _changeReservationStatus(row, 'cancelled'); }
+                      if (value == 'no_show') { _changeReservationStatus(row, 'no_show'); }
                     },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'edit', child: Text('Edit')),
-                      PopupMenuItem(value: 'deactivate', child: Text('Deactivate')),
-                    ],
+                    itemBuilder: (_) {
+                      final isReservation = widget.entityType == 'hotel_reservation';
+                      final status = row['status']?.toString() ?? 'pending';
+                      return [
+                        const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                        if (isReservation && status == 'pending')
+                          const PopupMenuItem(value: 'confirm', child: Text('Confirm reservation')),
+                        if (isReservation && (status == 'pending' || status == 'confirmed')) ...[
+                          const PopupMenuItem(value: 'cancel', child: Text('Cancel reservation')),
+                          if (status == 'confirmed')
+                            const PopupMenuItem(value: 'no_show', child: Text('Mark no-show')),
+                        ],
+                        if (!isReservation)
+                          const PopupMenuItem(value: 'deactivate', child: Text('Deactivate')),
+                      ];
+                    },
                   ),
                 ),
               );
