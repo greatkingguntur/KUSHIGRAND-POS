@@ -1,0 +1,152 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:sqflite/sqflite.dart';
+
+import 'app_database.dart';
+
+/// Durable local store and outbox producer for Android hotel workspaces.
+///
+/// Business writes and their outbound event are committed in one SQLite
+/// transaction. Network delivery remains the responsibility of the existing
+/// cloud/LAN sync runtimes, which provide leases, retries and acknowledgements.
+class HotelWorkspaceRepository {
+  HotelWorkspaceRepository(this._database);
+
+  final AppDatabase _database;
+
+  static const supportedEntityTypes = <String>{
+    'hotel_property',
+    'hotel_building',
+    'hotel_floor',
+    'hotel_room_type',
+    'hotel_room',
+    'hotel_guest',
+    'hotel_reservation',
+    'hotel_room_allocation',
+    'hotel_housekeeping_task',
+    'hotel_maintenance_request',
+    'hotel_maintenance_work_order',
+    'hotel_guest_folio',
+    'hotel_folio_charge',
+    'hotel_folio_payment',
+  };
+
+  Future<void> save({
+    required String entityType,
+    required String entityId,
+    required String hotelId,
+    required Map<String, Object?> payload,
+  }) async {
+    _validate(entityType, entityId, hotelId, payload);
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final eventId = _newEventId();
+    final snapshot = <String, Object?>{
+      ...payload,
+      'id': entityId,
+      if (entityType == 'hotel_property') 'hotel_id': entityId,
+      if (entityType != 'hotel_property') 'hotel_id': hotelId,
+    };
+    final encoded = jsonEncode(snapshot);
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await txn.insert('hotel_sync_entities', {
+        'entity_type': entityType,
+        'entity_id': entityId,
+        'hotel_id': entityType == 'hotel_property' ? entityId : hotelId,
+        'payload_json': encoded,
+        'is_deleted': 0,
+        'updated_at_utc_ms': now,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.insert('sync_queue', {
+        'id': eventId,
+        'entity_type': entityType,
+        'entity_id': entityId,
+        'operation': 'upsert',
+        'payload_json': encoded,
+        'idempotency_key': eventId,
+        'status': 'pending',
+        'attempt_count': 0,
+        'created_at_utc_ms': now,
+        'updated_at_utc_ms': now,
+      });
+    });
+  }
+
+  /// Queues a reversible tombstone; financial/history records must be closed
+  /// through their hotel lifecycle APIs rather than physically deleted.
+  Future<void> deactivate({
+    required String entityType,
+    required String entityId,
+    required String hotelId,
+  }) async {
+    if (!supportedEntityTypes.contains(entityType) ||
+        entityId.trim().isEmpty || hotelId.trim().isEmpty) {
+      throw ArgumentError('A supported hotel entity, entity ID and hotel ID are required.');
+    }
+    if (const {'hotel_folio_charge', 'hotel_folio_payment'}.contains(entityType)) {
+      throw StateError('Folio financial records cannot be deleted; use the financial lifecycle.');
+    }
+    final db = await _database.database;
+    final existing = await db.query('hotel_sync_entities',
+      columns: ['payload_json'],
+      where: 'entity_type = ? AND entity_id = ? AND is_deleted = 0',
+      whereArgs: [entityType, entityId], limit: 1);
+    if (existing.isEmpty) return;
+    final payload = jsonDecode(existing.single['payload_json'] as String);
+    if (payload is! Map) throw const FormatException('Stored hotel snapshot is invalid.');
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final eventId = _newEventId();
+    final encoded = jsonEncode(Map<String, Object?>.from(payload));
+    await db.transaction((txn) async {
+      await txn.update('hotel_sync_entities', {
+        'is_deleted': 1, 'updated_at_utc_ms': now,
+      }, where: 'entity_type = ? AND entity_id = ?',
+        whereArgs: [entityType, entityId]);
+      await txn.insert('sync_queue', {
+        'id': eventId, 'entity_type': entityType, 'entity_id': entityId,
+        'operation': 'delete', 'payload_json': encoded,
+        'idempotency_key': eventId, 'status': 'pending',
+        'attempt_count': 0, 'created_at_utc_ms': now,
+        'updated_at_utc_ms': now,
+      });
+    });
+  }
+
+  Future<Map<String, Object?>?> get({
+    required String entityType,
+    required String entityId,
+  }) async {
+    if (!supportedEntityTypes.contains(entityType)) {
+      throw ArgumentError.value(entityType, 'entityType');
+    }
+    final db = await _database.database;
+    final rows = await db.query('hotel_sync_entities',
+      where: 'entity_type = ? AND entity_id = ? AND is_deleted = 0',
+      whereArgs: [entityType, entityId], limit: 1);
+    if (rows.isEmpty) return null;
+    final decoded = jsonDecode(rows.single['payload_json'] as String);
+    if (decoded is! Map) throw const FormatException('Stored hotel snapshot is invalid.');
+    return Map<String, Object?>.from(decoded);
+  }
+
+  void _validate(String type, String id, String hotelId, Map<String, Object?> payload) {
+    if (!supportedEntityTypes.contains(type) || id.trim().isEmpty ||
+        hotelId.trim().isEmpty || (payload['id'] != null && payload['id'] != id)) {
+      throw const FormatException('Hotel entity identity or tenant is invalid.');
+    }
+    if (type != 'hotel_property' && payload['hotel_id'] != null &&
+        payload['hotel_id'] != hotelId) {
+      throw const FormatException('Hotel entity belongs to a different hotel.');
+    }
+  }
+
+  String _newEventId() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+}
