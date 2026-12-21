@@ -25,7 +25,6 @@ dependencies:
   permission_handler: ^13.0.2
   supabase_flutter: ^2.9.1
   flutter_svg: ^2.0.10+1
-  webview_flutter: ^4.10.0
 
 dev_dependencies:
   flutter_test:
