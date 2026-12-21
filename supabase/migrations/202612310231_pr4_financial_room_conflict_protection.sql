@@ -176,7 +176,7 @@ create table if not exists public.hospitality_room_reservation_audit(
  id bigint generated always as identity primary key, restaurant_id uuid not null references public.restaurants(id) on delete restrict,
  reservation_id uuid not null, room_id uuid not null, action text not null check(action in ('insert','update','delete')),
  actor_id uuid references auth.users(id) on delete set null, before_state jsonb, after_state jsonb, created_at timestamptz not null default now(),
- foreign key(restaurant_id,reservation_id) references public.hospitality_reservations(restaurant_id,id) on delete restrict,
+ -- reservation_id intentionally has no FK so DELETE audit history survives reservation deletion.
  foreign key(restaurant_id,room_id) references public.hospitality_rooms(restaurant_id,id) on delete restrict
 );
 create index if not exists hospitality_room_reservation_audit_history_idx on public.hospitality_room_reservation_audit(restaurant_id,reservation_id,created_at desc);
