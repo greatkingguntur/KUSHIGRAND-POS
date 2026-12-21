@@ -202,7 +202,7 @@ begin
    and tstzrange(r.check_in_at,r.check_out_at,'[)') && tstzrange(new.check_in_at,new.check_out_at,'[)')
  ) then raise exception 'room_already_reserved' using errcode='23P01'; end if;
  return new;
-end; $;
+end; $$;
 revoke all on function public.guard_hospitality_room_reservation_overlap() from public,anon,authenticated;
 drop trigger if exists hospitality_reservations_pr4_overlap_guard on public.hospitality_reservations;
 create trigger hospitality_reservations_pr4_overlap_guard before insert or update of room_id,check_in_at,check_out_at,status
@@ -221,7 +221,7 @@ begin
  case when b is null then null else jsonb_build_object('room_id',b->'room_id','check_in_at',b->'check_in_at','check_out_at',b->'check_out_at','status',b->'status') end,
  case when a is null then null else jsonb_build_object('room_id',a->'room_id','check_in_at',a->'check_in_at','check_out_at',a->'check_out_at','status',a->'status') end);
  if tg_op='DELETE' then return old; else return new; end if;
-end; $;
+end; $$;
 revoke all on function public.audit_hospitality_room_reservation() from public,anon,authenticated;
 drop trigger if exists hospitality_reservations_pr4_audit on public.hospitality_reservations;
 create trigger hospitality_reservations_pr4_audit after insert or update or delete on public.hospitality_reservations
@@ -251,7 +251,7 @@ begin
  refunded_at=case when n=amount_paise then now() else refunded_at end,updated_at=now()
  where id=p_payment_transaction_id and restaurant_id=p_restaurant_id;
  return jsonb_build_object('refund_id',rid,'refunded_amount_paise',n,'remaining_paise',p.amount_paise-n,'idempotent',false);
-end; $;
+end; $$;
 revoke all on function public.record_billing_refund(uuid,uuid,integer,text,text) from public,anon;
 grant execute on function public.record_billing_refund(uuid,uuid,integer,text,text) to authenticated;
 
