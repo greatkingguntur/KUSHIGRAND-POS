@@ -129,7 +129,7 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
         TextField(controller:qty,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Quantity')),
         TextField(controller:amt,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Unit amount ₹')),
       ]),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancel')),
-        FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Add'))]))));
+        FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Add'))])));
     if(ok!=true)return;
     try {
       final key=_uuid();
@@ -156,7 +156,7 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
           onChanged:(v)=>setD(()=>method=v??'cash')),
         TextField(controller:ref,decoration:const InputDecoration(labelText:'Reference (optional)')),
       ]),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancel')),
-        FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Record'))]))));
+        FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Record'))])));
     if(ok!=true)return;
     try{
       final n=_paise(amount.text);if(n>due)throw const FormatException('Payment exceeds balance.');
@@ -220,8 +220,8 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
           TextField(controller:amount,decoration:const InputDecoration(labelText:'Amount ₹')),
           TextField(controller:reason,decoration:const InputDecoration(labelText:'Reason')),
         ]),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancel')),
-          FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Request'))]))));
-      if(ok!=true||pid==null)return;
+          FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Request'))])));
+      if(!mounted||ok!=true||pid==null)return;
       await _client.rpc('request_hospitality_folio_refund',params:{
         'p_restaurant_id':widget.restaurantId,'p_folio_id':f['id'],'p_payment_id':pid,
         'p_amount_paise':_paise(amount.text),'p_reason':reason.text.trim(),'p_idempotency_key':_uuid()});
