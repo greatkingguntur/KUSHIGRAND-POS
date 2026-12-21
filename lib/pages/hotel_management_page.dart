@@ -60,7 +60,7 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
           .select('id, display_name, hotel_rooms(id, room_number, operational_status, is_active)')
           .eq('restaurant_id', id).maybeSingle();
       if (property == null) return null;
-      return _withOperationalCounts(
+      return await _withOperationalCounts(
         Map<String, dynamic>.from(property),
         HotelWorkspaceRepository(AppDatabase.instance),
         property['id'] as String,
