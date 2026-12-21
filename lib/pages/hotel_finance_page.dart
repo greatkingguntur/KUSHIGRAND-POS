@@ -210,7 +210,7 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
           const Divider(),const Text('Refunds',style:TextStyle(fontWeight:FontWeight.bold)),
           for(final x in res[2])ListTile(dense:true,title:Text(x['status'].toString()),subtitle:Text(x['reason'].toString()),trailing:Text(_money(x['amount_paise']))),
           if(res.length>3)...[const Divider(),const Text('Financial audit trail',style:TextStyle(fontWeight:FontWeight.bold)),
-            for(final x in res[3])ListTile(dense:true,title:Text(x['event_type'].toString()),subtitle:Text((x['details']??{}).toString()),subtitleMaxLines:3)],
+            for(final x in res[3])ListTile(dense:true,title:Text(x['event_type'].toString()),subtitle:Text((x['details']??{}).toString()))],
         ]))),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Close'))]));
     }catch(e){_snack('History unavailable: $e');}
   }
