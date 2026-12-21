@@ -120,7 +120,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       String? roomTypeId = existing?['room_type_id']?.toString();
       final existingReservationId = existing?['id']?.toString();
       final existingRoomAllocations = allocations.where((allocation) =>
-        allocation['reservation_id']?.toString() == existingReservationId,
+        allocation['reservation_id']?.toString() == existingReservationId &&
+        allocation['is_active'] != false && allocation['is_active'] != 0,
       ).toList();
       final selectedRoomIds = <String>{
         if (existing?['room_id']?.toString().isNotEmpty == true)
@@ -156,12 +157,18 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
               bool isRoomAvailable(Map<String, Object?> room) {
                 final candidateId = room['id']?.toString();
                 if (candidateId == null || candidateId.isEmpty) return false;
+                final isAlreadyAssignedHere =
+                    existing?['room_id']?.toString() == candidateId ||
+                    existingRoomAllocations.any(
+                      (allocation) => allocation['room_id']?.toString() == candidateId,
+                    );
                 final operational = room['operational_status']?.toString().toLowerCase();
                 final housekeeping = room['housekeeping_status']?.toString().toLowerCase();
-                if (const {'maintenance', 'blocked', 'occupied', 'cleaning', 'out_of_order'}
-                    .contains(operational) ||
-                    const {'dirty', 'in_progress', 'out_of_order'}
-                    .contains(housekeeping)) {
+                if (!isAlreadyAssignedHere &&
+                    (const {'maintenance', 'blocked', 'occupied', 'cleaning', 'out_of_order'}
+                        .contains(operational) ||
+                     const {'dirty', 'in_progress', 'out_of_order'}
+                        .contains(housekeeping))) {
                   return false;
                 }
                 bool overlaps(Map<String, Object?> record) {
