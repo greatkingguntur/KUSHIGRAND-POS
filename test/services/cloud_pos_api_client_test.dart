@@ -76,4 +76,37 @@ void main() {
       throwsA(isA<StateError>()),
     );
   });
+  test('marks duplicate idempotency keys ambiguous regardless of response order', () {
+    final index = CloudSyncResultIndex.fromRaw([
+      {'idempotency_key': 'event-a', 'status': 'rejected'},
+      {'idempotency_key': 'event-b', 'status': 'accepted'},
+      {'idempotency_key': 'event-a', 'status': 'accepted'},
+    ]);
+
+    expect(index.ambiguousKeys, contains('event-a'));
+    expect(index.resultsByKey['event-a']?['status'], 'rejected');
+    expect(index.resultsByKey['event-b']?['status'], 'accepted');
+  });
+
+  test('ignores malformed result entries and keeps unique acknowledgements', () {
+    final index = CloudSyncResultIndex.fromRaw([
+      null,
+      'not-an-object',
+      {'status': 'accepted'},
+      {'idempotency_key': 'event-a', 'status': 'accepted'},
+    ]);
+
+    expect(index.ambiguousKeys, isEmpty);
+    expect(index.resultsByKey.keys, ['event-a']);
+  });
+
+  test('marks repeated keys ambiguous even when statuses are identical', () {
+    final index = CloudSyncResultIndex.fromRaw([
+      {'idempotency_key': 'event-a', 'status': 'accepted'},
+      {'idempotency_key': 'event-a', 'status': 'accepted'},
+    ]);
+
+    expect(index.ambiguousKeys, {'event-a'});
+  });
+
 }

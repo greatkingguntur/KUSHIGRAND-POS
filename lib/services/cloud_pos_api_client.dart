@@ -23,6 +23,36 @@ class CloudPosApiException implements Exception {
   String toString() => 'Cloud POS request rejected (HTTP $statusCode): $errorCode';
 }
 
+
+/// Safely indexes per-event cloud acknowledgements. A repeated idempotency key
+/// is ambiguous and must never be used to acknowledge an outbox event.
+class CloudSyncResultIndex {
+  CloudSyncResultIndex._(this.resultsByKey, this.ambiguousKeys);
+
+  final Map<String, Map<String, dynamic>> resultsByKey;
+  final Set<String> ambiguousKeys;
+
+  factory CloudSyncResultIndex.fromRaw(Object? rawResults) {
+    final resultsByKey = <String, Map<String, dynamic>>{};
+    final ambiguousKeys = <String>{};
+    if (rawResults is List) {
+      for (final raw in rawResults) {
+        if (raw is! Map<String, dynamic> ||
+            raw['idempotency_key'] is! String) {
+          continue;
+        }
+        final key = raw['idempotency_key'] as String;
+        if (resultsByKey.containsKey(key)) {
+          ambiguousKeys.add(key);
+        } else {
+          resultsByKey[key] = raw;
+        }
+      }
+    }
+    return CloudSyncResultIndex._(resultsByKey, ambiguousKeys);
+  }
+}
+
 /// Authenticated transport for the restaurant-scoped Supabase sync API.
 ///
 /// The caller supplies the per-device secret from encrypted platform storage.
@@ -186,23 +216,9 @@ class CloudPosApiClient {
       throw const FormatException('Cloud sync response is missing results.');
     }
 
-    final resultsByKey = <String, Map<String, dynamic>>{};
-    final ambiguousKeys = <String>{};
-    for (final raw in rawResults) {
-      if (raw is! Map<String, dynamic> ||
-          raw['idempotency_key'] is! String) {
-        continue;
-      }
-      final key = raw['idempotency_key'] as String;
-      if (resultsByKey.containsKey(key)) {
-        // Never let an ambiguous response acknowledge an outbox event. A
-        // duplicate key can otherwise overwrite a rejection with acceptance
-        // (or vice versa) depending on response order.
-        ambiguousKeys.add(key);
-      } else {
-        resultsByKey[key] = raw;
-      }
-    }
+    final indexedResults = CloudSyncResultIndex.fromRaw(rawResults);
+    final resultsByKey = indexedResults.resultsByKey;
+    final ambiguousKeys = indexedResults.ambiguousKeys;
 
     var accepted = 0;
     var duplicates = 0;
