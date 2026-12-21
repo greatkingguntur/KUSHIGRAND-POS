@@ -107,7 +107,11 @@ class _SyncHealthPageState extends State<SyncHealthPage> {
         content: Text(changed ? 'Event queued for safe retry.' :
           'Event is no longer failed or was already changed.'),
       ));
-      if (changed) await _syncNow(); else await _load();
+      if (changed) {
+        await _syncNow();
+      } else {
+        await _load();
+      }
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
