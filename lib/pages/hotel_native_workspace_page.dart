@@ -93,7 +93,235 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     return '${h.substring(0,8)}-${h.substring(8,12)}-${h.substring(12,16)}-${h.substring(16,20)}-${h.substring(20)}';
   }
 
+  String _dateOnly(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
+
+  Future<void> _editReservation([Map<String, Object?>? existing]) async {
+    if (!mounted) return;
+    try {
+      final guests = await _repository.listForHotel(
+        entityType: 'hotel_guest', hotelId: widget.hotelId,
+      );
+      final roomTypes = await _repository.listForHotel(
+        entityType: 'hotel_room_type', hotelId: widget.hotelId,
+      );
+      final rooms = await _repository.listForHotel(
+        entityType: 'hotel_room', hotelId: widget.hotelId,
+      );
+      if (!mounted) return;
+
+      String? guestId = (existing?['guest_id'] ?? existing?['primary_guest_id'])?.toString();
+      String? roomTypeId = existing?['room_type_id']?.toString();
+      String? roomId = existing?['room_id']?.toString();
+      var checkIn = DateTime.tryParse(existing?['check_in_date']?.toString() ?? '') ??
+          DateTime.now().add(const Duration(days: 1));
+      var checkOut = DateTime.tryParse(existing?['check_out_date']?.toString() ?? '') ??
+          DateTime.now().add(const Duration(days: 2));
+      var adults = int.tryParse(existing?['adults']?.toString() ?? '') ?? 1;
+      var children = int.tryParse(existing?['children']?.toString() ?? '') ?? 0;
+      var source = existing?['source']?.toString() ?? 'walk_in';
+      final requests = TextEditingController(text: existing?['special_requests']?.toString() ?? '');
+      final notes = TextEditingController(text: existing?['internal_notes']?.toString() ?? '');
+
+      // Do not allow stale selections when local reference records are absent.
+      if (!guests.any((g) => g['id']?.toString() == guestId)) guestId = null;
+      if (!roomTypes.any((t) => t['id']?.toString() == roomTypeId)) roomTypeId = null;
+      if (!rooms.any((r) => r['id']?.toString() == roomId)) roomId = null;
+
+      try {
+        final result = await showDialog<Map<String, Object?>>(
+          context: context,
+          builder: (dialogContext) => StatefulBuilder(
+            builder: (context, setDialogState) {
+              final matchingRooms = rooms.where((room) =>
+                roomTypeId == null ||
+                room['room_type_id']?.toString() == roomTypeId ||
+                room['room_type']?.toString() == roomTypeId).toList();
+              if (roomId != null && !matchingRooms.any((r) => r['id']?.toString() == roomId)) {
+                roomId = null;
+              }
+              return AlertDialog(
+                title: Text(existing == null ? 'New reservation' : 'Edit reservation'),
+                content: SizedBox(
+                  width: 520,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        DropdownButtonFormField<String>(
+                          value: guestId,
+                          isExpanded: true,
+                          decoration: const InputDecoration(labelText: 'Guest', border: OutlineInputBorder()),
+                          items: guests.map((guest) => DropdownMenuItem(
+                            value: guest['id']?.toString(),
+                            child: Text(guest['full_name']?.toString() ?? 'Unnamed guest', overflow: TextOverflow.ellipsis),
+                          )).where((item) => item.value != null).toList(),
+                          onChanged: (value) => setDialogState(() => guestId = value),
+                        ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                          value: roomTypeId,
+                          isExpanded: true,
+                          decoration: const InputDecoration(labelText: 'Room type', border: OutlineInputBorder()),
+                          items: roomTypes.map((type) => DropdownMenuItem(
+                            value: type['id']?.toString(),
+                            child: Text(type['name']?.toString() ?? 'Unnamed room type'),
+                          )).where((item) => item.value != null).toList(),
+                          onChanged: (value) => setDialogState(() { roomTypeId = value; roomId = null; }),
+                        ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String?>(
+                          value: roomId,
+                          isExpanded: true,
+                          decoration: const InputDecoration(labelText: 'Room (optional — allocate later)', border: OutlineInputBorder()),
+                          items: [
+                            const DropdownMenuItem<String?>(value: null, child: Text('Allocate later')),
+                            ...matchingRooms.map((room) => DropdownMenuItem<String?>(
+                              value: room['id']?.toString(),
+                              child: Text('Room ${room['room_number'] ?? '—'} · ${room['operational_status'] ?? 'unknown'}'),
+                            )).where((item) => item.value != null),
+                          ],
+                          onChanged: (value) => setDialogState(() => roomId = value),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.calendar_today),
+                          label: Text('Check-in: ${_dateOnly(checkIn)}'),
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: dialogContext,
+                              initialDate: checkIn,
+                              firstDate: DateTime.now().subtract(const Duration(days: 365)),
+                              lastDate: DateTime.now().add(const Duration(days: 3650)),
+                            );
+                            if (picked != null) setDialogState(() {
+                              checkIn = DateTime(picked.year, picked.month, picked.day);
+                              if (!checkOut.isAfter(checkIn)) checkOut = checkIn.add(const Duration(days: 1));
+                            });
+                          },
+                        ),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.event_available),
+                          label: Text('Check-out: ${_dateOnly(checkOut)}'),
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: dialogContext,
+                              initialDate: checkOut.isAfter(checkIn) ? checkOut : checkIn.add(const Duration(days: 1)),
+                              firstDate: checkIn.add(const Duration(days: 1)),
+                              lastDate: DateTime.now().add(const Duration(days: 3650)),
+                            );
+                            if (picked != null) setDialogState(() => checkOut = DateTime(picked.year, picked.month, picked.day));
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<int>(
+                          value: adults,
+                          decoration: const InputDecoration(labelText: 'Adults', border: OutlineInputBorder()),
+                          items: List.generate(20, (i) => i + 1).map((v) => DropdownMenuItem(value: v, child: Text('$v'))).toList(),
+                          onChanged: (v) => setDialogState(() => adults = v ?? 1),
+                        ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<int>(
+                          value: children,
+                          decoration: const InputDecoration(labelText: 'Children', border: OutlineInputBorder()),
+                          items: List.generate(21, (i) => i).map((v) => DropdownMenuItem(value: v, child: Text('$v'))).toList(),
+                          onChanged: (v) => setDialogState(() => children = v ?? 0),
+                        ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                          value: source,
+                          decoration: const InputDecoration(labelText: 'Booking source', border: OutlineInputBorder()),
+                          items: const [
+                            DropdownMenuItem(value: 'walk_in', child: Text('Walk-in')),
+                            DropdownMenuItem(value: 'phone', child: Text('Phone')),
+                            DropdownMenuItem(value: 'website', child: Text('Website')),
+                            DropdownMenuItem(value: 'ota', child: Text('OTA')),
+                            DropdownMenuItem(value: 'corporate', child: Text('Corporate')),
+                            DropdownMenuItem(value: 'other', child: Text('Other')),
+                          ],
+                          onChanged: (v) => setDialogState(() => source = v ?? 'walk_in'),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(controller: requests, maxLines: 2, decoration: const InputDecoration(labelText: 'Special requests', border: OutlineInputBorder())),
+                        const SizedBox(height: 12),
+                        TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'Internal notes', border: OutlineInputBorder())),
+                        if (guests.isEmpty || roomTypes.isEmpty) ...[
+                          const SizedBox(height: 12),
+                          const Text('Add at least one guest and one room type before creating a reservation.', style: TextStyle(color: Colors.red)),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
+                  FilledButton(
+                    onPressed: guests.isEmpty || roomTypes.isEmpty || guestId == null || roomTypeId == null || !checkOut.isAfter(checkIn)
+                      ? null
+                      : () => Navigator.of(dialogContext).pop({
+                        'guest_id': guestId,
+                        'primary_guest_id': guestId,
+                        'room_type_id': roomTypeId,
+                        'room_id': roomId,
+                        'check_in_date': _dateOnly(checkIn),
+                        'check_out_date': _dateOnly(checkOut),
+                        'adults': adults,
+                        'children': children,
+                        'source': source,
+                        'special_requests': requests.text.trim(),
+                        'internal_notes': notes.text.trim(),
+                      }),
+                    child: const Text('Save reservation'),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+        if (result == null || !mounted) return;
+        final id = existing?['id']?.toString() ?? _newId();
+        final payload = <String, Object?>{
+          ...?existing,
+          ...result,
+          'id': id,
+          'hotel_id': widget.hotelId,
+          'restaurant_id': widget.restaurantId,
+          'reservation_number': existing?['reservation_number'] ?? 'RES-${DateTime.now().millisecondsSinceEpoch}',
+          'status': existing?['status'] ?? 'pending',
+          'rooms_count': 1,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        };
+        await _repository.save(
+          entityType: 'hotel_reservation',
+          entityId: id,
+          hotelId: widget.hotelId,
+          payload: payload,
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Reservation saved locally and queued for synchronization.')),
+          );
+          await _refresh();
+        }
+      } finally {
+        requests.dispose();
+        notes.dispose();
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to save reservation: $error')),
+        );
+      }
+    }
+  }
+
   Future<void> _edit([Map<String, Object?>? existing]) async {
+    if (widget.entityType == 'hotel_reservation') {
+      await _editReservation(existing);
+      return;
+    }
     if (!mounted) return;
     final fields = _fields[widget.entityType] ?? ['name', 'description', 'status'];
     final controllers = <String, TextEditingController>{
