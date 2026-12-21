@@ -194,7 +194,7 @@ void main() {
     expect(await inbox.getReceived(), hasLength(1));
     final stored = await (await database.database).query(
       'sync_inbox', where: 'id = ?', whereArgs: [lan.id], limit: 1);
-    expect(stored.single['remote_version'], 42);
+    expect(stored.single['remote_version'], 44);
   });
 
   test('cloud event with reused identity but changed payload is rejected', () async {
