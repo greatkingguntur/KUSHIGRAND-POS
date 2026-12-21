@@ -95,6 +95,8 @@ class CloudSyncReconciler {
           entityId: entityId,
           operation: operation,
           payload: Map<String, Object?>.from(payload),
+          idempotencyKey: change['idempotency_key'] is String
+              ? change['idempotency_key'] as String : null,
           receivedAtUtcMs: receivedAt,
         );
         if (!receipt.duplicate) received++;
