@@ -126,12 +126,16 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
           trailing: SizedBox(width: 132, child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
             IconButton(onPressed: _busy ? null : () => setState(() {
               final id = item['id'].toString(); final count = _quantities[id] ?? 0;
-              if (count > 0) _quantities[id] = count - 1;
+              if (count > 0) {
+                _quantities[id] = count - 1;
+              }
             }), icon: const Icon(Icons.remove_circle_outline)),
             Text('${_quantities[item['id'].toString()] ?? 0}'),
             IconButton(onPressed: _busy ? null : () => setState(() {
               final id = item['id'].toString(); final count = _quantities[id] ?? 0;
-              if (count < 100) _quantities[id] = count + 1;
+              if (count < 100) {
+                _quantities[id] = count + 1;
+              }
             }), icon: const Icon(Icons.add_circle_outline)),
           ])),
         )),
