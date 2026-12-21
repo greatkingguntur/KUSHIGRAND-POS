@@ -166,7 +166,6 @@ create table if not exists public.hospitality_room_reservation_conflicts(
  request_payload jsonb not null default '{}'::jsonb check(jsonb_typeof(request_payload)='object'),
  conflict_code text, conflict_message text not null, actor_id uuid references auth.users(id) on delete set null,
  created_at timestamptz not null default now(),
- foreign key(restaurant_id,reservation_id) references public.hospitality_reservations(restaurant_id,id) on delete set null,
  foreign key(restaurant_id,room_id) references public.hospitality_rooms(restaurant_id,id) on delete restrict
 );
 alter table public.hospitality_room_reservation_conflicts enable row level security;
