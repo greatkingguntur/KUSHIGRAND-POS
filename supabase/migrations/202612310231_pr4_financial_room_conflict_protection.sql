@@ -220,7 +220,7 @@ begin
  insert into public.hospitality_room_reservation_audit(restaurant_id,reservation_id,room_id,action,actor_id,before_state,after_state)
  values(r.restaurant_id,r.id,r.room_id,lower(tg_op),auth.uid(),
  case when b is null then null else jsonb_build_object('room_id',b->'room_id','check_in_at',b->'check_in_at','check_out_at',b->'check_out_at','status',b->'status') end,
- case when a is null then null else jsonb_build_object('room_id',a->'room_id','check_in_at',a->'check_in_at','check_out_at',a->'check_out_at','status',a->'status) end);
+ case when a is null then null else jsonb_build_object('room_id',a->'room_id','check_in_at',a->'check_in_at','check_out_at',a->'check_out_at','status',a->'status') end);
  if tg_op='DELETE' then return old; else return new; end if;
 end; $;
 revoke all on function public.audit_hospitality_room_reservation() from public,anon,authenticated;
