@@ -158,5 +158,103 @@ for each row execute function public.audit_hotel_room_allocation_mutation();
 drop trigger if exists hotel_reservations_pr4_audit on public.hotel_reservations;
 create trigger hotel_reservations_pr4_audit after insert or update of room_id,check_in_date,check_out_date,status or delete on public.hotel_reservations
 for each row execute function public.audit_hotel_room_allocation_mutation();
+
+-- The active Web/Hotel POS reservation schema uses hospitality_* tables.
+create table if not exists public.hospitality_room_reservation_conflicts(
+ id uuid primary key default gen_random_uuid(), restaurant_id uuid not null references public.restaurants(id) on delete restrict,
+ reservation_id uuid, room_id uuid not null, operation text not null check(operation in ('create','update','cancel','extend_stay','change_room','check_in')),
+ request_payload jsonb not null default '{}'::jsonb check(jsonb_typeof(request_payload)='object'),
+ conflict_code text, conflict_message text not null, actor_id uuid references auth.users(id) on delete set null,
+ created_at timestamptz not null default now(),
+ foreign key(restaurant_id,reservation_id) references public.hospitality_reservations(restaurant_id,id) on delete set null,
+ foreign key(restaurant_id,room_id) references public.hospitality_rooms(restaurant_id,id) on delete restrict
+);
+alter table public.hospitality_room_reservation_conflicts enable row level security;
+revoke all on public.hospitality_room_reservation_conflicts from public,anon,authenticated;
+grant select,insert on public.hospitality_room_reservation_conflicts to service_role;
+
+create table if not exists public.hospitality_room_reservation_audit(
+ id bigint generated always as identity primary key, restaurant_id uuid not null references public.restaurants(id) on delete restrict,
+ reservation_id uuid not null, room_id uuid not null, action text not null check(action in ('insert','update','delete')),
+ actor_id uuid references auth.users(id) on delete set null, before_state jsonb, after_state jsonb, created_at timestamptz not null default now(),
+ foreign key(restaurant_id,reservation_id) references public.hospitality_reservations(restaurant_id,id) on delete restrict,
+ foreign key(restaurant_id,room_id) references public.hospitality_rooms(restaurant_id,id) on delete restrict
+);
+create index if not exists hospitality_room_reservation_audit_history_idx on public.hospitality_room_reservation_audit(restaurant_id,reservation_id,created_at desc);
+alter table public.hospitality_room_reservation_audit enable row level security;
+revoke all on public.hospitality_room_reservation_audit from public,anon,authenticated;
+grant select,insert on public.hospitality_room_reservation_audit to service_role;
+
+create or replace function public.guard_hospitality_room_reservation_overlap()
+returns trigger language plpgsql security definer set search_path=''
+as $
+declare v_rooms uuid[];
+begin
+ if tg_op='DELETE' then return old; end if;
+ if new.check_out_at<=new.check_in_at then raise exception 'Invalid reservation period' using errcode='23514'; end if;
+ if tg_op='UPDATE' then v_rooms:=array(select distinct x from unnest(array[old.room_id,new.room_id]) x order by x);
+ else v_rooms:=array[new.room_id]; end if;
+ perform pg_advisory_xact_lock(hashtextextended(x::text,0)) from unnest(v_rooms) x;
+ perform 1 from public.hospitality_rooms where restaurant_id=new.restaurant_id and id=new.room_id and is_active for update;
+ if not found then raise exception 'Room is not active in this restaurant' using errcode='23503'; end if;
+ if new.status in ('pending','confirmed','checked_in') and exists(
+  select 1 from public.hospitality_reservations r where r.restaurant_id=new.restaurant_id and r.room_id=new.room_id
+   and r.id is distinct from new.id and r.status in ('pending','confirmed','checked_in')
+   and tstzrange(r.check_in_at,r.check_out_at,'[)') && tstzrange(new.check_in_at,new.check_out_at,'[)')
+ ) then raise exception 'room_already_reserved' using errcode='23P01'; end if;
+ return new;
+end; $;
+revoke all on function public.guard_hospitality_room_reservation_overlap() from public,anon,authenticated;
+drop trigger if exists hospitality_reservations_pr4_overlap_guard on public.hospitality_reservations;
+create trigger hospitality_reservations_pr4_overlap_guard before insert or update of room_id,check_in_at,check_out_at,status
+on public.hospitality_reservations for each row execute function public.guard_hospitality_room_reservation_overlap();
+
+create or replace function public.audit_hospitality_room_reservation()
+returns trigger language plpgsql security definer set search_path=''
+as $
+declare r public.hospitality_reservations%rowtype; b jsonb; a jsonb;
+begin
+ if tg_op='DELETE' then r:=old; b:=to_jsonb(old); a:=null;
+ elsif tg_op='UPDATE' then r:=new; b:=to_jsonb(old); a:=to_jsonb(new);
+ else r:=new; b:=null; a:=to_jsonb(new); end if;
+ insert into public.hospitality_room_reservation_audit(restaurant_id,reservation_id,room_id,action,actor_id,before_state,after_state)
+ values(r.restaurant_id,r.id,r.room_id,lower(tg_op),auth.uid(),
+ case when b is null then null else jsonb_build_object('room_id',b->'room_id','check_in_at',b->'check_in_at','check_out_at',b->'check_out_at','status',b->'status') end,
+ case when a is null then null else jsonb_build_object('room_id',a->'room_id','check_in_at',a->'check_in_at','check_out_at',a->'check_out_at','status',a->'status) end);
+ if tg_op='DELETE' then return old; else return new; end if;
+end; $;
+revoke all on function public.audit_hospitality_room_reservation() from public,anon,authenticated;
+drop trigger if exists hospitality_reservations_pr4_audit on public.hospitality_reservations;
+create trigger hospitality_reservations_pr4_audit after insert or update or delete on public.hospitality_reservations
+for each row execute function public.audit_hospitality_room_reservation();
+
+-- Reusing a refund key with different financial data is a conflict, not a successful retry.
+create or replace function public.record_billing_refund(p_restaurant_id uuid,p_payment_transaction_id uuid,p_amount_paise integer,p_reason text,p_idempotency_key text)
+returns jsonb language plpgsql security definer set search_path=''
+as $
+declare u uuid:=auth.uid(); p public.payment_transactions%rowtype; e public.billing_refunds%rowtype; rid uuid; n integer;
+begin
+ if u is null then raise exception 'Authentication required' using errcode='28000'; end if;
+ if not public.has_restaurant_role(p_restaurant_id,array['owner','manager']) then raise exception 'Only an owner or manager may process refunds' using errcode='42501'; end if;
+ if p_idempotency_key is null or char_length(p_idempotency_key) not between 8 and 160 or p_amount_paise is null or p_amount_paise<=0 then raise exception 'Invalid refund request' using errcode='22023'; end if;
+ select * into e from public.billing_refunds where restaurant_id=p_restaurant_id and idempotency_key=p_idempotency_key for update;
+ if found then
+  if e.payment_transaction_id<>p_payment_transaction_id or e.amount_paise<>p_amount_paise or e.reason<>left(coalesce(p_reason,''),300) then raise exception 'Refund idempotency key reused with different financial details' using errcode='23505'; end if;
+  return jsonb_build_object('refund_id',e.id,'idempotent',true);
+ end if;
+ select * into p from public.payment_transactions where id=p_payment_transaction_id and restaurant_id=p_restaurant_id for update;
+ if not found or p.status not in ('paid','partially_refunded') then raise exception 'Payment is not refundable' using errcode='55000'; end if;
+ if p_amount_paise>p.amount_paise-p.refunded_amount_paise then raise exception 'Refund exceeds remaining captured amount' using errcode='22023'; end if;
+ insert into public.billing_refunds(restaurant_id,payment_transaction_id,amount_paise,reason,idempotency_key,processed_by)
+ values(p_restaurant_id,p_payment_transaction_id,p_amount_paise,left(coalesce(p_reason,''),300),p_idempotency_key,u) returning id into rid;
+ n:=p.refunded_amount_paise+p_amount_paise;
+ update public.payment_transactions set refunded_amount_paise=n,status=case when n=amount_paise then 'refunded' else 'partially_refunded' end,
+ refunded_at=case when n=amount_paise then now() else refunded_at end,updated_at=now()
+ where id=p_payment_transaction_id and restaurant_id=p_restaurant_id;
+ return jsonb_build_object('refund_id',rid,'refunded_amount_paise',n,'remaining_paise',p.amount_paise-n,'idempotent',false);
+end; $;
+revoke all on function public.record_billing_refund(uuid,uuid,integer,text,text) from public,anon;
+grant execute on function public.record_billing_refund(uuid,uuid,integer,text,text) to authenticated;
+
 commit;
 notify pgrst,'reload schema';
