@@ -54,7 +54,7 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
           .eq('status', 'active').maybeSingle();
       if (!['owner', 'manager'].contains(membership?['role'])) return null;
       return await client.from('hotel_properties')
-          .select('id, display_name, hotel_rooms(room_number, operational_status, is_active)')
+          .select('id, display_name, hotel_rooms(id, room_number, operational_status, is_active)')
           .eq('restaurant_id', id).maybeSingle();
     } catch (_) {
       // The native dashboard can still open the last cloud-confirmed snapshot
@@ -85,7 +85,7 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Hotel POS'), actions: [
+    appBar: AppBar(title: const Text('Hotel Dashboard'), actions: [
       if (widget.onSwitch != null)
         IconButton(onPressed: widget.onSwitch, tooltip: 'Switch restaurant', icon: const Icon(Icons.swap_horiz)),
       if (widget.onSignOut != null)
