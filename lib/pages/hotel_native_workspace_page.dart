@@ -59,14 +59,18 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
 
   Future<void> _openInitialRecord() async {
     final id = widget.initialRecordId;
-    if (id == null || !mounted) return;
+    if (id == null || !mounted) {
+      return;
+    }
     try {
       final record = await _repository.get(entityType: widget.entityType, entityId: id);
       if (record != null && mounted) await _edit(record);
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to open room: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to open room: $error')),
+        );
+      }
     }
   }
 
@@ -129,12 +133,11 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       ),
     );
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to open editor: $error')),
-      );
-      return;
-    } finally {
-      // Controllers are disposed below only after the dialog has fully closed.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to open editor: $error')),
+        );
+      }
     }
     if (accepted == true) {
       final id = existing?['id']?.toString() ?? _newId();
