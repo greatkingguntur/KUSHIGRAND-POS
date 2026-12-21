@@ -270,22 +270,31 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           final id = room['id']?.toString();
                           if (id == null || id.isEmpty) return const SizedBox.shrink();
                           final selected = selectedRoomIds.contains(id);
+                          final isCheckedIn = existing?['status']?.toString() == 'checked_in';
                           return CheckboxListTile(
                             dense: true,
                             contentPadding: EdgeInsets.zero,
                             value: selected,
                             title: Text('Room ${room['room_number'] ?? '—'}'),
-                            subtitle: Text(selected ? 'Selected' : 'Available'),
-                            onChanged: (checked) {
-                              if (existing != null && selected) return;
-                              setDialogState(() {
-                                if (checked == true && selectedRoomIds.length < requestedRoomCount) {
-                                  selectedRoomIds.add(id);
-                                } else if (checked != true) {
-                                  selectedRoomIds.remove(id);
-                                }
-                              });
-                            },
+                            subtitle: Text(
+                              selected
+                                  ? (isCheckedIn
+                                      ? 'Assigned · release after checkout'
+                                      : 'Assigned · tap to release')
+                                  : 'Available',
+                            ),
+                            onChanged: isCheckedIn && selected
+                                ? null
+                                : (checked) {
+                                    setDialogState(() {
+                                      if (checked == true &&
+                                          selectedRoomIds.length < requestedRoomCount) {
+                                        selectedRoomIds.add(id);
+                                      } else if (checked != true) {
+                                        selectedRoomIds.remove(id);
+                                      }
+                                    });
+                                  },
                           );
                         }),
                         if (matchingRooms.isEmpty) ...[
@@ -420,6 +429,34 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           ),
         ];
         final selectedAdditionalRoomIds = selectedRoomIds.skip(1).toSet();
+        final nowUtc = DateTime.now().toUtc().toIso8601String();
+        // Preserve allocation history: released rooms are updated as inactive
+        // records and synchronized, never tombstoned or physically deleted.
+        for (final prior in existingRoomAllocations) {
+          final priorRoomId = prior['room_id']?.toString();
+          if (priorRoomId == null ||
+              priorRoomId.isEmpty ||
+              selectedAdditionalRoomIds.contains(priorRoomId)) {
+            continue;
+          }
+          final allocationId = prior['id']?.toString();
+          if (allocationId == null || allocationId.isEmpty) continue;
+          writes.add((
+            entityType: 'hotel_room_allocation',
+            entityId: allocationId,
+            hotelId: widget.hotelId,
+            payload: {
+              ...prior,
+              'id': allocationId,
+              'hotel_id': widget.hotelId,
+              'reservation_id': id,
+              'is_active': false,
+              'status': 'released',
+              'released_at': nowUtc,
+              'updated_at': nowUtc,
+            },
+          ));
+        }
         for (final roomId in selectedAdditionalRoomIds) {
           final prior = existingRoomAllocations.where(
             (allocation) => allocation['room_id']?.toString() == roomId,
@@ -438,7 +475,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
               'check_in_date': _dateOnly(checkIn),
               'check_out_date': _dateOnly(checkOut),
               'is_active': true,
-              'updated_at': DateTime.now().toUtc().toIso8601String(),
+              'status': 'assigned',
+              'updated_at': nowUtc,
             },
           ));
         }
