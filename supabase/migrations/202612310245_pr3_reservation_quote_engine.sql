@@ -47,7 +47,7 @@ begin
     raise exception 'Hotel administrator access required' using errcode='42501';
   end if;
 
-  select t.*, rt.base_occupancy
+  select t, rt.base_occupancy
     into v_tariff, v_base_occupancy
   from public.hotel_tariffs t
   join public.hotel_room_types rt
@@ -87,7 +87,7 @@ begin
     'early_check_in_fee',v_early_fee,'discount_amount',v_discount,
     'tax_rate',coalesce(p_tax_rate,0),'tax_amount',v_tax,
     'tax_inclusive',coalesce(v_tariff.tax_inclusive,false),'total_amount',round(v_total,2),
-    'currency_code',coalesce(v_tariff.currency_code,'INR')
+    'currency_code','INR'
   );
 end;
 $$;
