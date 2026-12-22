@@ -1,6 +1,5 @@
 -- PR2: extend canonical sync allowlist for hotel amenities and tariffs.
-alter function public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)
-  rename to apply_sync_canonical_entity_pre_hotel;
+begin;
 
 create or replace function public.apply_sync_canonical_entity(
   p_actor_user_id uuid,
@@ -67,6 +66,8 @@ begin
     when 'hotel_building' then 'hotel_buildings'
     when 'hotel_floor' then 'hotel_floors'
     when 'hotel_room_type' then 'hotel_room_types'
+    when 'hotel_amenity' then 'hotel_amenities'
+    when 'hotel_tariff' then 'hotel_tariffs'
     when 'hotel_room' then 'hotel_rooms'
     when 'hotel_guest' then 'hotel_guests'
     when 'hotel_reservation' then 'hotel_reservations'

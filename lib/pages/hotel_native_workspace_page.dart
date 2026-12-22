@@ -1040,6 +1040,17 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     }
   }
 
+  List<Object?> _jsonList(Object? value) {
+    if (value is List) return value.cast<Object?>();
+    if (value is String && value.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(value);
+        if (decoded is List) return decoded.cast<Object?>();
+      } catch (_) { return const []; }
+    }
+    return const [];
+  }
+
   String _label(Map<String, Object?> record) {
     for (final key in ['room_number', 'full_name', 'name', 'title', 'description', 'id']) {
       final value = record[key]?.toString();
@@ -1151,7 +1162,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
               final detail = row.entries.where((e) => !{'id','hotel_id','restaurant_id','updated_at'}.contains(e.key) && e.value != null)
                 .take(3).map((e) => '${e.key.replaceAll('_',' ')}: ${e.value}').join(' · ');
               final rawImages = row['image_urls'];
-              final imageUrls = rawImages is List ? rawImages : (rawImages is String ? (jsonDecode(rawImages) as List?) ?? const [] : const []);
+              final imageUrls = _jsonList(rawImages);
               final imageUrl = imageUrls.isNotEmpty ? imageUrls.first.toString() : '';
               return Card(
                 child: ListTile(
