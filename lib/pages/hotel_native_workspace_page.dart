@@ -1054,8 +1054,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
               ? Map<String, dynamic>.from(data['delivery'] as Map)
               : <String, dynamic>{};
           deliveryStatus = [
-            if (preferences['send_email'] == true) 'Email: ${delivery['email'] ?? 'unknown'}',
-            if (preferences['send_sms'] == true) 'SMS: ${delivery['sms'] ?? 'unknown'}',
+            if (preferences['send_email'] == true) "Email: ${delivery['email'] ?? 'unknown'}",
+            if (preferences['send_sms'] == true) "SMS: ${delivery['sms'] ?? 'unknown'}",
           ].join(' · ');
         } catch (error) {
           deliveryStatus = 'Automatic delivery failed: $error. Use the credentials below for manual delivery.';
