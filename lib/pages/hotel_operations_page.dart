@@ -169,6 +169,39 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
     }), 'Laundry order received');
   }
 
+
+  Future<void> _createLostFoundItem() async {
+    final name = await _ask('Item name');
+    if (name == null || name.trim().length < 2) return;
+    final description = await _ask('Description / identifying details');
+    if (description == null) return;
+    final location = await _ask('Found location');
+    if (location == null) return;
+    String? roomId;
+    if (_rooms.isNotEmpty) {
+      roomId = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('Found in room (optional)'),
+        content: SizedBox(width: 360, child: ListView(shrinkWrap: true, children: [
+          ListTile(title: const Text('Not linked to a room'), onTap: () => Navigator.pop(ctx, '')),
+          ..._rooms.map((r) => ListTile(title: Text('Room ${r['room_number']}'),
+            onTap: () => Navigator.pop(ctx, r['id'].toString()))),
+        ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel'))]));
+      if (roomId == null) return;
+    }
+    await _run(() => _client.rpc('hotel_register_lost_found_item', params: {
+      'p_hotel_id': widget.hotelId, 'p_item_name': name.trim(),
+      'p_description': description.trim(), 'p_found_location': location.trim(),
+      'p_found_room_id': roomId == '' ? null : roomId,
+    }), 'Lost item registered');
+  }
+
+  Future<void> _postLaundryToFolio(Map<String, dynamic> row) async {
+    await _run(() => _client.rpc('hotel_post_laundry_to_folio', params: {
+      'p_order_id': row['id'], 'p_notes': 'Laundry order ${row['order_number']}',
+    }), 'Laundry charge posted to guest folio');
+  }
+
   Future<void> _reviewCheckin(Map<String, dynamic> row) async {
     if (row['status'] != 'pending') return;
     final decision = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
