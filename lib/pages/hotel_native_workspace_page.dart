@@ -55,7 +55,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   };
 
   static const _fields = <String, List<String>>{
-    'hotel_property': ['display_name', 'legal_name', 'property_code', 'description', 'phone', 'email', 'website', 'address_line1', 'address_line2', 'city', 'state', 'postal_code', 'country', 'timezone', 'currency_code', 'check_in_time', 'check_out_time', 'tax_registration_number', 'invoice_prefix', 'invoice_footer'],
+    'hotel_property': ['display_name', 'legal_name', 'property_code', 'description', 'phone', 'email', 'website', 'address_line1', 'address_line2', 'city', 'state', 'postal_code', 'country', 'timezone', 'currency_code', 'check_in_time', 'check_out_time', 'tax_registration_number', 'invoice_prefix', 'invoice_footer', 'logo_path', 'settings'],
     'hotel_room': ['room_number', 'room_name', 'building_id', 'floor_id', 'room_type_id', 'operational_status', 'housekeeping_status', 'capacity', 'amenities', 'image_urls', 'description', 'layout_x', 'layout_y', 'layout_width', 'layout_height', 'layout_rotation', 'tariff_paise', 'tariff_basis', 'notes'],
     'hotel_amenity': ['name', 'category', 'icon'],
     'hotel_tariff': ['room_type_id', 'name', 'code', 'rate_plan', 'base_rate', 'extra_adult_rate', 'extra_child_rate', 'tax_inclusive', 'valid_from', 'valid_to', 'days_of_week'],
@@ -879,7 +879,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     };
     final choiceSelections = <String, String?>{
       for (final key in choiceOptions.keys)
-        if (fields.contains(key)) key: existing?[key]?.toString() ?? choiceOptions[key]!.first,
+        if (fields.contains(key)) key: existing?[key]?.toString() ?? (key == 'tax_inclusive' ? 'false' : choiceOptions[key]!.first),
     };
     final controllers = <String, TextEditingController>{
       for (final field in fields)
@@ -1038,6 +1038,17 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         SnackBar(content: Text('Unable to deactivate: $error')),
       ); }
     }
+  }
+
+  List<Object?> _jsonList(Object? value) {
+    if (value is List) return value.cast<Object?>();
+    if (value is String && value.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(value);
+        if (decoded is List) return decoded.cast<Object?>();
+      } catch (_) { return const []; }
+    }
+    return const [];
   }
 
   List<Object?> _jsonList(Object? value) {
