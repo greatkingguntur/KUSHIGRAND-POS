@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import '../data/auth_repository.dart';
 import '../data/app_database.dart';
 import '../data/hotel_workspace_repository.dart';
+import '../domain/hotel_dashboard_metrics.dart';
 import 'hotel_native_workspace_page.dart';
 import 'hotel_room_service_page.dart';
 import 'hotel_finance_page.dart';
@@ -47,51 +48,77 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
   ];
 
   late Future<Map<String, dynamic>?> _hotel;
+  late Future<Map<String, int>> _syncStatus;
+  String _roomStatusFilter = 'all';
+  DateTime _selectedDate = DateTime.now();
 
   @override
   void initState() {
     super.initState();
     _hotel = _load();
+    _syncStatus = _loadSyncStatus();
   }
 
   Future<Map<String, dynamic>?> _load() async {
     final actor = widget.actor;
     final client = sb.Supabase.instance.client;
-    final id = actor.restaurantId;
-    if (id == null || client.auth.currentUser?.id != actor.user.id ||
+    final restaurantId = actor.restaurantId;
+    final local = HotelWorkspaceRepository(AppDatabase.instance);
+    if (restaurantId == null || restaurantId.trim().isEmpty ||
         !(actor.isOwner || actor.user.role == 'manager')) {
       return null;
     }
+
+    // A local-PIN Android session may legitimately have no Supabase user.
+    // Only reject a different authenticated cloud identity; do not reject the
+    // local session merely because Supabase auth is currently unavailable.
+    final cloudUser = client.auth.currentUser;
+    if (cloudUser != null && cloudUser.id != actor.user.id) return null;
+
     try {
+      if (cloudUser == null) throw StateError('Cloud session unavailable');
       final membership = await client.from('restaurant_memberships')
-          .select('role').eq('restaurant_id', id).eq('user_id', actor.user.id)
-          .eq('status', 'active').maybeSingle();
+          .select('role').eq('restaurant_id', restaurantId)
+          .eq('user_id', actor.user.id).eq('status', 'active').maybeSingle();
       if (!['owner', 'manager'].contains(membership?['role'])) return null;
-      final property = await client.from('hotel_properties')
-          .select('id, display_name, hotel_rooms(id, room_number, operational_status, is_active)')
-          .eq('restaurant_id', id).maybeSingle();
-      if (property == null) return null;
-      return await _withOperationalCounts(
-        Map<String, dynamic>.from(property),
-        HotelWorkspaceRepository(AppDatabase.instance),
-        property['id'] as String,
-      );
+
+      // Fetch the property and rooms separately. This avoids an embedded
+      // relationship failure hiding the entire dashboard when PostgREST
+      // relationship metadata or room-level RLS differs between deployments.
+      final properties = await client.from('hotel_properties')
+          .select('id, display_name')
+          .eq('restaurant_id', restaurantId).limit(1);
+      if (properties.isEmpty) return _loadLocalSnapshot(local, restaurantId);
+      final property = Map<String, dynamic>.from(properties.first);
+      final hotelId = property['id']?.toString() ?? '';
+      if (hotelId.isEmpty) return _loadLocalSnapshot(local, restaurantId);
+      final cloudRooms = await client.from('hotel_rooms')
+          .select('id, room_number, operational_status, is_active')
+          .eq('hotel_id', hotelId);
+      property['hotel_rooms'] = cloudRooms;
+      return await _withOperationalCounts(property, local, hotelId);
     } catch (_) {
-      // The native dashboard can still open the last cloud-confirmed snapshot
-      // while offline. Workspace mutations are queued by the hotel repository.
-      final local = HotelWorkspaceRepository(AppDatabase.instance);
-      final property = await local.getPropertyForRestaurant(id);
-      if (property == null) return null;
-      final hotelId = property['id'];
-      if (hotelId is! String || hotelId.isEmpty) return null;
-      final rooms = await local.listForHotel(entityType: 'hotel_room', hotelId: hotelId);
-      return _withOperationalCounts({
-        'id': hotelId,
-        'display_name': property['display_name'] ?? property['name'] ?? 'Hotel',
-        'hotel_rooms': rooms,
-        'offline_snapshot': true,
-      }, local, hotelId);
+      return _loadLocalSnapshot(local, restaurantId);
     }
+  }
+
+  Future<Map<String, dynamic>?> _loadLocalSnapshot(
+    HotelWorkspaceRepository repository,
+    String restaurantId,
+  ) async {
+    final property = await repository.getPropertyForRestaurant(restaurantId);
+    if (property == null) return null;
+    final hotelId = property['id'];
+    if (hotelId is! String || hotelId.isEmpty) return null;
+    final rooms = await repository.listForHotel(
+      entityType: 'hotel_room', hotelId: hotelId,
+    );
+    return _withOperationalCounts({
+      'id': hotelId,
+      'display_name': property['display_name'] ?? property['name'] ?? 'Hotel',
+      'hotel_rooms': rooms,
+      'offline_snapshot': true,
+    }, repository, hotelId);
   }
 
   Future<Map<String, dynamic>> _withOperationalCounts(
@@ -123,13 +150,26 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
     bool activeStatus(Map<String, Object?> row, Set<String> terminal) =>
         !terminal.contains(row['status']?.toString().toLowerCase());
 
+    Object? firstValue(Map<String, Object?> row, List<String> keys) {
+      for (final key in keys) {
+        if (row[key] != null) return row[key];
+      }
+      return null;
+    }
+    final arrivals = reservations.where((row) =>
+      HotelDashboardMetrics.matchesDate(firstValue(row, ['check_in_date', 'arrival_date', 'check_in']), _selectedDate) &&
+      !{'cancelled', 'no_show', 'checked_out'}.contains(row['status']?.toString().toLowerCase())).length;
+    final departures = reservations.where((row) =>
+      HotelDashboardMetrics.matchesDate(firstValue(row, ['check_out_date', 'departure_date', 'check_out']), _selectedDate) &&
+      !{'cancelled', 'no_show', 'checked_out'}.contains(row['status']?.toString().toLowerCase())).length;
+
     return {
       ...hotel,
       'operational_counts': {
         'reservations': reservations.where((row) =>
           activeStatus(row, {'cancelled', 'checked_out', 'no_show'})).length,
-        'arrivals': reservations.where((row) =>
-          row['status']?.toString() == 'confirmed').length,
+        'arrivals': arrivals,
+        'departures': departures,
         'guests': results[1].length,
         'housekeeping': tasks.where((row) =>
           !{'completed', 'cancelled'}.contains(row['status']?.toString().toLowerCase())).length,
@@ -141,8 +181,47 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
     };
   }
 
+  Future<Map<String, int>> _loadSyncStatus() async {
+    final db = await AppDatabase.instance.database;
+    final rows = await db.rawQuery(
+      "SELECT status, COUNT(*) AS total FROM sync_queue GROUP BY status",
+    );
+    final counts = <String, int>{};
+    for (final row in rows) {
+      counts[row['status']?.toString() ?? 'unknown'] =
+          (row['total'] as num?)?.toInt() ?? 0;
+    }
+    final inbox = await db.rawQuery(
+      "SELECT COUNT(*) AS total FROM sync_inbox WHERE status = 'rejected'",
+    );
+    return {
+      'pending': (counts['pending'] ?? 0) + (counts['in_progress'] ?? 0),
+      'failed': counts['failed'] ?? 0,
+      'rejected': (inbox.first['total'] as num?)?.toInt() ?? 0,
+    };
+  }
+
+  Future<void> _openWorkspace(
+    Map<String, dynamic> hotel, String title, String entityType,
+  ) async {
+    final restaurantId = widget.actor.restaurantId;
+    if (restaurantId == null) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => HotelNativeWorkspacePage(
+        title: title,
+        hotelId: hotel['id'] as String,
+        restaurantId: restaurantId,
+        entityType: entityType,
+      ),
+    ));
+    if (mounted) await _refresh();
+  }
+
   Future<void> _refresh() async {
-    setState(() => _hotel = _load());
+    setState(() {
+      _hotel = _load();
+      _syncStatus = _loadSyncStatus();
+    });
     try {
       await _hotel;
     } catch (_) {
@@ -181,7 +260,28 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
-            Text(hotel['display_name'] as String, style: Theme.of(context).textTheme.headlineSmall),
+            Row(children: [
+              Expanded(child: Text(
+                (hotel['display_name'] ?? hotel['name'] ?? 'Hotel').toString(),
+                style: Theme.of(context).textTheme.headlineSmall,
+              )),
+              TextButton.icon(
+                onPressed: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _selectedDate,
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime(2100),
+                  );
+                  if (picked != null && mounted) {
+                    setState(() => _selectedDate = picked);
+                    await _refresh();
+                  }
+                },
+                icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                label: Text('${_selectedDate.day.toString().padLeft(2, '0')}/${_selectedDate.month.toString().padLeft(2, '0')}/${_selectedDate.year}'),
+              ),
+            ]),
             const SizedBox(height: 12),
             Text('${rooms.length} active rooms'),
             if (hotel['offline_snapshot'] == true)
@@ -189,6 +289,29 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
                 padding: EdgeInsets.only(top: 6),
                 child: Text('Offline snapshot · counts reflect the latest locally synchronized data'),
               ),
+            const SizedBox(height: 8),
+            FutureBuilder<Map<String, int>>(
+              future: _syncStatus,
+              builder: (context, sync) {
+                if (sync.connectionState != ConnectionState.done || !sync.hasData) {
+                  return const Chip(avatar: Icon(Icons.sync, size: 16), label: Text('Sync status loading'));
+                }
+                final pending = sync.data!['pending'] ?? 0;
+                final failed = sync.data!['failed'] ?? 0;
+                final rejected = sync.data!['rejected'] ?? 0;
+                final hasIssues = failed > 0 || rejected > 0;
+                return Wrap(spacing: 8, children: [
+                  Chip(
+                    avatar: Icon(hotel['offline_snapshot'] == true ? Icons.cloud_off_outlined : Icons.cloud_done_outlined, size: 16),
+                    label: Text(hotel['offline_snapshot'] == true ? 'Offline · local snapshot' : 'Cloud connected'),
+                  ),
+                  Chip(
+                    avatar: Icon(hasIssues ? Icons.warning_amber_rounded : Icons.sync, size: 16),
+                    label: Text('$pending pending · $failed failed · $rejected rejected'),
+                  ),
+                ]);
+              },
+            ),
             const SizedBox(height: 12),
             _HotelOperationsSummary(
               counts: Map<String, dynamic>.from(
@@ -196,9 +319,27 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
               ),
             ),
             const SizedBox(height: 12),
+            _HotelQuickActions(
+              onReservations: () => _openWorkspace(hotel, 'Reservations', 'hotel_reservation'),
+              onCheckIn: () => _openWorkspace(hotel, 'Guest check-in / check-out', 'hotel_reservation'),
+              onAllocation: () => _openWorkspace(hotel, 'Room allocation', 'hotel_room_allocation'),
+              onHousekeeping: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => HotelHousekeepingPage(hotelId: hotel['id'] as String),
+                ));
+                if (mounted) await _refresh();
+              },
+            ),
+            const SizedBox(height: 12),
             Wrap(spacing: 8, children: [
-              for (final status in ['available','occupied','reserved','cleaning','maintenance','blocked'])
-                Chip(label: Text('$status · ${rooms.where((r) => r['operational_status'] == status).length}')),
+              for (final status in ['all','available','occupied','reserved','cleaning','maintenance','blocked'])
+                FilterChip(
+                  selected: _roomStatusFilter == status,
+                  label: Text(status == 'all'
+                    ? 'All rooms · ${rooms.length}'
+                    : '$status · ${rooms.where((r) => HotelDashboardMetrics.roomStatus(r['operational_status']) == status).length}'),
+                  onSelected: (_) => setState(() => _roomStatusFilter = status),
+                ),
             ]),
             Card(child: ListTile(
               leading: const Icon(Icons.cleaning_services_outlined),
@@ -294,12 +435,16 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
             const Divider(),
             const SizedBox(height: 12),
             Text('Rooms', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text(_roomStatusFilter == 'all' ? 'Select a room to view its details and actions.' : 'Showing rooms with status: $_roomStatusFilter', style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 8),
             if (rooms.isEmpty)
               const Card(child: Padding(
                 padding: EdgeInsets.all(20),
                 child: Text('No rooms have been added yet. Open Room management to create the first room.'),
               ))
+            else if (rooms.where((r) => _roomStatusFilter == 'all' || HotelDashboardMetrics.roomStatus(r['operational_status']) == _roomStatusFilter).isEmpty)
+              const Card(child: Padding(padding: EdgeInsets.all(18), child: Text('No rooms match this status. Choose another status to see rooms.')))
             else
               GridView.builder(
                 shrinkWrap: true,
@@ -310,9 +455,10 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
                   crossAxisSpacing: 10,
                   mainAxisSpacing: 10,
                 ),
-                itemCount: rooms.length,
+                itemCount: rooms.where((r) => _roomStatusFilter == 'all' || (r['operational_status']?.toString().toLowerCase() ?? 'unknown') == _roomStatusFilter).length,
                 itemBuilder: (context, index) {
-                  final room = Map<String, dynamic>.from(rooms[index] as Map);
+                  final visibleRooms = rooms.where((r) => _roomStatusFilter == 'all' || (r['operational_status']?.toString().toLowerCase() ?? 'unknown') == _roomStatusFilter).toList();
+                  final room = Map<String, dynamic>.from(visibleRooms[index] as Map);
                   final roomNumber = room['room_number']?.toString() ?? '—';
                   final status = room['operational_status']?.toString() ?? 'unknown';
                   return Card(
@@ -358,6 +504,61 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
 }
 
 
+class _HotelQuickActions extends StatelessWidget {
+  const _HotelQuickActions({
+    required this.onReservations,
+    required this.onCheckIn,
+    required this.onAllocation,
+    required this.onHousekeeping,
+  });
+
+  final VoidCallback onReservations;
+  final VoidCallback onCheckIn;
+  final VoidCallback onAllocation;
+  final VoidCallback onHousekeeping;
+
+  @override
+  Widget build(BuildContext context) {
+    final actions = <(String, IconData, VoidCallback)>[
+      ('Reservations', Icons.calendar_month_outlined, onReservations),
+      ('Check-in / out', Icons.login_outlined, onCheckIn),
+      ('Room allocation', Icons.meeting_room_outlined, onAllocation),
+      ('Housekeeping', Icons.cleaning_services_outlined, onHousekeeping),
+    ];
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 760 ? 4 : 2;
+      return GridView.count(
+        crossAxisCount: columns,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+        childAspectRatio: constraints.maxWidth < 380 ? 2.25 : 2.8,
+        children: [
+          for (final action in actions)
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: action.$3,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  child: Row(children: [
+                    Icon(action.$2, color: Theme.of(context).colorScheme.primary),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(action.$1,
+                      style: Theme.of(context).textTheme.labelLarge,
+                      maxLines: 2, overflow: TextOverflow.ellipsis)),
+                    const Icon(Icons.chevron_right, size: 18),
+                  ]),
+                ),
+              ),
+            ),
+        ],
+      );
+    });
+  }
+}
+
 class _HotelOperationsSummary extends StatelessWidget {
   const _HotelOperationsSummary({required this.counts});
 
@@ -368,13 +569,14 @@ class _HotelOperationsSummary extends StatelessWidget {
     const items = <(String, String, IconData)>[
       ('Reservations', 'reservations', Icons.calendar_month_outlined),
       ('Arrivals', 'arrivals', Icons.login_outlined),
+      ('Departures', 'departures', Icons.logout_outlined),
       ('Guests', 'guests', Icons.people_alt_outlined),
       ('Housekeeping', 'housekeeping', Icons.cleaning_services_outlined),
       ('Maintenance', 'maintenance', Icons.handyman_outlined),
       ('Open folios', 'open_folios', Icons.receipt_long_outlined),
     ];
     return LayoutBuilder(builder: (context, constraints) {
-      final columns = constraints.maxWidth >= 760 ? 3 : 2;
+      final columns = constraints.maxWidth >= 760 ? 4 : 2;
       return GridView.count(
         crossAxisCount: columns,
         shrinkWrap: true,
