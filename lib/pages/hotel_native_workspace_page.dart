@@ -44,7 +44,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     'hotel_guest': ['full_name'],
     'hotel_room_type': ['name', 'code', 'max_adults', 'max_children', 'base_occupancy'],
     'hotel_building': ['name'],
-    'hotel_floor': ['building_id', 'name', 'floor_number', 'sort_order'],
+    'hotel_floor': ['building_id', 'name', 'floor_number'],
     'hotel_housekeeping_task': ['room_id', 'task_type', 'status'],
     'hotel_maintenance_request': ['room_id', 'title', 'priority', 'status'],
     'hotel_maintenance_work_order': ['work_order_number', 'title', 'status', 'priority', 'category'],
@@ -883,7 +883,12 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     };
     final controllers = <String, TextEditingController>{
       for (final field in fields)
-        field: TextEditingController(text: existing?[field]?.toString() ?? ''),
+        field: TextEditingController(text: existing?[field]?.toString() ?? const {
+          'floor_number': '0', 'sort_order': '0', 'max_adults': '2',
+          'max_children': '0', 'base_occupancy': '2', 'capacity': '2',
+          'layout_x': '0', 'layout_y': '0', 'layout_width': '112',
+          'layout_height': '76', 'layout_rotation': '0', 'tariff_paise': '0',
+        }[field] ?? ''),
     };
 
     try {
