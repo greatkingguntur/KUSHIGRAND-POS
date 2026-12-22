@@ -175,7 +175,7 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
     if (amount == null || amount < 0) throw Exception('Enter a valid non-negative nightly rate.');
     await call('bulk_rates', {'connection_id': connectionId, 'tariff_id': tariffId,
       'start_date': start.text.trim(), 'end_date': end.text.trim(), 'nightly_rate': amount, 'day_pattern': 'all'});
-    await load();
+    await reloadData();
     start.dispose(); end.dispose(); rate.dispose();
   }
 
