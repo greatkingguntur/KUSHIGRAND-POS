@@ -34,6 +34,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   final _repository = HotelWorkspaceRepository(AppDatabase.instance);
   late Future<List<Map<String, Object?>>> _records;
   bool _showFloorLayout = false;
+  DateTime _reservationMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
+  DateTime? _selectedReservationDate = DateTime.now();
+  String _reservationStatusFilter = '';
   final Map<String, Offset> _layoutPositions = {};
 
   static const _requiredFields = <String, List<String>>{
@@ -127,6 +130,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       final guests = await _repository.listForHotel(
         entityType: 'hotel_guest', hotelId: widget.hotelId,
       );
+      final guestOptions = List<Map<String, Object?>>.from(guests);
       final roomTypes = await _repository.listForHotel(
         entityType: 'hotel_room_type', hotelId: widget.hotelId,
       );
@@ -138,6 +142,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       );
       final allocations = await _repository.listForHotel(
         entityType: 'hotel_room_allocation', hotelId: widget.hotelId,
+      );
+      final tariffs = await _repository.listForHotel(
+        entityType: 'hotel_tariff', hotelId: widget.hotelId,
       );
       if (!mounted) return;
 
@@ -166,6 +173,13 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       var adults = int.tryParse(existing?['adults']?.toString() ?? '') ?? 1;
       var children = int.tryParse(existing?['children']?.toString() ?? '') ?? 0;
       var source = existing?['source']?.toString() ?? 'walk_in';
+      String? tariffId = existing?['tariff_id']?.toString();
+      var earlyCheckIn = existing?['early_check_in_requested'] == true || existing?['early_check_in_requested'] == 1;
+      var quoteSnapshot = <String, Object?>{};
+      final packageAmount = TextEditingController(text: (existing?['package_amount'] ?? 0).toString());
+      final discountAmount = TextEditingController(text: (existing?['discount_amount'] ?? 0).toString());
+      final taxRate = TextEditingController(text: (existing?['tax_rate'] ?? 0).toString());
+      final bookingReference = TextEditingController(text: existing?['booking_reference']?.toString() ?? '');
       final requests = TextEditingController(text: existing?['special_requests']?.toString() ?? '');
       final notes = TextEditingController(text: existing?['internal_notes']?.toString() ?? '');
 
@@ -174,6 +188,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         guestId = null;
       }
       if (!roomTypes.any((t) => t['id']?.toString() == roomTypeId)) roomTypeId = null;
+      if (!tariffs.any((t) => t['id']?.toString() == tariffId)) tariffId = null;
       try {
         final result = await showDialog<Map<String, Object?>>(
           context: context,
@@ -250,11 +265,125 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           initialValue: guestId,
                           isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Guest', border: OutlineInputBorder()),
-                          items: guests.map((guest) => DropdownMenuItem(
+                          items: guestOptions.map((guest) => DropdownMenuItem(
                             value: guest['id']?.toString(),
                             child: Text(guest['full_name']?.toString() ?? 'Unnamed guest', overflow: TextOverflow.ellipsis),
                           )).where((item) => item.value != null).toList(),
                           onChanged: (value) => setDialogState(() => guestId = value),
+                        ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            icon: const Icon(Icons.person_add_alt_1),
+                            label: const Text('Create guest during booking'),
+                            onPressed: () async {
+                              final nameController = TextEditingController();
+                              final phoneController = TextEditingController();
+                              final emailController = TextEditingController();
+                              try {
+                                final details = await showDialog<Map<String, String>>(
+                                  context: dialogContext,
+                                  builder: (guestDialogContext) => AlertDialog(
+                                    title: const Text('Create guest profile'),
+                                    content: SizedBox(
+                                      width: 420,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          TextField(
+                                            controller: nameController,
+                                            autofocus: true,
+                                            textCapitalization: TextCapitalization.words,
+                                            decoration: const InputDecoration(
+                                              labelText: 'Full name *',
+                                              border: OutlineInputBorder(),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 12),
+                                          TextField(
+                                            controller: phoneController,
+                                            keyboardType: TextInputType.phone,
+                                            decoration: const InputDecoration(
+                                              labelText: 'Phone',
+                                              border: OutlineInputBorder(),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 12),
+                                          TextField(
+                                            controller: emailController,
+                                            keyboardType: TextInputType.emailAddress,
+                                            decoration: const InputDecoration(
+                                              labelText: 'Email',
+                                              border: OutlineInputBorder(),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.of(guestDialogContext).pop(),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      FilledButton(
+                                        onPressed: () {
+                                          if (nameController.text.trim().isEmpty) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              const SnackBar(content: Text('Enter the guest name.')),
+                                            );
+                                            return;
+                                          }
+                                          Navigator.of(guestDialogContext).pop({
+                                            'full_name': nameController.text.trim(),
+                                            'phone': phoneController.text.trim(),
+                                            'email': emailController.text.trim(),
+                                          });
+                                        },
+                                        child: const Text('Create guest'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (details == null || !mounted) return;
+                                final id = _newId();
+                                final now = DateTime.now().toUtc().toIso8601String();
+                                final guest = <String, Object?>{
+                                  'id': id,
+                                  'hotel_id': widget.hotelId,
+                                  'restaurant_id': widget.restaurantId,
+                                  'full_name': details['full_name'],
+                                  'phone': details['phone'],
+                                  'email': details['email'],
+                                  'created_at': now,
+                                  'updated_at': now,
+                                };
+                                await _repository.save(
+                                  entityType: 'hotel_guest',
+                                  entityId: id,
+                                  hotelId: widget.hotelId,
+                                  payload: guest,
+                                );
+                                if (!mounted || !context.mounted) return;
+                                setDialogState(() {
+                                  guestOptions.add(guest);
+                                  guestId = id;
+                                });
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Guest created and queued for synchronization.')),
+                                );
+                              } catch (error) {
+                                if (mounted && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('Unable to create guest: $error')),
+                                  );
+                                }
+                              } finally {
+                                nameController.dispose();
+                                phoneController.dispose();
+                                emailController.dispose();
+                              }
+                            },
+                          ),
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
@@ -265,7 +394,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                             value: type['id']?.toString(),
                             child: Text(type['name']?.toString() ?? 'Unnamed room type'),
                           )).where((item) => item.value != null).toList(),
-                          onChanged: existing == null ? (value) => setDialogState(() { roomTypeId = value; selectedRoomIds.clear(); }) : null,
+                          onChanged: existing == null ? (value) => setDialogState(() { roomTypeId = value; selectedRoomIds.clear(); tariffId = null; quoteSnapshot = {}; }) : null,
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<int>(
@@ -279,7 +408,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           ),
                           onChanged: (value) {
                             if (value != null) {
-                              setDialogState(() => requestedRoomCount = value);
+                              setDialogState(() { requestedRoomCount = value; quoteSnapshot = {}; });
                             }
                           },
                         ),
@@ -346,6 +475,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                             );
                             if (picked != null) {
                               setDialogState(() {
+                                quoteSnapshot = {};
                                 checkIn = DateTime(picked.year, picked.month, picked.day);
                                 if (!checkOut.isAfter(checkIn)) {
                                   checkOut = checkIn.add(const Duration(days: 1));
@@ -364,7 +494,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                               firstDate: checkIn.add(const Duration(days: 1)),
                               lastDate: DateTime.now().add(const Duration(days: 3650)),
                             );
-                            if (picked != null) setDialogState(() => checkOut = DateTime(picked.year, picked.month, picked.day));
+                            if (picked != null) setDialogState(() { checkOut = DateTime(picked.year, picked.month, picked.day); quoteSnapshot = {}; });
                           },
                         ),
                         const SizedBox(height: 12),
@@ -372,15 +502,106 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           initialValue: adults,
                           decoration: const InputDecoration(labelText: 'Adults', border: OutlineInputBorder()),
                           items: List.generate(20, (i) => i + 1).map((v) => DropdownMenuItem(value: v, child: Text('$v'))).toList(),
-                          onChanged: (v) => setDialogState(() => adults = v ?? 1),
+                          onChanged: (v) => setDialogState(() { adults = v ?? 1; quoteSnapshot = {}; }),
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<int>(
                           initialValue: children,
                           decoration: const InputDecoration(labelText: 'Children', border: OutlineInputBorder()),
                           items: List.generate(21, (i) => i).map((v) => DropdownMenuItem(value: v, child: Text('$v'))).toList(),
-                          onChanged: (v) => setDialogState(() => children = v ?? 0),
+                          onChanged: (v) => setDialogState(() { children = v ?? 0; quoteSnapshot = {}; }),
                         ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                          initialValue: tariffId,
+                          isExpanded: true,
+                          decoration: const InputDecoration(labelText: 'Tariff / rate plan', border: OutlineInputBorder()),
+                          items: tariffs.where((t) => roomTypeId != null && t['room_type_id']?.toString() == roomTypeId && t['is_active'] != false && t['is_active'] != 0).map((t) => DropdownMenuItem(
+                            value: t['id']?.toString(),
+                            child: Text('${t['name'] ?? t['code'] ?? 'Tariff'} · ${t['rate_plan'] ?? 'Standard plan'} · ₹${t['base_rate'] ?? 0} / night', overflow: TextOverflow.ellipsis),
+                          )).where((item) => item.value != null).toList(),
+                          onChanged: (value) => setDialogState(() { tariffId = value; quoteSnapshot = {}; earlyCheckIn = false; }),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(controller: packageAmount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setDialogState(() => quoteSnapshot = {}), decoration: const InputDecoration(labelText: 'Package / add-on amount', border: OutlineInputBorder())),
+                        const SizedBox(height: 8),
+                        TextField(controller: discountAmount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => quoteSnapshot = {}, decoration: const InputDecoration(labelText: 'Discount amount', border: OutlineInputBorder())),
+                        const SizedBox(height: 8),
+                        TextField(controller: taxRate, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => quoteSnapshot = {}, decoration: const InputDecoration(labelText: 'Tax rate (%)', border: OutlineInputBorder())),
+                        Builder(builder: (context) {
+                          final matches = tariffs.where((t) => t['id']?.toString() == tariffId);
+                          final tariff = matches.isEmpty ? null : matches.first;
+                          final enabled = tariff?['early_check_in_enabled'] == true || tariff?['early_check_in_enabled'] == 1;
+                          final fee = (tariff?['early_check_in_fee'] as num?)?.toDouble() ?? 0;
+                          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            CheckboxListTile(contentPadding: EdgeInsets.zero, title: const Text('Request early check-in'), subtitle: Text(enabled ? 'Fee ₹${(fee * requestedRoomCount).toStringAsFixed(2)} for $requestedRoomCount room(s)' : 'Not available on selected tariff'), value: earlyCheckIn && enabled, onChanged: enabled ? (value) => setDialogState(() { earlyCheckIn = value ?? false; quoteSnapshot = {}; }) : null),
+                            OutlinedButton.icon(icon: const Icon(Icons.calculate_outlined), label: const Text('Calculate reservation quote'), onPressed: tariff == null || !checkOut.isAfter(checkIn) ? null : () async {
+                              final nights = checkOut.difference(checkIn).inDays;
+                              final validFrom = DateTime.tryParse(tariff['valid_from']?.toString() ?? '');
+                              final validTo = DateTime.tryParse(tariff['valid_to']?.toString() ?? '');
+                              final lastNight = checkOut.subtract(const Duration(days: 1));
+                              if ((validFrom != null && checkIn.isBefore(validFrom)) ||
+                                  (validTo != null && lastNight.isAfter(validTo))) {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The selected tariff does not cover the full stay dates.')));
+                                return;
+                              }
+                              final allowedDays = tariff['days_of_week'] is List
+                                  ? (tariff['days_of_week'] as List).map((day) => int.tryParse(day.toString()) ?? -1).toSet()
+                                  : const {0, 1, 2, 3, 4, 5, 6};
+                              for (var night = checkIn; night.isBefore(checkOut); night = night.add(const Duration(days: 1))) {
+                                if (!allowedDays.contains(night.weekday % 7)) {
+                                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The selected tariff is not valid for every night of this stay.')));
+                                  return;
+                                }
+                              }
+                              final baseRate = (tariff['base_rate'] as num?)?.toDouble() ?? 0;
+                              final extraAdultRate = (tariff['extra_adult_rate'] as num?)?.toDouble() ?? 0;
+                              final extraChildRate = (tariff['extra_child_rate'] as num?)?.toDouble() ?? 0;
+                              final roomType = roomTypes.firstWhere((t) => t['id']?.toString() == roomTypeId);
+                              final occupancy = (roomType['base_occupancy'] as num?)?.toInt() ?? 1;
+                              final extraAdults = max(adults - occupancy * requestedRoomCount, 0);
+                              final package = double.tryParse(packageAmount.text) ?? 0;
+                              final discount = double.tryParse(discountAmount.text) ?? 0;
+                              final rate = double.tryParse(taxRate.text) ?? 0;
+                              if (package < 0 || discount < 0 || rate < 0 || rate > 100) {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Package and discount must be non-negative; tax must be between 0 and 100%.')));
+                                return;
+                              }
+                              final maxAdults = (roomType['max_adults'] as num?)?.toInt() ?? 20;
+                              final maxChildren = (roomType['max_children'] as num?)?.toInt() ?? 20;
+                              if (adults > maxAdults * requestedRoomCount || children > maxChildren * requestedRoomCount) {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Guest count exceeds the selected room type capacity.')));
+                                return;
+                              }
+                              final earlyFee = earlyCheckIn && enabled ? fee * requestedRoomCount : 0;
+                              final subtotal = (baseRate * requestedRoomCount + extraAdultRate * extraAdults + extraChildRate * children) * nights;
+                              final taxable = max(subtotal + package + earlyFee - discount, 0);
+                              final inclusive = tariff['tax_inclusive'] == true || tariff['tax_inclusive'] == 1;
+                              final tax = inclusive ? (rate == 0 ? 0 : taxable * rate / (100 + rate)) : taxable * rate / 100;
+                              final localQuote = <String, Object?>{'nights': nights, 'nightly_room_rate': baseRate, 'room_subtotal': subtotal, 'package_amount': package, 'early_check_in_fee': earlyFee, 'discount_amount': discount, 'tax_rate': rate, 'tax_amount': tax, 'tax_inclusive': inclusive, 'total_amount': inclusive ? taxable : taxable + tax, 'currency_code': 'INR'};
+                              try {
+                                final raw = await sb.Supabase.instance.client.rpc('hotel_quote_reservation', params: {
+                                  'p_hotel_id': widget.hotelId, 'p_tariff_id': tariffId,
+                                  'p_check_in': _dateOnly(checkIn), 'p_check_out': _dateOnly(checkOut),
+                                  'p_room_count': requestedRoomCount, 'p_adults': adults, 'p_children': children,
+                                  'p_discount_amount': discount, 'p_tax_rate': rate,
+                                  'p_package_amount': package, 'p_early_check_in': earlyCheckIn,
+                                });
+                                quoteSnapshot = raw is Map ? Map<String, Object?>.from(raw) : localQuote;
+                              } catch (_) { quoteSnapshot = localQuote; }
+                              if (mounted && context.mounted) setDialogState(() {});
+                            }),
+                            if (quoteSnapshot.isNotEmpty) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              const Text('Quote breakdown', style: TextStyle(fontWeight: FontWeight.bold)),
+                              Text('${quoteSnapshot['nights']} night(s) · Room ₹${quoteSnapshot['room_subtotal']}'),
+                              Text('Package ₹${quoteSnapshot['package_amount']} · Early check-in ₹${quoteSnapshot['early_check_in_fee']}'),
+                              Text('Discount −₹${quoteSnapshot['discount_amount']} · Tax ₹${quoteSnapshot['tax_amount']}'),
+                              Text('Total ₹${quoteSnapshot['total_amount']} ${quoteSnapshot['currency_code'] ?? 'INR'}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                            ]))),
+                          ]);
+                        }),
+                        const SizedBox(height: 12),
+                        TextField(controller: bookingReference, decoration: const InputDecoration(labelText: 'External booking reference (OTA / website / corporate)', border: OutlineInputBorder())),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
                           initialValue: source,
@@ -410,18 +631,29 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                 actions: [
                   TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
                   FilledButton(
-                    onPressed: guests.isEmpty || roomTypes.isEmpty || guestId == null || roomTypeId == null || !checkOut.isAfter(checkIn) || selectedRoomsUnavailable || selectedRoomIds.length > requestedRoomCount
+                    onPressed: guests.isEmpty || roomTypes.isEmpty || tariffs.isEmpty || guestId == null || roomTypeId == null || tariffId == null || quoteSnapshot.isEmpty || !checkOut.isAfter(checkIn) || selectedRoomsUnavailable || selectedRoomIds.length > requestedRoomCount
                       ? null
                       : () => Navigator.of(dialogContext).pop({
                         'guest_id': guestId,
                         'primary_guest_id': guestId,
                         'room_type_id': roomTypeId,
+                        'tariff_id': tariffId,
+                        'package_amount': double.tryParse(packageAmount.text) ?? 0,
+                        'discount_amount': double.tryParse(discountAmount.text) ?? 0,
+                        'tax_rate': double.tryParse(taxRate.text) ?? 0,
+                        'early_check_in_requested': earlyCheckIn,
+                        'early_check_in_fee': quoteSnapshot['early_check_in_fee'] ?? 0,
+                        'nightly_rate': quoteSnapshot['nightly_room_rate'] ?? 0,
+                        'tax_amount': quoteSnapshot['tax_amount'] ?? 0,
+                        'total_amount': quoteSnapshot['total_amount'] ?? 0,
+                        'quote_snapshot': quoteSnapshot,
                         'room_id': selectedRoomIds.isEmpty ? null : selectedRoomIds.first,
                         'check_in_date': _dateOnly(checkIn),
                         'check_out_date': _dateOnly(checkOut),
                         'adults': adults,
                         'children': children,
                         'source': source,
+                        'booking_reference': bookingReference.text.trim().isEmpty ? null : bookingReference.text.trim(),
                         'special_requests': requests.text.trim(),
                         'internal_notes': notes.text.trim(),
                       }),
@@ -515,6 +747,10 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       } finally {
         requests.dispose();
         notes.dispose();
+        packageAmount.dispose();
+        discountAmount.dispose();
+        taxRate.dispose();
+        bookingReference.dispose();
       }
     } catch (error) {
       if (mounted) {
@@ -855,6 +1091,182 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     }
   }
 
+  Future<void> _generateGuestPortalCredentials(
+    Map<String, Object?> reservation,
+  ) async {
+    final reservationId = reservation['id']?.toString();
+    if (reservationId == null || reservationId.isEmpty || !mounted) return;
+    final property = await _repository.get(
+      entityType: 'hotel_property',
+      entityId: widget.hotelId,
+      hotelId: widget.hotelId,
+    );
+    if (!mounted) return;
+    final rawSettings = property?['settings'];
+    final settings = <String, Object?>{
+      if (rawSettings is Map) ...Map<String, Object?>.from(rawSettings),
+      if (rawSettings is String && rawSettings.trim().isNotEmpty)
+        ...(() {
+          try {
+            final decoded = jsonDecode(rawSettings);
+            return decoded is Map ? Map<String, Object?>.from(decoded) : <String, Object?>{};
+          } catch (_) {
+            return <String, Object?>{};
+          }
+        })(),
+    };
+    final rawPreferences = settings['guest_portal_delivery_preferences'];
+    final savedPreferences = rawPreferences is Map
+        ? Map<String, Object?>.from(rawPreferences)
+        : <String, Object?>{};
+    var sendEmail = savedPreferences['email'] != false;
+    var sendSms = savedPreferences['sms'] == true;
+    final preferences = await showDialog<Map<String, bool>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Guest portal credentials'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Generate a private access code and choose how reception should deliver it.'),
+              const SizedBox(height: 12),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Send by email'),
+                value: sendEmail,
+                onChanged: (value) => setDialogState(() => sendEmail = value ?? false),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Send by SMS'),
+                value: sendSms,
+                onChanged: (value) => setDialogState(() => sendSms = value ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop({
+                'send_email': sendEmail,
+                'send_sms': sendSms,
+              }),
+              child: const Text('Generate credentials'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (preferences == null || !mounted) return;
+
+    if (property != null) {
+      try {
+        await _repository.save(
+          entityType: 'hotel_property',
+          entityId: widget.hotelId,
+          hotelId: widget.hotelId,
+          payload: {
+            ...property,
+            'id': widget.hotelId,
+            'hotel_id': widget.hotelId,
+            'restaurant_id': widget.restaurantId,
+            'settings': {
+              ...settings,
+              'guest_portal_delivery_preferences': {
+                'email': preferences['send_email'] == true,
+                'sms': preferences['send_sms'] == true,
+              },
+            },
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+        );
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Preferences could not be saved locally: $error')),
+          );
+        }
+      }
+    }
+
+    try {
+      final raw = await sb.Supabase.instance.client.rpc(
+        'hotel_guest_portal_staff_credentials',
+        params: {'p_reservation_id': reservationId},
+      );
+      if (raw is! Map) {
+        throw const FormatException('Credential service returned an invalid response.');
+      }
+      final credentials = Map<String, dynamic>.from(raw);
+      final bookingReference = credentials['booking_reference']?.toString() ?? '';
+      final accessCode = credentials['access_code']?.toString() ?? '';
+      final propertySlug = credentials['property_slug']?.toString() ?? '';
+      if (bookingReference.isEmpty || accessCode.isEmpty) {
+        throw const FormatException('Credential service did not return the booking reference and access code.');
+      }
+
+      String deliveryStatus = 'Manual delivery selected.';
+      if (preferences['send_email'] == true || preferences['send_sms'] == true) {
+        try {
+          final deliveryResult = await sb.Supabase.instance.client.functions.invoke(
+            'hotel-guest-credentials',
+            body: {
+              'property': propertySlug,
+              'booking_reference': bookingReference,
+              'access_code': accessCode,
+              'send_email': preferences['send_email'] == true,
+              'send_sms': preferences['send_sms'] == true,
+            },
+          );
+          final data = deliveryResult.data;
+          final delivery = data is Map && data['delivery'] is Map
+              ? Map<String, dynamic>.from(data['delivery'] as Map)
+              : <String, dynamic>{};
+          deliveryStatus = [
+            if (preferences['send_email'] == true) "Email: ${delivery['email'] ?? 'unknown'}",
+            if (preferences['send_sms'] == true) "SMS: ${delivery['sms'] ?? 'unknown'}",
+          ].join(' · ');
+        } catch (error) {
+          deliveryStatus = 'Automatic delivery failed: $error. Use the credentials below for manual delivery.';
+        }
+      }
+
+      if (!mounted) return;
+      final portalUrl = propertySlug.isEmpty
+          ? 'Guest portal is not configured for this property.'
+          : 'https://funtastikpos.co.in/hotel-guest-portal.html?property=$propertySlug';
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Guest portal credentials generated'),
+          content: SelectableText(
+            'Booking reference: $bookingReference\n'
+            'Private access code: $accessCode\n'
+            'Portal: $portalUrl\n\n'
+            '$deliveryStatus',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to generate guest portal credentials: $error')),
+        );
+      }
+    }
+  }
+
   Future<void> _edit([Map<String, Object?>? existing]) async {
     if (widget.entityType == 'hotel_property' && existing == null) {
       try {
@@ -1087,6 +1499,101 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         'layout_y': position.dy.roundToDouble(), 'updated_at': DateTime.now().toUtc().toIso8601String()});
   }
 
+  Widget _reservationCalendar(List<Map<String, Object?>> reservations) {
+    final firstDay = DateTime(_reservationMonth.year, _reservationMonth.month, 1);
+    final daysInMonth = DateTime(_reservationMonth.year, _reservationMonth.month + 1, 0).day;
+    final leadingDays = firstDay.weekday % 7;
+    final cells = <Widget>[
+      for (final label in const ['S', 'M', 'T', 'W', 'T', 'F', 'S'])
+        Center(child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold))),
+      for (var index = 0; index < leadingDays; index++) const SizedBox(height: 42),
+      for (var day = 1; day <= daysInMonth; day++)
+        Builder(builder: (context) {
+          final date = DateTime(_reservationMonth.year, _reservationMonth.month, day);
+          final count = reservations.where((reservation) {
+            final start = DateTime.tryParse(reservation['check_in_date']?.toString() ?? '');
+            final end = DateTime.tryParse(reservation['check_out_date']?.toString() ?? '');
+            if (start == null || end == null) {
+              return false;
+            }
+            final dayStart = DateTime(date.year, date.month, date.day);
+            return !dayStart.isBefore(DateTime(start.year, start.month, start.day)) &&
+                dayStart.isBefore(DateTime(end.year, end.month, end.day));
+          }).length;
+          final selected = _selectedReservationDate != null &&
+              _selectedReservationDate!.year == date.year &&
+              _selectedReservationDate!.month == date.month &&
+              _selectedReservationDate!.day == date.day;
+          return InkWell(
+            borderRadius: BorderRadius.circular(9),
+            onTap: () => setState(() => _selectedReservationDate = date),
+            child: Container(
+              height: 42,
+              margin: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: selected ? const Color(0xffe6dcfb) : Colors.transparent,
+                border: Border.all(color: selected ? const Color(0xff9c83ca) : const Color(0xffe5e7eb)),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text('$day', style: TextStyle(fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
+                  if (count > 0)
+                    Text('$count booking${count == 1 ? '' : 's'}',
+                      style: const TextStyle(fontSize: 9, color: Color(0xff67518d))),
+                ],
+              ),
+            ),
+          );
+        }),
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Previous month',
+                  onPressed: () => setState(() {
+                    _reservationMonth = DateTime(_reservationMonth.year, _reservationMonth.month - 1, 1);
+                  }),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Expanded(
+                  child: Text(
+                    _reservationMonth.toString().substring(0, 7),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Next month',
+                  onPressed: () => setState(() {
+                    _reservationMonth = DateTime(_reservationMonth.year, _reservationMonth.month + 1, 1);
+                  }),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _selectedReservationDate = null),
+                  child: const Text('All dates'),
+                ),
+              ],
+            ),
+            GridView.count(
+              crossAxisCount: 7,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              children: cells,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _floorLayout(List<Map<String, Object?>> rooms) {
     final active = rooms.where((r) => r['is_active'] != false && r['is_active'] != 0).toList();
     return Padding(padding: const EdgeInsets.all(12), child: Column(
@@ -1161,7 +1668,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         }
         final rows = snapshot.data ?? const [];
         if (_showFloorLayout && widget.entityType == 'hotel_room') return _floorLayout(rows);
-        if (rows.isEmpty) {
+        if (rows.isEmpty && widget.entityType != 'hotel_reservation') {
           return Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.hotel_outlined, size: 48),
@@ -1172,13 +1679,55 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
             ]),
           );
         }
+        final isReservationWorkspace = widget.entityType == 'hotel_reservation';
+        final visibleRows = rows.where((row) {
+          if (isReservationWorkspace && _reservationStatusFilter.isNotEmpty &&
+              row['status']?.toString() != _reservationStatusFilter) {
+            return false;
+          }
+          final selectedDate = _selectedReservationDate;
+          if (isReservationWorkspace && selectedDate != null) {
+            final start = DateTime.tryParse(row['check_in_date']?.toString() ?? '');
+            final end = DateTime.tryParse(row['check_out_date']?.toString() ?? '');
+            if (start == null || end == null) return false;
+            final day = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
+            if (day.isBefore(DateTime(start.year, start.month, start.day)) ||
+                !day.isBefore(DateTime(end.year, end.month, end.day))) {
+              return false;
+            }
+          }
+          return true;
+        }).toList();
+        final reservationHeaderRows = isReservationWorkspace ? 2 : 0;
         return RefreshIndicator(
           onRefresh: _refresh,
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-            itemCount: rows.length,
+            itemCount: visibleRows.length + reservationHeaderRows,
             itemBuilder: (context, index) {
-              final row = rows[index];
+              if (isReservationWorkspace && index == 0) {
+                return _reservationCalendar(rows);
+              }
+              if (isReservationWorkspace && index == 1) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _reservationStatusFilter,
+                    decoration: const InputDecoration(labelText: 'Reservation status', border: OutlineInputBorder()),
+                    items: const [
+                      DropdownMenuItem(value: '', child: Text('All statuses')),
+                      DropdownMenuItem(value: 'pending', child: Text('Pending')),
+                      DropdownMenuItem(value: 'confirmed', child: Text('Confirmed')),
+                      DropdownMenuItem(value: 'checked_in', child: Text('Checked in')),
+                      DropdownMenuItem(value: 'checked_out', child: Text('Checked out')),
+                      DropdownMenuItem(value: 'cancelled', child: Text('Cancelled')),
+                      DropdownMenuItem(value: 'no_show', child: Text('No show')),
+                    ],
+                    onChanged: (value) => setState(() => _reservationStatusFilter = value ?? ''),
+                  ),
+                );
+              }
+              final row = visibleRows[index - reservationHeaderRows];
               final detail = row.entries.where((e) => !{'id','hotel_id','restaurant_id','updated_at'}.contains(e.key) && e.value != null)
                 .take(3).map((e) => '${e.key.replaceAll('_',' ')}: ${e.value}').join(' · ');
               final rawImages = row['image_urls'];
@@ -1196,6 +1745,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                   trailing: PopupMenuButton<String>(
                     onSelected: (value) {
                       if (value == 'edit') { _edit(row); }
+                      if (value == 'credentials') { _generateGuestPortalCredentials(row); }
                       if (value == 'deactivate') { _deactivate(row); }
                       if (value == 'confirm') { _changeReservationStatus(row, 'confirmed'); }
                       if (value == 'check_in') { _changeReservationStatus(row, 'checked_in'); }
@@ -1237,6 +1787,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           const PopupMenuItem(value: 'check_in', child: Text('Check in guest')),
                         if (isReservation && status == 'checked_in')
                           const PopupMenuItem(value: 'check_out', child: Text('Check out guest')),
+                        if (isReservation && const {'pending', 'confirmed', 'checked_in', 'checked_out'}.contains(status))
+                          const PopupMenuItem(value: 'credentials', child: Text('Generate guest portal credentials')),
                         if (isReservation && (status == 'pending' || status == 'confirmed')) ...[
                           const PopupMenuItem(value: 'cancel', child: Text('Cancel reservation')),
                           if (status == 'confirmed')
