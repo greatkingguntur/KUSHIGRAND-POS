@@ -43,6 +43,16 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
     setState(()=>data={'configuration':v[0],'history':v[1],'conflicts':v[2]['conflicts']??[],'availability':v[3]['jobs']??[],'revenue':v[4]['report']??{}});
   });
   Future<void> refresh(String key,String action,String resultKey)async{final v=await call(action);if(mounted)setState(()=>data[key]=v[resultKey]??[]);}
+  Future<void> reloadData() async {
+    final v = await Future.wait([
+      call('list'), call('sync_history'), call('inventory_conflicts'),
+      call('availability_queue'), call('revenue_intelligence', {'from_date': from.text, 'to_date': to.text}),
+    ]);
+    if (!mounted) return;
+    setState(() => data = {'configuration': v[0], 'history': v[1],
+      'conflicts': v[2]['conflicts'] ?? [], 'availability': v[3]['jobs'] ?? [],
+      'revenue': v[4]['report'] ?? {}});
+  }
   Map<String,dynamic> get config=>Map<String,dynamic>.from(data['configuration'] as Map? ?? const{});
   Map<String,dynamic> get report=>Map<String,dynamic>.from(data['revenue'] as Map? ?? const{});
   Map<String,dynamic> get actual=>Map<String,dynamic>.from(report['actual'] as Map? ?? const{});
@@ -75,7 +85,7 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
     if (selected == null || roomId.text.trim().isEmpty) throw Exception('Choose a room type and enter the external ID.');
     await call('save_mapping', {'connection_id': connectionId, 'room_type_id': selected,
       'external_room_type_id': roomId.text.trim(), 'external_room_type_name': roomName.text.trim()});
-    await load();
+    await reloadData();
     roomId.dispose(); roomName.dispose();
   }
 
@@ -175,7 +185,7 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
     final username = TextEditingController();
     final password = TextEditingController();
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: Text('Secure \${connection['provider']} credentials'),
+      title: Text('Secure ${connection['provider']} credentials'),
       content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(controller: key, decoration: const InputDecoration(labelText: 'API key / client ID')),
         TextField(controller: secret, obscureText: true, decoration: const InputDecoration(labelText: 'API secret / client secret')),
