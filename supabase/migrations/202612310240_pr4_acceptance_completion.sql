@@ -204,7 +204,7 @@ end;
 $transition_request$;
 
 create or replace function public.hotel_post_minibar_consumption(
- p_reservation_id uuid,p_supply_id uuid,p_quantity numeric,p_unit_amount_paise bigint,p_idempotency_key uuid,p_notes text default null
+ p_reservation_id uuid,p_supply_id uuid,p_quantity numeric,p_unit_amount_paise bigint,p_idempotency_key uuid default gen_random_uuid(),p_notes text default null
 ) returns uuid language plpgsql security definer set search_path=''
 as $post_minibar$
 declare v_res public.hotel_reservations%rowtype; v_supply public.hotel_housekeeping_supplies%rowtype;
