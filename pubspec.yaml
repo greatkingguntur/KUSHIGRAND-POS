@@ -24,6 +24,7 @@ dependencies:
   print_bluetooth_thermal_plus: ^1.0.0
   permission_handler: ^13.0.2
   supabase_flutter: ^2.9.1
+  shared_preferences: ^2.5.3
   flutter_svg: ^2.0.10+1
 
 dev_dependencies:
@@ -31,9 +32,7 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^5.0.0
   sqflite_common_ffi: ^2.3.3
-  shared_preferences: ^2.5.3
-
-flutter:
+\nflutter:
   uses-material-design: true
   assets:
     - assets/funtastik_brand_logo.svg
