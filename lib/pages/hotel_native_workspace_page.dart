@@ -525,6 +525,23 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     }
   }
 
+  Future<void> _showRoomHistory(Map<String, Object?> room) async {
+    final raw = room['status_history'];
+    final history = raw is List ? raw.whereType<Map>().toList().reversed.toList() : <Map>[];
+    if (!mounted) return;
+    await showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+      title: Text('Room ${room['room_number'] ?? ''} history'),
+      content: SizedBox(width: 420, child: history.isEmpty
+        ? const Text('No status changes have been recorded yet.')
+        : ListView(shrinkWrap: true, children: history.map((entry) => ListTile(
+            leading: const Icon(Icons.history),
+            title: Text((entry['status'] ?? 'Unknown').toString().replaceAll('_', ' ')),
+            subtitle: Text('${entry['changed_at'] ?? ''} · Previous: ${entry['previous_status'] ?? '—'}'),
+          )).toList())),
+      actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Close'))],
+    ));
+  }
+
   Future<void> _changeRoomStatus(Map<String, Object?> room, String status) async {
     final id = room['id']?.toString();
     if (id == null || id.isEmpty || !mounted) return;
@@ -865,6 +882,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         references[entry.key] = await _repository.listForHotel(entityType: entry.value, hotelId: widget.hotelId);
       }
     }
+    if (!mounted) return;
     final selections = <String, String?>{
       for (final key in referenceTypes.keys)
         if (fields.contains(key)) key: existing?[key]?.toString(),
@@ -1040,17 +1058,6 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         SnackBar(content: Text('Unable to deactivate: $error')),
       ); }
     }
-  }
-
-  List<Object?> _jsonList(Object? value) {
-    if (value is List) return value.cast<Object?>();
-    if (value is String && value.trim().isNotEmpty) {
-      try {
-        final decoded = jsonDecode(value);
-        if (decoded is List) return decoded.cast<Object?>();
-      } catch (_) { return const []; }
-    }
-    return const [];
   }
 
   List<Object?> _jsonList(Object? value) {
