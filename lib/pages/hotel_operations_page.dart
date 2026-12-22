@@ -133,8 +133,10 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
 
   Future<String?> _chooseReservation() async {
     if (_reservations.isEmpty) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No checked-in reservations are available.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No checked-in reservations are available.')));
+      }
       return null;
     }
     return showDialog<String>(context: context, builder: (ctx) => AlertDialog(
