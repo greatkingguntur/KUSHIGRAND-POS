@@ -68,6 +68,7 @@ def migrations():
         require(version not in versions, "Duplicate migration " + version)
         versions.append(version)
         checksums[path.name] = hashlib.sha256(data).hexdigest()
+    print("MIGRATION_CHECKSUMS", json.dumps(checksums), flush=True)
     verify_migration_checksums(checksums, Path("ops/migrations.sha256").read_text().splitlines())
     return sorted(versions)
 
