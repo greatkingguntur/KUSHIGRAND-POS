@@ -40,7 +40,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     'hotel_amenity': ['name', 'category'],
     'hotel_tariff': ['name', 'code', 'room_type_id', 'base_rate'],
     'hotel_guest': ['full_name'],
-    'hotel_room_type': ['name', 'base_rate_paise', 'max_occupancy'],
+    'hotel_room_type': ['name', 'code', 'max_adults', 'max_children', 'base_occupancy'],
     'hotel_building': ['name'],
     'hotel_floor': ['building_id', 'name', 'floor_number', 'sort_order'],
     'hotel_housekeeping_task': ['room_id', 'task_type', 'status'],
@@ -431,7 +431,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           ),
         );
         if (result == null || !mounted) return;
-        final id = existing?['id']?.toString() ?? _newId();
+        final id = widget.entityType == 'hotel_property' ? widget.hotelId : (existing?['id']?.toString() ?? _newId());
         final payload = <String, Object?>{
           ...?existing,
           ...result,
@@ -996,8 +996,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                 final savedY = (room['layout_y'] as num?)?.toDouble();
                 final position = _layoutPositions[id] ?? Offset(savedX ?? (24 + (index % 3) * 122).toDouble(),
                   savedY ?? (24 + (index ~/ 3) * 92).toDouble());
-                return Positioned(left: position.dx.clamp(0, (constraints.maxWidth - 112).clamp(0, double.infinity)),
-                  top: position.dy.clamp(0, (constraints.maxHeight - 76).clamp(0, double.infinity)),
+                return Positioned(left: position.dx.clamp(0, (constraints.maxWidth - 112).clamp(0, double.infinity)).toDouble(),
+                  top: position.dy.clamp(0, (constraints.maxHeight - 76).clamp(0, double.infinity)).toDouble(),
                   child: GestureDetector(
                     onPanUpdate: (details) => setState(() => _layoutPositions[id] = (_layoutPositions[id] ?? position) + details.delta),
                     onPanEnd: (_) => _saveLayoutPosition(room, _layoutPositions[id] ?? position),
