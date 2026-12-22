@@ -1,4 +1,4 @@
-// ignore_for_file: use_build_context_synchronously
+// ignore_for_file: use_build_context_synchronously, deprecated_member_use, sort_child_properties_last, curly_braces_in_flow_control_structures
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -102,7 +102,7 @@ class _HotelLaundryVendorsPageState extends State<HotelLaundryVendorsPage> {
                 decoration: const InputDecoration(labelText: 'Email')),
               TextField(controller: address, decoration: const InputDecoration(labelText: 'Address')),
               TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes')),
-            ]))),
+            ])))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () {
@@ -158,7 +158,7 @@ class _HotelLaundryVendorsPageState extends State<HotelLaundryVendorsPage> {
         content: SizedBox(width: 500, child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min, children: [
             DropdownButtonFormField<String>(
-              value: vendorId,
+              initialValue: vendorId,
               decoration: const InputDecoration(labelText: 'Vendor'),
               items: vendors.map((v) => DropdownMenuItem(
                 value: v['id'].toString(), child: Text(v['vendor_name'].toString()))).toList(),
