@@ -268,7 +268,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
           initialValue: _stayId, isExpanded: true, decoration: const InputDecoration(border: OutlineInputBorder()),
           items: _stays.map((stay) => DropdownMenuItem(value: stay['id'].toString(),
             child: Text('Room ${stay['room_number']} · ${stay['guest_name']}'))).toList(),
-          onChanged: _busy ? null : (value) => setState(() => _stayId = value),
+          onChanged: _busy ? null : (value) { setState(() => _stayId = value); _loadHistory(); },
         ),
         const SizedBox(height: 18),
         Text('Available menu', style: Theme.of(context).textTheme.titleLarge),
@@ -370,6 +370,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
             for (final item in (order['items'] as List? ?? const []))
               Text('${item['item_name']} × ${item['quantity']} · ${item['status']}'),
             if (order['order']?['status'] == 'submitted' &&
+                (order['tickets'] as List? ?? const []).isNotEmpty &&
                 (order['tickets'] as List? ?? const []).every((ticket) => ticket['status'] == 'new'))
               Align(alignment: Alignment.centerRight, child: TextButton.icon(
                 onPressed: _busy ? null : () => _cancelOrder(order),
