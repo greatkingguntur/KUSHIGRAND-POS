@@ -393,7 +393,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                             value: type['id']?.toString(),
                             child: Text(type['name']?.toString() ?? 'Unnamed room type'),
                           )).where((item) => item.value != null).toList(),
-                          onChanged: existing == null ? (value) => setDialogState(() { roomTypeId = value; selectedRoomIds.clear(); }) : null,
+                          onChanged: existing == null ? (value) => setDialogState(() { roomTypeId = value; selectedRoomIds.clear(); tariffId = null; quoteSnapshot = {}; }) : null,
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<int>(
@@ -522,7 +522,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           onChanged: (value) => setDialogState(() { tariffId = value; quoteSnapshot = {}; earlyCheckIn = false; }),
                         ),
                         const SizedBox(height: 8),
-                        TextField(controller: packageAmount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => quoteSnapshot = {}, decoration: const InputDecoration(labelText: 'Package / add-on amount', border: OutlineInputBorder())),
+                        TextField(controller: packageAmount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setDialogState(() => quoteSnapshot = {}), decoration: const InputDecoration(labelText: 'Package / add-on amount', border: OutlineInputBorder())),
                         const SizedBox(height: 8),
                         TextField(controller: discountAmount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => quoteSnapshot = {}, decoration: const InputDecoration(labelText: 'Discount amount', border: OutlineInputBorder())),
                         const SizedBox(height: 8),
@@ -545,6 +545,16 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                               final package = double.tryParse(packageAmount.text) ?? 0;
                               final discount = double.tryParse(discountAmount.text) ?? 0;
                               final rate = double.tryParse(taxRate.text) ?? 0;
+                              if (package < 0 || discount < 0 || rate < 0 || rate > 100) {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Package and discount must be non-negative; tax must be between 0 and 100%.')));
+                                return;
+                              }
+                              final maxAdults = (roomType['max_adults'] as num?)?.toInt() ?? 20;
+                              final maxChildren = (roomType['max_children'] as num?)?.toInt() ?? 20;
+                              if (adults > maxAdults * requestedRoomCount || children > maxChildren * requestedRoomCount) {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Guest count exceeds the selected room type capacity.')));
+                                return;
+                              }
                               final earlyFee = earlyCheckIn && enabled ? fee * requestedRoomCount : 0;
                               final subtotal = (baseRate * requestedRoomCount + extraAdultRate * extraAdults + extraChildRate * children) * nights;
                               final taxable = max(subtotal + package + earlyFee - discount, 0);
