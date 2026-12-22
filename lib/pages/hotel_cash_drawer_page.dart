@@ -22,7 +22,6 @@ class _HotelCashDrawerPageState extends State<HotelCashDrawerPage> {
   Map<String, dynamic>? _session;
   List<Map<String, dynamic>> _history = [];
   List<Map<String, dynamic>> _movements = [];
-  Map<String, dynamic>? _report;
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -78,18 +77,11 @@ class _HotelCashDrawerPageState extends State<HotelCashDrawerPage> {
             .eq('session_id', active['id']).order('created_at');
         moves = List<Map<String, dynamic>>.from(raw);
       }
-      final now = DateTime.now();
-      final report = await _client.rpc('get_hospitality_financial_report', params: {
-        'p_restaurant_id': widget.restaurantId,
-        'p_from': DateTime(now.year, now.month, now.day).toUtc().toIso8601String(),
-        'p_to': DateTime(now.year, now.month, now.day).add(const Duration(days: 1)).toUtc().toIso8601String(),
-      });
       if (!mounted) return;
       setState(() {
         _history = sessions;
         _session = active;
         _movements = moves;
-        _report = Map<String, dynamic>.from(report as Map);
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -231,16 +223,7 @@ class _HotelCashDrawerPageState extends State<HotelCashDrawerPage> {
           : _error != null ? Center(child: Padding(padding: const EdgeInsets.all(20),
               child: Text('Unable to load cash drawer: $_error')))
           : RefreshIndicator(onRefresh: _load, child: ListView(padding: const EdgeInsets.all(16), children: [
-              if (_report != null) Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Today’s financial summary', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 8),
-                  _metric('Collections', _money(_report!['gross_collections_paise'])),
-                  _metric('Cash collections', _money(_report!['cash_collections_paise'])),
-                  _metric('Refunds', _money(_report!['refunds_paise'])),
-                  _metric('Net collections', _money(_report!['net_collections_paise'])),
-                ],
-              ))),
+
               if (session == null) Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Open a cash drawer', style: Theme.of(context).textTheme.titleMedium),
