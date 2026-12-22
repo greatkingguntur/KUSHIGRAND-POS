@@ -715,6 +715,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       } finally {
         requests.dispose();
         notes.dispose();
+        packageAmount.dispose();
+        discountAmount.dispose();
+        taxRate.dispose();
       }
     } catch (error) {
       if (mounted) {
