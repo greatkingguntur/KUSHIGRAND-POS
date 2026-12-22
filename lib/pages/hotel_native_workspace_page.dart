@@ -952,11 +952,13 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
               onPressed: () {
                 final required = _requiredFields[widget.entityType] ?? const <String>[];
                 final missing = required.where((field) {
-                  final controller = controllers[field];
-                  final selected = selections[field] ?? choiceSelections[field];
-                  return controller != null
-                    ? controller.text.trim().isEmpty
-                    : selected == null || selected.isEmpty;
+                  if (referenceTypes.containsKey(field)) {
+                    return selections[field] == null || selections[field]!.isEmpty;
+                  }
+                  if (choiceOptions.containsKey(field)) {
+                    return choiceSelections[field] == null || choiceSelections[field]!.isEmpty;
+                  }
+                  return controllers[field]?.text.trim().isEmpty ?? true;
                 }).toList();
                 if (missing.isNotEmpty) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
@@ -978,7 +980,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
 
       if (accepted != true || !mounted) return;
 
-      final id = existing?['id']?.toString() ?? _newId();
+      final id = widget.entityType == 'hotel_property' ? widget.hotelId : (existing?['id']?.toString() ?? _newId());
       final payload = <String, Object?>{
         ...?existing,
         'id': id,
