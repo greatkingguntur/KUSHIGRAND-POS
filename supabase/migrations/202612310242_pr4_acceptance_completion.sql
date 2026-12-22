@@ -162,7 +162,8 @@ begin
  return v_item;
 end;
 $register_lost$;
-\ncreate or replace function public.hotel_create_guest_service_request(
+
+create or replace function public.hotel_create_guest_service_request(
  p_hotel_id uuid,p_reservation_id uuid,p_category text,p_title text,p_description text,p_priority text default 'normal'
 ) returns public.hotel_guest_service_requests
 language plpgsql security definer set search_path=''
@@ -271,11 +272,13 @@ begin
 end;
 $post_minibar$;
 
-revoke all on function public.hotel_create_laundry_order(uuid,uuid,uuid,jsonb,text) from public,anon;\nrevoke all on function public.hotel_register_lost_found_item(uuid,text,text,uuid,text) from public,anon;
+revoke all on function public.hotel_create_laundry_order(uuid,uuid,uuid,jsonb,text) from public,anon;
+revoke all on function public.hotel_register_lost_found_item(uuid,text,text,uuid,text) from public,anon;
 revoke all on function public.hotel_create_guest_service_request(uuid,uuid,text,text,text,text) from public,anon;
 revoke all on function public.hotel_transition_guest_service_request(uuid,text,uuid,text) from public,anon;
 revoke all on function public.hotel_post_minibar_consumption(uuid,uuid,numeric,bigint,uuid,text) from public,anon;
-grant execute on function public.hotel_create_laundry_order(uuid,uuid,uuid,jsonb,text) to authenticated;\ngrant execute on function public.hotel_register_lost_found_item(uuid,text,text,uuid,text) to authenticated;
+grant execute on function public.hotel_create_laundry_order(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function public.hotel_register_lost_found_item(uuid,text,text,uuid,text) to authenticated;
 grant execute on function public.hotel_create_guest_service_request(uuid,uuid,text,text,text,text) to authenticated;
 grant execute on function public.hotel_transition_guest_service_request(uuid,text,uuid,text) to authenticated;
 grant execute on function public.hotel_post_minibar_consumption(uuid,uuid,numeric,bigint,uuid,text) to authenticated;
