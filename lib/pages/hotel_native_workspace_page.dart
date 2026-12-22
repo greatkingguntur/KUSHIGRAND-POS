@@ -933,6 +933,10 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
             entry.key: const {'amenities', 'image_urls', 'settings', 'days_of_week'}.contains(entry.key)
               ? jsonDecode(entry.value.text.trim())
               : entry.value.text.trim(),
+        for (final entry in selections.entries)
+          if (entry.value != null && entry.value!.isNotEmpty) entry.key: entry.value,
+        for (final entry in choiceSelections.entries)
+          if (entry.value != null) entry.key: entry.key == 'tax_inclusive' ? entry.value == 'true' : entry.value,
       };
 
       await _repository.save(
