@@ -26,7 +26,7 @@ select ok(exists(select 1 from pg_constraint
 select ok(exists(select 1 from pg_proc p
   join pg_namespace n on n.oid=p.pronamespace
   where n.nspname='public' and p.proname='cancel_hotel_food_order'
-    and p.prosecdef and 'search_path=""' = replace(array_to_string(p.proconfig,','),'search_path=','search_path=')),
+    and p.prosecdef and coalesce(array_to_string(p.proconfig,','),'') like '%search_path=""%'),
   'cancellation runs through a hardened privileged function');
 select * from finish();
 rollback;
