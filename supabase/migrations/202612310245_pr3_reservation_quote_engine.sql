@@ -47,15 +47,20 @@ begin
     raise exception 'Hotel administrator access required' using errcode='42501';
   end if;
 
-  select t, rt.base_occupancy
-    into v_tariff, v_base_occupancy
+  select t
+    into v_tariff
   from public.hotel_tariffs t
-  join public.hotel_room_types rt
-    on rt.hotel_id=t.hotel_id and rt.id=t.room_type_id
   where t.hotel_id=p_hotel_id and t.id=p_tariff_id
     and t.is_active=true
     and (t.valid_from is null or t.valid_from<=p_check_in)
     and (t.valid_to is null or t.valid_to>=p_check_out-1);
+
+  if found then
+    select rt.base_occupancy
+      into v_base_occupancy
+    from public.hotel_room_types rt
+    where rt.hotel_id=v_tariff.hotel_id and rt.id=v_tariff.room_type_id;
+  end if;
 
   if not found then
     raise exception 'No active tariff covers the requested stay' using errcode='P0002';
