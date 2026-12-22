@@ -1,5 +1,7 @@
 // ignore: deprecated_member_use
+import 'dart:math';
 import 'package:flutter/material.dart';
+import '../services/hotel_housekeeping_outbox.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 /// Native housekeeping dispatch and inspection-gated room readiness.
@@ -12,10 +14,12 @@ class _HotelHousekeepingPageState extends State<HotelHousekeepingPage>{
   final db=sb.Supabase.instance.client;
   bool loading=true; String? error;
   List<Map<String,dynamic>> tasks=[],rooms=[],staff=[],inspections=[],supplies=[];
+  String _newId(){final r=Random.secure();final b=List<int>.generate(16,(_)=>r.nextInt(256));b[6]=(b[6]&0x0f)|0x40;b[8]=(b[8]&0x3f)|0x80;final h=b.map((v)=>v.toRadixString(16).padLeft(2,'0')).join();return '${h.substring(0,8)}-${h.substring(8,12)}-${h.substring(12,16)}-${h.substring(16,20)}-${h.substring(20)}';}
   @override void initState(){super.initState();load();}
   Future<void> load() async {
     setState(()=>loading=true);
     try{
+      await HotelHousekeepingOutbox.instance.drain(db,widget.hotelId);
       final r=await Future.wait([
         db.from('hotel_housekeeping_tasks').select('*').eq('hotel_id',widget.hotelId).order('created_at',ascending:false),
         db.from('hotel_rooms').select('id,room_number,operational_status,housekeeping_status').eq('hotel_id',widget.hotelId).eq('is_active',true).order('room_number'),
@@ -36,7 +40,7 @@ class _HotelHousekeepingPageState extends State<HotelHousekeepingPage>{
   void msg(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
   Future<void> create() async{
     if(rooms.isEmpty){msg('Create rooms before adding housekeeping tasks.');return;}
-    String roomId=rooms.first['id'].toString(),type='cleaning',priority='normal';String? assigned;
+    String roomId=rooms.first['id'].toString(),type='cleaning',priority='normal';String? assigned;DateTime dueAt=DateTime.now().add(const Duration(hours:1));
     final title=TextEditingController(text:'Room cleaning'),notes=TextEditingController();
     final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setD)=>AlertDialog(
       title:const Text('New housekeeping task'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -45,21 +49,25 @@ class _HotelHousekeepingPageState extends State<HotelHousekeepingPage>{
         DropdownButtonFormField<String>(initialValue:type,decoration:const InputDecoration(labelText:'Task type'),items:['cleaning','turnover','deep_clean','linen','other'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>type=v!)),
         DropdownButtonFormField<String>(initialValue:priority,decoration:const InputDecoration(labelText:'Priority'),items:['low','normal','high','urgent'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>priority=v!)),
         DropdownButtonFormField<String>(initialValue:assigned,decoration:const InputDecoration(labelText:'Assign staff'),items:[const DropdownMenuItem(value:null,child:Text('Unassigned')),...staff.map((s)=>DropdownMenuItem(value:s['id'].toString(),child:Text(s['display_name']?.toString()??'Staff')))],onChanged:(v)=>setD(()=>assigned=v)),
+        ListTile(contentPadding:EdgeInsets.zero,title:const Text('Due date and time'),subtitle:Text(dueAt.toLocal().toString()),trailing:const Icon(Icons.schedule),onTap:()async{final d=await showDatePicker(context:c,initialDate:dueAt,minDate:DateTime.now().subtract(const Duration(days:1)),firstDate:DateTime.now().subtract(const Duration(days:1)),lastDate:DateTime.now().add(const Duration(days:365)));if(d==null)return;final t=await showTimePicker(context:c,initialTime:TimeOfDay.fromDateTime(dueAt));if(t!=null)setD(()=>dueAt=DateTime(d.year,d.month,d.day,t.hour,t.minute));}),
         TextField(controller:notes,decoration:const InputDecoration(labelText:'Notes')),
       ])),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Create'))])));
     if(ok!=true)return;
-    try{await db.from('hotel_housekeeping_tasks').insert({'hotel_id':widget.hotelId,'room_id':roomId,'task_type':type,'priority':priority,'title':title.text.trim(),'notes':notes.text.trim(),'assigned_staff_id':assigned,'status':assigned==null?'open':'assigned'});await load();}
-    catch(e){msg('Create failed: $e');}
+    final id=_newId();final values={'room_id':roomId,'task_type':type,'priority':priority,'title':title.text.trim(),'notes':notes.text.trim(),'assigned_staff_id':assigned,'status':assigned==null?'open':'assigned','due_at':dueAt.toUtc().toIso8601String()};
+    try{await db.from('hotel_housekeeping_tasks').insert({'id':id,'hotel_id':widget.hotelId,...values});await load();}
+    catch(e){await HotelHousekeepingOutbox.instance.enqueue(hotelId:widget.hotelId,operation:'insert',taskId:id,values:values);msg('Saved to the offline queue. It will sync automatically when the connection is restored.');setState(()=>loading=false);}
   }
   Future<void> assign(Map<String,dynamic> t)async{
     String? id=t['assigned_staff_id']?.toString();
     final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setD)=>AlertDialog(title:const Text('Assign staff'),content:DropdownButtonFormField<String>(initialValue:id,items:[const DropdownMenuItem(value:null,child:Text('Unassigned')),...staff.map((s)=>DropdownMenuItem(value:s['id'].toString(),child:Text(s['display_name']?.toString()??'Staff')))],onChanged:(v)=>setD(()=>id=v)),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Save'))])));
     if(ok!=true)return;
-    try{await db.from('hotel_housekeeping_tasks').update({'assigned_staff_id':id,'status':id==null?'open':'assigned'}).eq('id',t['id']).eq('hotel_id',widget.hotelId);await load();}catch(e){msg('Assignment failed: $e');}
+    final values={'assigned_staff_id':id,'status':id==null?'open':'assigned'};
+    try{await db.from('hotel_housekeeping_tasks').update(values).eq('id',t['id']).eq('hotel_id',widget.hotelId);await load();}catch(e){await HotelHousekeepingOutbox.instance.enqueue(hotelId:widget.hotelId,operation:'update',taskId:t['id'].toString(),values:values);msg('Assignment saved for retry when online.');}
   }
   Future<void> status(Map<String,dynamic> t,String next)async{
-    try{await db.from('hotel_housekeeping_tasks').update({'status':next,'completed_at':next=='completed'?DateTime.now().toUtc().toIso8601String():null}).eq('id',t['id']).eq('hotel_id',widget.hotelId);await load();}
-    catch(e){msg('Task update failed: $e');}
+    final values={'status':next,'completed_at':next=='completed'?DateTime.now().toUtc().toIso8601String():null};
+    try{await db.from('hotel_housekeeping_tasks').update(values).eq('id',t['id']).eq('hotel_id',widget.hotelId);await load();}
+    catch(e){await HotelHousekeepingOutbox.instance.enqueue(hotelId:widget.hotelId,operation:'update',taskId:t['id'].toString(),values:values);msg('Task update saved for retry when online.');}
   }
   Future<void> inspect(Map<String,dynamic> t)async{
     const labels=['Bed and linen','Bathroom sanitised','Floor and surfaces clean','Amenities replenished','Fixtures and safety checked'];
@@ -96,6 +104,9 @@ class _HotelHousekeepingPageState extends State<HotelHousekeepingPage>{
         for(final r in rooms)Card(child:ListTile(leading:const Icon(Icons.bed_outlined),title:Text('Room ${r['room_number']}'),subtitle:Text('${r['housekeeping_status']??'unknown'} · ${r['operational_status']??'unknown'}'))),
         Text('Staff workload',style:Theme.of(context).textTheme.titleLarge),
         for(final s in staff)ListTile(leading:const Icon(Icons.person_outline),title:Text(s['display_name']?.toString()??'Staff'),subtitle:Text('${count((t)=>t['assigned_staff_id']==s['id']&&['open','assigned','in_progress','paused'].contains(t['status']))} active tasks')),
+        Text('Alerts & escalation',style:Theme.of(context).textTheme.titleLarge),
+        for(final t in tasks.where((t)=>['open','assigned','in_progress','paused'].contains(t['status'])&&t['due_at']!=null&&DateTime.tryParse(t['due_at'].toString())?.isBefore(DateTime.now())==true))
+          Card(color:Theme.of(context).colorScheme.errorContainer,child:ListTile(leading:const Icon(Icons.warning_amber),title:Text('Overdue: ${t['title']}'),subtitle:Text('${room(t['room_id']?.toString())} · Assigned: ${staffName(t['assigned_staff_id']?.toString())}'),trailing:TextButton(onPressed:()=>assign(t),child:const Text('Reassign')))),
         Text('Task queue',style:Theme.of(context).textTheme.titleLarge),
         for(final t in tasks)Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(t['title']?.toString()??'Task',style:Theme.of(context).textTheme.titleMedium),Text('${room(t['room_id']?.toString())} · ${t['task_type']} · ${t['priority']} · ${t['status']}'),Text('Assigned: ${staffName(t['assigned_staff_id']?.toString())}'),
