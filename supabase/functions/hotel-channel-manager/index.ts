@@ -458,7 +458,7 @@ Deno.serve(async req => {
       const {error:queueError}=await admin.from("hotel_channel_rate_jobs").upsert(outboundRows,{onConflict:"connection_id,tariff_id,stay_date"});
       if(queueError) throw queueError;
       await log(connection.provider,connectionId,"rate_calendar_updated","pending","Rate calendar saved and outbound OTA rate publication jobs queued. Queueing does not confirm provider delivery.",{tariff_id:tariffId,start_date:start,end_date:end,updated_days:rows.length,day_pattern:pattern,queued_days:outboundRows.length});
-      return json({updated_days:rows.length,queued_days:outboundRows.length,message:"Rate calendar saved and outbound publication queued. Provider delivery remains pending until a certified adapter processes the queue."});
+      return json({updated_days:rows.length,queued_days:outboundRows.length,message:"Rate calendar saved and outbound publication queued. OTA publishing has not happened yet; provider delivery remains pending until a certified adapter processes the queue."});
     }
 
     if (action === "test_connection" || action === "reconnect") {
