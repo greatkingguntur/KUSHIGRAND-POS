@@ -970,6 +970,129 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     }
   }
 
+  Future<void> _generateGuestPortalCredentials(
+    Map<String, Object?> reservation,
+  ) async {
+    final reservationId = reservation['id']?.toString();
+    if (reservationId == null || reservationId.isEmpty || !mounted) return;
+    var sendEmail = true;
+    var sendSms = false;
+    final preferences = await showDialog<Map<String, bool>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Guest portal credentials'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Generate a private access code and choose how reception should deliver it.'),
+              const SizedBox(height: 12),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Send by email'),
+                value: sendEmail,
+                onChanged: (value) => setDialogState(() => sendEmail = value ?? false),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Send by SMS'),
+                value: sendSms,
+                onChanged: (value) => setDialogState(() => sendSms = value ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop({
+                'send_email': sendEmail,
+                'send_sms': sendSms,
+              }),
+              child: const Text('Generate credentials'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (preferences == null || !mounted) return;
+
+    try {
+      final raw = await sb.Supabase.instance.client.rpc(
+        'hotel_guest_portal_staff_credentials',
+        params: {'p_reservation_id': reservationId},
+      );
+      if (raw is! Map) {
+        throw const FormatException('Credential service returned an invalid response.');
+      }
+      final credentials = Map<String, dynamic>.from(raw);
+      final bookingReference = credentials['booking_reference']?.toString() ?? '';
+      final accessCode = credentials['access_code']?.toString() ?? '';
+      final propertySlug = credentials['property_slug']?.toString() ?? '';
+      if (bookingReference.isEmpty || accessCode.isEmpty) {
+        throw const FormatException('Credential service did not return the booking reference and access code.');
+      }
+
+      String deliveryStatus = 'Manual delivery selected.';
+      if (preferences['send_email'] == true || preferences['send_sms'] == true) {
+        try {
+          final deliveryResult = await sb.Supabase.instance.client.functions.invoke(
+            'hotel-guest-credentials',
+            body: {
+              'property': propertySlug,
+              'booking_reference': bookingReference,
+              'access_code': accessCode,
+              'send_email': preferences['send_email'] == true,
+              'send_sms': preferences['send_sms'] == true,
+            },
+          );
+          final data = deliveryResult.data;
+          final delivery = data is Map && data['delivery'] is Map
+              ? Map<String, dynamic>.from(data['delivery'] as Map)
+              : <String, dynamic>{};
+          deliveryStatus = [
+            if (preferences['send_email'] == true) 'Email: ${delivery['email'] ?? 'unknown'}',
+            if (preferences['send_sms'] == true) 'SMS: ${delivery['sms'] ?? 'unknown'}',
+          ].join(' · ');
+        } catch (error) {
+          deliveryStatus = 'Automatic delivery failed: $error. Use the credentials below for manual delivery.';
+        }
+      }
+
+      if (!mounted) return;
+      final portalUrl = propertySlug.isEmpty
+          ? 'Guest portal is not configured for this property.'
+          : 'https://funtastikpos.co.in/hotel-guest-portal.html?property=$propertySlug';
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Guest portal credentials generated'),
+          content: SelectableText(
+            'Booking reference: $bookingReference\n'
+            'Private access code: $accessCode\n'
+            'Portal: $portalUrl\n\n'
+            '$deliveryStatus',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to generate guest portal credentials: $error')),
+        );
+      }
+    }
+  }
+
   Future<void> _edit([Map<String, Object?>? existing]) async {
     if (widget.entityType == 'hotel_property' && existing == null) {
       try {
@@ -1311,6 +1434,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                   trailing: PopupMenuButton<String>(
                     onSelected: (value) {
                       if (value == 'edit') { _edit(row); }
+                      if (value == 'credentials') { _generateGuestPortalCredentials(row); }
                       if (value == 'deactivate') { _deactivate(row); }
                       if (value == 'confirm') { _changeReservationStatus(row, 'confirmed'); }
                       if (value == 'check_in') { _changeReservationStatus(row, 'checked_in'); }
@@ -1352,6 +1476,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           const PopupMenuItem(value: 'check_in', child: Text('Check in guest')),
                         if (isReservation && status == 'checked_in')
                           const PopupMenuItem(value: 'check_out', child: Text('Check out guest')),
+                        if (isReservation && const {'pending', 'confirmed', 'checked_in', 'checked_out'}.contains(status))
+                          const PopupMenuItem(value: 'credentials', child: Text('Generate guest portal credentials')),
                         if (isReservation && (status == 'pending' || status == 'confirmed')) ...[
                           const PopupMenuItem(value: 'cancel', child: Text('Cancel reservation')),
                           if (status == 'confirmed')
