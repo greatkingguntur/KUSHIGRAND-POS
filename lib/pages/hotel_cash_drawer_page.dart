@@ -1,5 +1,6 @@
 import 'dart:math';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
@@ -178,7 +179,7 @@ class _HotelCashDrawerPageState extends State<HotelCashDrawerPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Close and reconcile drawer'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('Expected cash is calculated from the canonical folio payment and refund ledgers plus drawer movements.'),
+          const Text('Expected cash is calculated from the canonical folio payment and refund ledgers plus drawer movements.'),
           TextField(controller: actual, keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'Actual counted cash ₹')),
           TextField(controller: note, decoration: const InputDecoration(labelText: 'Closing note (optional)')),
