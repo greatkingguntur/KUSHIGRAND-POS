@@ -1,6 +1,12 @@
 -- PR7: audited, idempotent manual debit/credit adjustments on the canonical folio.
 begin;
 
+alter table public.hospitality_folio_financial_audit
+  drop constraint if exists hospitality_folio_financial_audit_event_type_check;
+alter table public.hospitality_folio_financial_audit
+  add constraint hospitality_folio_financial_audit_event_type_check
+  check (event_type in ('refund_requested','refund_approved','refund_rejected','refund_processed','manual_adjustment'));
+
 alter table public.hospitality_folio_adjustments
   drop constraint if exists hospitality_folio_adjustments_adjustment_type_check;
 alter table public.hospitality_folio_adjustments
