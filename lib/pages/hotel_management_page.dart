@@ -10,6 +10,7 @@ import 'hotel_room_service_page.dart';
 import 'hotel_finance_page.dart';
 import 'hotel_housekeeping_page.dart';
 import 'hotel_operations_page.dart';
+import 'hotel_channel_manager_page.dart';
 
 class HotelManagementPage extends StatefulWidget {
   const HotelManagementPage({super.key, required this.actor, this.onSwitch, this.onSignOut});
@@ -240,6 +241,21 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
               onTap: () async {
                 await Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => HotelOperationsPage(hotelId: hotel['id'] as String),
+                ));
+                if (mounted) await _refresh();
+              },
+            )),
+            Card(child: ListTile(
+              leading: const Icon(Icons.sync_alt_outlined),
+              title: const Text('Channel Manager, Reports & Sync'),
+              subtitle: const Text('OTA channels, inventory reconciliation, revenue intelligence and recovery controls'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => HotelChannelManagerPage(
+                    hotelId: hotel['id'] as String,
+                    restaurantId: widget.actor.restaurantId!,
+                  ),
                 ));
                 if (mounted) await _refresh();
               },
