@@ -1,9 +1,16 @@
 begin;
-select plan(8);
+select plan(10);
 select has_table('public','hotel_room_service_cancellations',
   'room-service cancellation audit ledger exists');
 select has_function('public','cancel_hotel_food_order',array['uuid','text'],
   'room-service cancellation RPC exists');
+select has_function('public','hotel_room_service_order_history',array['uuid','uuid'],
+  'tenant-guarded room-service history RPC exists');
+select ok(has_function_privilege('authenticated',
+  'public.hotel_room_service_order_history(uuid,uuid)','EXECUTE')
+  and not has_function_privilege('anon',
+  'public.hotel_room_service_order_history(uuid,uuid)','EXECUTE'),
+  'only authenticated hotel staff can read room-service history');
 select ok((select relrowsecurity from pg_class
   where oid='public.hotel_room_service_cancellations'::regclass),
   'cancellation audit ledger has row-level security enabled');
