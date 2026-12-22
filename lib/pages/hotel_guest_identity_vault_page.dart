@@ -1,6 +1,6 @@
 import 'dart:math';
-import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -58,7 +58,7 @@ class _HotelGuestIdentityVaultPageState extends State<HotelGuestIdentityVaultPag
     return '${h.substring(0,8)}-${h.substring(8,12)}-${h.substring(12,16)}-${h.substring(16,20)}-${h.substring(20)}';
   }
   String _mime(String n)=>switch(n.split('.').last.toLowerCase()){'pdf'=>'application/pdf','jpg'||'jpeg'=>'image/jpeg','png'=>'image/png',_=>''};
-  String _ext(String m)=>switch(m){'application/pdf'=>'pdf','image/jpeg'=>'jpg','image/png'=>'png',_=>throw FormatException('Only PDF, JPEG and PNG are accepted.')};
+  String _ext(String m)=>switch(m){'application/pdf'=>'pdf','image/jpeg'=>'jpg','image/png'=>'png',_=>throw const FormatException('Only PDF, JPEG and PNG are accepted.')};
   String _date(DateTime d)=>'${d.year.toString().padLeft(4,'0')}-${d.month.toString().padLeft(2,'0')}-${d.day.toString().padLeft(2,'0')}';
   void _msg(String s,{bool bad=false})=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s),backgroundColor:bad?Theme.of(context).colorScheme.error:null));
 
@@ -76,10 +76,10 @@ class _HotelGuestIdentityVaultPageState extends State<HotelGuestIdentityVaultPag
     await showDialog<void>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(
       title:const Text('Upload identity document'),
       content:SizedBox(width:520,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        DropdownButtonFormField<String>(value:gid,isExpanded:true,decoration:const InputDecoration(labelText:'Guest *'),
+        DropdownButtonFormField<String>(initialValue:gid,isExpanded:true,decoration:const InputDecoration(labelText:'Guest *'),
           items:guests.map((g)=>DropdownMenuItem(value:g['id'].toString(),child:Text(g['full_name']??'Guest'))).toList(),
           onChanged:(v)=>refresh(() {gid=v??gid;replaceId=null;})),
-        DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'Document type'),
+        DropdownButtonFormField<String>(initialValue:type,decoration:const InputDecoration(labelText:'Document type'),
           items:types.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),onChanged:(v)=>refresh(()=>type=v??type)),
         TextField(maxLength:160,decoration:const InputDecoration(labelText:'Display name'),onChanged:(v)=>label=v),
         TextField(maxLength:4,inputFormatters:[FilteringTextInputFormatter.allow(RegExp('[a-zA-Z0-9]'))],
@@ -89,7 +89,7 @@ class _HotelGuestIdentityVaultPageState extends State<HotelGuestIdentityVaultPag
             final d=await showDatePicker(context:ctx,initialDate:expiry??DateTime.now().add(const Duration(days:365)),firstDate:DateTime.now(),lastDate:DateTime(2100));
             if(d!=null)refresh(()=>expiry=d);
           }),
-        DropdownButtonFormField<String>(value:replaceId,isExpanded:true,decoration:const InputDecoration(labelText:'Replace existing document'),
+        DropdownButtonFormField<String>(initialValue:replaceId,isExpanded:true,decoration:const InputDecoration(labelText:'Replace existing document'),
           items:[const DropdownMenuItem<String>(value:null,child:Text('New document')),...docs.where((d)=>d['guest_id'].toString()==gid&&!['replaced','expired'].contains(d['verification_status'])).map((d)=>DropdownMenuItem<String>(value:d['id'].toString(),child:Text('${types[d['document_type']]} · ${d['display_name']}')))],
           onChanged:(v)=>refresh(()=>replaceId=v)),
         const SizedBox(height:8),
@@ -183,7 +183,7 @@ class _HotelGuestIdentityVaultPageState extends State<HotelGuestIdentityVaultPag
 
   Widget _metric(String title,int value,IconData icon)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[Icon(icon),const SizedBox(width:8),Expanded(child:Text(title)),Text('$value',style:Theme.of(context).textTheme.titleLarge)])));
   Widget _filter(String title,String value,List<DropdownMenuItem<String>> items,ValueChanged<String> onChanged)=>SizedBox(width:175,child:DropdownButtonFormField<String>(
-    value:value,isExpanded:true,decoration:InputDecoration(labelText:title),items:items,onChanged:(v)=>onChanged(v??'')));
+    initialValue:value,isExpanded:true,decoration:InputDecoration(labelText:title),items:items,onChanged:(v)=>onChanged(v??'')));
 
   @override
   Widget build(BuildContext context)=>Scaffold(
