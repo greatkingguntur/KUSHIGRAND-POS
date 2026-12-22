@@ -12,8 +12,8 @@ select ok(has_function_privilege('authenticated','public.settle_hospitality_gues
 select ok(exists(select 1 from pg_constraint where conrelid='public.hospitality_folio_adjustments'::regclass and contype='u'),'Adjustment idempotency has a unique constraint');
 select ok(not has_function_privilege('anon','public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)','EXECUTE'),'Anonymous users cannot settle folios');
 select ok(position('idempotency_key=v_key' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Settlement checks existing payment idempotency keys before inserting');
-select ok(position('v_existing.folio_id<>p_folio_id' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Existing payment retry is scoped to the original folio');
-select ok(position('v_existing.amount_paise<>v_amount' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Existing payment retry rejects a changed amount');
-select ok(position('v_existing.payment_method<>v_method' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Existing payment retry rejects a changed payment method');
+select ok(position('folio_id=p_folio_id and amount_paise=v_amount and payment_method=v_method' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Existing payment retry is scoped to the original folio');
+select ok(position('amount_paise=v_amount' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Existing payment retry rejects a changed amount');
+select ok(position('payment_method=v_method' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Existing payment retry rejects a changed payment method');
 select * from finish();
 rollback;
