@@ -51,6 +51,158 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
   Widget metric(String label,Object? value)=>SizedBox(width:145,child:Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(value.toString(),style:Theme.of(context).textTheme.titleLarge),Text(label)]))));
   Widget empty(String value)=>Padding(padding:const EdgeInsets.all(10),child:Text(value));
 
+
+  Future<void> editRoomMapping(String connectionId) async {
+    final roomTypes = (config['room_types'] as List? ?? []).cast<Map>();
+    final roomId = TextEditingController();
+    final roomName = TextEditingController();
+    String? selected = roomTypes.isEmpty ? null : roomTypes.first['id']?.toString();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, refreshDialog) => AlertDialog(
+        title: const Text('Map OTA room type'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(value: selected, decoration: const InputDecoration(labelText: 'Funtastik room type'),
+            items: roomTypes.map((r) => DropdownMenuItem<String>(value: r['id'].toString(), child: Text(r['name'].toString()))).toList(),
+            onChanged: (v) => refreshDialog(() => selected = v)),
+          TextField(controller: roomId, decoration: const InputDecoration(labelText: 'External OTA room type ID')),
+          TextField(controller: roomName, decoration: const InputDecoration(labelText: 'External room type name (optional)')),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save mapping'))],
+      ),
+    ));
+    if (ok != true) return;
+    if (selected == null || roomId.text.trim().isEmpty) throw Exception('Choose a room type and enter the external ID.');
+    await call('save_mapping', {'connection_id': connectionId, 'room_type_id': selected,
+      'external_room_type_id': roomId.text.trim(), 'external_room_type_name': roomName.text.trim()});
+    await load();
+    roomId.dispose(); roomName.dispose();
+  }
+
+  Future<void> editRateMapping(String connectionId) async {
+    final tariffs = (config['tariffs'] as List? ?? []).cast<Map>();
+    final rateId = TextEditingController();
+    final rateName = TextEditingController();
+    String? selected = tariffs.isEmpty ? null : tariffs.first['id']?.toString();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, refreshDialog) => AlertDialog(
+        title: const Text('Map OTA rate plan'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(value: selected, decoration: const InputDecoration(labelText: 'Funtastik tariff'),
+            items: tariffs.map((r) => DropdownMenuItem<String>(value: r['id'].toString(), child: Text(r['name'].toString()))).toList(),
+            onChanged: (v) => refreshDialog(() => selected = v)),
+          TextField(controller: rateId, decoration: const InputDecoration(labelText: 'External OTA rate plan ID')),
+          TextField(controller: rateName, decoration: const InputDecoration(labelText: 'External rate plan name (optional)')),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save mapping'))],
+      ),
+    ));
+    if (ok != true) return;
+    if (selected == null || rateId.text.trim().isEmpty) throw Exception('Choose a tariff and enter the external rate plan ID.');
+    await call('save_rate_mapping', {'connection_id': connectionId, 'tariff_id': selected,
+      'external_rate_plan_id': rateId.text.trim(), 'external_rate_plan_name': rateName.text.trim()});
+    await load();
+    rateId.dispose(); rateName.dispose();
+  }
+
+  Future<void> editInventory(String connectionId) async {
+    final roomTypes = (config['room_types'] as List? ?? []).cast<Map>();
+    if (roomTypes.isEmpty) throw Exception('Configure at least one active room type first.');
+    String roomTypeId = roomTypes.first['id'].toString();
+    final start = TextEditingController(text: date(DateTime.now()));
+    final end = TextEditingController(text: date(DateTime.now().add(const Duration(days: 30))));
+    final allotment = TextEditingController(text: '1');
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, refreshDialog) => AlertDialog(
+        title: const Text('Update channel inventory'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(value: roomTypeId, decoration: const InputDecoration(labelText: 'Room type'),
+            items: roomTypes.map((r) => DropdownMenuItem<String>(value: r['id'].toString(), child: Text(r['name'].toString()))).toList(),
+            onChanged: (v) => refreshDialog(() { if (v != null) roomTypeId = v; })),
+          TextField(controller: start, decoration: const InputDecoration(labelText: 'Start date (YYYY-MM-DD)')),
+          TextField(controller: end, decoration: const InputDecoration(labelText: 'End date (YYYY-MM-DD)')),
+          TextField(controller: allotment, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Allotment')),
+        ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save inventory'))],
+      ),
+    ));
+    if (ok != true) return;
+    final value = int.tryParse(allotment.text.trim());
+    if (value == null || value < 0) throw Exception('Enter a valid non-negative allotment.');
+    await call('bulk_inventory', {'connection_id': connectionId, 'room_type_id': roomTypeId,
+      'start_date': start.text.trim(), 'end_date': end.text.trim(), 'allotment': value,
+      'scope_type': 'room_type', 'stop_sell': false});
+    await refresh('availability', 'availability_queue', 'jobs');
+    start.dispose(); end.dispose(); allotment.dispose();
+  }
+
+  Future<void> editRates(String connectionId) async {
+    final tariffs = (config['tariffs'] as List? ?? []).cast<Map>();
+    if (tariffs.isEmpty) throw Exception('Configure an active tariff first.');
+    String tariffId = tariffs.first['id'].toString();
+    final start = TextEditingController(text: date(DateTime.now()));
+    final end = TextEditingController(text: date(DateTime.now().add(const Duration(days: 30))));
+    final rate = TextEditingController(text: tariffs.first['base_rate']?.toString() ?? '0');
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, refreshDialog) => AlertDialog(
+        title: const Text('Update OTA rate calendar'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(value: tariffId, decoration: const InputDecoration(labelText: 'Tariff'),
+            items: tariffs.map((r) => DropdownMenuItem<String>(value: r['id'].toString(), child: Text(r['name'].toString()))).toList(),
+            onChanged: (v) => refreshDialog(() { if (v != null) { tariffId = v; final t = tariffs.firstWhere((r) => r['id'].toString() == v); rate.text = t['base_rate']?.toString() ?? '0'; } })),
+          TextField(controller: start, decoration: const InputDecoration(labelText: 'Start date (YYYY-MM-DD)')),
+          TextField(controller: end, decoration: const InputDecoration(labelText: 'End date (YYYY-MM-DD)')),
+          TextField(controller: rate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Nightly rate')),
+        ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save rates'))],
+      ),
+    ));
+    if (ok != true) return;
+    final amount = double.tryParse(rate.text.trim());
+    if (amount == null || amount < 0) throw Exception('Enter a valid non-negative nightly rate.');
+    await call('bulk_rates', {'connection_id': connectionId, 'tariff_id': tariffId,
+      'start_date': start.text.trim(), 'end_date': end.text.trim(), 'nightly_rate': amount, 'day_pattern': 'all'});
+    await load();
+    start.dispose(); end.dispose(); rate.dispose();
+  }
+
+  Future<void> editCredentials(Map<String, dynamic> connection) async {
+    final key = TextEditingController();
+    final secret = TextEditingController();
+    final username = TextEditingController();
+    final password = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text('Secure \${connection['provider']} credentials'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: key, decoration: const InputDecoration(labelText: 'API key / client ID')),
+        TextField(controller: secret, obscureText: true, decoration: const InputDecoration(labelText: 'API secret / client secret')),
+        TextField(controller: username, decoration: const InputDecoration(labelText: 'Account username (if required)')),
+        TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'Account password (if required)')),
+        const SizedBox(height: 8),
+        const Text('Credentials are sent to the authenticated server function and encrypted there. They are not stored in this app.'),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save encrypted credentials'))],
+    ));
+    if (ok == true) {
+      final credentials = <String, dynamic>{
+        if (key.text.trim().isNotEmpty) 'api_key': key.text.trim(),
+        if (secret.text.isNotEmpty) 'api_secret': secret.text,
+        if (username.text.trim().isNotEmpty) 'username': username.text.trim(),
+        if (password.text.isNotEmpty) 'password': password.text,
+      };
+      if (credentials.isEmpty) throw Exception('Enter at least one credential value.');
+      await call('save_connection', {'connection_id': connection['id'],
+        'provider': connection['provider'], 'connection_mode': connection['connection_mode'],
+        'external_property_id': connection['external_property_id'], 'credentials': credentials});
+      await load();
+    }
+    key.dispose(); secret.dispose(); username.dispose(); password.dispose();
+  }
+
   @override
   Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('Hotel Channel Manager'),actions:[IconButton(onPressed:busy?null:load,icon:const Icon(Icons.refresh))],
@@ -72,7 +224,20 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
       ]),
       panel('Connected channels',connections.isEmpty?[empty('No channels configured.')]:connections.map((raw){
         final c=Map<String,dynamic>.from(raw as Map);final id=c['id'].toString();
-        return ListTile(contentPadding:EdgeInsets.zero,title:Text(c['provider'].toString()+' · '+c['connection_mode'].toString()),subtitle:Text(c['status'].toString()+' · '+(c['external_property_id']??'No property ID').toString()),trailing:IconButton(icon:const Icon(Icons.sync),tooltip:'Test connection',onPressed:busy?null:()=>run(()async{await call('test_connection',{'connection_id':id});final v=await call('list');if(mounted)setState(()=>data['configuration']=v);})));
+        return ExpansionTile(
+          title: Text(c['provider'].toString()+' · '+c['connection_mode'].toString()),
+          subtitle: Text(c['status'].toString()+' · '+(c['external_property_id']??'No property ID').toString()),
+          children: [
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              OutlinedButton.icon(onPressed: busy ? null : () => run(() => editCredentials(c)), icon: const Icon(Icons.key), label: const Text('Credentials')),
+              OutlinedButton.icon(onPressed: busy ? null : () => run(() => editRoomMapping(id)), icon: const Icon(Icons.meeting_room), label: const Text('Map rooms')),
+              OutlinedButton.icon(onPressed: busy ? null : () => run(() => editRateMapping(id)), icon: const Icon(Icons.price_change), label: const Text('Map rates')),
+              OutlinedButton.icon(onPressed: busy ? null : () => run(() => editInventory(id)), icon: const Icon(Icons.inventory), label: const Text('Inventory')),
+              OutlinedButton.icon(onPressed: busy ? null : () => run(() => editRates(id)), icon: const Icon(Icons.payments), label: const Text('Rate calendar')),
+              OutlinedButton.icon(onPressed: busy ? null : () => run(() async { await call('test_connection', {'connection_id': id}); await load(); }), icon: const Icon(Icons.sync), label: const Text('Test')),
+            ]),
+          ],
+        ));
       }).toList()),
       panel('OTA mapping coverage',[Text('Room type mappings: '+mappings.length.toString()),Text('Rate plan mappings: '+rateMappings.length.toString()),...mappings.take(20).map((raw){final m=Map<String,dynamic>.from(raw as Map);return ListTile(dense:true,title:Text((m['external_room_type_name']??m['external_room_type_id']).toString()),subtitle:Text('Room type '+(m['room_type_id']??'—').toString()));}),...rateMappings.take(20).map((raw){final m=Map<String,dynamic>.from(raw as Map);return ListTile(dense:true,title:Text((m['external_rate_plan_name']??m['external_rate_plan_id']).toString()),subtitle:Text('Tariff '+(m['tariff_id']??'—').toString()));})]),
       panel('Central inventory and rates',[const Text('Room allotments, stop-sell, restrictions, rate calendars and mapping changes are processed by the shared Channel Manager service. Inventory reconciliation and retry controls are available in Sync & Recovery.')]),
