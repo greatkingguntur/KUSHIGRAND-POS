@@ -134,7 +134,35 @@ create policy hotel_guest_service_request_events_member_read on public.hotel_gue
  for select to authenticated using(public.is_hotel_member(hotel_id));
 revoke insert,update,delete on public.hotel_guest_service_request_events from authenticated;
 
-create or replace function public.hotel_create_guest_service_request(
+
+create or replace function public.hotel_register_lost_found_item(
+ p_hotel_id uuid,p_item_name text,p_description text,p_found_room_id uuid default null,p_found_location text default null
+) returns public.hotel_lost_found_items
+language plpgsql security definer set search_path=''
+as $register_lost$
+declare v_item public.hotel_lost_found_items;
+begin
+ if auth.uid() is null or not public.has_hotel_admin_access(p_hotel_id) then
+  raise exception 'Hotel administrator access required' using errcode='42501';
+ end if;
+ if nullif(trim(p_item_name),'') is null or char_length(trim(p_item_name))<2
+  or char_length(trim(p_item_name))>160 or char_length(coalesce(p_description,''))>2000
+  or char_length(coalesce(p_found_location,''))>240 then
+  raise exception 'Enter a valid item name, description and location' using errcode='22023';
+ end if;
+ if p_found_room_id is not null and not exists(
+  select 1 from public.hotel_rooms where hotel_id=p_hotel_id and id=p_found_room_id
+ ) then raise exception 'Found room does not belong to this hotel' using errcode='23503'; end if;
+ insert into public.hotel_lost_found_items(
+  hotel_id,item_name,description,found_room_id,found_location,found_by,status
+ ) values(
+  p_hotel_id,trim(p_item_name),nullif(trim(coalesce(p_description,'')),''),p_found_room_id,
+  nullif(trim(coalesce(p_found_location,'')),''),auth.uid(),'found'
+ ) returning * into v_item;
+ return v_item;
+end;
+$register_lost$;
+\ncreate or replace function public.hotel_create_guest_service_request(
  p_hotel_id uuid,p_reservation_id uuid,p_category text,p_title text,p_description text,p_priority text default 'normal'
 ) returns public.hotel_guest_service_requests
 language plpgsql security definer set search_path=''
@@ -243,11 +271,11 @@ begin
 end;
 $post_minibar$;
 
-revoke all on function public.hotel_create_laundry_order(uuid,uuid,uuid,jsonb,text) from public,anon;
+revoke all on function public.hotel_create_laundry_order(uuid,uuid,uuid,jsonb,text) from public,anon;\nrevoke all on function public.hotel_register_lost_found_item(uuid,text,text,uuid,text) from public,anon;
 revoke all on function public.hotel_create_guest_service_request(uuid,uuid,text,text,text,text) from public,anon;
 revoke all on function public.hotel_transition_guest_service_request(uuid,text,uuid,text) from public,anon;
 revoke all on function public.hotel_post_minibar_consumption(uuid,uuid,numeric,bigint,uuid,text) from public,anon;
-grant execute on function public.hotel_create_laundry_order(uuid,uuid,uuid,jsonb,text) to authenticated;
+grant execute on function public.hotel_create_laundry_order(uuid,uuid,uuid,jsonb,text) to authenticated;\ngrant execute on function public.hotel_register_lost_found_item(uuid,text,text,uuid,text) to authenticated;
 grant execute on function public.hotel_create_guest_service_request(uuid,uuid,text,text,text,text) to authenticated;
 grant execute on function public.hotel_transition_guest_service_request(uuid,text,uuid,text) to authenticated;
 grant execute on function public.hotel_post_minibar_consumption(uuid,uuid,numeric,bigint,uuid,text) to authenticated;
