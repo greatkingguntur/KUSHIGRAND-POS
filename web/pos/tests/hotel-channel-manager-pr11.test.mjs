@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
 test("PR11 persists idempotent tenant-bound OTA rate publication jobs", async () => {
   const migration = await readFile(path.join(root, "supabase/migrations/202612310252_pr11_channel_rate_delivery_queue.sql"), "utf8");
