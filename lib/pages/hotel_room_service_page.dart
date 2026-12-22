@@ -143,40 +143,12 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
     final stayId = _stayId;
     if (stayId == null) { if (mounted) setState(() => _history = []); return; }
     try {
-      final response = await _client.from('hotel_guest_folio_food_charges')
-        .select('id, order_id, description, amount_paise, created_at')
-        .eq('hotel_id', widget.hotelId).eq('reservation_id', stayId)
-        .order('created_at', ascending: false).limit(50);
-      final rows = (response as List).map((row) => Map<String, dynamic>.from(row as Map)).toList();
-      final ids = rows.map((row) => row['order_id'].toString()).toList();
-      if (ids.isNotEmpty) {
-        final orders = await _client.from('restaurant_orders')
-          .select('id, status, created_at, total_paise')
-          .eq('restaurant_id', widget.restaurantId).inFilter('id', ids);
-        final tickets = await _client.from('kitchen_tickets')
-          .select('id, order_id, status, station, updated_at')
-          .eq('restaurant_id', widget.restaurantId).inFilter('order_id', ids);
-        final items = await _client.from('restaurant_order_items')
-          .select('id, order_id, item_name, quantity, status')
-          .eq('restaurant_id', widget.restaurantId).inFilter('order_id', ids);
-        final orderMap = {for (final row in orders as List) row['id'].toString(): Map<String, dynamic>.from(row as Map)};
-        final ticketMap = <String, List<Map<String, dynamic>>>{};
-        for (final row in tickets as List) {
-          final value = Map<String, dynamic>.from(row as Map);
-          ticketMap.putIfAbsent(value['order_id'].toString(), () => []).add(value);
-        }
-        final itemMap = <String, List<Map<String, dynamic>>>{};
-        for (final row in items as List) {
-          final value = Map<String, dynamic>.from(row as Map);
-          itemMap.putIfAbsent(value['order_id'].toString(), () => []).add(value);
-        }
-        for (final row in rows) {
-          final id = row['order_id'].toString();
-          row['order'] = orderMap[id] ?? <String, dynamic>{};
-          row['tickets'] = ticketMap[id] ?? <Map<String, dynamic>>[];
-          row['items'] = itemMap[id] ?? <Map<String, dynamic>>[];
-        }
-      }
+      final response = await _client.rpc('hotel_room_service_order_history', params: {
+        'p_hotel_id': widget.hotelId,
+        'p_reservation_id': stayId,
+      });
+      final rows = (response as List)
+        .map((row) => Map<String, dynamic>.from(row as Map)).toList();
       if (mounted) setState(() => _history = rows);
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
@@ -364,7 +336,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
             Row(children: [Expanded(child: Text(order['description']?.toString() ?? 'Room-service order',
               style: Theme.of(context).textTheme.titleMedium)), Text(_money(order['amount_paise']))]),
             Text('Order ${order['order_id']} · ${order['created_at']}'),
-            Text('Order status: ${order['order']?['status'] ?? 'Unavailable'}'),
+            Text('Order status: ${order['order_status'] ?? 'Unavailable'}'),
             for (final ticket in (order['tickets'] as List? ?? const []))
               Text('Kitchen: ${ticket['status']} · ${ticket['station'] ?? 'Kitchen'}'),
             for (final item in (order['items'] as List? ?? const []))
