@@ -30,10 +30,11 @@ class HotelHousekeepingOutbox {
   Future<void> enqueue({required String hotelId, required String operation,
     required String taskId, required Map<String, dynamic> values}) async {
     final rows = await pending();
-    if (rows.any((r) => r['id'] == taskId && r['operation'] == operation)) return;
-    rows.add({'id': taskId, 'hotel_id': hotelId, 'operation': operation,
+    final index = rows.indexWhere((r) => r['hotel_id'] == hotelId && r['task_id'] == taskId && r['operation'] == operation);
+    final entry = {'id': taskId, 'hotel_id': hotelId, 'operation': operation,
       'task_id': taskId, 'values': values, 'attempts': 0,
-      'created_at': DateTime.now().toUtc().toIso8601String()});
+      'created_at': DateTime.now().toUtc().toIso8601String()};
+    if (index >= 0) rows[index] = entry; else rows.add(entry);
     await _save(rows);
   }
 
