@@ -109,8 +109,8 @@ class HotelWorkspaceRepository {
     final db = await _database.database;
     final existing = await db.query('hotel_sync_entities',
       columns: ['payload_json'],
-      where: 'entity_type = ? AND entity_id = ? AND is_deleted = 0',
-      whereArgs: [entityType, entityId], limit: 1);
+      where: 'entity_type = ? AND entity_id = ? AND hotel_id = ? AND is_deleted = 0',
+      whereArgs: [entityType, entityId, hotelId], limit: 1);
     if (existing.isEmpty) return;
     final payload = jsonDecode(existing.single['payload_json'] as String);
     if (payload is! Map) throw const FormatException('Stored hotel snapshot is invalid.');
@@ -174,6 +174,7 @@ class HotelWorkspaceRepository {
   Future<Map<String, Object?>?> get({
     required String entityType,
     required String entityId,
+    required String hotelId,
   }) async {
     if (!supportedEntityTypes.contains(entityType)) {
       throw ArgumentError.value(entityType, 'entityType');
