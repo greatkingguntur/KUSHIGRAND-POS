@@ -304,6 +304,7 @@ begin
 end
 $pr5feed$;
 
+drop trigger if exists web_sync_waiter_order_change on public.restaurant_orders;
 create constraint trigger web_sync_waiter_order_change
  after insert or update on public.restaurant_orders
  deferrable initially deferred for each row
