@@ -130,9 +130,13 @@ Deno.serve(async req => {
     if (action === "activate_live") {
       const connectionId=String(body.connection_id||"");
       if(!connectionId) return json({error:"Choose a channel connection."},400);
+      const {data:connection,error:connectionError}=await admin.from("hotel_channel_connections")
+        .select("provider").eq("hotel_id",property.id).eq("id",connectionId).maybeSingle();
+      if(connectionError) throw connectionError;
+      if(!connection) return json({error:"Channel connection not found for this hotel."},404);
       const {data,error}=await admin.rpc("hotel_channel_activate_live_connection",{p_connection_id:connectionId});
       if(error) throw error;
-      await log(String(data?.provider||"internal"),connectionId,"live_activation","pending","Live activation gate passed. A provider health check is still required.",{result:data});
+      await log(connection.provider,connectionId,"live_activation","pending","Live activation gate passed. A provider health check is still required.",{result:data});
       return json({result:data});
     }
 
