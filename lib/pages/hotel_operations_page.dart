@@ -43,7 +43,7 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
     _tabs = TabController(
       length: 6,
       vsync: this,
-      initialIndex: initialTabIndex.clamp(0, 5),
+      initialIndex: initialTabIndex.clamp(0, 5).toInt(),
     );
     _load();
   }
