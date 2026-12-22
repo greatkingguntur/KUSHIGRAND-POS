@@ -150,7 +150,12 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
 
   Future<void> _loadHistory({bool showError = false}) async {
     final stayId = _stayId;
-    if (stayId == null) { if (mounted) setState(() => _history = []); return; }
+    if (stayId == null) {
+      if (mounted) {
+        setState(() => _history = []);
+      }
+      return;
+    }
     try {
       final response = await _client.rpc('hotel_room_service_order_history', params: {
         'p_hotel_id': widget.hotelId,
@@ -158,10 +163,15 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
       });
       final rows = (response as List)
         .map((row) => Map<String, dynamic>.from(row as Map)).toList();
-      if (mounted) setState(() => _history = rows);
+      if (mounted) {
+        setState(() => _history = rows);
+      }
     } catch (error) {
-      if (showError && mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Order history could not be refreshed: $error')));
+      if (showError && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Order history could not be refreshed: $error')),
+        );
+      }
     }
   }
 
@@ -210,6 +220,9 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
       if (!mounted) { return; }
       setState(() { _quantities.clear(); _selectedOptions.clear(); _specialInstructions.clear(); _notes.clear(); });
       await _loadHistory();
+      if (!mounted) {
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('KOT sent and guest folio charged · ${orderId.toString()}')),
       );
