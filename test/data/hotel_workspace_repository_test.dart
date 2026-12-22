@@ -41,6 +41,11 @@ void main() {
     final local = await hotels.get(entityType: 'hotel_room', entityId: roomId, hotelId: hotelId);
     expect(local?['room_number'], '101');
     expect(local?['hotel_id'], hotelId);
+    expect(
+      await hotels.get(entityType: 'hotel_room', entityId: roomId, hotelId: 'another-hotel'),
+      isNull,
+      reason: 'A record from another hotel must never be returned by an ID lookup.',
+    );
 
     final db = await database.database;
     final events = await db.query('sync_queue',
