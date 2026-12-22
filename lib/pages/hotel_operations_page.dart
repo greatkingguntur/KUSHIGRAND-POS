@@ -6,8 +6,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// Native hotel operations console. Mutations use tenant-guarded database RPCs
 /// so stock, custody and work-order transitions retain their server-side audit.
 class HotelOperationsPage extends StatefulWidget {
-  const HotelOperationsPage({super.key, required this.hotelId});
+  const HotelOperationsPage({
+    super.key,
+    required this.hotelId,
+    this.initialTabIndex = 0,
+  });
   final String hotelId;
+  final int initialTabIndex;
 
   @override
   State<HotelOperationsPage> createState() => _HotelOperationsPageState();
@@ -35,7 +40,11 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 6, vsync: this);
+    _tabs = TabController(
+      length: 6,
+      vsync: this,
+      initialIndex: initialTabIndex.clamp(0, 5),
+    );
     _load();
   }
 
