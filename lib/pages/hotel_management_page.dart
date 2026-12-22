@@ -8,6 +8,7 @@ import '../data/hotel_workspace_repository.dart';
 import '../domain/hotel_dashboard_metrics.dart';
 import 'hotel_native_workspace_page.dart';
 import 'hotel_guest_crm_page.dart';
+import 'hotel_guest_identity_vault_page.dart';
 import 'hotel_room_service_page.dart';
 import 'hotel_finance_page.dart';
 import 'hotel_housekeeping_page.dart';
@@ -37,6 +38,7 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
     _HotelWorkspace('Room allocation', 'Reservation room assignments', Icons.meeting_room_outlined, 'hotel_room_allocation'),
     _HotelWorkspace('Guest management', 'Guest profiles and registration', Icons.people_alt_outlined, 'hotel_guest'),
     _HotelWorkspace('Guest CRM & relationship management', 'Guest timeline, preferences, VIP tags, consent, complaints and CRM reports', Icons.support_agent_outlined, 'hotel_guest_crm'),
+    _HotelWorkspace('Guest identity document vault', 'Private identity uploads, expiry alerts and document verification', Icons.lock_outline, 'hotel_guest_identity_vault'),
     _HotelWorkspace('Guest check-in / check-out', 'Reservation lifecycle and arrivals/departures', Icons.login_outlined, 'hotel_reservation'),
     _HotelWorkspace('Guest folios', 'Charges, balances and settlement records', Icons.receipt_long_outlined, 'hotel_guest_folio'),
     _HotelWorkspace('Folio charges', 'Guest folio charge records', Icons.request_quote_outlined, 'hotel_folio_charge'),
@@ -424,6 +426,8 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
                   await Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) => item.entityType == 'hotel_guest_crm'
                         ? HotelGuestCrmPage(hotelId: hotel['id'] as String)
+                        : item.entityType == 'hotel_guest_identity_vault'
+                        ? HotelGuestIdentityVaultPage(hotelId: hotel['id'] as String)
                         : operationsTab == null
                         ? HotelNativeWorkspacePage(
                             title: item.title,
