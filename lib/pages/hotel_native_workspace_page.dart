@@ -407,7 +407,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           ),
                           onChanged: (value) {
                             if (value != null) {
-                              setDialogState(() => requestedRoomCount = value);
+                              setDialogState(() { requestedRoomCount = value; quoteSnapshot = {}; });
                             }
                           },
                         ),
@@ -474,6 +474,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                             );
                             if (picked != null) {
                               setDialogState(() {
+                                quoteSnapshot = {};
                                 checkIn = DateTime(picked.year, picked.month, picked.day);
                                 if (!checkOut.isAfter(checkIn)) {
                                   checkOut = checkIn.add(const Duration(days: 1));
@@ -492,7 +493,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                               firstDate: checkIn.add(const Duration(days: 1)),
                               lastDate: DateTime.now().add(const Duration(days: 3650)),
                             );
-                            if (picked != null) setDialogState(() => checkOut = DateTime(picked.year, picked.month, picked.day));
+                            if (picked != null) setDialogState(() { checkOut = DateTime(picked.year, picked.month, picked.day); quoteSnapshot = {}; });
                           },
                         ),
                         const SizedBox(height: 12),
@@ -500,14 +501,14 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           initialValue: adults,
                           decoration: const InputDecoration(labelText: 'Adults', border: OutlineInputBorder()),
                           items: List.generate(20, (i) => i + 1).map((v) => DropdownMenuItem(value: v, child: Text('$v'))).toList(),
-                          onChanged: (v) => setDialogState(() => adults = v ?? 1),
+                          onChanged: (v) => setDialogState(() { adults = v ?? 1; quoteSnapshot = {}; }),
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<int>(
                           initialValue: children,
                           decoration: const InputDecoration(labelText: 'Children', border: OutlineInputBorder()),
                           items: List.generate(21, (i) => i).map((v) => DropdownMenuItem(value: v, child: Text('$v'))).toList(),
-                          onChanged: (v) => setDialogState(() => children = v ?? 0),
+                          onChanged: (v) => setDialogState(() { children = v ?? 0; quoteSnapshot = {}; }),
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
@@ -521,11 +522,11 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           onChanged: (value) => setDialogState(() { tariffId = value; quoteSnapshot = {}; earlyCheckIn = false; }),
                         ),
                         const SizedBox(height: 8),
-                        TextField(controller: packageAmount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Package / add-on amount', border: OutlineInputBorder())),
+                        TextField(controller: packageAmount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => quoteSnapshot = {}, decoration: const InputDecoration(labelText: 'Package / add-on amount', border: OutlineInputBorder())),
                         const SizedBox(height: 8),
-                        TextField(controller: discountAmount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Discount amount', border: OutlineInputBorder())),
+                        TextField(controller: discountAmount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => quoteSnapshot = {}, decoration: const InputDecoration(labelText: 'Discount amount', border: OutlineInputBorder())),
                         const SizedBox(height: 8),
-                        TextField(controller: taxRate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Tax rate (%)', border: OutlineInputBorder())),
+                        TextField(controller: taxRate, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => quoteSnapshot = {}, decoration: const InputDecoration(labelText: 'Tax rate (%)', border: OutlineInputBorder())),
                         Builder(builder: (context) {
                           final matches = tariffs.where((t) => t['id']?.toString() == tariffId);
                           final tariff = matches.isEmpty ? null : matches.first;
@@ -600,7 +601,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                 actions: [
                   TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
                   FilledButton(
-                    onPressed: guests.isEmpty || roomTypes.isEmpty || guestId == null || roomTypeId == null || !checkOut.isAfter(checkIn) || selectedRoomsUnavailable || selectedRoomIds.length > requestedRoomCount
+                    onPressed: guests.isEmpty || roomTypes.isEmpty || tariffs.isEmpty || guestId == null || roomTypeId == null || tariffId == null || quoteSnapshot.isEmpty || !checkOut.isAfter(checkIn) || selectedRoomsUnavailable || selectedRoomIds.length > requestedRoomCount
                       ? null
                       : () => Navigator.of(dialogContext).pop({
                         'guest_id': guestId,
