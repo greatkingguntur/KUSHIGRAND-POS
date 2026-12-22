@@ -38,6 +38,12 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
     _HotelWorkspace('Housekeeping', 'Cleaning tasks and room readiness', Icons.cleaning_services_outlined, 'hotel_housekeeping_task'),
     _HotelWorkspace('Maintenance requests', 'Room maintenance requests', Icons.handyman_outlined, 'hotel_maintenance_request'),
     _HotelWorkspace('Maintenance work orders', 'Assigned work, progress and completion', Icons.build_outlined, 'hotel_maintenance_work_order'),
+    _HotelWorkspace('Laundry', 'Laundry orders, status and guest folio charges', Icons.local_laundry_service_outlined, 'hotel_ops:0'),
+    _HotelWorkspace('Linen & Minibar', 'Linen stock, minibar replenishment and charges', Icons.inventory_2_outlined, 'hotel_ops:1'),
+    _HotelWorkspace('Lost & Found', 'Register and track found guest belongings', Icons.find_in_page_outlined, 'hotel_ops:2'),
+    _HotelWorkspace('Maintenance', 'Requests, technician assignment and work orders', Icons.handyman_outlined, 'hotel_ops:3'),
+    _HotelWorkspace('Digital Check-in', 'Review guest-submitted check-in details', Icons.how_to_reg_outlined, 'hotel_ops:4'),
+    _HotelWorkspace('Guest Requests', 'Track and complete guest service requests', Icons.room_service_outlined, 'hotel_ops:5'),
   ];
 
   late Future<Map<String, dynamic>?> _hotel;
@@ -266,8 +272,21 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
                 leading: Icon(item.icon), title: Text(item.title), subtitle: Text(item.subtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () async {
+                  final operationsTab = item.entityType.startsWith('hotel_ops:')
+                      ? int.tryParse(item.entityType.split(':').last)
+                      : null;
                   await Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => HotelNativeWorkspacePage(title: item.title, hotelId: hotel['id'] as String, restaurantId: widget.actor.restaurantId!, entityType: item.entityType),
+                    builder: (_) => operationsTab == null
+                        ? HotelNativeWorkspacePage(
+                            title: item.title,
+                            hotelId: hotel['id'] as String,
+                            restaurantId: widget.actor.restaurantId!,
+                            entityType: item.entityType,
+                          )
+                        : HotelOperationsPage(
+                            hotelId: hotel['id'] as String,
+                            initialTabIndex: operationsTab,
+                          ),
                   ));
                   if (mounted) await _refresh();
                 },
