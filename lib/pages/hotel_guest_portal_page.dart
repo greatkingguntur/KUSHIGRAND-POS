@@ -102,8 +102,10 @@ class _HotelGuestPortalPageState extends State<HotelGuestPortalPage>
   }
 
   void _message(String message) {
-    if (mounted) ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(message)));
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   List<String> _httpsLines(String value, {int limit = 20}) {
