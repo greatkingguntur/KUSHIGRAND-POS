@@ -9,6 +9,7 @@ import 'hotel_native_workspace_page.dart';
 import 'hotel_room_service_page.dart';
 import 'hotel_finance_page.dart';
 import 'hotel_housekeeping_page.dart';
+import 'hotel_operations_page.dart';
 
 class HotelManagementPage extends StatefulWidget {
   const HotelManagementPage({super.key, required this.actor, this.onSwitch, this.onSignOut});
@@ -227,6 +228,18 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
                     hotelId: hotel['id'] as String,
                     restaurantId: widget.actor.restaurantId!,
                   ),
+                ));
+                if (mounted) await _refresh();
+              },
+            )),
+            Card(child: ListTile(
+              leading: const Icon(Icons.apartment_outlined),
+              title: const Text('Hotel Operations'),
+              subtitle: const Text('Laundry, linen, minibar, lost & found, maintenance and digital check-in'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => HotelOperationsPage(hotelId: hotel['id'] as String),
                 ));
                 if (mounted) await _refresh();
               },
