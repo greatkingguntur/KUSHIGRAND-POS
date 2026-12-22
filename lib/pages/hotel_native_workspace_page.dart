@@ -1433,6 +1433,27 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           if (entry.value != null) entry.key: entry.key == 'tax_inclusive' ? entry.value == 'true' : entry.value,
       };
 
+      if (widget.entityType == 'hotel_guest') {
+        final candidates = await _repository.listForHotel(entityType: 'hotel_guest', hotelId: widget.hotelId);
+        final phone = (payload['phone'] ?? '').toString().replaceAll(RegExp(r'[^0-9]'), '');
+        final email = (payload['email'] ?? '').toString().trim().toLowerCase();
+        final duplicates = candidates.where((guest) {
+          if (guest['id']?.toString() == id) return false;
+          if (guest['archived_at'] != null || guest['merged_into_guest_id'] != null) return false;
+          final existingPhone = (guest['phone'] ?? '').toString().replaceAll(RegExp(r'[^0-9]'), '');
+          final existingEmail = (guest['email'] ?? '').toString().trim().toLowerCase();
+          return (phone.length >= 7 && phone == existingPhone) || (email.isNotEmpty && email == existingEmail);
+        }).toList();
+        if (duplicates.isNotEmpty) {
+          final proceed = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+            title: const Text('Possible duplicate guest'),
+            content: Text('A guest with matching phone or email already exists: ${duplicates.map((g) => g['full_name'] ?? 'Unnamed').join(', ')}. Review the existing profile before creating another one.'),
+            actions: [TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Create separate profile'))],
+          ));
+          if (proceed != true) return;
+        }
+      }
       await _repository.save(
         entityType: widget.entityType,
         entityId: id,
