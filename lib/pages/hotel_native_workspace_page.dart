@@ -143,6 +143,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       final allocations = await _repository.listForHotel(
         entityType: 'hotel_room_allocation', hotelId: widget.hotelId,
       );
+      final tariffs = await _repository.listForHotel(
+        entityType: 'hotel_tariff', hotelId: widget.hotelId,
+      );
       if (!mounted) return;
 
       String? guestId = (existing?['guest_id'] ?? existing?['primary_guest_id'])?.toString();
@@ -170,6 +173,12 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       var adults = int.tryParse(existing?['adults']?.toString() ?? '') ?? 1;
       var children = int.tryParse(existing?['children']?.toString() ?? '') ?? 0;
       var source = existing?['source']?.toString() ?? 'walk_in';
+      String? tariffId = existing?['tariff_id']?.toString();
+      var earlyCheckIn = existing?['early_check_in_requested'] == true || existing?['early_check_in_requested'] == 1;
+      var quoteSnapshot = <String, Object?>{};
+      final packageAmount = TextEditingController(text: (existing?['package_amount'] ?? 0).toString());
+      final discountAmount = TextEditingController(text: (existing?['discount_amount'] ?? 0).toString());
+      final taxRate = TextEditingController(text: (existing?['tax_rate'] ?? 0).toString());
       final requests = TextEditingController(text: existing?['special_requests']?.toString() ?? '');
       final notes = TextEditingController(text: existing?['internal_notes']?.toString() ?? '');
 
@@ -178,6 +187,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         guestId = null;
       }
       if (!roomTypes.any((t) => t['id']?.toString() == roomTypeId)) roomTypeId = null;
+      if (!tariffs.any((t) => t['id']?.toString() == tariffId)) tariffId = null;
       try {
         final result = await showDialog<Map<String, Object?>>(
           context: context,
@@ -501,6 +511,68 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
+                          initialValue: tariffId,
+                          isExpanded: true,
+                          decoration: const InputDecoration(labelText: 'Tariff / rate plan', border: OutlineInputBorder()),
+                          items: tariffs.where((t) => roomTypeId != null && t['room_type_id']?.toString() == roomTypeId && t['is_active'] != false && t['is_active'] != 0).map((t) => DropdownMenuItem(
+                            value: t['id']?.toString(),
+                            child: Text('${t['name'] ?? t['code'] ?? 'Tariff'} · ₹${t['base_rate'] ?? 0} / night', overflow: TextOverflow.ellipsis),
+                          )).where((item) => item.value != null).toList(),
+                          onChanged: (value) => setDialogState(() { tariffId = value; quoteSnapshot = {}; earlyCheckIn = false; }),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(controller: packageAmount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Package / add-on amount', border: OutlineInputBorder())),
+                        const SizedBox(height: 8),
+                        TextField(controller: discountAmount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Discount amount', border: OutlineInputBorder())),
+                        const SizedBox(height: 8),
+                        TextField(controller: taxRate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Tax rate (%)', border: OutlineInputBorder())),
+                        Builder(builder: (context) {
+                          final matches = tariffs.where((t) => t['id']?.toString() == tariffId);
+                          final tariff = matches.isEmpty ? null : matches.first;
+                          final enabled = tariff?['early_check_in_enabled'] == true || tariff?['early_check_in_enabled'] == 1;
+                          final fee = (tariff?['early_check_in_fee'] as num?)?.toDouble() ?? 0;
+                          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            CheckboxListTile(contentPadding: EdgeInsets.zero, title: const Text('Request early check-in'), subtitle: Text(enabled ? 'Fee ₹${(fee * requestedRoomCount).toStringAsFixed(2)} for $requestedRoomCount room(s)' : 'Not available on selected tariff'), value: earlyCheckIn && enabled, onChanged: enabled ? (value) => setDialogState(() { earlyCheckIn = value ?? false; quoteSnapshot = {}; }) : null),
+                            OutlinedButton.icon(icon: const Icon(Icons.calculate_outlined), label: const Text('Calculate reservation quote'), onPressed: tariff == null || !checkOut.isAfter(checkIn) ? null : () async {
+                              final nights = checkOut.difference(checkIn).inDays;
+                              final baseRate = (tariff['base_rate'] as num?)?.toDouble() ?? 0;
+                              final extraAdultRate = (tariff['extra_adult_rate'] as num?)?.toDouble() ?? 0;
+                              final extraChildRate = (tariff['extra_child_rate'] as num?)?.toDouble() ?? 0;
+                              final roomType = roomTypes.firstWhere((t) => t['id']?.toString() == roomTypeId);
+                              final occupancy = (roomType['base_occupancy'] as num?)?.toInt() ?? 1;
+                              final extraAdults = max(adults - occupancy * requestedRoomCount, 0);
+                              final package = double.tryParse(packageAmount.text) ?? 0;
+                              final discount = double.tryParse(discountAmount.text) ?? 0;
+                              final rate = double.tryParse(taxRate.text) ?? 0;
+                              final earlyFee = earlyCheckIn && enabled ? fee * requestedRoomCount : 0;
+                              final subtotal = (baseRate * requestedRoomCount + extraAdultRate * extraAdults + extraChildRate * children) * nights;
+                              final taxable = max(subtotal + package + earlyFee - discount, 0);
+                              final inclusive = tariff['tax_inclusive'] == true || tariff['tax_inclusive'] == 1;
+                              final tax = inclusive ? (rate == 0 ? 0 : taxable * rate / (100 + rate)) : taxable * rate / 100;
+                              final localQuote = <String, Object?>{'nights': nights, 'nightly_room_rate': baseRate, 'room_subtotal': subtotal, 'package_amount': package, 'early_check_in_fee': earlyFee, 'discount_amount': discount, 'tax_rate': rate, 'tax_amount': tax, 'tax_inclusive': inclusive, 'total_amount': inclusive ? taxable : taxable + tax, 'currency_code': 'INR'};
+                              try {
+                                final raw = await sb.Supabase.instance.client.rpc('hotel_quote_reservation', params: {
+                                  'p_hotel_id': widget.hotelId, 'p_tariff_id': tariffId,
+                                  'p_check_in': _dateOnly(checkIn), 'p_check_out': _dateOnly(checkOut),
+                                  'p_room_count': requestedRoomCount, 'p_adults': adults, 'p_children': children,
+                                  'p_discount_amount': discount, 'p_tax_rate': rate,
+                                  'p_package_amount': package, 'p_early_check_in': earlyCheckIn,
+                                });
+                                quoteSnapshot = raw is Map ? Map<String, Object?>.from(raw) : localQuote;
+                              } catch (_) { quoteSnapshot = localQuote; }
+                              if (mounted && context.mounted) setDialogState(() {});
+                            }),
+                            if (quoteSnapshot.isNotEmpty) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              const Text('Quote breakdown', style: TextStyle(fontWeight: FontWeight.bold)),
+                              Text('${quoteSnapshot['nights']} night(s) · Room ₹${quoteSnapshot['room_subtotal']}'),
+                              Text('Package ₹${quoteSnapshot['package_amount']} · Early check-in ₹${quoteSnapshot['early_check_in_fee']}'),
+                              Text('Discount −₹${quoteSnapshot['discount_amount']} · Tax ₹${quoteSnapshot['tax_amount']}'),
+                              Text('Total ₹${quoteSnapshot['total_amount']} ${quoteSnapshot['currency_code'] ?? 'INR'}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                            ]))),
+                          ]);
+                        }),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
                           initialValue: source,
                           decoration: const InputDecoration(labelText: 'Booking source', border: OutlineInputBorder()),
                           items: const [
@@ -534,6 +606,16 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                         'guest_id': guestId,
                         'primary_guest_id': guestId,
                         'room_type_id': roomTypeId,
+                        'tariff_id': tariffId,
+                        'package_amount': double.tryParse(packageAmount.text) ?? 0,
+                        'discount_amount': double.tryParse(discountAmount.text) ?? 0,
+                        'tax_rate': double.tryParse(taxRate.text) ?? 0,
+                        'early_check_in_requested': earlyCheckIn,
+                        'early_check_in_fee': quoteSnapshot['early_check_in_fee'] ?? 0,
+                        'nightly_rate': quoteSnapshot['nightly_room_rate'] ?? 0,
+                        'tax_amount': quoteSnapshot['tax_amount'] ?? 0,
+                        'total_amount': quoteSnapshot['total_amount'] ?? 0,
+                        'quote_snapshot': quoteSnapshot,
                         'room_id': selectedRoomIds.isEmpty ? null : selectedRoomIds.first,
                         'check_in_date': _dateOnly(checkIn),
                         'check_out_date': _dateOnly(checkOut),
