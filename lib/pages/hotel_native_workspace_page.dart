@@ -1445,6 +1445,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           return (phone.length >= 7 && phone == existingPhone) || (email.isNotEmpty && email == existingEmail);
         }).toList();
         if (duplicates.isNotEmpty) {
+          if (!mounted) return;
           final proceed = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
             title: const Text('Possible duplicate guest'),
             content: Text('A guest with matching phone or email already exists: ${duplicates.map((g) => g['full_name'] ?? 'Unnamed').join(', ')}. Review the existing profile before creating another one.'),
@@ -1526,13 +1527,14 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     }
     String? targetId;
     final reason = TextEditingController();
+    if (!mounted) { reason.dispose(); return; }
     final accepted = await showDialog<bool>(context: context, builder: (dialogContext) => StatefulBuilder(
       builder: (context, setDialogState) => AlertDialog(
         title: const Text('Merge duplicate guest'),
         content: SizedBox(width: 480, child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('Merge ${source['full_name'] ?? 'this profile'} into the surviving guest profile.'),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(isExpanded: true, value: targetId,
+          DropdownButtonFormField<String>(isExpanded: true, initialValue: targetId,
             decoration: const InputDecoration(labelText: 'Keep this guest', border: OutlineInputBorder()),
             items: candidates.map((g) => DropdownMenuItem(value: g['id']?.toString(), child: Text(g['full_name']?.toString() ?? 'Guest'))).toList(),
             onChanged: (v) => setDialogState(() => targetId = v)),
@@ -1568,7 +1570,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     }).toList();
     const columns = ['full_name','phone','email','address','city','state','country','date_of_birth','nationality','preferred_language','company_name','emergency_contact_name','emergency_contact_phone','accessibility_notes','notes'];
     String csvCell(Object? value) => '"${(value ?? '').toString().replaceAll('"', '""')}"';
-    final csv = ([columns.join(',')] + filtered.map((g) => columns.map((key) => csvCell(g[key])).join(','))).join('\n');
+    final csv = ([columns.join(',')] + filtered.map((g) => columns.map((key) => csvCell(g[key])).join(',')).toList()).join('\n');
     await Clipboard.setData(ClipboardData(text: csv));
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Exported ${filtered.length} guest profiles to clipboard (identity document references excluded).')));
   }
@@ -1842,7 +1844,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
             if (archived != _showArchivedGuests) return false;
             final term = _guestSearchController.text.trim().toLowerCase();
             if (term.isNotEmpty && !['full_name','email','phone','nationality','company_name','city']
-                .any((key) => (row[key] ?? '').toString().toLowerCase().contains(term))) return false;
+                .any((key) => (row[key] ?? '').toString().toLowerCase().contains(term))) {
+              return false;
+            }
           }
           if (isReservationWorkspace && _reservationStatusFilter.isNotEmpty &&
               row['status']?.toString() != _reservationStatusFilter) {
