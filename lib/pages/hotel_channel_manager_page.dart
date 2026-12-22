@@ -1,4 +1,4 @@
-// ignore: deprecated_member_use
+// ignore_for_file: prefer_interpolation_to_compose_strings
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
@@ -64,8 +64,8 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
     final rateMappings=config['rate_mappings'] as List? ?? [];
     return ListView(padding:const EdgeInsets.all(12),children:[
       panel('Add OTA channel',[
-        DropdownButtonFormField<String>(value:provider,decoration:const InputDecoration(labelText:'Provider'),items:const[DropdownMenuItem(value:'booking_com',child:Text('Booking.com')),DropdownMenuItem(value:'expedia',child:Text('Expedia')),DropdownMenuItem(value:'agoda',child:Text('Agoda'))],onChanged:busy?null:(v)=>setState(()=>provider=v??provider)),
-        DropdownButtonFormField<String>(value:mode,decoration:const InputDecoration(labelText:'Connection mode'),items:const[DropdownMenuItem(value:'mock',child:Text('Mock adapter (not live)')),DropdownMenuItem(value:'sandbox',child:Text('Sandbox')),DropdownMenuItem(value:'live',child:Text('Live — authorization required'))],onChanged:busy?null:(v)=>setState(()=>mode=v??mode)),
+        DropdownButtonFormField<String>(initialValue:provider,decoration:const InputDecoration(labelText:'Provider'),items:const[DropdownMenuItem(value:'booking_com',child:Text('Booking.com')),DropdownMenuItem(value:'expedia',child:Text('Expedia')),DropdownMenuItem(value:'agoda',child:Text('Agoda'))],onChanged:busy?null:(v)=>setState(()=>provider=v??provider)),
+        DropdownButtonFormField<String>(initialValue:mode,decoration:const InputDecoration(labelText:'Connection mode'),items:const[DropdownMenuItem(value:'mock',child:Text('Mock adapter (not live)')),DropdownMenuItem(value:'sandbox',child:Text('Sandbox')),DropdownMenuItem(value:'live',child:Text('Live — authorization required'))],onChanged:busy?null:(v)=>setState(()=>mode=v??mode)),
         TextField(controller:property,decoration:const InputDecoration(labelText:'External property ID')),
         Align(alignment:Alignment.centerRight,child:FilledButton(onPressed:busy?null:()=>run(()async{if(property.text.trim().isEmpty)throw Exception('Enter external property ID');await call('save_connection',{'provider':provider,'connection_mode':mode,'external_property_id':property.text.trim()});final v=await call('list');if(mounted)setState(()=>data['configuration']=v);}),child:const Text('Save channel'))),
         const Text('Provider credentials must be managed by the secure integration service, not stored on this device.'),
