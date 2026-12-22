@@ -33,7 +33,7 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
     return v;
   }
   Future<void> run(Future<void> Function() task) async {
-    if(busy)return;setState(()=>{busy=true,error=null});
+    if(busy)return;setState(() { busy = true; error = null; });
     try{await task();}catch(e){if(mounted)setState(()=>error=e.toString());}
     finally{if(mounted)setState(()=>busy=false);}
   }
