@@ -33,11 +33,14 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   late Future<List<Map<String, Object?>>> _records;
 
   static const _requiredFields = <String, List<String>>{
-    'hotel_room': ['room_number'],
+    'hotel_property': ['display_name'],
+    'hotel_room': ['room_number', 'building_id', 'floor_id', 'room_type_id'],
+    'hotel_amenity': ['name', 'category'],
+    'hotel_tariff': ['name', 'code', 'room_type_id', 'base_rate'],
     'hotel_guest': ['full_name'],
     'hotel_room_type': ['name', 'base_rate_paise', 'max_occupancy'],
     'hotel_building': ['name'],
-    'hotel_floor': ['name', 'floor_number'],
+    'hotel_floor': ['building_id', 'name', 'floor_number', 'sort_order'],
     'hotel_housekeeping_task': ['room_id', 'task_type', 'status'],
     'hotel_maintenance_request': ['room_id', 'title', 'priority', 'status'],
     'hotel_maintenance_work_order': ['work_order_number', 'title', 'status', 'priority', 'category'],
@@ -48,11 +51,14 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   };
 
   static const _fields = <String, List<String>>{
-    'hotel_room': ['room_number', 'operational_status', 'room_type_id'],
+    'hotel_property': ['display_name', 'legal_name', 'property_code', 'description', 'phone', 'email', 'website', 'address_line1', 'address_line2', 'city', 'state', 'postal_code', 'country', 'timezone', 'currency_code', 'check_in_time', 'check_out_time', 'tax_registration_number', 'invoice_prefix', 'invoice_footer'],
+    'hotel_room': ['room_number', 'room_name', 'building_id', 'floor_id', 'room_type_id', 'operational_status', 'housekeeping_status', 'capacity', 'amenities', 'image_urls', 'description', 'layout_x', 'layout_y', 'layout_width', 'layout_height', 'layout_rotation', 'tariff_paise', 'tariff_basis', 'notes'],
+    'hotel_amenity': ['name', 'category', 'icon'],
+    'hotel_tariff': ['room_type_id', 'name', 'code', 'rate_plan', 'base_rate', 'extra_adult_rate', 'extra_child_rate', 'tax_inclusive', 'valid_from', 'valid_to', 'days_of_week'],
     'hotel_guest': ['full_name', 'email', 'phone', 'id_document_type', 'id_document_number'],
     'hotel_reservation': ['guest_id', 'check_in_date', 'check_out_date', 'status', 'source'],
-    'hotel_room_type': ['name', 'description', 'base_rate_paise', 'max_occupancy'],
-    'hotel_building': ['name', 'code'],
+    'hotel_room_type': ['name', 'code', 'description', 'max_adults', 'max_children', 'bed_configuration', 'base_occupancy', 'size_sqft'],
+    'hotel_building': ['name', 'code', 'description', 'sort_order'],
     'hotel_floor': ['name', 'floor_number'],
     'hotel_housekeeping_task': ['room_id', 'task_type', 'status', 'priority', 'notes'],
     'hotel_maintenance_request': ['room_id', 'title', 'description', 'priority', 'status'],

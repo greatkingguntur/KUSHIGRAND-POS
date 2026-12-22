@@ -25,10 +25,13 @@ class HotelManagementPage extends StatefulWidget {
 
 class _HotelManagementPageState extends State<HotelManagementPage> {
   static const _workspaces = <_HotelWorkspace>[
+    _HotelWorkspace('Property profile', 'Hotel identity, address, tax and operating settings', Icons.domain_outlined, 'hotel_property'),
     _HotelWorkspace('Room management', 'Create, edit and manage room status', Icons.bed_outlined, 'hotel_room'),
     _HotelWorkspace('Room types', 'Room categories, capacity and base rates', Icons.king_bed_outlined, 'hotel_room_type'),
     _HotelWorkspace('Buildings', 'Manage hotel buildings', Icons.apartment_outlined, 'hotel_building'),
     _HotelWorkspace('Floors', 'Manage floors and building layout', Icons.layers_outlined, 'hotel_floor'),
+    _HotelWorkspace('Amenities', 'Create hotel amenities and facilities', Icons.wifi_outlined, 'hotel_amenity'),
+    _HotelWorkspace('Tariffs', 'Configure room rates, plans, taxes and validity', Icons.price_change_outlined, 'hotel_tariff'),
     _HotelWorkspace('Reservations', 'Bookings, availability and room allocation', Icons.calendar_month_outlined, 'hotel_reservation'),
     _HotelWorkspace('Room allocation', 'Reservation room assignments', Icons.meeting_room_outlined, 'hotel_room_allocation'),
     _HotelWorkspace('Guest management', 'Guest profiles and registration', Icons.people_alt_outlined, 'hotel_guest'),

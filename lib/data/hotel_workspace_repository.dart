@@ -22,6 +22,8 @@ class HotelWorkspaceRepository {
     'hotel_building',
     'hotel_floor',
     'hotel_room_type',
+    'hotel_amenity',
+    'hotel_tariff',
     'hotel_room',
     'hotel_guest',
     'hotel_reservation',
