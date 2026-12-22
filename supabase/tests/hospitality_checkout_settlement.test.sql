@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(10);
+select plan(14);
 select has_table('public','hospitality_folio_adjustments','Discount adjustment audit ledger exists');
 select has_function('public','settle_hospitality_guest_folio',array['uuid','uuid','jsonb','bigint','text','uuid'],'Atomic split settlement RPC exists');
 select ok((select relrowsecurity from pg_class where oid='public.hospitality_folio_adjustments'::regclass),'Adjustment ledger has RLS enabled');
@@ -11,5 +11,9 @@ select ok(has_table_privilege('authenticated','public.hospitality_folio_adjustme
 select ok(has_function_privilege('authenticated','public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)','EXECUTE'),'Authenticated users call role-checked settlement RPC');
 select ok(exists(select 1 from pg_constraint where conrelid='public.hospitality_folio_adjustments'::regclass and contype='u'),'Adjustment idempotency has a unique constraint');
 select ok(not has_function_privilege('anon','public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)','EXECUTE'),'Anonymous users cannot settle folios');
+select ok(position('idempotency_key=v_key' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Settlement checks existing payment idempotency keys before inserting');
+select ok(position('v_existing.folio_id<>p_folio_id' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Existing payment retry is scoped to the original folio');
+select ok(position('v_existing.amount_paise<>v_amount' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Existing payment retry rejects a changed amount');
+select ok(position('v_existing.payment_method<>v_method' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Existing payment retry rejects a changed payment method');
 select * from finish();
 rollback;
