@@ -38,20 +38,20 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
     finally{if(mounted)setState(()=>busy=false);}
   }
   Future<void> load()=>run(()async{
-    final v=await Future.wait([call('list'),call('sync_history'),call('inventory_conflicts'),call('availability_queue'),call('revenue_intelligence',{'from_date':from.text,'to_date':to.text})]);
+    final v=await Future.wait([call('list'),call('sync_history'),call('inventory_conflicts'),call('availability_queue'),call('rate_queue'),call('revenue_intelligence',{'from_date':from.text,'to_date':to.text})]);
     if(!mounted)return;
-    setState(()=>data={'configuration':v[0],'history':v[1],'conflicts':v[2]['conflicts']??[],'availability':v[3]['jobs']??[],'revenue':v[4]['report']??{}});
+    setState(()=>data={'configuration':v[0],'history':v[1],'conflicts':v[2]['conflicts']??[],'availability':v[3]['jobs']??[],'rateJobs':v[4]['jobs']??[],'revenue':v[5]['report']??{}});
   });
   Future<void> refresh(String key,String action,String resultKey)async{final v=await call(action);if(mounted)setState(()=>data[key]=v[resultKey]??[]);}
   Future<void> reloadData() async {
     final v = await Future.wait([
       call('list'), call('sync_history'), call('inventory_conflicts'),
-      call('availability_queue'), call('revenue_intelligence', {'from_date': from.text, 'to_date': to.text}),
+      call('availability_queue'), call('rate_queue'), call('revenue_intelligence', {'from_date': from.text, 'to_date': to.text}),
     ]);
     if (!mounted) return;
     setState(() => data = {'configuration': v[0], 'history': v[1],
-      'conflicts': v[2]['conflicts'] ?? [], 'availability': v[3]['jobs'] ?? [],
-      'revenue': v[4]['report'] ?? {}});
+      'conflicts': v[2]['conflicts'] ?? [], 'availability': v[3]['jobs'] ?? [], 'rateJobs': v[4]['jobs'] ?? [],
+      'revenue': v[5]['report'] ?? {}});
   }
   Map<String,dynamic> get config=>Map<String,dynamic>.from(data['configuration'] as Map? ?? const{});
   Map<String,dynamic> get report=>Map<String,dynamic>.from(data['revenue'] as Map? ?? const{});
@@ -236,7 +236,7 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
         final c=Map<String,dynamic>.from(raw as Map);final id=c['id'].toString();
         return ExpansionTile(
           title: Text(c['provider'].toString()+' · '+c['connection_mode'].toString()),
-          subtitle: Text(c['status'].toString()+' · '+(c['external_property_id']??'No property ID').toString()),
+          subtitle: Text(c['status'].toString()+' · '+(c['external_property_id']??'No property ID').toString()+' · Auth: '+(auth['authorization_status']??'not_authorized').toString()+' · Sandbox: '+(auth['sandbox_status']??'not_tested').toString()),
           children: [
             Wrap(spacing: 8, runSpacing: 8, children: [
               OutlinedButton.icon(onPressed: busy ? null : () => run(() => editCredentials(c)), icon: const Icon(Icons.key), label: const Text('Credentials')),
@@ -244,7 +244,8 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
               OutlinedButton.icon(onPressed: busy ? null : () => run(() => editRateMapping(id)), icon: const Icon(Icons.price_change), label: const Text('Map rates')),
               OutlinedButton.icon(onPressed: busy ? null : () => run(() => editInventory(id)), icon: const Icon(Icons.inventory), label: const Text('Inventory')),
               OutlinedButton.icon(onPressed: busy ? null : () => run(() => editRates(id)), icon: const Icon(Icons.payments), label: const Text('Rate calendar')),
-              OutlinedButton.icon(onPressed: busy ? null : () => run(() async { await call('test_connection', {'connection_id': id}); await load(); }), icon: const Icon(Icons.sync), label: const Text('Test')),
+              OutlinedButton.icon(onPressed: busy ? null : () => run(() async { await call('test_connection', {'connection_id': id}); await reloadData(); }), icon: const Icon(Icons.sync), label: const Text('Test')),
+              if (auth['authorization_status']=='authorized' && auth['sandbox_status']=='passed') OutlinedButton.icon(onPressed: busy ? null : () => run(() async { await call('activate_live', {'connection_id': id}); await reloadData(); }), icon: const Icon(Icons.verified_user), label: const Text('Activate live')), 
             ]),
           ],
         ));
@@ -270,11 +271,12 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
 
   Widget recovery(){
     final history=data['history'] as Map? ?? const{};final events=history['events'] as List? ?? [];
-    final conflicts=rows('conflicts');final jobs=rows('availability');
+    final conflicts=rows('conflicts');final jobs=rows('availability');final rateJobs=rows('rateJobs');
     return ListView(padding:const EdgeInsets.all(12),children:[
       panel('Inventory reconciliation',[const Text('Compare central inventory with hotel reservations and room allocation.'),FilledButton.icon(onPressed:busy?null:()=>run(()async{await call('reconcile_inventory',{'start_date':date(DateTime.now()),'days':90});await refresh('conflicts','inventory_conflicts','conflicts');}),icon:const Icon(Icons.compare_arrows),label:const Text('Reconcile next 90 days'))]),
       panel('Reservation event queue',events.isEmpty?[empty('No channel events.')]:events.take(80).map((raw){final e=Map<String,dynamic>.from(raw as Map);final id=e['id'].toString();return ListTile(title:Text(e['event_type'].toString()+' · '+e['status'].toString()),subtitle:Text((e['last_error']??e['received_at']??'').toString()),trailing:e['status']=='failed'?IconButton(icon:const Icon(Icons.replay),onPressed:busy?null:()=>run(()async{await call('retry_event',{'event_id':id});final v=await call('sync_history');if(mounted)setState(()=>data['history']=v);})):null);}).toList()),
       panel('Inventory conflicts',conflicts.isEmpty?[empty('No open conflicts.')]:conflicts.map((raw){final c=Map<String,dynamic>.from(raw as Map);final id=c['id'].toString();return ListTile(title:Text((c['conflict_type']??'Inventory conflict').toString()),subtitle:Text((c['description']??'Review required').toString()),trailing:IconButton(icon:const Icon(Icons.task_alt),tooltip:'Resolve',onPressed:busy?null:()=>run(()async{await call('resolve_conflict',{'conflict_id':id});await refresh('conflicts','inventory_conflicts','conflicts');})));}).toList()),
+      panel('Rate publication queue',rateJobs.isEmpty?[empty('No queued rate updates.')]:rateJobs.map((raw){final j=Map<String,dynamic>.from(raw as Map);final id=j['id'].toString();return ListTile(title:Text(j['status'].toString()+' · '+(j['stay_date']??'').toString()),subtitle:Text((j['last_error']??j['tariff_id']??'').toString()),trailing:['retry','dead_letter','blocked'].contains(j['status'])?IconButton(icon:const Icon(Icons.replay),onPressed:busy?null:()=>run(()async{await call('retry_rate',{'job_id':id});await refresh('rateJobs','rate_queue','jobs');})):null);}).toList()),
       panel('Availability delivery queue',jobs.isEmpty?[empty('No queued availability updates.')]:jobs.map((raw){final j=Map<String,dynamic>.from(raw as Map);final id=j['id'].toString();return ListTile(title:Text(j['status'].toString()+' · '+(j['stay_date']??'').toString()),subtitle:Text((j['last_error']??j['room_type_id']??'').toString()),trailing:['retry','dead_letter'].contains(j['status'])?IconButton(icon:const Icon(Icons.replay),onPressed:busy?null:()=>run(()async{await call('retry_availability',{'job_id':id});await refresh('availability','availability_queue','jobs');})):null);}).toList()),
     ]);
   }
