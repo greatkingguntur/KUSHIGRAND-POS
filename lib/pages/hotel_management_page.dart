@@ -14,6 +14,7 @@ import 'hotel_finance_page.dart';
 import 'hotel_cash_drawer_page.dart';
 import 'hotel_housekeeping_page.dart';
 import 'hotel_operations_page.dart';
+import 'hotel_laundry_vendors_page.dart';
 import 'hotel_channel_manager_page.dart';
 
 class HotelManagementPage extends StatefulWidget {
@@ -50,6 +51,7 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
     _HotelWorkspace('Maintenance', 'Requests, technician assignment and work orders', Icons.handyman_outlined, 'hotel_ops:3'),
     _HotelWorkspace('Digital Check-in', 'Review guest-submitted check-in details', Icons.how_to_reg_outlined, 'hotel_ops:4'),
     _HotelWorkspace('Guest Requests', 'Track and complete guest service requests', Icons.room_service_outlined, 'hotel_ops:5'),
+    _HotelWorkspace('Laundry Vendors & Linen Dispatch', 'Vendor directory, dispatch batches, returned and damaged linen reconciliation', Icons.local_laundry_service_outlined, 'hotel_ops:6'),
   ];
 
   late Future<Map<String, dynamic>?> _hotel;
@@ -434,7 +436,9 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
                       ? int.tryParse(item.entityType.split(':').last)
                       : null;
                   await Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => item.entityType == 'hotel_guest_crm'
+                    builder: (_) => item.entityType == 'hotel_ops:6'
+                        ? HotelLaundryVendorsPage(hotelId: hotel['id'] as String)
+                        : item.entityType == 'hotel_guest_crm'
                         ? HotelGuestCrmPage(hotelId: hotel['id'] as String)
                         : item.entityType == 'hotel_guest_identity_vault'
                         ? HotelGuestIdentityVaultPage(hotelId: hotel['id'] as String)
