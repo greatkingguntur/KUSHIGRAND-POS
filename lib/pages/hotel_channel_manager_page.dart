@@ -112,7 +112,7 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
     if (selected == null || rateId.text.trim().isEmpty) throw Exception('Choose a tariff and enter the external rate plan ID.');
     await call('save_rate_mapping', {'connection_id': connectionId, 'tariff_id': selected,
       'external_rate_plan_id': rateId.text.trim(), 'external_rate_plan_name': rateName.text.trim()});
-    await load();
+    await reloadData();
     rateId.dispose(); rateName.dispose();
   }
 
@@ -234,6 +234,8 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
       ]),
       panel('Connected channels',connections.isEmpty?[empty('No channels configured.')]:connections.map((raw){
         final c=Map<String,dynamic>.from(raw as Map);final id=c['id'].toString();
+        final authRows=(config['authorizations'] as List? ?? []).where((a)=>a['connection_id']==id).toList();
+        final auth=authRows.isEmpty ? <String,dynamic>{} : Map<String,dynamic>.from(authRows.first as Map);
         return ExpansionTile(
           title: Text(c['provider'].toString()+' · '+c['connection_mode'].toString()),
           subtitle: Text(c['status'].toString()+' · '+(c['external_property_id']??'No property ID').toString()+' · Auth: '+(auth['authorization_status']??'not_authorized').toString()+' · Sandbox: '+(auth['sandbox_status']??'not_tested').toString()),
