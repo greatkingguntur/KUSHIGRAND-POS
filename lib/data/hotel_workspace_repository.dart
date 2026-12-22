@@ -75,7 +75,7 @@ class HotelWorkspaceRepository {
           if (candidate == null || candidate.isEmpty) continue;
           final rows = await txn.query('hotel_sync_entities',
             columns: ['entity_id', 'payload_json'],
-            where: 'entity_type = ? AND hotel_id = ? AND is_deleted = 0',
+            where: 'entity_type = ? AND hotel_id = ?',
             whereArgs: [write.entityType, write.hotelId]);
           for (final row in rows) {
             if (row['entity_id'] == write.entityId) continue;
@@ -91,7 +91,7 @@ class HotelWorkspaceRepository {
           if (number != null && building != null) {
             final rows = await txn.query('hotel_sync_entities',
               columns: ['entity_id', 'payload_json'],
-              where: "entity_type = 'hotel_floor' AND hotel_id = ? AND is_deleted = 0",
+              where: "entity_type = 'hotel_floor' AND hotel_id = ?",
               whereArgs: [write.hotelId]);
             for (final row in rows) {
               if (row['entity_id'] == write.entityId) continue;
