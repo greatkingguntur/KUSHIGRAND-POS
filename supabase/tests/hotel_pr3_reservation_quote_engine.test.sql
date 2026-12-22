@@ -1,5 +1,5 @@
 begin;
-select plan(10);
+select plan(9);
 select has_function('public','hotel_quote_reservation',array['uuid','uuid','date','date','integer','integer','integer','numeric','numeric','numeric','boolean'],'authoritative reservation quote function exists');
 select ok(has_function_privilege('authenticated','public.hotel_quote_reservation(uuid,uuid,date,date,integer,integer,integer,numeric,numeric,numeric,boolean)','EXECUTE'),'authenticated clients can request a reservation quote');
 select ok(not has_function_privilege('anon','public.hotel_quote_reservation(uuid,uuid,date,date,integer,integer,integer,numeric,numeric,numeric,boolean)','EXECUTE'),'anonymous clients cannot request tenant reservation quotes');
