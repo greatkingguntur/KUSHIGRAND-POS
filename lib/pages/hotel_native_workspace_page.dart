@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:math';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import '../data/app_database.dart';
 import '../data/hotel_workspace_repository.dart';
@@ -833,6 +835,15 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   }
 
   Future<void> _edit([Map<String, Object?>? existing]) async {
+    if (widget.entityType == 'hotel_property' && existing == null) {
+      try {
+        final remote = await sb.Supabase.instance.client.from('hotel_properties')
+          .select('*').eq('id', widget.hotelId).maybeSingle();
+        if (remote != null) existing = Map<String, Object?>.from(remote);
+      } catch (_) {
+        // Existing local profile remains editable when the device is offline.
+      }
+    }
     if (widget.entityType == 'hotel_reservation') {
       await _editReservation(existing);
       return;
@@ -883,9 +894,13 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
             FilledButton(
               onPressed: () {
                 final required = _requiredFields[widget.entityType] ?? const <String>[];
-                final missing = required.where(
-                  (field) => controllers[field]!.text.trim().isEmpty,
-                ).toList();
+                final missing = required.where((field) {
+                  final controller = controllers[field];
+                  final selected = selections[field] ?? choiceSelections[field];
+                  return controller != null
+                    ? controller.text.trim().isEmpty
+                    : selected == null || selected.isEmpty;
+                }).toList();
                 if (missing.isNotEmpty) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
                     SnackBar(
@@ -914,7 +929,10 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         'restaurant_id': widget.restaurantId,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
         for (final entry in controllers.entries)
-          if (entry.value.text.trim().isNotEmpty) entry.key: entry.value.text.trim(),
+          if (entry.value.text.trim().isNotEmpty)
+            entry.key: const {'amenities', 'image_urls', 'settings', 'days_of_week'}.contains(entry.key)
+              ? jsonDecode(entry.value.text.trim())
+              : entry.value.text.trim(),
       };
 
       await _repository.save(
@@ -1071,8 +1089,15 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
               final row = rows[index];
               final detail = row.entries.where((e) => !{'id','hotel_id','restaurant_id','updated_at'}.contains(e.key) && e.value != null)
                 .take(3).map((e) => '${e.key.replaceAll('_',' ')}: ${e.value}').join(' · ');
+              final rawImages = row['image_urls'];
+              final imageUrls = rawImages is List ? rawImages : (rawImages is String ? (jsonDecode(rawImages) as List?) ?? const [] : const []);
+              final imageUrl = imageUrls.isNotEmpty ? imageUrls.first.toString() : '';
               return Card(
                 child: ListTile(
+                  leading: widget.entityType == 'hotel_room' && imageUrl.startsWith('http')
+                    ? ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(imageUrl, width: 56, height: 56, fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.bed_outlined)))
+                    : null,
                   title: Text(_label(row)),
                   subtitle: Text(detail.isEmpty ? 'Stored on this device' : detail),
                   onTap: () => _edit(row),
