@@ -975,8 +975,30 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   ) async {
     final reservationId = reservation['id']?.toString();
     if (reservationId == null || reservationId.isEmpty || !mounted) return;
-    var sendEmail = true;
-    var sendSms = false;
+    final property = await _repository.get(
+      entityType: 'hotel_property',
+      entityId: widget.hotelId,
+      hotelId: widget.hotelId,
+    );
+    final rawSettings = property?['settings'];
+    final settings = <String, Object?>{
+      if (rawSettings is Map) ...Map<String, Object?>.from(rawSettings),
+      if (rawSettings is String && rawSettings.trim().isNotEmpty)
+        ...(() {
+          try {
+            final decoded = jsonDecode(rawSettings);
+            return decoded is Map ? Map<String, Object?>.from(decoded) : <String, Object?>{};
+          } catch (_) {
+            return <String, Object?>{};
+          }
+        })(),
+    };
+    final rawPreferences = settings['guest_portal_delivery_preferences'];
+    final savedPreferences = rawPreferences is Map
+        ? Map<String, Object?>.from(rawPreferences)
+        : <String, Object?>{};
+    var sendEmail = savedPreferences['email'] != false;
+    var sendSms = savedPreferences['sms'] == true;
     final preferences = await showDialog<Map<String, bool>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -1019,6 +1041,36 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       ),
     );
     if (preferences == null || !mounted) return;
+
+    if (property != null) {
+      try {
+        await _repository.save(
+          entityType: 'hotel_property',
+          entityId: widget.hotelId,
+          hotelId: widget.hotelId,
+          payload: {
+            ...property,
+            'id': widget.hotelId,
+            'hotel_id': widget.hotelId,
+            'restaurant_id': widget.restaurantId,
+            'settings': {
+              ...settings,
+              'guest_portal_delivery_preferences': {
+                'email': preferences['send_email'] == true,
+                'sms': preferences['send_sms'] == true,
+              },
+            },
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+        );
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Preferences could not be saved locally: $error')),
+          );
+        }
+      }
+    }
 
     try {
       final raw = await sb.Supabase.instance.client.rpc(
