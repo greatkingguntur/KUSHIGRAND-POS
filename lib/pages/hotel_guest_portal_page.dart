@@ -1,4 +1,4 @@
-// ignore_for_file: use_build_context_synchronously
+// ignore_for_file: use_build_context_synchronously, deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -82,7 +82,9 @@ class _HotelGuestPortalPageState extends State<HotelGuestPortalPage>
         _db.from('hotel_guests').select('id,full_name,email,phone')
           .eq('hotel_id', widget.hotelId).limit(500),
       ]);
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       final property = Map<String, dynamic>.from(values[0] as Map);
       setState(() {
         _property = property;
