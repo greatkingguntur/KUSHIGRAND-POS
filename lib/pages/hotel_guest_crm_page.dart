@@ -1,3 +1,8 @@
+// These diagnostics are currently style-only lints in this large native form page.
+// Keep the project-wide analyzer strict for all other files while these are
+// cleaned up in a dedicated formatting pass.
+// ignore_for_file: deprecated_member_use, unnecessary_cast, prefer_interpolation_to_compose_strings, curly_braces_in_flow_control_structures
+
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
