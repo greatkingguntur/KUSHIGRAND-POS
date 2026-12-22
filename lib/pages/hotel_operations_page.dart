@@ -27,7 +27,10 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
   List<Map<String, dynamic>> _requests = [];
   List<Map<String, dynamic>> _workOrders = [];
   List<Map<String, dynamic>> _checkins = [];
-  List<Map<String, dynamic>> _staff = [];\n  List<Map<String, dynamic>> _laundryServices = [];\n  List<Map<String, dynamic>> _reservations = [];\n  List<Map<String, dynamic>> _serviceRequests = [];
+  List<Map<String, dynamic>> _staff = [];
+  List<Map<String, dynamic>> _laundryServices = [];
+  List<Map<String, dynamic>> _reservations = [];
+  List<Map<String, dynamic>> _serviceRequests = [];
 
   @override
   void initState() {
@@ -54,7 +57,10 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
         _client.from('hotel_maintenance_requests').select('*').eq('hotel_id', widget.hotelId).order('reported_at', ascending: false).limit(100),
         _client.from('hotel_maintenance_work_orders').select('*').eq('hotel_id', widget.hotelId).order('created_at', ascending: false).limit(100),
         _client.from('hotel_guest_checkin_submissions').select('*').eq('hotel_id', widget.hotelId).order('created_at', ascending: false).limit(100),
-        _client.from('hotel_staff_profiles').select('id,full_name,employment_status').eq('hotel_id', widget.hotelId).eq('employment_status', 'active').order('full_name'),\n        _client.from('hotel_laundry_services').select('id,service_name,unit_name,unit_price').eq('hotel_id', widget.hotelId).eq('is_active', true).order('display_order'),\n        _client.from('hotel_reservations').select('id,reservation_number,room_id,guest_id').eq('hotel_id', widget.hotelId).eq('status', 'checked_in').order('created_at', ascending: false),\n        _client.from('hotel_guest_service_requests').select('*').eq('hotel_id', widget.hotelId).order('created_at', ascending: false).limit(100),
+        _client.from('hotel_staff_profiles').select('id,full_name,employment_status').eq('hotel_id', widget.hotelId).eq('employment_status', 'active').order('full_name'),
+        _client.from('hotel_laundry_services').select('id,service_name,unit_name,unit_price').eq('hotel_id', widget.hotelId).eq('is_active', true).order('display_order'),
+        _client.from('hotel_reservations').select('id,reservation_number,room_id,guest_id').eq('hotel_id', widget.hotelId).eq('status', 'checked_in').order('created_at', ascending: false),
+        _client.from('hotel_guest_service_requests').select('*').eq('hotel_id', widget.hotelId).order('created_at', ascending: false).limit(100),
       ]);
       if (!mounted) return;
       setState(() {
@@ -62,7 +68,8 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
         _supplies = _maps(values[2]); _rooms = _maps(values[3]);
         _lost = _maps(values[4]); _requests = _maps(values[5]);
         _workOrders = _maps(values[6]); _checkins = _maps(values[7]);
-        _staff = _maps(values[8]); _laundryServices = _maps(values[9]);\n        _reservations = _maps(values[10]); _serviceRequests = _maps(values[11]);
+        _staff = _maps(values[8]); _laundryServices = _maps(values[9]);
+        _reservations = _maps(values[10]); _serviceRequests = _maps(values[11]);
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -418,7 +425,10 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
           const Divider(), Text('Minibar / room amenities', style: Theme.of(context).textTheme.titleLarge),
           for (final r in _supplies) Card(child: ListTile(title: Text(_label(r,['name','item_name'])),
             subtitle: Text('On hand: ${r['on_hand'] ?? 0} · Reorder at ${r['reorder_level'] ?? 0}'),
-            trailing: Wrap(children: [\n              IconButton(tooltip: 'Replenish stock', onPressed: _busy ? null : () => _minibarMovement(r), icon: const Icon(Icons.add_shopping_cart)),\n              IconButton(tooltip: 'Charge guest folio', onPressed: _busy ? null : () => _chargeMinibar(r), icon: const Icon(Icons.receipt_long)),\n            ]))),
+            trailing: Wrap(children: [
+              IconButton(tooltip: 'Replenish stock', onPressed: _busy ? null : () => _minibarMovement(r), icon: const Icon(Icons.add_shopping_cart)),
+              IconButton(tooltip: 'Charge guest folio', onPressed: _busy ? null : () => _chargeMinibar(r), icon: const Icon(Icons.receipt_long)),
+            ]))),
         ]),
         _section('Lost & Found', _lost, heading: (r) => _label(r,['item_reference','item_name','description','id']),
           detail: (r) => '${r['status'] ?? 'found'} · ${r['storage_location'] ?? r['found_room_id'] ?? ''}',
