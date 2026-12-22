@@ -38,6 +38,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   DateTime? _selectedReservationDate = DateTime.now();
   String _reservationStatusFilter = '';
   final Map<String, Offset> _layoutPositions = {};
+  final TextEditingController _guestSearchController = TextEditingController();
+  String _guestSortOrder = 'name';
+  bool _showArchivedGuests = false;
 
   static const _requiredFields = <String, List<String>>{
     'hotel_property': ['display_name'],
@@ -62,7 +65,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     'hotel_room': ['room_number', 'room_name', 'building_id', 'floor_id', 'room_type_id', 'operational_status', 'housekeeping_status', 'capacity', 'amenities', 'image_urls', 'description', 'layout_x', 'layout_y', 'layout_width', 'layout_height', 'layout_rotation', 'tariff_paise', 'tariff_basis', 'notes'],
     'hotel_amenity': ['name', 'category', 'icon'],
     'hotel_tariff': ['room_type_id', 'name', 'code', 'rate_plan', 'base_rate', 'extra_adult_rate', 'extra_child_rate', 'tax_inclusive', 'valid_from', 'valid_to', 'days_of_week'],
-    'hotel_guest': ['full_name', 'email', 'phone', 'id_document_type', 'id_document_number'],
+    'hotel_guest': ['full_name', 'email', 'phone', 'address', 'city', 'state', 'postal_code', 'country', 'date_of_birth', 'nationality', 'preferred_language', 'company_name', 'emergency_contact_name', 'emergency_contact_phone', 'gender', 'id_document_type', 'id_document_reference', 'accessibility_notes', 'notes'],
     'hotel_reservation': ['guest_id', 'check_in_date', 'check_out_date', 'status', 'source'],
     'hotel_room_type': ['name', 'code', 'description', 'max_adults', 'max_children', 'bed_configuration', 'base_occupancy', 'size_sqft'],
     'hotel_building': ['name', 'code', 'description', 'sort_order'],
@@ -1306,6 +1309,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       'rate_plan': ['standard', 'non_refundable', 'corporate', 'seasonal', 'custom'],
       'tariff_basis': ['per_night', 'per_day', 'per_hour'],
       'tax_inclusive': ['true', 'false'],
+      'gender': ['female', 'male', 'non_binary', 'prefer_not_to_say'],
     };
     final choiceSelections = <String, String?>{
       for (final key in choiceOptions.keys)
@@ -1453,6 +1457,39 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         controller.dispose();
       }
     }
+  }
+
+  Future<void> _archiveGuest(Map<String, Object?> record) async {
+    final id = record['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    final confirmed = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+      title: const Text('Archive guest profile?'),
+      content: const Text('The guest will be hidden from the active directory. Reservation and stay history will be retained.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Archive'))],
+    ));
+    if (confirmed != true) return;
+    try {
+      await _repository.save(entityType: 'hotel_guest', entityId: id, hotelId: widget.hotelId,
+        payload: {...record, 'id': id, 'hotel_id': widget.hotelId,
+          'archived_at': DateTime.now().toUtc().toIso8601String(),
+          'archived_by': sb.Supabase.instance.client.auth.currentUser?.id,
+          'updated_at': DateTime.now().toUtc().toIso8601String()});
+      await _refresh();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Guest archived and queued for synchronization.')));
+    } catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to archive guest: $error'))); }
+  }
+
+  Future<void> _restoreGuest(Map<String, Object?> record) async {
+    final id = record['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    try {
+      await _repository.save(entityType: 'hotel_guest', entityId: id, hotelId: widget.hotelId,
+        payload: {...record, 'id': id, 'hotel_id': widget.hotelId, 'archived_at': null, 'archived_by': null,
+          'updated_at': DateTime.now().toUtc().toIso8601String()});
+      await _refresh();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Guest restored and queued for synchronization.')));
+    } catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to restore guest: $error'))); }
   }
 
   Future<void> _deactivate(Map<String, Object?> record) async {
@@ -1645,6 +1682,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   }
 
   @override
+  void dispose() { _guestSearchController.dispose(); super.dispose(); }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.title), actions: [
       if (widget.entityType == 'hotel_room')
@@ -1680,7 +1720,15 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           );
         }
         final isReservationWorkspace = widget.entityType == 'hotel_reservation';
+        final isGuestWorkspace = widget.entityType == 'hotel_guest';
         final visibleRows = rows.where((row) {
+          if (isGuestWorkspace) {
+            final archived = row['archived_at'] != null && row['archived_at'].toString().isNotEmpty;
+            if (archived != _showArchivedGuests) return false;
+            final term = _guestSearchController.text.trim().toLowerCase();
+            if (term.isNotEmpty && !['full_name','email','phone','nationality','company_name','city']
+                .any((key) => (row[key] ?? '').toString().toLowerCase().contains(term))) return false;
+          }
           if (isReservationWorkspace && _reservationStatusFilter.isNotEmpty &&
               row['status']?.toString() != _reservationStatusFilter) {
             return false;
@@ -1698,13 +1746,37 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           }
           return true;
         }).toList();
+        if (isGuestWorkspace) {
+          visibleRows.sort((a, b) {
+            if (_guestSortOrder == 'newest') return (b['created_at'] ?? '').toString().compareTo((a['created_at'] ?? '').toString());
+            if (_guestSortOrder == 'last_stay') return (b['last_stay_at'] ?? '').toString().compareTo((a['last_stay_at'] ?? '').toString());
+            return (a['full_name'] ?? '').toString().toLowerCase().compareTo((b['full_name'] ?? '').toString().toLowerCase());
+          });
+        }
         final reservationHeaderRows = isReservationWorkspace ? 2 : 0;
+        final guestHeaderRows = isGuestWorkspace ? 1 : 0;
         return RefreshIndicator(
           onRefresh: _refresh,
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-            itemCount: visibleRows.length + reservationHeaderRows,
+            itemCount: visibleRows.length + reservationHeaderRows + guestHeaderRows,
             itemBuilder: (context, index) {
+              if (isGuestWorkspace && index == 0) {
+                return Padding(padding: const EdgeInsets.fromLTRB(4, 4, 4, 12), child: Column(children: [
+                  TextField(controller: _guestSearchController, onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'Search guests by name, phone, email, nationality or company', border: OutlineInputBorder())),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    Expanded(child: DropdownButtonFormField<String>(initialValue: _guestSortOrder,
+                      decoration: const InputDecoration(labelText: 'Sort guests', border: OutlineInputBorder()),
+                      items: const [DropdownMenuItem(value: 'name', child: Text('Name A–Z')), DropdownMenuItem(value: 'newest', child: Text('Recently added')), DropdownMenuItem(value: 'last_stay', child: Text('Most recent stay'))],
+                      onChanged: (value) => setState(() => _guestSortOrder = value ?? 'name'))),
+                    const SizedBox(width: 8),
+                    FilterChip(label: Text(_showArchivedGuests ? 'Archived' : 'Active'), selected: _showArchivedGuests,
+                      onSelected: (value) => setState(() => _showArchivedGuests = value)),
+                  ]),
+                ]));
+              }
               if (isReservationWorkspace && index == 0) {
                 return _reservationCalendar(rows);
               }
@@ -1727,7 +1799,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                   ),
                 );
               }
-              final row = visibleRows[index - reservationHeaderRows];
+              final row = visibleRows[index - reservationHeaderRows - guestHeaderRows];
               final detail = row.entries.where((e) => !{'id','hotel_id','restaurant_id','updated_at'}.contains(e.key) && e.value != null)
                 .take(3).map((e) => '${e.key.replaceAll('_',' ')}: ${e.value}').join(' · ');
               final rawImages = row['image_urls'];
@@ -1747,6 +1819,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                       if (value == 'edit') { _edit(row); }
                       if (value == 'credentials') { _generateGuestPortalCredentials(row); }
                       if (value == 'deactivate') { _deactivate(row); }
+                       if (value == 'archive_guest') { _archiveGuest(row); }
+                       if (value == 'restore_guest') { _restoreGuest(row); }
                       if (value == 'confirm') { _changeReservationStatus(row, 'confirmed'); }
                       if (value == 'check_in') { _changeReservationStatus(row, 'checked_in'); }
                       if (value == 'check_out') { _changeReservationStatus(row, 'checked_out'); }
@@ -1765,6 +1839,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                       final isReservation = widget.entityType == 'hotel_reservation';
                       final isRoom = widget.entityType == 'hotel_room';
                       final isHousekeeping = widget.entityType == 'hotel_housekeeping_task';
+                       final isGuest = widget.entityType == 'hotel_guest';
+                       final guestArchived = row['archived_at'] != null && row['archived_at'].toString().isNotEmpty;
                       final status = row['status']?.toString() ?? 'pending';
                       return [
                         const PopupMenuItem(value: 'edit', child: Text('Edit')),
@@ -1794,7 +1870,11 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           if (status == 'confirmed')
                             const PopupMenuItem(value: 'no_show', child: Text('Mark no-show')),
                         ],
-                        if (!isReservation)
+                        if (isGuest && guestArchived)
+                          const PopupMenuItem(value: 'restore_guest', child: Text('Restore guest')),
+                        if (isGuest && !guestArchived)
+                          const PopupMenuItem(value: 'archive_guest', child: Text('Archive guest')),
+                        if (!isReservation && !isGuest)
                           const PopupMenuItem(value: 'deactivate', child: Text('Deactivate')),
                       ];
                     },
