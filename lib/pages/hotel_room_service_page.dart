@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -28,12 +30,19 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
   final Map<String, String> _specialInstructions = {};
   String? _stayId;
   bool _busy = false;
+  Timer? _historyTimer;
   String? _loadError;
 
   @override
-  void initState() { super.initState(); _loading = _load(); }
+  void initState() {
+    super.initState();
+    _loading = _load();
+    _historyTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (mounted && !_busy && _stayId != null) _loadHistory();
+    });
+  }
   @override
-  void dispose() { _notes.dispose(); super.dispose(); }
+  void dispose() { _historyTimer?.cancel(); _notes.dispose(); super.dispose(); }
 
   Future<void> _load() async {
     try {
@@ -139,7 +148,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
       (_showUnavailable || available);
   }).toList();
 
-  Future<void> _loadHistory() async {
+  Future<void> _loadHistory({bool showError = false}) async {
     final stayId = _stayId;
     if (stayId == null) { if (mounted) setState(() => _history = []); return; }
     try {
@@ -151,7 +160,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
         .map((row) => Map<String, dynamic>.from(row as Map)).toList();
       if (mounted) setState(() => _history = rows);
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+      if (showError && mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Order history could not be refreshed: $error')));
     }
   }
@@ -329,7 +338,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
           label: Text(_busy ? 'Sending order…' : (!_hasRequiredSelections() ? 'Complete required menu selections' : 'Send KOT to Kitchen & charge folio'))),
         const Divider(height: 32),
         Row(children: [Expanded(child: Text('Room-service order history', style: Theme.of(context).textTheme.titleLarge)),
-          IconButton(onPressed: _busy ? null : _loadHistory, icon: const Icon(Icons.refresh))]),
+          IconButton(onPressed: _busy ? null : () => _loadHistory(showError: true), icon: const Icon(Icons.refresh))]),
         if (_history.isEmpty) const Text('No room-service orders for this stay yet.'),
         for (final order in _history) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(
           crossAxisAlignment: CrossAxisAlignment.start, children: [
