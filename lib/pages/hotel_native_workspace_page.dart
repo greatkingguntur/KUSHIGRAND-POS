@@ -127,6 +127,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       final guests = await _repository.listForHotel(
         entityType: 'hotel_guest', hotelId: widget.hotelId,
       );
+      final guestOptions = List<Map<String, Object?>>.from(guests);
       final roomTypes = await _repository.listForHotel(
         entityType: 'hotel_room_type', hotelId: widget.hotelId,
       );
@@ -250,11 +251,125 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           initialValue: guestId,
                           isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Guest', border: OutlineInputBorder()),
-                          items: guests.map((guest) => DropdownMenuItem(
+                          items: guestOptions.map((guest) => DropdownMenuItem(
                             value: guest['id']?.toString(),
                             child: Text(guest['full_name']?.toString() ?? 'Unnamed guest', overflow: TextOverflow.ellipsis),
                           )).where((item) => item.value != null).toList(),
                           onChanged: (value) => setDialogState(() => guestId = value),
+                        ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            icon: const Icon(Icons.person_add_alt_1),
+                            label: const Text('Create guest during booking'),
+                            onPressed: () async {
+                              final nameController = TextEditingController();
+                              final phoneController = TextEditingController();
+                              final emailController = TextEditingController();
+                              try {
+                                final details = await showDialog<Map<String, String>>(
+                                  context: dialogContext,
+                                  builder: (guestDialogContext) => AlertDialog(
+                                    title: const Text('Create guest profile'),
+                                    content: SizedBox(
+                                      width: 420,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          TextField(
+                                            controller: nameController,
+                                            autofocus: true,
+                                            textCapitalization: TextCapitalization.words,
+                                            decoration: const InputDecoration(
+                                              labelText: 'Full name *',
+                                              border: OutlineInputBorder(),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 12),
+                                          TextField(
+                                            controller: phoneController,
+                                            keyboardType: TextInputType.phone,
+                                            decoration: const InputDecoration(
+                                              labelText: 'Phone',
+                                              border: OutlineInputBorder(),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 12),
+                                          TextField(
+                                            controller: emailController,
+                                            keyboardType: TextInputType.emailAddress,
+                                            decoration: const InputDecoration(
+                                              labelText: 'Email',
+                                              border: OutlineInputBorder(),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.of(guestDialogContext).pop(),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      FilledButton(
+                                        onPressed: () {
+                                          if (nameController.text.trim().isEmpty) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              const SnackBar(content: Text('Enter the guest name.')),
+                                            );
+                                            return;
+                                          }
+                                          Navigator.of(guestDialogContext).pop({
+                                            'full_name': nameController.text.trim(),
+                                            'phone': phoneController.text.trim(),
+                                            'email': emailController.text.trim(),
+                                          });
+                                        },
+                                        child: const Text('Create guest'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (details == null || !mounted) return;
+                                final id = _newId();
+                                final now = DateTime.now().toUtc().toIso8601String();
+                                final guest = <String, Object?>{
+                                  'id': id,
+                                  'hotel_id': widget.hotelId,
+                                  'restaurant_id': widget.restaurantId,
+                                  'full_name': details['full_name'],
+                                  'phone': details['phone'],
+                                  'email': details['email'],
+                                  'created_at': now,
+                                  'updated_at': now,
+                                };
+                                await _repository.save(
+                                  entityType: 'hotel_guest',
+                                  entityId: id,
+                                  hotelId: widget.hotelId,
+                                  payload: guest,
+                                );
+                                if (!mounted) return;
+                                setDialogState(() {
+                                  guestOptions.add(guest);
+                                  guestId = id;
+                                });
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Guest created and queued for synchronization.')),
+                                );
+                              } catch (error) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('Unable to create guest: $error')),
+                                  );
+                                }
+                              } finally {
+                                nameController.dispose();
+                                phoneController.dispose();
+                                emailController.dispose();
+                              }
+                            },
+                          ),
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
