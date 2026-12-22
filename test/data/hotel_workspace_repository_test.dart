@@ -120,6 +120,42 @@ void main() {
     expect(rows.last['status'], 'pending');
   });
 
+  test('persists complete guest profile fields and reversible archive state', () async {
+    const hotelId = 'hotel-guest-a';
+    const guestId = 'guest-001';
+    await hotels.save(entityType: 'hotel_guest', entityId: guestId, hotelId: hotelId, payload: {
+      'full_name': 'Guest Example',
+      'phone': '+919876543210',
+      'email': 'guest@example.com',
+      'address': '12 Main Road',
+      'date_of_birth': '1990-05-12',
+      'nationality': 'Indian',
+      'preferred_language': 'en',
+      'company_name': 'Example Ltd',
+      'emergency_contact_name': 'Contact Example',
+      'emergency_contact_phone': '+919800000000',
+      'accessibility_notes': 'Step-free access requested',
+      'notes': 'Quiet room preference',
+    });
+    final archivedAt = DateTime.utc(2026, 12, 23).toIso8601String();
+    await hotels.save(entityType: 'hotel_guest', entityId: guestId, hotelId: hotelId, payload: {
+      ...(await hotels.get(entityType: 'hotel_guest', entityId: guestId, hotelId: hotelId))!,
+      'archived_at': archivedAt,
+    });
+    final archived = await hotels.get(entityType: 'hotel_guest', entityId: guestId, hotelId: hotelId);
+    expect(archived?['nationality'], 'Indian');
+    expect(archived?['company_name'], 'Example Ltd');
+    expect(archived?['accessibility_notes'], 'Step-free access requested');
+    expect(archived?['archived_at'], archivedAt);
+    await hotels.save(entityType: 'hotel_guest', entityId: guestId, hotelId: hotelId, payload: {
+      ...archived!, 'archived_at': null, 'archived_by': null,
+    });
+    expect((await hotels.get(entityType: 'hotel_guest', entityId: guestId, hotelId: hotelId))?['archived_at'], isNull);
+    final db = await database.database;
+    final events = await db.query('sync_queue', where: 'entity_type = ? AND entity_id = ?', whereArgs: ['hotel_guest', guestId]);
+    expect(events, hasLength(3), reason: 'Profile create, archive and restore must each be durably queued.');
+  });
+
   test('protects hotel folio financial records from delete events', () async {
     await hotels.save(
       entityType: 'hotel_folio_payment',

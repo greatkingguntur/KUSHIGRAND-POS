@@ -989,7 +989,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
             if (targetStatus == 'no_show' && reason.isNotEmpty)
               'internal_notes': [reservation['internal_notes'], 'No-show: $reason']
                   .where((value) => value != null && value.toString().trim().isNotEmpty)
-                  .join('\\n'),
+                  .join('\n'),
             'updated_at': now,
           },
         ),
@@ -1494,15 +1494,15 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         ..sort((a,b) => (b['check_in_date'] ?? '').toString().compareTo((a['check_in_date'] ?? '').toString()));
       if (!mounted) return;
       await showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
-        title: Text('Stay history · \${guest['full_name'] ?? 'Guest'}'),
+        title: Text('Stay history · ${guest['full_name'] ?? 'Guest'}'),
         content: SizedBox(width: 560, child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
           children: stays.isEmpty ? [const Text('No reservation or stay history is available on this device yet.')] : [
             for (final stay in stays) Builder(builder: (context) {
               final room = roomById[stay['room_id']?.toString()];
               return ListTile(contentPadding: EdgeInsets.zero,
-                title: Text('Room \${room?['room_number'] ?? '—'} · \${stay['status'] ?? 'Unknown'}'),
-                subtitle: Text('\${stay['check_in_date'] ?? '—'} → \${stay['check_out_date'] ?? '—'}\\nBooking \${stay['booking_reference'] ?? stay['reservation_number'] ?? '—'}'));
+                title: Text('Room ${room?['room_number'] ?? '—'} · ${stay['status'] ?? 'Unknown'}'),
+                subtitle: Text('${stay['check_in_date'] ?? '—'} → ${stay['check_out_date'] ?? '—'}\\nBooking ${stay['booking_reference'] ?? stay['reservation_number'] ?? '—'}'));
             }),
           ],
         ))),
@@ -1530,7 +1530,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       builder: (context, setDialogState) => AlertDialog(
         title: const Text('Merge duplicate guest'),
         content: SizedBox(width: 480, child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('Merge \${source['full_name'] ?? 'this profile'} into the surviving guest profile.'),
+          Text('Merge ${source['full_name'] ?? 'this profile'} into the surviving guest profile.'),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(isExpanded: true, value: targetId,
             decoration: const InputDecoration(labelText: 'Keep this guest', border: OutlineInputBorder()),
@@ -1567,10 +1567,10 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         .any((key) => (g[key] ?? '').toString().toLowerCase().contains(term));
     }).toList();
     const columns = ['full_name','phone','email','address','city','state','country','date_of_birth','nationality','preferred_language','company_name','emergency_contact_name','emergency_contact_phone','accessibility_notes','notes'];
-    String csvCell(Object? value) => '"\${(value ?? '').toString().replaceAll('"', '""')}"';
-    final csv = ([columns.join(',')] + filtered.map((g) => columns.map((key) => csvCell(g[key])).join(','))).join('\\n');
+    String csvCell(Object? value) => '"${(value ?? '').toString().replaceAll('"', '""')}"';
+    final csv = ([columns.join(',')] + filtered.map((g) => columns.map((key) => csvCell(g[key])).join(','))).join('\n');
     await Clipboard.setData(ClipboardData(text: csv));
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Exported \${filtered.length} guest profiles to clipboard (identity document references excluded).')));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Exported ${filtered.length} guest profiles to clipboard (identity document references excluded).')));
   }
 
   Future<void> _archiveGuest(Map<String, Object?> record) async {
