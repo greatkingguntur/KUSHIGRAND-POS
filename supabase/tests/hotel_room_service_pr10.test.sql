@@ -1,5 +1,5 @@
 begin;
-select plan(10);
+select plan(11);
 select has_table('public','hotel_room_service_cancellations',
   'room-service cancellation audit ledger exists');
 select has_function('public','cancel_hotel_food_order',array['uuid','text'],
@@ -11,6 +11,12 @@ select ok(has_function_privilege('authenticated',
   and not has_function_privilege('anon',
   'public.hotel_room_service_order_history(uuid,uuid)','EXECUTE'),
   'only authenticated hotel staff can read room-service history');
+select ok(
+  pg_get_functiondef('public.emit_web_waiter_order_change()'::regprocedure)
+    like '%kitchen_ticket_items%'
+    and pg_get_functiondef('public.emit_web_waiter_order_change()'::regprocedure)
+    like '%kot_tickets%',
+  'Web order change events include complete KOT ticket and item snapshots for Android');
 select ok((select relrowsecurity from pg_class
   where oid='public.hotel_room_service_cancellations'::regclass),
   'cancellation audit ledger has row-level security enabled');
