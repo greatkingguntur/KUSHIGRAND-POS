@@ -1,6 +1,7 @@
 begin;
-select plan(5);
+select plan(6);
 select has_column('public','hotel_reservations','package_amount','reservation stores package and add-on amount');
+select has_column('public','hotel_reservations','booking_reference','reservation stores the external booking reference');
 select has_column('public','hotel_reservations','tax_rate','reservation stores the applied tax rate');
 select has_column('public','hotel_reservations','quote_snapshot','reservation stores its quote breakdown');
 select ok((select column_default like '%0%' from information_schema.columns where table_schema='public' and table_name='hotel_reservations' and column_name='package_amount'),'package amount defaults to zero');
