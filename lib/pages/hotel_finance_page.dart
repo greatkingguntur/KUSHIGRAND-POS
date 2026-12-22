@@ -188,6 +188,34 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
     finally{for(final x in amounts){x.dispose();}for(final x in refs){x.dispose();}}
   }
 
+  Future<void> _adjust(Map<String,dynamic> f) async {
+    final amount=TextEditingController(),reason=TextEditingController();
+    String type='manual_debit';
+    final ok=await showDialog<bool>(context:context,builder:(d)=>StatefulBuilder(builder:(ctx,setD)=>AlertDialog(
+      title:const Text('Manual folio adjustment'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(initialValue:type,decoration:const InputDecoration(labelText:'Adjustment'),
+          items:const [DropdownMenuItem(value:'manual_debit',child:Text('Additional charge / debit')),
+            DropdownMenuItem(value:'manual_credit',child:Text('Credit / reduction'))],
+          onChanged:(v)=>setD(()=>type=v??'manual_debit')),
+        TextField(controller:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Amount ₹')),
+        TextField(controller:reason,maxLength:240,decoration:const InputDecoration(labelText:'Reason (required)')),
+        const Text('Only an owner or manager can post an adjustment. Issued invoices cannot be edited.',style:TextStyle(fontSize:12)),
+      ]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Post adjustment'))])));
+    if(ok==true){
+      try{
+        final key=_uuid();
+        await _rpc('adjust_hospitality_guest_folio',{
+          'p_restaurant_id':widget.restaurantId,'p_folio_id':f['id'],
+          'p_adjustment_type':type,'p_amount_paise':_paise(amount.text),
+          'p_reason':reason.text.trim(),'p_idempotency_key':key,
+        },key);
+      }catch(e){_snack('Adjustment not saved: $e');}
+    }
+    amount.dispose();reason.dispose();
+  }
   Future<void> _history(Map<String,dynamic> f) async {
     try{
       final res=await Future.wait([
@@ -199,6 +227,8 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
           .eq('restaurant_id',widget.restaurantId).eq('folio_id',f['id']).order('created_at'),
         _client.from('hospitality_folio_financial_audit').select('event_type,details,created_at')
           .eq('restaurant_id',widget.restaurantId).eq('folio_id',f['id']).order('created_at'),
+        _client.from('hospitality_folio_adjustments').select('adjustment_type,amount_paise,reason,created_at')
+          .eq('restaurant_id',widget.restaurantId).eq('folio_id',f['id']).order('created_at'),
       ]);
       if(!mounted)return;
       await showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('Folio history'),
@@ -209,8 +239,10 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
           for(final x in res[1])ListTile(dense:true,title:Text(x['payment_method'].toString()),subtitle:Text(x['reference']?.toString()??''),trailing:Text(_money(x['amount_paise']))),
           const Divider(),const Text('Refunds',style:TextStyle(fontWeight:FontWeight.bold)),
           for(final x in res[2])ListTile(dense:true,title:Text(x['status'].toString()),subtitle:Text(x['reason'].toString()),trailing:Text(_money(x['amount_paise']))),
-          if(res.length>3)...[const Divider(),const Text('Financial audit trail',style:TextStyle(fontWeight:FontWeight.bold)),
-            for(final x in res[3])ListTile(dense:true,title:Text(x['event_type'].toString()),subtitle:Text((x['details']??{}).toString()))],
+          const Divider(),const Text('Manual adjustments',style:TextStyle(fontWeight:FontWeight.bold)),
+          for(final x in res[4])ListTile(dense:true,title:Text(x['adjustment_type'].toString()),subtitle:Text(x['reason'].toString()),trailing:Text(_money(x['amount_paise']))),
+          const Divider(),const Text('Financial audit trail',style:TextStyle(fontWeight:FontWeight.bold)),
+          for(final x in res[3])ListTile(dense:true,title:Text(x['event_type'].toString()),subtitle:Text((x['details']??{}).toString())),
         ]))),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Close'))]));
     }catch(e){_snack('History unavailable: $e');}
   }
@@ -350,6 +382,7 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
       Wrap(spacing:14,children:[Text('Total ${_money(total)}'),Text('Paid ${_money(paid)}'),Text('Due ${_money(due)}',style:const TextStyle(fontWeight:FontWeight.bold))]),
       Wrap(spacing:4,runSpacing:4,children:[
         OutlinedButton(onPressed:_busy||!active?null:()=>_charge(f),child:const Text('Add charge')),
+        OutlinedButton(onPressed:_busy||!active?null:()=>_adjust(f),child:const Text('Adjust')),
         FilledButton.tonal(onPressed:_busy||!active||due<=0?null:()=>_payment(f),child:const Text('Payment')),
         OutlinedButton(onPressed:()=>_history(f),child:const Text('History')),
         OutlinedButton(onPressed:()=>_invoice(f),child:const Text('Invoice')),
