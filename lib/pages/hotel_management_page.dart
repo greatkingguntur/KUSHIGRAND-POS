@@ -11,6 +11,7 @@ import 'hotel_guest_crm_page.dart';
 import 'hotel_guest_identity_vault_page.dart';
 import 'hotel_room_service_page.dart';
 import 'hotel_finance_page.dart';
+import 'hotel_cash_drawer_page.dart';
 import 'hotel_housekeeping_page.dart';
 import 'hotel_operations_page.dart';
 import 'hotel_channel_manager_page.dart';
@@ -40,9 +41,6 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
     _HotelWorkspace('Guest CRM & relationship management', 'Guest timeline, preferences, VIP tags, consent, complaints and CRM reports', Icons.support_agent_outlined, 'hotel_guest_crm'),
     _HotelWorkspace('Guest identity document vault', 'Private identity uploads, expiry alerts and document verification', Icons.lock_outline, 'hotel_guest_identity_vault'),
     _HotelWorkspace('Guest check-in / check-out', 'Reservation lifecycle and arrivals/departures', Icons.login_outlined, 'hotel_reservation'),
-    _HotelWorkspace('Guest folios', 'Charges, balances and settlement records', Icons.receipt_long_outlined, 'hotel_guest_folio'),
-    _HotelWorkspace('Folio charges', 'Guest folio charge records', Icons.request_quote_outlined, 'hotel_folio_charge'),
-    _HotelWorkspace('Folio payments', 'Guest folio payment records', Icons.payments_outlined, 'hotel_folio_payment'),
     _HotelWorkspace('Housekeeping', 'Cleaning tasks and room readiness', Icons.cleaning_services_outlined, 'hotel_housekeeping_task'),
     _HotelWorkspace('Maintenance requests', 'Room maintenance requests', Icons.handyman_outlined, 'hotel_maintenance_request'),
     _HotelWorkspace('Maintenance work orders', 'Assigned work, progress and completion', Icons.build_outlined, 'hotel_maintenance_work_order'),
@@ -368,6 +366,18 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
               onTap: () async {
                 await Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => HotelFinancePage(restaurantId: widget.actor.restaurantId!),
+                ));
+                if (mounted) await _refresh();
+              },
+            )),
+            Card(child: ListTile(
+              leading: const Icon(Icons.account_balance_wallet_outlined),
+              title: const Text('Cash Drawer & Reconciliation'),
+              subtitle: const Text('Opening float, cash in/out, closing count and variance reconciliation'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => HotelCashDrawerPage(restaurantId: widget.actor.restaurantId!),
                 ));
                 if (mounted) await _refresh();
               },
