@@ -132,7 +132,7 @@ create or replace function public.hotel_room_service_order_history(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $room_history$
 declare
   v_result jsonb;
 begin
@@ -181,7 +181,7 @@ begin
   where c.hotel_id=p_hotel_id and c.reservation_id=p_reservation_id;
   return v_result;
 end;
-$;
+$room_history$;
 
 revoke all on function public.hotel_room_service_order_history(uuid,uuid) from public,anon;
 grant execute on function public.hotel_room_service_order_history(uuid,uuid) to authenticated;
