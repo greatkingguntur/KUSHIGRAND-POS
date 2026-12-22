@@ -31,6 +31,8 @@ class HotelNativeWorkspacePage extends StatefulWidget {
 class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   final _repository = HotelWorkspaceRepository(AppDatabase.instance);
   late Future<List<Map<String, Object?>>> _records;
+  bool _showFloorLayout = false;
+  final Map<String, Offset> _layoutPositions = {};
 
   static const _requiredFields = <String, List<String>>{
     'hotel_property': ['display_name'],
@@ -59,7 +61,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     'hotel_reservation': ['guest_id', 'check_in_date', 'check_out_date', 'status', 'source'],
     'hotel_room_type': ['name', 'code', 'description', 'max_adults', 'max_children', 'bed_configuration', 'base_occupancy', 'size_sqft'],
     'hotel_building': ['name', 'code', 'description', 'sort_order'],
-    'hotel_floor': ['name', 'floor_number'],
+    'hotel_floor': ['building_id', 'name', 'floor_number', 'sort_order'],
     'hotel_housekeeping_task': ['room_id', 'task_type', 'status', 'priority', 'notes'],
     'hotel_maintenance_request': ['room_id', 'title', 'description', 'priority', 'status'],
     'hotel_maintenance_work_order': ['work_order_number', 'title', 'issue_description', 'status', 'priority', 'category', 'estimated_cost', 'actual_cost', 'resolution_notes'],
@@ -967,9 +969,72 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     return 'Hotel record';
   }
 
+  Future<void> _saveLayoutPosition(Map<String, Object?> room, Offset position) async {
+    final id = room['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    await _repository.save(entityType: 'hotel_room', entityId: id, hotelId: widget.hotelId,
+      payload: {...room, 'id': id, 'hotel_id': widget.hotelId, 'layout_x': position.dx.roundToDouble(),
+        'layout_y': position.dy.roundToDouble(), 'updated_at': DateTime.now().toUtc().toIso8601String()});
+  }
+
+  Widget _floorLayout(List<Map<String, Object?>> rooms) {
+    final active = rooms.where((r) => r['is_active'] != false && r['is_active'] != 0).toList();
+    return Padding(padding: const EdgeInsets.all(12), child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Floor layout', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const Text('Drag rooms to place them. Long-press a room to rotate it.'),
+        const SizedBox(height: 12),
+        Expanded(child: Container(
+          decoration: BoxDecoration(color: const Color(0xfff3efff), borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xffd8c9f4))),
+          child: LayoutBuilder(builder: (context, constraints) => Stack(children: [
+            for (var index = 0; index < active.length; index++)
+              Builder(builder: (context) {
+                final room = active[index];
+                final id = room['id']?.toString() ?? '$index';
+                final savedX = (room['layout_x'] as num?)?.toDouble();
+                final savedY = (room['layout_y'] as num?)?.toDouble();
+                final position = _layoutPositions[id] ?? Offset(savedX ?? (24 + (index % 3) * 122).toDouble(),
+                  savedY ?? (24 + (index ~/ 3) * 92).toDouble());
+                return Positioned(left: position.dx.clamp(0, (constraints.maxWidth - 112).clamp(0, double.infinity)),
+                  top: position.dy.clamp(0, (constraints.maxHeight - 76).clamp(0, double.infinity)),
+                  child: GestureDetector(
+                    onPanUpdate: (details) => setState(() => _layoutPositions[id] = (_layoutPositions[id] ?? position) + details.delta),
+                    onPanEnd: (_) => _saveLayoutPosition(room, _layoutPositions[id] ?? position),
+                    onLongPress: () async {
+                      final rotation = (room['layout_rotation'] as num?)?.toInt() ?? 0;
+                      await _repository.save(entityType: 'hotel_room', entityId: id, hotelId: widget.hotelId,
+                        payload: {...room, 'id': id, 'hotel_id': widget.hotelId, 'layout_rotation': (rotation + 90) % 360,
+                          'updated_at': DateTime.now().toUtc().toIso8601String()});
+                      await _refresh();
+                    },
+                    child: Transform.rotate(angle: ((room['layout_rotation'] as num?)?.toDouble() ?? 0) * 3.1415926535 / 180,
+                      child: Container(width: 104, height: 68, padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(color: const Color(0xffe6dcfb), border: Border.all(color: const Color(0xff9c83ca), width: 1.4),
+                          borderRadius: BorderRadius.circular(10), boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 5)]),
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Text('Room ${room['room_number'] ?? ''}', style: const TextStyle(color: Color(0xff30234b), fontWeight: FontWeight.w800)),
+                          Text((room['operational_status'] ?? 'available').toString(), style: const TextStyle(color: Color(0xff51416e), fontSize: 11)),
+                        ]),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+          ])),
+        )),
+      ],
+    ));
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title)),
+    appBar: AppBar(title: Text(widget.title), actions: [
+      if (widget.entityType == 'hotel_room')
+        IconButton(tooltip: _showFloorLayout ? 'Show room list' : 'Open floor layout',
+          icon: Icon(_showFloorLayout ? Icons.list_alt : Icons.grid_view),
+          onPressed: () => setState(() => _showFloorLayout = !_showFloorLayout)),
+    ]),
     floatingActionButton: FloatingActionButton.extended(
       onPressed: () => _edit(),
       icon: const Icon(Icons.add),
@@ -985,6 +1050,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           return Center(child: Text('Unable to load local records: ${snapshot.error}'));
         }
         final rows = snapshot.data ?? const [];
+        if (_showFloorLayout && widget.entityType == 'hotel_room') return _floorLayout(rows);
         if (rows.isEmpty) {
           return Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
