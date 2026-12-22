@@ -410,13 +410,23 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
       bottom: TabBar(controller: _tabs, isScrollable: true, tabs: const [
         Tab(text: 'Laundry'), Tab(text: 'Linen & Minibar'),
         Tab(text: 'Lost & Found'), Tab(text: 'Maintenance'), Tab(text: 'Digital Check-in'),
+        Tab(text: 'Guest Requests'),
       ])),
     body: _error != null ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Text('Unable to load hotel operations: $_error')))
       : _busy && _laundry.isEmpty && _linen.isEmpty ? const Center(child: CircularProgressIndicator())
       : TabBarView(controller: _tabs, children: [
-        _section('Laundry', _laundry, heading: (r) => _label(r,['order_number','guest_name','id']),
-          detail: (r) => '${r['status'] ?? 'received'} · ${r['total_amount'] ?? r['total_paise'] ?? ''}',
-          action: (r) => IconButton(tooltip: 'Advance stage', onPressed: _busy ? null : () => _laundryTransition(r), icon: const Icon(Icons.play_arrow))),
+        Column(children: [
+          Align(alignment: Alignment.centerRight, child: Padding(padding: const EdgeInsets.all(8),
+            child: FilledButton.icon(onPressed: _busy ? null : _createLaundryOrder,
+              icon: const Icon(Icons.add), label: const Text('New laundry order')))),
+          Expanded(child: _section('Laundry', _laundry, heading: (r) => _label(r,['order_number','guest_name','id']),
+            detail: (r) => '${r['status'] ?? 'received'} · ${r['total_amount'] ?? ''} · Billing: ${r['billing_status'] ?? 'unposted'}',
+            action: (r) => Wrap(children: [
+              IconButton(tooltip: 'Advance stage', onPressed: _busy ? null : () => _laundryTransition(r), icon: const Icon(Icons.play_arrow)),
+              if (r['status'] == 'delivered' && r['billing_status'] == 'unposted')
+                IconButton(tooltip: 'Post to guest folio', onPressed: _busy ? null : () => _postLaundryToFolio(r), icon: const Icon(Icons.receipt_long)),
+            ]))),
+        ]),
         ListView(padding: const EdgeInsets.all(12), children: [
           Text('Linen stock', style: Theme.of(context).textTheme.titleLarge),
           for (final r in _linen) Card(child: ListTile(title: Text(_label(r,['item_name','item_code'])),
@@ -430,9 +440,14 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
               IconButton(tooltip: 'Charge guest folio', onPressed: _busy ? null : () => _chargeMinibar(r), icon: const Icon(Icons.receipt_long)),
             ]))),
         ]),
-        _section('Lost & Found', _lost, heading: (r) => _label(r,['item_reference','item_name','description','id']),
-          detail: (r) => '${r['status'] ?? 'found'} · ${r['storage_location'] ?? r['found_room_id'] ?? ''}',
-          action: (r) => IconButton(onPressed: _busy ? null : () => _lostTransition(r), icon: const Icon(Icons.more_horiz))),
+        Column(children: [
+          Align(alignment: Alignment.centerRight, child: Padding(padding: const EdgeInsets.all(8),
+            child: FilledButton.icon(onPressed: _busy ? null : _createLostFoundItem,
+              icon: const Icon(Icons.add), label: const Text('Register found item')))),
+          Expanded(child: _section('Lost & Found', _lost, heading: (r) => _label(r,['item_reference','item_name','description','id']),
+            detail: (r) => '${r['status'] ?? 'found'} · ${r['found_location'] ?? r['storage_location'] ?? r['found_room_id'] ?? ''}',
+            action: (r) => IconButton(onPressed: _busy ? null : () => _lostTransition(r), icon: const Icon(Icons.more_horiz)))),
+        ]),
         ListView(padding: const EdgeInsets.all(12), children: [
           Text('Maintenance requests', style: Theme.of(context).textTheme.titleLarge),
           for (final r in _requests) Card(child: ListTile(title: Text(_label(r,['title','request_number'])),
@@ -453,7 +468,20 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
         ]),
         _section('Digital Check-in', _checkins, heading: (r) => _label(r,['full_legal_name','guest_id']),
           detail: (r) => '${r['status']} · ${r['created_at'] ?? ''}',
+          action: (r) => r['status'] == 'pending'
+            ? IconButton(tooltip: 'Review submission', onPressed: _busy ? null : () => _reviewCheckin(r), icon: const Icon(Icons.fact_check))
+            : const Icon(Icons.verified),
           empty: 'No digital check-in submissions are awaiting review.'),
+        Column(children: [
+          Align(alignment: Alignment.centerRight, child: Padding(padding: const EdgeInsets.all(8),
+            child: FilledButton.icon(onPressed: _busy ? null : _createGuestServiceRequest,
+              icon: const Icon(Icons.add), label: const Text('New guest request')))),
+          Expanded(child: _section('Guest service requests', _serviceRequests,
+            heading: (r) => _label(r,['request_number','title']),
+            detail: (r) => '${r['category']} · ${r['status']} · ${r['priority']}',
+            action: (r) => IconButton(tooltip: 'Advance request',
+              onPressed: _busy ? null : () => _transitionGuestService(r), icon: const Icon(Icons.arrow_forward)))),
+        ]),
       ]),
   );
 }
