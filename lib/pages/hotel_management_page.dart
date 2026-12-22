@@ -16,6 +16,7 @@ import 'hotel_housekeeping_page.dart';
 import 'hotel_operations_page.dart';
 import 'hotel_laundry_vendors_page.dart';
 import 'hotel_channel_manager_page.dart';
+import 'hotel_reports_inventory_page.dart';
 import 'hotel_guest_portal_page.dart';
 
 class HotelManagementPage extends StatefulWidget {
@@ -424,6 +425,18 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
                     hotelId: hotel['id'] as String,
                     restaurantId: widget.actor.restaurantId!,
                   ),
+                ));
+                if (mounted) await _refresh();
+              },
+            )),
+            Card(child: ListTile(
+              leading: const Icon(Icons.analytics_outlined),
+              title: const Text('Hotel Reports, Inventory & Lifecycle'),
+              subtitle: const Text('Reservation reports, stock alerts, purchases, lifecycle events and notifications'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => HotelReportsInventoryPage(hotelId: hotel['id'] as String),
                 ));
                 if (mounted) await _refresh();
               },
