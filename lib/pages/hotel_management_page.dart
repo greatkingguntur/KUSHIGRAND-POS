@@ -88,10 +88,10 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
       final properties = await client.from('hotel_properties')
           .select('id, display_name')
           .eq('restaurant_id', restaurantId).limit(1);
-      if (properties.isEmpty) return _loadLocalSnapshot(local, restaurantId);
+      if (properties.isEmpty) return await _loadLocalSnapshot(local, restaurantId);
       final property = Map<String, dynamic>.from(properties.first);
       final hotelId = property['id']?.toString() ?? '';
-      if (hotelId.isEmpty) return _loadLocalSnapshot(local, restaurantId);
+      if (hotelId.isEmpty) return await _loadLocalSnapshot(local, restaurantId);
       final cloudRooms = await client.from('hotel_rooms')
           .select('id, room_number, operational_status, is_active')
           .eq('hotel_id', hotelId);
