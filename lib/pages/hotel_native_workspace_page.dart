@@ -518,7 +518,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           decoration: const InputDecoration(labelText: 'Tariff / rate plan', border: OutlineInputBorder()),
                           items: tariffs.where((t) => roomTypeId != null && t['room_type_id']?.toString() == roomTypeId && t['is_active'] != false && t['is_active'] != 0).map((t) => DropdownMenuItem(
                             value: t['id']?.toString(),
-                            child: Text('${t['name'] ?? t['code'] ?? 'Tariff'} · ₹${t['base_rate'] ?? 0} / night', overflow: TextOverflow.ellipsis),
+                            child: Text('${t['name'] ?? t['code'] ?? 'Tariff'} · ${t['rate_plan'] ?? 'Standard plan'} · ₹${t['base_rate'] ?? 0} / night', overflow: TextOverflow.ellipsis),
                           )).where((item) => item.value != null).toList(),
                           onChanged: (value) => setDialogState(() { tariffId = value; quoteSnapshot = {}; earlyCheckIn = false; }),
                         ),
