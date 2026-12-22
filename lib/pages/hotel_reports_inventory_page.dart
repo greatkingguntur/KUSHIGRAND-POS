@@ -113,6 +113,7 @@ class _HotelReportsInventoryPageState extends State<HotelReportsInventoryPage>
         'p_linen_item_id': item['id'], 'p_movement_type': 'purchase',
         'p_quantity': quantity, 'p_room_id': null,
       });
+      if (mounted) setState(() => _busy = false);
       await _load();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Stock purchase recorded.')));
