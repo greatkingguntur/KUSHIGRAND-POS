@@ -350,7 +350,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
               Text('Kitchen: ${ticket['status']} · ${ticket['station'] ?? 'Kitchen'}'),
             for (final item in (order['items'] as List? ?? const []))
               Text('${item['item_name']} × ${item['quantity']} · ${item['status']}'),
-            if (order['order']?['status'] == 'submitted' &&
+            if (order['order_status'] == 'submitted' &&
                 (order['tickets'] as List? ?? const []).isNotEmpty &&
                 (order['tickets'] as List? ?? const []).every((ticket) => ticket['status'] == 'new'))
               Align(alignment: Alignment.centerRight, child: TextButton.icon(
