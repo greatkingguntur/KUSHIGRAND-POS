@@ -78,7 +78,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       return;
     }
     try {
-      final record = await _repository.get(entityType: widget.entityType, entityId: id);
+      final record = await _repository.get(entityType: widget.entityType, entityId: id, hotelId: widget.hotelId);
       if (record != null && mounted) await _edit(record);
     } catch (error) {
       if (mounted) {
@@ -582,7 +582,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       final writes = <HotelWorkspaceWrite>[(entityType: 'hotel_housekeeping_task', entityId: id, hotelId: widget.hotelId, payload: {...task, 'id': id, 'hotel_id': widget.hotelId, 'status': targetStatus, if (targetStatus == 'in_progress') 'started_at': now, if (targetStatus == 'completed') 'completed_at': now, 'updated_at': now})];
       final roomId = task['room_id']?.toString();
       if (targetStatus == 'completed' && roomId != null && roomId.isNotEmpty) {
-        final room = await _repository.get(entityType: 'hotel_room', entityId: roomId);
+        final room = await _repository.get(entityType: 'hotel_room', entityId: roomId, hotelId: widget.hotelId);
         if (room != null) {
           final operational = room['operational_status']?.toString().toLowerCase();
           writes.add((entityType: 'hotel_room', entityId: roomId, hotelId: widget.hotelId, payload: {...room, 'id': roomId, 'hotel_id': widget.hotelId, 'housekeeping_status': 'clean', if (operational == 'cleaning') 'operational_status': 'available', 'updated_at': now}));
@@ -729,6 +729,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           final room = await _repository.get(
             entityType: 'hotel_room',
             entityId: roomId,
+            hotelId: widget.hotelId,
           );
           if (room == null) continue;
           final currentRoomStatus = room['operational_status']?.toString().toLowerCase();
