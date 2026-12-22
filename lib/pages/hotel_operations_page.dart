@@ -26,6 +26,7 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
   List<Map<String, dynamic>> _requests = [];
   List<Map<String, dynamic>> _workOrders = [];
   List<Map<String, dynamic>> _checkins = [];
+  List<Map<String, dynamic>> _staff = [];
 
   @override
   void initState() {
@@ -52,6 +53,7 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
         _client.from('hotel_maintenance_requests').select('*').eq('hotel_id', widget.hotelId).order('reported_at', ascending: false).limit(100),
         _client.from('hotel_maintenance_work_orders').select('*').eq('hotel_id', widget.hotelId).order('created_at', ascending: false).limit(100),
         _client.from('hotel_guest_checkin_submissions').select('*').eq('hotel_id', widget.hotelId).order('created_at', ascending: false).limit(100),
+        _client.from('hotel_staff_profiles').select('id,full_name,employment_status').eq('hotel_id', widget.hotelId).eq('employment_status', 'active').order('full_name'),
       ]);
       if (!mounted) return;
       setState(() {
@@ -59,6 +61,7 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
         _supplies = _maps(values[2]); _rooms = _maps(values[3]);
         _lost = _maps(values[4]); _requests = _maps(values[5]);
         _workOrders = _maps(values[6]); _checkins = _maps(values[7]);
+        _staff = _maps(values[8]);
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -194,6 +197,29 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
     }), 'Maintenance work order created');
   }
 
+  Future<void> _assignTechnician(Map<String, dynamic> row) async {
+    if (_staff.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No active hotel staff profiles are available.')),
+      );
+      return;
+    }
+    final selected = await showDialog<Map<String, dynamic>>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Assign technician'),
+      content: SizedBox(width: 360, child: ListView(shrinkWrap: true,
+        children: _staff.map((person) => ListTile(
+          title: Text(person['full_name']?.toString() ?? 'Staff'),
+          onTap: () => Navigator.pop(ctx, person),
+        )).toList())),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel'))],
+    ));
+    if (selected == null) return;
+    await _run(() => _client.rpc('hotel_assign_maintenance_technician', params: {
+      'p_work_order_id': row['id'], 'p_staff_id': selected['id'],
+      'p_assignment_role': 'technician',
+    }), 'Technician assigned');
+  }
+
   Future<void> _updateWorkOrder(Map<String, dynamic> row) async {
     final current = row['status']?.toString() ?? 'open';
     final target = current == 'open' ? 'in_progress' : current == 'in_progress' ? 'completed' : null;
@@ -260,8 +286,13 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
           const Divider(), Text('Work orders', style: Theme.of(context).textTheme.titleLarge),
           for (final r in _workOrders) Card(child: ListTile(title: Text(_label(r,['work_order_number','title'])),
             subtitle: Text('${r['status']} · ${r['priority']}'),
-            trailing: TextButton(onPressed: _busy ? null : () => _updateWorkOrder(r),
-              child: Text(r['status'] == 'open' ? 'Start' : r['status'] == 'in_progress' ? 'Complete' : 'Closed')))),
+            trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+              if (r['status'] == 'open' || r['status'] == 'in_progress')
+                IconButton(tooltip: 'Assign technician', onPressed: _busy ? null : () => _assignTechnician(r),
+                  icon: const Icon(Icons.person_add_alt_1)),
+              TextButton(onPressed: _busy ? null : () => _updateWorkOrder(r),
+                child: Text(r['status'] == 'open' ? 'Start' : r['status'] == 'in_progress' ? 'Complete' : 'Closed')),
+            ]))),
         ]),
         _section('Digital Check-in', _checkins, heading: (r) => _label(r,['full_legal_name','guest_id']),
           detail: (r) => '${r['status']} · ${r['created_at'] ?? ''}',
