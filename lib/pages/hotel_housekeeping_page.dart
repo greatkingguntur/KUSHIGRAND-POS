@@ -13,7 +13,7 @@ class HotelHousekeepingPage extends StatefulWidget {
 class _HotelHousekeepingPageState extends State<HotelHousekeepingPage>{
   final db=sb.Supabase.instance.client;
   bool loading=true; String? error;
-  List<Map<String,dynamic>> tasks=[],rooms=[],staff=[],inspections=[],supplies=[];
+  List<Map<String,dynamic>> tasks=[],rooms=[],staff=[],inspections=[],supplies=[],linenItems=[];
   String _newId(){final r=Random.secure();final b=List<int>.generate(16,(_)=>r.nextInt(256));b[6]=(b[6]&0x0f)|0x40;b[8]=(b[8]&0x3f)|0x80;final h=b.map((v)=>v.toRadixString(16).padLeft(2,'0')).join();return '${h.substring(0,8)}-${h.substring(8,12)}-${h.substring(12,16)}-${h.substring(16,20)}-${h.substring(20)}';}
   @override void initState(){super.initState();load();}
   Future<void> load() async {
@@ -26,11 +26,12 @@ class _HotelHousekeepingPageState extends State<HotelHousekeepingPage>{
         db.from('hotel_staff_profiles').select('id,display_name').eq('hotel_id',widget.hotelId),
         db.from('hotel_housekeeping_inspections').select('*').eq('hotel_id',widget.hotelId).order('inspected_at',ascending:false).limit(60),
         db.from('hotel_housekeeping_supplies').select('id,item_name,unit_name,on_hand,reorder_level').eq('hotel_id',widget.hotelId).eq('is_active',true),
+        db.from('hotel_linen_items').select('id,item_name,item_code,unit_name,on_hand,reorder_level').eq('hotel_id',widget.hotelId).eq('is_active',true),
       ]);
       if(!mounted)return; setState((){
         tasks=List<Map<String,dynamic>>.from(r[0] as List); rooms=List<Map<String,dynamic>>.from(r[1] as List);
         staff=List<Map<String,dynamic>>.from(r[2] as List); inspections=List<Map<String,dynamic>>.from(r[3] as List);
-        supplies=List<Map<String,dynamic>>.from(r[4] as List); loading=false;error=null;
+        supplies=List<Map<String,dynamic>>.from(r[4] as List); linenItems=List<Map<String,dynamic>>.from(r[5] as List); loading=false;error=null;
       });
     }catch(e){if(mounted)setState(() { loading=false; error=e.toString(); });}
   }
@@ -94,6 +95,23 @@ class _HotelHousekeepingPageState extends State<HotelHousekeepingPage>{
     try{await db.rpc('hotel_record_housekeeping_supply_movement',params:{'p_supply_id':supply,'p_movement_type':'issue','p_quantity':double.parse(qty.text),'p_room_id':roomId,'p_reference_note':'Room replenishment','p_reference_type':'housekeeping'});await load();}
     catch(e){msg('Supply issue failed: $e');}
   }
+
+  Future<void> moveLinen() async {
+    if(linenItems.isEmpty||rooms.isEmpty){msg('Create linen stock items and rooms first.');return;}
+    String itemId=linenItems.first['id'].toString(),roomId=rooms.first['id'].toString(),movement='issue';
+    final qty=TextEditingController(text:'1'),note=TextEditingController();
+    final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setD)=>AlertDialog(
+      title:const Text('Linen issue, return or loss'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(initialValue:itemId,items:linenItems.map((x)=>DropdownMenuItem(value:x['id'].toString(),child:Text('${x['item_name']} · stock ${x['on_hand']}'))).toList(),onChanged:(v)=>setD(()=>itemId=v!)),
+        DropdownButtonFormField<String>(initialValue:roomId,items:rooms.map((x)=>DropdownMenuItem(value:x['id'].toString(),child:Text('Room ${x['room_number']}'))).toList(),onChanged:(v)=>setD(()=>roomId=v!)),
+        DropdownButtonFormField<String>(initialValue:movement,decoration:const InputDecoration(labelText:'Movement'),items:const [DropdownMenuItem(value:'issue',child:Text('Issue to room')),DropdownMenuItem(value:'return',child:Text('Return from room')),DropdownMenuItem(value:'write_off',child:Text('Lost / damaged (write-off)'))],onChanged:(v)=>setD(()=>movement=v!)),
+        TextField(controller:qty,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Quantity')),
+        TextField(controller:note,decoration:const InputDecoration(labelText:'Reference / notes')),
+      ])),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Save movement'))])));
+    if(ok!=true)return;
+    try{await db.rpc('hotel_record_linen_stock_movement',params:{'p_linen_item_id':itemId,'p_movement_type':movement,'p_quantity':double.parse(qty.text),'p_room_id':roomId,'p_reference_note':note.text.trim().isEmpty?null:note.text.trim(),'p_reference_type':'housekeeping'});msg('Linen movement recorded.');await load();}
+    catch(e){msg('Linen movement failed: $e');}
+  }
   @override Widget build(BuildContext context){
     final active=count((t)=>['open','assigned','in_progress','paused'].contains(t['status']));
     final overdue=count((t)=>['open','assigned','in_progress','paused'].contains(t['status'])&&t['due_at']!=null&&DateTime.tryParse(t['due_at'].toString())?.isBefore(DateTime.now())==true);
@@ -101,6 +119,8 @@ class _HotelHousekeepingPageState extends State<HotelHousekeepingPage>{
       body:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(error!),FilledButton(onPressed:load,child:const Text('Retry'))])):RefreshIndicator(onRefresh:load,child:ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
         Wrap(spacing:8,children:[_metric('Pending',active),_metric('Overdue',overdue),_metric('Completed',count((t)=>t['status']=='completed')),_metric('Inspections',inspections.length)]),
         Row(children:[Text('Room readiness',style:Theme.of(context).textTheme.titleLarge),const Spacer(),TextButton.icon(onPressed:issueSupply,icon:const Icon(Icons.inventory_2_outlined),label:const Text('Issue supplies'))]),
+        Row(children:[Text('Linen ledger',style:Theme.of(context).textTheme.titleMedium),const Spacer(),TextButton.icon(onPressed:moveLinen,icon:const Icon(Icons.local_laundry_service_outlined),label:const Text('Issue / return / loss'))]),
+        for(final l in linenItems)ListTile(dense:true,title:Text(l['item_name'].toString()),subtitle:Text('Stock ${l['on_hand']} ${l['unit_name']} · reorder ${l['reorder_level']}')),
         for(final r in rooms)Card(child:ListTile(leading:const Icon(Icons.bed_outlined),title:Text('Room ${r['room_number']}'),subtitle:Text('${r['housekeeping_status']??'unknown'} · ${r['operational_status']??'unknown'}'))),
         Text('Staff workload',style:Theme.of(context).textTheme.titleLarge),
         for(final s in staff)ListTile(leading:const Icon(Icons.person_outline),title:Text(s['display_name']?.toString()??'Staff'),subtitle:Text('${count((t)=>t['assigned_staff_id']==s['id']&&['open','assigned','in_progress','paused'].contains(t['status']))} active tasks')),
