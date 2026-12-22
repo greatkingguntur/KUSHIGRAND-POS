@@ -179,6 +179,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       final packageAmount = TextEditingController(text: (existing?['package_amount'] ?? 0).toString());
       final discountAmount = TextEditingController(text: (existing?['discount_amount'] ?? 0).toString());
       final taxRate = TextEditingController(text: (existing?['tax_rate'] ?? 0).toString());
+      final bookingReference = TextEditingController(text: existing?['booking_reference']?.toString() ?? '');
       final requests = TextEditingController(text: existing?['special_requests']?.toString() ?? '');
       final notes = TextEditingController(text: existing?['internal_notes']?.toString() ?? '');
 
@@ -583,6 +584,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           ]);
                         }),
                         const SizedBox(height: 12),
+                        TextField(controller: bookingReference, decoration: const InputDecoration(labelText: 'External booking reference (OTA / website / corporate)', border: OutlineInputBorder())),
+                        const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
                           initialValue: source,
                           decoration: const InputDecoration(labelText: 'Booking source', border: OutlineInputBorder()),
@@ -633,6 +636,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                         'adults': adults,
                         'children': children,
                         'source': source,
+                        'booking_reference': bookingReference.text.trim().isEmpty ? null : bookingReference.text.trim(),
                         'special_requests': requests.text.trim(),
                         'internal_notes': notes.text.trim(),
                       }),
@@ -729,6 +733,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         packageAmount.dispose();
         discountAmount.dispose();
         taxRate.dispose();
+        bookingReference.dispose();
       }
     } catch (error) {
       if (mounted) {
