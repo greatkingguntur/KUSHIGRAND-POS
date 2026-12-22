@@ -82,7 +82,9 @@ class _HotelReportsInventoryPageState extends State<HotelReportsInventoryPage>
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+      }
     }
   }
 
@@ -115,11 +117,17 @@ class _HotelReportsInventoryPageState extends State<HotelReportsInventoryPage>
       });
       if (mounted) setState(() => _busy = false);
       await _load();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Stock purchase recorded.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Stock purchase recorded.')),
+        );
+      }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Purchase failed: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Purchase failed: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
