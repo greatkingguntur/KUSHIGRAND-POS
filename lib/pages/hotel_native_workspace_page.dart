@@ -34,6 +34,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   final _repository = HotelWorkspaceRepository(AppDatabase.instance);
   late Future<List<Map<String, Object?>>> _records;
   bool _showFloorLayout = false;
+  DateTime _reservationMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
+  DateTime? _selectedReservationDate = DateTime.now();
+  String _reservationStatusFilter = '';
   final Map<String, Offset> _layoutPositions = {};
 
   static const _requiredFields = <String, List<String>>{
@@ -1377,6 +1380,99 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         'layout_y': position.dy.roundToDouble(), 'updated_at': DateTime.now().toUtc().toIso8601String()});
   }
 
+  Widget _reservationCalendar(List<Map<String, Object?>> reservations) {
+    final firstDay = DateTime(_reservationMonth.year, _reservationMonth.month, 1);
+    final daysInMonth = DateTime(_reservationMonth.year, _reservationMonth.month + 1, 0).day;
+    final leadingDays = firstDay.weekday % 7;
+    final cells = <Widget>[
+      for (final label in const ['S', 'M', 'T', 'W', 'T', 'F', 'S'])
+        Center(child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold))),
+      for (var index = 0; index < leadingDays; index++) const SizedBox(height: 42),
+      for (var day = 1; day <= daysInMonth; day++)
+        Builder(builder: (context) {
+          final date = DateTime(_reservationMonth.year, _reservationMonth.month, day);
+          final count = reservations.where((reservation) {
+            final start = DateTime.tryParse(reservation['check_in_date']?.toString() ?? '');
+            final end = DateTime.tryParse(reservation['check_out_date']?.toString() ?? '');
+            if (start == null || end == null) return false;
+            final dayStart = DateTime(date.year, date.month, date.day);
+            return !dayStart.isBefore(DateTime(start.year, start.month, start.day)) &&
+                dayStart.isBefore(DateTime(end.year, end.month, end.day));
+          }).length;
+          final selected = _selectedReservationDate != null &&
+              _selectedReservationDate!.year == date.year &&
+              _selectedReservationDate!.month == date.month &&
+              _selectedReservationDate!.day == date.day;
+          return InkWell(
+            borderRadius: BorderRadius.circular(9),
+            onTap: () => setState(() => _selectedReservationDate = date),
+            child: Container(
+              height: 42,
+              margin: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: selected ? const Color(0xffe6dcfb) : Colors.transparent,
+                border: Border.all(color: selected ? const Color(0xff9c83ca) : const Color(0xffe5e7eb)),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text('$day', style: TextStyle(fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
+                  if (count > 0)
+                    Text('$count booking${count == 1 ? '' : 's'}',
+                      style: const TextStyle(fontSize: 9, color: Color(0xff67518d))),
+                ],
+              ),
+            ),
+          );
+        }),
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Previous month',
+                  onPressed: () => setState(() {
+                    _reservationMonth = DateTime(_reservationMonth.year, _reservationMonth.month - 1, 1);
+                  }),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Expanded(
+                  child: Text(
+                    _reservationMonth.toString().substring(0, 7),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Next month',
+                  onPressed: () => setState(() {
+                    _reservationMonth = DateTime(_reservationMonth.year, _reservationMonth.month + 1, 1);
+                  }),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _selectedReservationDate = null),
+                  child: const Text('All dates'),
+                ),
+              ],
+            ),
+            GridView.count(
+              crossAxisCount: 7,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              children: cells,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _floorLayout(List<Map<String, Object?>> rooms) {
     final active = rooms.where((r) => r['is_active'] != false && r['is_active'] != 0).toList();
     return Padding(padding: const EdgeInsets.all(12), child: Column(
@@ -1451,7 +1547,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         }
         final rows = snapshot.data ?? const [];
         if (_showFloorLayout && widget.entityType == 'hotel_room') return _floorLayout(rows);
-        if (rows.isEmpty) {
+        if (rows.isEmpty && widget.entityType != 'hotel_reservation') {
           return Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.hotel_outlined, size: 48),
@@ -1462,13 +1558,51 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
             ]),
           );
         }
+        final isReservationWorkspace = widget.entityType == 'hotel_reservation';
+        final visibleRows = rows.where((row) {
+          if (isReservationWorkspace && _reservationStatusFilter.isNotEmpty &&
+              row['status']?.toString() != _reservationStatusFilter) return false;
+          final selectedDate = _selectedReservationDate;
+          if (isReservationWorkspace && selectedDate != null) {
+            final start = DateTime.tryParse(row['check_in_date']?.toString() ?? '');
+            final end = DateTime.tryParse(row['check_out_date']?.toString() ?? '');
+            if (start == null || end == null) return false;
+            final day = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
+            if (day.isBefore(DateTime(start.year, start.month, start.day)) ||
+                !day.isBefore(DateTime(end.year, end.month, end.day))) return false;
+          }
+          return true;
+        }).toList();
+        final reservationHeaderRows = isReservationWorkspace ? 2 : 0;
         return RefreshIndicator(
           onRefresh: _refresh,
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-            itemCount: rows.length,
+            itemCount: visibleRows.length + reservationHeaderRows,
             itemBuilder: (context, index) {
-              final row = rows[index];
+              if (isReservationWorkspace && index == 0) {
+                return _reservationCalendar(rows);
+              }
+              if (isReservationWorkspace && index == 1) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _reservationStatusFilter,
+                    decoration: const InputDecoration(labelText: 'Reservation status', border: OutlineInputBorder()),
+                    items: const [
+                      DropdownMenuItem(value: '', child: Text('All statuses')),
+                      DropdownMenuItem(value: 'pending', child: Text('Pending')),
+                      DropdownMenuItem(value: 'confirmed', child: Text('Confirmed')),
+                      DropdownMenuItem(value: 'checked_in', child: Text('Checked in')),
+                      DropdownMenuItem(value: 'checked_out', child: Text('Checked out')),
+                      DropdownMenuItem(value: 'cancelled', child: Text('Cancelled')),
+                      DropdownMenuItem(value: 'no_show', child: Text('No show')),
+                    ],
+                    onChanged: (value) => setState(() => _reservationStatusFilter = value ?? ''),
+                  ),
+                );
+              }
+              final row = visibleRows[index - reservationHeaderRows];
               final detail = row.entries.where((e) => !{'id','hotel_id','restaurant_id','updated_at'}.contains(e.key) && e.value != null)
                 .take(3).map((e) => '${e.key.replaceAll('_',' ')}: ${e.value}').join(' · ');
               final rawImages = row['image_urls'];
