@@ -55,6 +55,6 @@ for each row
 execute function public.hotel_guard_reservation_allocation_overlap();
 
 revoke all on function public.hotel_guard_reservation_allocation_overlap()
-  from public, anon;
+  from public, anon, authenticated;
 
 commit;
