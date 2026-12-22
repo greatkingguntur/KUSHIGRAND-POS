@@ -22,6 +22,8 @@ class HotelWorkspaceRepository {
     'hotel_building',
     'hotel_floor',
     'hotel_room_type',
+    'hotel_amenity',
+    'hotel_tariff',
     'hotel_room',
     'hotel_guest',
     'hotel_reservation',
@@ -60,6 +62,47 @@ class HotelWorkspaceRepository {
     final db = await _database.database;
     await db.transaction((txn) async {
       for (final write in writes) {
+        final uniqueFields = switch (write.entityType) {
+          'hotel_room' => ['room_number'],
+          'hotel_building' => ['name', 'code'],
+          'hotel_room_type' => ['name', 'code'],
+          'hotel_amenity' => ['name'],
+          'hotel_tariff' => ['code'],
+          _ => const <String>[],
+        };
+        for (final uniqueField in uniqueFields) {
+          final candidate = write.payload[uniqueField]?.toString().trim();
+          if (candidate == null || candidate.isEmpty) continue;
+          final rows = await txn.query('hotel_sync_entities',
+            columns: ['entity_id', 'payload_json'],
+            where: 'entity_type = ? AND hotel_id = ?',
+            whereArgs: [write.entityType, write.hotelId]);
+          for (final row in rows) {
+            if (row['entity_id'] == write.entityId) continue;
+            final decoded = jsonDecode(row['payload_json'] as String);
+            if (decoded is Map && decoded[uniqueField]?.toString().trim().toLowerCase() == candidate.toLowerCase()) {
+              throw StateError('A record with this $uniqueField already exists in this hotel.');
+            }
+          }
+        }
+        if (write.entityType == 'hotel_floor') {
+          final number = write.payload['floor_number']?.toString();
+          final building = write.payload['building_id']?.toString();
+          if (number != null && building != null) {
+            final rows = await txn.query('hotel_sync_entities',
+              columns: ['entity_id', 'payload_json'],
+              where: "entity_type = 'hotel_floor' AND hotel_id = ?",
+              whereArgs: [write.hotelId]);
+            for (final row in rows) {
+              if (row['entity_id'] == write.entityId) continue;
+              final decoded = jsonDecode(row['payload_json'] as String);
+              if (decoded is Map && decoded['building_id']?.toString() == building &&
+                  decoded['floor_number']?.toString() == number) {
+                throw StateError('This floor number is already used in the selected building.');
+              }
+            }
+          }
+        }
         final eventId = _newEventId();
         final snapshot = <String, Object?>{
           ...write.payload,

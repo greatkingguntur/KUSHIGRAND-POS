@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:math';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import '../data/app_database.dart';
 import '../data/hotel_workspace_repository.dart';
@@ -31,13 +33,18 @@ class HotelNativeWorkspacePage extends StatefulWidget {
 class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   final _repository = HotelWorkspaceRepository(AppDatabase.instance);
   late Future<List<Map<String, Object?>>> _records;
+  bool _showFloorLayout = false;
+  final Map<String, Offset> _layoutPositions = {};
 
   static const _requiredFields = <String, List<String>>{
-    'hotel_room': ['room_number'],
+    'hotel_property': ['display_name'],
+    'hotel_room': ['room_number', 'building_id', 'floor_id', 'room_type_id'],
+    'hotel_amenity': ['name', 'category'],
+    'hotel_tariff': ['name', 'code', 'room_type_id', 'base_rate'],
     'hotel_guest': ['full_name'],
-    'hotel_room_type': ['name', 'base_rate_paise', 'max_occupancy'],
+    'hotel_room_type': ['name', 'code', 'max_adults', 'max_children', 'base_occupancy'],
     'hotel_building': ['name'],
-    'hotel_floor': ['name', 'floor_number'],
+    'hotel_floor': ['building_id', 'name', 'floor_number'],
     'hotel_housekeeping_task': ['room_id', 'task_type', 'status'],
     'hotel_maintenance_request': ['room_id', 'title', 'priority', 'status'],
     'hotel_maintenance_work_order': ['work_order_number', 'title', 'status', 'priority', 'category'],
@@ -48,12 +55,15 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   };
 
   static const _fields = <String, List<String>>{
-    'hotel_room': ['room_number', 'operational_status', 'room_type_id'],
+    'hotel_property': ['display_name', 'legal_name', 'property_code', 'description', 'phone', 'email', 'website', 'address_line1', 'address_line2', 'city', 'state', 'postal_code', 'country', 'timezone', 'currency_code', 'check_in_time', 'check_out_time', 'tax_registration_number', 'invoice_prefix', 'invoice_footer', 'logo_path', 'settings'],
+    'hotel_room': ['room_number', 'room_name', 'building_id', 'floor_id', 'room_type_id', 'operational_status', 'housekeeping_status', 'capacity', 'amenities', 'image_urls', 'description', 'layout_x', 'layout_y', 'layout_width', 'layout_height', 'layout_rotation', 'tariff_paise', 'tariff_basis', 'notes'],
+    'hotel_amenity': ['name', 'category', 'icon'],
+    'hotel_tariff': ['room_type_id', 'name', 'code', 'rate_plan', 'base_rate', 'extra_adult_rate', 'extra_child_rate', 'tax_inclusive', 'valid_from', 'valid_to', 'days_of_week'],
     'hotel_guest': ['full_name', 'email', 'phone', 'id_document_type', 'id_document_number'],
     'hotel_reservation': ['guest_id', 'check_in_date', 'check_out_date', 'status', 'source'],
-    'hotel_room_type': ['name', 'description', 'base_rate_paise', 'max_occupancy'],
-    'hotel_building': ['name', 'code'],
-    'hotel_floor': ['name', 'floor_number'],
+    'hotel_room_type': ['name', 'code', 'description', 'max_adults', 'max_children', 'bed_configuration', 'base_occupancy', 'size_sqft'],
+    'hotel_building': ['name', 'code', 'description', 'sort_order'],
+    'hotel_floor': ['building_id', 'name', 'floor_number', 'sort_order'],
     'hotel_housekeeping_task': ['room_id', 'task_type', 'status', 'priority', 'notes'],
     'hotel_maintenance_request': ['room_id', 'title', 'description', 'priority', 'status'],
     'hotel_maintenance_work_order': ['work_order_number', 'title', 'issue_description', 'status', 'priority', 'category', 'estimated_cost', 'actual_cost', 'resolution_notes'],
@@ -423,7 +433,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           ),
         );
         if (result == null || !mounted) return;
-        final id = existing?['id']?.toString() ?? _newId();
+        final id = widget.entityType == 'hotel_property' ? widget.hotelId : (existing?['id']?.toString() ?? _newId());
         final payload = <String, Object?>{
           ...?existing,
           ...result,
@@ -515,6 +525,23 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     }
   }
 
+  Future<void> _showRoomHistory(Map<String, Object?> room) async {
+    final raw = room['status_history'];
+    final history = raw is List ? raw.whereType<Map>().toList().reversed.toList() : <Map>[];
+    if (!mounted) return;
+    await showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+      title: Text('Room ${room['room_number'] ?? ''} history'),
+      content: SizedBox(width: 420, child: history.isEmpty
+        ? const Text('No status changes have been recorded yet.')
+        : ListView(shrinkWrap: true, children: history.map((entry) => ListTile(
+            leading: const Icon(Icons.history),
+            title: Text((entry['status'] ?? 'Unknown').toString().replaceAll('_', ' ')),
+            subtitle: Text('${entry['changed_at'] ?? ''} · Previous: ${entry['previous_status'] ?? '—'}'),
+          )).toList())),
+      actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Close'))],
+    ));
+  }
+
   Future<void> _changeRoomStatus(Map<String, Object?> room, String status) async {
     final id = room['id']?.toString();
     if (id == null || id.isEmpty || !mounted) return;
@@ -548,6 +575,10 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           'id': id,
           'hotel_id': widget.hotelId,
           'operational_status': status,
+          'status_history': [
+            ...((room['status_history'] is List) ? List<Object?>.from(room['status_history'] as List) : const <Object?>[]),
+            {'status': status, 'previous_status': current, 'changed_at': now, 'source': 'android'},
+          ],
           if (status == 'cleaning') 'housekeeping_status': 'dirty',
           if (status == 'available') 'housekeeping_status': 'clean',
           'updated_at': now,
@@ -825,15 +856,57 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   }
 
   Future<void> _edit([Map<String, Object?>? existing]) async {
+    if (widget.entityType == 'hotel_property' && existing == null) {
+      try {
+        final remote = await sb.Supabase.instance.client.from('hotel_properties')
+          .select('*').eq('id', widget.hotelId).maybeSingle();
+        if (remote != null) existing = Map<String, Object?>.from(remote);
+      } catch (_) {
+        // Existing local profile remains editable when the device is offline.
+      }
+    }
     if (widget.entityType == 'hotel_reservation') {
       await _editReservation(existing);
       return;
     }
     if (!mounted) return;
     final fields = _fields[widget.entityType] ?? ['name', 'description', 'status'];
+    final referenceTypes = <String, String>{
+      'building_id': 'hotel_building',
+      'floor_id': 'hotel_floor',
+      'room_type_id': 'hotel_room_type',
+    };
+    final references = <String, List<Map<String, Object?>>>{};
+    for (final entry in referenceTypes.entries) {
+      if (fields.contains(entry.key)) {
+        references[entry.key] = await _repository.listForHotel(entityType: entry.value, hotelId: widget.hotelId);
+      }
+    }
+    if (!mounted) return;
+    final selections = <String, String?>{
+      for (final key in referenceTypes.keys)
+        if (fields.contains(key)) key: existing?[key]?.toString(),
+    };
+    const choiceOptions = <String, List<String>>{
+      'operational_status': ['available', 'reserved', 'occupied', 'cleaning', 'maintenance', 'blocked'],
+      'housekeeping_status': ['clean', 'dirty', 'inspected', 'in_progress', 'out_of_order'],
+      'category': ['room', 'bathroom', 'property', 'accessibility'],
+      'rate_plan': ['standard', 'non_refundable', 'corporate', 'seasonal', 'custom'],
+      'tariff_basis': ['per_night', 'per_day', 'per_hour'],
+      'tax_inclusive': ['true', 'false'],
+    };
+    final choiceSelections = <String, String?>{
+      for (final key in choiceOptions.keys)
+        if (fields.contains(key)) key: existing?[key]?.toString() ?? (key == 'tax_inclusive' ? 'false' : choiceOptions[key]!.first),
+    };
     final controllers = <String, TextEditingController>{
       for (final field in fields)
-        field: TextEditingController(text: existing?[field]?.toString() ?? ''),
+        field: TextEditingController(text: existing?[field]?.toString() ?? const {
+          'floor_number': '0', 'sort_order': '0', 'max_adults': '2',
+          'max_children': '0', 'base_occupancy': '2', 'capacity': '2',
+          'layout_x': '0', 'layout_y': '0', 'layout_width': '112',
+          'layout_height': '76', 'layout_rotation': '0', 'tariff_paise': '0',
+        }[field] ?? ''),
     };
 
     try {
@@ -853,13 +926,34 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                   for (final field in fields)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
-                      child: TextField(
-                        controller: controllers[field]!,
-                        decoration: InputDecoration(
-                          labelText: field.replaceAll('_', ' '),
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
+                      child: choiceOptions.containsKey(field)
+                        ? DropdownButtonFormField<String>(
+                            initialValue: choiceOptions[field]!.contains(choiceSelections[field]) ? choiceSelections[field] : choiceOptions[field]!.first,
+                            isExpanded: true,
+                            decoration: InputDecoration(labelText: field.replaceAll('_', ' '), border: const OutlineInputBorder()),
+                            items: choiceOptions[field]!.map((value) => DropdownMenuItem(value: value, child: Text(value.replaceAll('_', ' ')))).toList(),
+                            onChanged: (value) => choiceSelections[field] = value,
+                          )
+                        : referenceTypes.containsKey(field)
+                        ? DropdownButtonFormField<String>(
+                            initialValue: references[field]!.any((r) => r['id']?.toString() == selections[field]) ? selections[field] : null,
+                            isExpanded: true,
+                            decoration: InputDecoration(labelText: field.replaceAll('_', ' '), border: const OutlineInputBorder()),
+                            items: references[field]!.map((r) => DropdownMenuItem<String>(
+                              value: r['id']?.toString(),
+                              child: Text((r['name'] ?? r['room_number'] ?? 'Unnamed').toString(), overflow: TextOverflow.ellipsis),
+                            )).where((item) => item.value != null).toList(),
+                            onChanged: (value) => selections[field] = value,
+                          )
+                        : TextField(
+                            controller: controllers[field]!,
+                            keyboardType: const {'floor_number','sort_order','capacity','max_adults','max_children','base_occupancy','size_sqft','layout_x','layout_y','layout_width','layout_height','layout_rotation','tariff_paise','base_rate','extra_adult_rate','extra_child_rate'}.contains(field)
+                              ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+                            maxLines: const {'description','notes','amenities','image_urls','settings','invoice_footer'}.contains(field) ? 3 : 1,
+                            decoration: InputDecoration(labelText: field.replaceAll('_', ' '),
+                              helperText: field == 'image_urls' ? 'Enter image URLs as a JSON array.' : field == 'amenities' ? 'Enter amenity names as a JSON array.' : null,
+                              border: const OutlineInputBorder()),
+                          ),
                     ),
                 ],
               ),
@@ -875,9 +969,15 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
             FilledButton(
               onPressed: () {
                 final required = _requiredFields[widget.entityType] ?? const <String>[];
-                final missing = required.where(
-                  (field) => controllers[field]!.text.trim().isEmpty,
-                ).toList();
+                final missing = required.where((field) {
+                  if (referenceTypes.containsKey(field)) {
+                    return selections[field] == null || selections[field]!.isEmpty;
+                  }
+                  if (choiceOptions.containsKey(field)) {
+                    return choiceSelections[field] == null || choiceSelections[field]!.isEmpty;
+                  }
+                  return controllers[field]?.text.trim().isEmpty ?? true;
+                }).toList();
                 if (missing.isNotEmpty) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
                     SnackBar(
@@ -898,7 +998,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
 
       if (accepted != true || !mounted) return;
 
-      final id = existing?['id']?.toString() ?? _newId();
+      final id = widget.entityType == 'hotel_property' ? widget.hotelId : (existing?['id']?.toString() ?? _newId());
       final payload = <String, Object?>{
         ...?existing,
         'id': id,
@@ -906,7 +1006,14 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         'restaurant_id': widget.restaurantId,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
         for (final entry in controllers.entries)
-          if (entry.value.text.trim().isNotEmpty) entry.key: entry.value.text.trim(),
+          if (entry.value.text.trim().isNotEmpty)
+            entry.key: const {'amenities', 'image_urls', 'settings', 'days_of_week'}.contains(entry.key)
+              ? jsonDecode(entry.value.text.trim())
+              : entry.value.text.trim(),
+        for (final entry in selections.entries)
+          if (entry.value != null && entry.value!.isNotEmpty) entry.key: entry.value,
+        for (final entry in choiceSelections.entries)
+          if (entry.value != null) entry.key: entry.key == 'tax_inclusive' ? entry.value == 'true' : entry.value,
       };
 
       await _repository.save(
@@ -953,6 +1060,17 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     }
   }
 
+  List<Object?> _jsonList(Object? value) {
+    if (value is List) return value.cast<Object?>();
+    if (value is String && value.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(value);
+        if (decoded is List) return decoded.cast<Object?>();
+      } catch (_) { return const []; }
+    }
+    return const [];
+  }
+
   String _label(Map<String, Object?> record) {
     for (final key in ['room_number', 'full_name', 'name', 'title', 'description', 'id']) {
       final value = record[key]?.toString();
@@ -961,9 +1079,72 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     return 'Hotel record';
   }
 
+  Future<void> _saveLayoutPosition(Map<String, Object?> room, Offset position) async {
+    final id = room['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    await _repository.save(entityType: 'hotel_room', entityId: id, hotelId: widget.hotelId,
+      payload: {...room, 'id': id, 'hotel_id': widget.hotelId, 'layout_x': position.dx.roundToDouble(),
+        'layout_y': position.dy.roundToDouble(), 'updated_at': DateTime.now().toUtc().toIso8601String()});
+  }
+
+  Widget _floorLayout(List<Map<String, Object?>> rooms) {
+    final active = rooms.where((r) => r['is_active'] != false && r['is_active'] != 0).toList();
+    return Padding(padding: const EdgeInsets.all(12), child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Floor layout', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const Text('Drag rooms to place them. Long-press a room to rotate it.'),
+        const SizedBox(height: 12),
+        Expanded(child: Container(
+          decoration: BoxDecoration(color: const Color(0xfff3efff), borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xffd8c9f4))),
+          child: LayoutBuilder(builder: (context, constraints) => Stack(children: [
+            for (var index = 0; index < active.length; index++)
+              Builder(builder: (context) {
+                final room = active[index];
+                final id = room['id']?.toString() ?? '$index';
+                final savedX = (room['layout_x'] as num?)?.toDouble();
+                final savedY = (room['layout_y'] as num?)?.toDouble();
+                final position = _layoutPositions[id] ?? Offset(savedX ?? (24 + (index % 3) * 122).toDouble(),
+                  savedY ?? (24 + (index ~/ 3) * 92).toDouble());
+                return Positioned(left: position.dx.clamp(0, (constraints.maxWidth - 112).clamp(0, double.infinity)).toDouble(),
+                  top: position.dy.clamp(0, (constraints.maxHeight - 76).clamp(0, double.infinity)).toDouble(),
+                  child: GestureDetector(
+                    onPanUpdate: (details) => setState(() => _layoutPositions[id] = (_layoutPositions[id] ?? position) + details.delta),
+                    onPanEnd: (_) => _saveLayoutPosition(room, _layoutPositions[id] ?? position),
+                    onLongPress: () async {
+                      final rotation = (room['layout_rotation'] as num?)?.toInt() ?? 0;
+                      await _repository.save(entityType: 'hotel_room', entityId: id, hotelId: widget.hotelId,
+                        payload: {...room, 'id': id, 'hotel_id': widget.hotelId, 'layout_rotation': (rotation + 90) % 360,
+                          'updated_at': DateTime.now().toUtc().toIso8601String()});
+                      await _refresh();
+                    },
+                    child: Transform.rotate(angle: ((room['layout_rotation'] as num?)?.toDouble() ?? 0) * 3.1415926535 / 180,
+                      child: Container(width: 104, height: 68, padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(color: const Color(0xffe6dcfb), border: Border.all(color: const Color(0xff9c83ca), width: 1.4),
+                          borderRadius: BorderRadius.circular(10), boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 5)]),
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Text('Room ${room['room_number'] ?? ''}', style: const TextStyle(color: Color(0xff30234b), fontWeight: FontWeight.w800)),
+                          Text((room['operational_status'] ?? 'available').toString(), style: const TextStyle(color: Color(0xff51416e), fontSize: 11)),
+                        ]),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+          ])),
+        )),
+      ],
+    ));
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title)),
+    appBar: AppBar(title: Text(widget.title), actions: [
+      if (widget.entityType == 'hotel_room')
+        IconButton(tooltip: _showFloorLayout ? 'Show room list' : 'Open floor layout',
+          icon: Icon(_showFloorLayout ? Icons.list_alt : Icons.grid_view),
+          onPressed: () => setState(() => _showFloorLayout = !_showFloorLayout)),
+    ]),
     floatingActionButton: FloatingActionButton.extended(
       onPressed: () => _edit(),
       icon: const Icon(Icons.add),
@@ -979,6 +1160,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           return Center(child: Text('Unable to load local records: ${snapshot.error}'));
         }
         final rows = snapshot.data ?? const [];
+        if (_showFloorLayout && widget.entityType == 'hotel_room') return _floorLayout(rows);
         if (rows.isEmpty) {
           return Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -999,8 +1181,15 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
               final row = rows[index];
               final detail = row.entries.where((e) => !{'id','hotel_id','restaurant_id','updated_at'}.contains(e.key) && e.value != null)
                 .take(3).map((e) => '${e.key.replaceAll('_',' ')}: ${e.value}').join(' · ');
+              final rawImages = row['image_urls'];
+              final imageUrls = _jsonList(rawImages);
+              final imageUrl = imageUrls.isNotEmpty ? imageUrls.first.toString() : '';
               return Card(
                 child: ListTile(
+                  leading: widget.entityType == 'hotel_room' && imageUrl.startsWith('http')
+                    ? ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(imageUrl, width: 56, height: 56, fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.bed_outlined)))
+                    : null,
                   title: Text(_label(row)),
                   subtitle: Text(detail.isEmpty ? 'Stored on this device' : detail),
                   onTap: () => _edit(row),
@@ -1013,6 +1202,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                       if (value == 'check_out') { _changeReservationStatus(row, 'checked_out'); }
                       if (value == 'cancel') { _changeReservationStatus(row, 'cancelled'); }
                       if (value == 'no_show') { _changeReservationStatus(row, 'no_show'); }
+                      if (value == 'room_history') { _showRoomHistory(row); }
                       if (value == 'room_available') { _changeRoomStatus(row, 'available'); }
                       if (value == 'room_cleaning') { _changeRoomStatus(row, 'cleaning'); }
                       if (value == 'room_maintenance') { _changeRoomStatus(row, 'maintenance'); }
@@ -1029,6 +1219,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                       return [
                         const PopupMenuItem(value: 'edit', child: Text('Edit')),
                         if (isRoom) ...[
+                          const PopupMenuItem(value: 'room_history', child: Text('View status history')),
                           const PopupMenuItem(value: 'room_available', child: Text('Mark available')),
                           const PopupMenuItem(value: 'room_cleaning', child: Text('Mark cleaning')),
                           const PopupMenuItem(value: 'room_maintenance', child: Text('Mark maintenance')),
