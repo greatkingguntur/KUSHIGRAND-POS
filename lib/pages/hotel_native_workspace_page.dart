@@ -352,7 +352,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                                   hotelId: widget.hotelId,
                                   payload: guest,
                                 );
-                                if (!mounted) return;
+                                if (!mounted || !context.mounted) return;
                                 setDialogState(() {
                                   guestOptions.add(guest);
                                   guestId = id;
@@ -361,7 +361,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                                   const SnackBar(content: Text('Guest created and queued for synchronization.')),
                                 );
                               } catch (error) {
-                                if (mounted) {
+                                if (mounted && context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(content: Text('Unable to create guest: $error')),
                                   );
@@ -983,6 +983,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       entityId: widget.hotelId,
       hotelId: widget.hotelId,
     );
+    if (!mounted) return;
     final rawSettings = property?['settings'];
     final settings = <String, Object?>{
       if (rawSettings is Map) ...Map<String, Object?>.from(rawSettings),
