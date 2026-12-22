@@ -1,0 +1,12 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(7);
+select has_function('public','hotel_guard_room_availability',array[]::text[],'Room availability guard exists');
+select has_function('public','hotel_validate_housekeeping_task_transition',array[]::text[],'Housekeeping task transition guard exists');
+select has_function('public','hotel_create_turnover_after_checkout',array[]::text[],'Checkout turnover task function exists');
+select has_view('public','hotel_housekeeping_task_alerts','Housekeeping overdue alert view exists');
+select ok(exists(select 1 from pg_trigger where tgrelid='public.hotel_rooms'::regclass and tgname='hotel_room_availability_guard' and not tgisinternal),'Room availability trigger is installed');
+select ok(exists(select 1 from pg_trigger where tgrelid='public.hotel_room_operation_events'::regclass and tgname='hotel_checkout_create_turnover_task' and not tgisinternal),'Checkout turnover trigger is installed');
+select ok(position('latest cleaning task passes inspection' in pg_get_functiondef('public.hotel_guard_room_availability()'::regprocedure))>0,'Availability guard requires a passed inspection after latest cleaning');
+select * from finish();
+rollback;
