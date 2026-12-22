@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(16);
 select has_table('public','hospitality_folio_adjustments','Discount adjustment audit ledger exists');
 select has_function('public','settle_hospitality_guest_folio',array['uuid','uuid','jsonb','bigint','text','uuid'],'Atomic split settlement RPC exists');
 select ok((select relrowsecurity from pg_class where oid='public.hospitality_folio_adjustments'::regclass),'Adjustment ledger has RLS enabled');
@@ -15,5 +15,7 @@ select ok(position('idempotency_key=v_key' in pg_get_functiondef('public.settle_
 select ok(position('folio_id=p_folio_id and amount_paise=v_amount and payment_method=v_method' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Existing payment retry is scoped to the original folio');
 select ok(position('amount_paise=v_amount' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Existing payment retry rejects a changed amount');
 select ok(position('payment_method=v_method' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Existing payment retry rejects a changed payment method');
+select ok(position('reference is not distinct from v_reference' in pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))>0,'Payment retry rejects a changed external reference');
+select ok((length(pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure))-length(replace(pg_get_functiondef('public.settle_hospitality_guest_folio(uuid,uuid,jsonb,bigint,text,uuid)'::regprocedure),'reference is not distinct from v_reference','')))/length('reference is not distinct from v_reference')=2,'Both settlement retry paths compare external references');
 select * from finish();
 rollback;
