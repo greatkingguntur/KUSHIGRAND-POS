@@ -34,7 +34,11 @@ class HotelHousekeepingOutbox {
     final entry = {'id': taskId, 'hotel_id': hotelId, 'operation': operation,
       'task_id': taskId, 'values': values, 'attempts': 0,
       'created_at': DateTime.now().toUtc().toIso8601String()};
-    if (index >= 0) rows[index] = entry; else rows.add(entry);
+    if (index >= 0) {
+      rows[index] = entry;
+    } else {
+      rows.add(entry);
+    }
     await _save(rows);
   }
 
