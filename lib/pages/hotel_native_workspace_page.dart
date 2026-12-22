@@ -3,6 +3,7 @@ import 'dart:math';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import '../data/app_database.dart';
@@ -1459,6 +1460,98 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     }
   }
 
+
+  Future<void> _showGuestStayHistory(Map<String, Object?> guest) async {
+    final guestId = guest['id']?.toString();
+    if (guestId == null) return;
+    try {
+      final reservations = await _repository.listForHotel(entityType: 'hotel_reservation', hotelId: widget.hotelId);
+      final rooms = await _repository.listForHotel(entityType: 'hotel_room', hotelId: widget.hotelId);
+      final roomById = {for (final room in rooms) room['id']?.toString(): room};
+      final stays = reservations.where((r) =>
+        (r['guest_id'] ?? r['primary_guest_id'])?.toString() == guestId).toList()
+        ..sort((a,b) => (b['check_in_date'] ?? '').toString().compareTo((a['check_in_date'] ?? '').toString()));
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+        title: Text('Stay history · \${guest['full_name'] ?? 'Guest'}'),
+        content: SizedBox(width: 560, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
+          children: stays.isEmpty ? [const Text('No reservation or stay history is available on this device yet.')] : [
+            for (final stay in stays) Builder(builder: (context) {
+              final room = roomById[stay['room_id']?.toString()];
+              return ListTile(contentPadding: EdgeInsets.zero,
+                title: Text('Room \${room?['room_number'] ?? '—'} · \${stay['status'] ?? 'Unknown'}'),
+                subtitle: Text('\${stay['check_in_date'] ?? '—'} → \${stay['check_out_date'] ?? '—'}\\nBooking \${stay['booking_reference'] ?? stay['reservation_number'] ?? '—'}'));
+            }),
+          ],
+        ))),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
+      ));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to load guest history: $error')));
+    }
+  }
+
+  Future<void> _mergeGuest(Map<String, Object?> source) async {
+    final sourceId = source['id']?.toString();
+    if (sourceId == null) return;
+    final guests = await _repository.listForHotel(entityType: 'hotel_guest', hotelId: widget.hotelId);
+    final candidates = guests.where((g) => g['id']?.toString() != sourceId &&
+      (g['archived_at'] == null || g['archived_at'].toString().isEmpty) &&
+      (g['merged_into_guest_id'] == null || g['merged_into_guest_id'].toString().isEmpty)).toList();
+    if (candidates.isEmpty) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No active profile is available to keep.')));
+      return;
+    }
+    String? targetId;
+    final reason = TextEditingController();
+    final accepted = await showDialog<bool>(context: context, builder: (dialogContext) => StatefulBuilder(
+      builder: (context, setDialogState) => AlertDialog(
+        title: const Text('Merge duplicate guest'),
+        content: SizedBox(width: 480, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Merge \${source['full_name'] ?? 'this profile'} into the surviving guest profile.'),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(isExpanded: true, value: targetId,
+            decoration: const InputDecoration(labelText: 'Keep this guest', border: OutlineInputBorder()),
+            items: candidates.map((g) => DropdownMenuItem(value: g['id']?.toString(), child: Text(g['full_name']?.toString() ?? 'Guest'))).toList(),
+            onChanged: (v) => setDialogState(() => targetId = v)),
+          const SizedBox(height: 12),
+          TextField(controller: reason, maxLength: 1000, maxLines: 3,
+            decoration: const InputDecoration(labelText: 'Reason (minimum 8 characters)', border: OutlineInputBorder())),
+        ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, targetId != null && reason.text.trim().length >= 8),
+            child: const Text('Merge profiles'))],
+      ),
+    ));
+    if (accepted != true || targetId == null) { reason.dispose(); return; }
+    try {
+      await sb.Supabase.instance.client.rpc('hotel_merge_guest_profiles', params: {
+        'p_source_guest_id': sourceId, 'p_target_guest_id': targetId, 'p_reason': reason.text.trim(),
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Guest profiles merged in the hotel database. Refresh sync to update this device.')));
+      await _refresh();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to merge guest profiles: $error')));
+    } finally { reason.dispose(); }
+  }
+
+  Future<void> _exportGuests() async {
+    final guests = await _repository.listForHotel(entityType: 'hotel_guest', hotelId: widget.hotelId);
+    final filtered = guests.where((g) {
+      final archived = g['archived_at'] != null && g['archived_at'].toString().isNotEmpty;
+      if (archived != _showArchivedGuests) return false;
+      final term = _guestSearchController.text.trim().toLowerCase();
+      return term.isEmpty || ['full_name','email','phone','nationality','company_name','city']
+        .any((key) => (g[key] ?? '').toString().toLowerCase().contains(term));
+    }).toList();
+    const columns = ['full_name','phone','email','address','city','state','country','date_of_birth','nationality','preferred_language','company_name','emergency_contact_name','emergency_contact_phone','accessibility_notes','notes'];
+    String csvCell(Object? value) => '"\${(value ?? '').toString().replaceAll('"', '""')}"';
+    final csv = ([columns.join(',')] + filtered.map((g) => columns.map((key) => csvCell(g[key])).join(','))).join('\\n');
+    await Clipboard.setData(ClipboardData(text: csv));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Exported \${filtered.length} guest profiles to clipboard (identity document references excluded).')));
+  }
+
   Future<void> _archiveGuest(Map<String, Object?> record) async {
     final id = record['id']?.toString();
     if (id == null || id.isEmpty) return;
@@ -1687,6 +1780,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.title), actions: [
+      if (widget.entityType == 'hotel_guest') IconButton(tooltip: 'Export guest data (CSV)', icon: const Icon(Icons.file_download_outlined), onPressed: _exportGuests),
       if (widget.entityType == 'hotel_room')
         IconButton(tooltip: _showFloorLayout ? 'Show room list' : 'Open floor layout',
           icon: Icon(_showFloorLayout ? Icons.list_alt : Icons.grid_view),
@@ -1821,6 +1915,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                       if (value == 'deactivate') { _deactivate(row); }
                        if (value == 'archive_guest') { _archiveGuest(row); }
                        if (value == 'restore_guest') { _restoreGuest(row); }
+                       if (value == 'guest_history') { _showGuestStayHistory(row); }
+                       if (value == 'merge_guest') { _mergeGuest(row); }
                       if (value == 'confirm') { _changeReservationStatus(row, 'confirmed'); }
                       if (value == 'check_in') { _changeReservationStatus(row, 'checked_in'); }
                       if (value == 'check_out') { _changeReservationStatus(row, 'checked_out'); }
@@ -1870,6 +1966,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           if (status == 'confirmed')
                             const PopupMenuItem(value: 'no_show', child: Text('Mark no-show')),
                         ],
+                        if (isGuest) const PopupMenuItem(value: 'guest_history', child: Text('Reservation / stay history')),
+                        if (isGuest && !guestArchived) const PopupMenuItem(value: 'merge_guest', child: Text('Merge duplicate into another profile')),
                         if (isGuest && guestArchived)
                           const PopupMenuItem(value: 'restore_guest', child: Text('Restore guest')),
                         if (isGuest && !guestArchived)
