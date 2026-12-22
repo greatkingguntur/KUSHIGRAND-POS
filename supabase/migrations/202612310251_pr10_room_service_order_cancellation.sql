@@ -125,5 +125,66 @@ $$;
 revoke all on function public.cancel_hotel_food_order(uuid,text) from public,anon;
 grant execute on function public.cancel_hotel_food_order(uuid,text) to authenticated;
 
+create or replace function public.hotel_room_service_order_history(
+  p_hotel_id uuid,
+  p_reservation_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_result jsonb;
+begin
+  if auth.uid() is null then
+    raise exception 'authentication_required' using errcode='28000';
+  end if;
+  if p_hotel_id is null or p_reservation_id is null
+     or not public.has_hotel_admin_access(p_hotel_id) then
+    raise exception 'Hotel room-service history access denied' using errcode='42501';
+  end if;
+  if not exists (
+    select 1 from public.hotel_reservations r
+    where r.id=p_reservation_id and r.hotel_id=p_hotel_id
+  ) then
+    raise exception 'Reservation not found for this hotel' using errcode='P0002';
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id',c.id,
+    'order_id',c.order_id,
+    'description',c.description,
+    'amount_paise',c.amount_paise,
+    'created_at',c.created_at,
+    'order_status',o.status,
+    'total_paise',o.total_paise,
+    'tickets',coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id',kt.id,'status',kt.status,'station',kt.station,'updated_at',kt.updated_at
+      ) order by kt.created_at,kt.id)
+      from public.kitchen_tickets kt
+      where kt.restaurant_id=c.restaurant_id and kt.order_id=c.order_id
+    ),'[]'::jsonb),
+    'items',coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id',oi.id,'item_name',oi.item_name,'quantity',oi.quantity,'status',oi.status,
+        'special_instructions',oi.special_instructions
+      ) order by oi.created_at,oi.id)
+      from public.restaurant_order_items oi
+      where oi.restaurant_id=c.restaurant_id and oi.order_id=c.order_id
+    ),'[]'::jsonb)
+  ) order by c.created_at desc),'[]'::jsonb)
+  into v_result
+  from public.hotel_guest_folio_food_charges c
+  join public.restaurant_orders o
+    on o.id=c.order_id and o.restaurant_id=c.restaurant_id
+  where c.hotel_id=p_hotel_id and c.reservation_id=p_reservation_id;
+  return v_result;
+end;
+$;
+
+revoke all on function public.hotel_room_service_order_history(uuid,uuid) from public,anon;
+grant execute on function public.hotel_room_service_order_history(uuid,uuid) to authenticated;
+
 commit;
 notify pgrst,'reload schema';
