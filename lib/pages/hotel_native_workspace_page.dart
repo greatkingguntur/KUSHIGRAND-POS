@@ -1574,7 +1574,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
             if (start == null || end == null) return false;
             final day = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
             if (day.isBefore(DateTime(start.year, start.month, start.day)) ||
-                !day.isBefore(DateTime(end.year, end.month, end.day))) return false;
+                !day.isBefore(DateTime(end.year, end.month, end.day))) {
+              return false;
+            }
           }
           return true;
         }).toList();
