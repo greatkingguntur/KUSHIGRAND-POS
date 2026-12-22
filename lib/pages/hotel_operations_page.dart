@@ -1,4 +1,6 @@
 // ignore: deprecated_member_use
+// Dialog flows intentionally resume through the State's mounted lifecycle.
+// ignore_for_file: use_build_context_synchronously
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -286,7 +288,7 @@ class _HotelOperationsPageState extends State<HotelOperationsPage>
           const Divider(), Text('Work orders', style: Theme.of(context).textTheme.titleLarge),
           for (final r in _workOrders) Card(child: ListTile(title: Text(_label(r,['work_order_number','title'])),
             subtitle: Text('${r['status']} · ${r['priority']}'),
-            trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+            trailing: Wrap(children: [
               if (r['status'] == 'open' || r['status'] == 'in_progress')
                 IconButton(tooltip: 'Assign technician', onPressed: _busy ? null : () => _assignTechnician(r),
                   icon: const Icon(Icons.person_add_alt_1)),
