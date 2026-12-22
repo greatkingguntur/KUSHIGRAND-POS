@@ -1,4 +1,4 @@
-// ignore: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../services/hotel_housekeeping_outbox.dart';
