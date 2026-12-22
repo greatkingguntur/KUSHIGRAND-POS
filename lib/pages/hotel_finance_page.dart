@@ -277,11 +277,41 @@ class _HotelFinancePageState extends State<HotelFinancePage> {
                 if(d.mounted)Navigator.pop(d);_snack('Refund rejected.');await _load();}catch(e){_snack('Rejection failed: $e');}},
                 child:const Text('Reject'))]),
             if(x['status']=='approved')TextButton(onPressed:()async{
-              final ref=TextEditingController();
-              try{await _client.rpc('complete_hospitality_folio_refund',params:{
-                'p_restaurant_id':widget.restaurantId,'p_refund_id':x['id'],'p_refund_method':x['refund_method']??'cash','p_reference':ref.text.trim()});
-                if(d.mounted)Navigator.pop(d);_snack('Refund processed and credit note recorded.');await _load();
-              }catch(e){_snack('Refund processing failed: $e');}finally{ref.dispose();}
+              final ref=TextEditingController(text:x['reference']?.toString()??'');
+              var method=(x['refund_method'] as String?)??'cash';
+              try{
+                final confirmed=await showDialog<bool>(context:context,builder:(confirmContext)=>
+                  StatefulBuilder(builder:(confirmContext,setConfirm)=>AlertDialog(
+                    title:const Text('Process approved refund'),
+                    content:Column(mainAxisSize:MainAxisSize.min,children:[
+                      Text('Refund amount: ${_money(x['amount_paise'])}'),
+                      DropdownButtonFormField<String>(
+                        initialValue:method,
+                        decoration:const InputDecoration(labelText:'Refund method'),
+                        items:const [
+                          DropdownMenuItem(value:'cash',child:Text('Cash')),
+                          DropdownMenuItem(value:'upi',child:Text('UPI')),
+                          DropdownMenuItem(value:'card',child:Text('Card')),
+                          DropdownMenuItem(value:'bank_transfer',child:Text('Bank transfer')),
+                        ],
+                        onChanged:(value)=>setConfirm(()=>method=value??'cash'),
+                      ),
+                      TextField(controller:ref,decoration:const InputDecoration(labelText:'Refund reference (optional)')),
+                    ]),
+                    actions:[
+                      TextButton(onPressed:()=>Navigator.pop(confirmContext,false),child:const Text('Cancel')),
+                      FilledButton(onPressed:()=>Navigator.pop(confirmContext,true),child:const Text('Confirm refund')),
+                    ],
+                  )));
+                if(confirmed!=true)return;
+                await _client.rpc('complete_hospitality_folio_refund',params:{
+                  'p_restaurant_id':widget.restaurantId,'p_refund_id':x['id'],
+                  'p_refund_method':method,'p_reference':ref.text.trim()});
+                if(d.mounted)Navigator.pop(d);
+                _snack('Refund processed and credit note recorded.');
+                await _load();
+              }catch(e){_snack('Refund processing failed: $e');}
+              finally{ref.dispose();}
             },child:const Text('Process refund / issue credit note')),
           ]))),
         ]))),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Close'))]));
