@@ -1395,7 +1395,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           final count = reservations.where((reservation) {
             final start = DateTime.tryParse(reservation['check_in_date']?.toString() ?? '');
             final end = DateTime.tryParse(reservation['check_out_date']?.toString() ?? '');
-            if (start == null || end == null) return false;
+            if (start == null || end == null) {
+              return false;
+            }
             final dayStart = DateTime(date.year, date.month, date.day);
             return !dayStart.isBefore(DateTime(start.year, start.month, start.day)) &&
                 dayStart.isBefore(DateTime(end.year, end.month, end.day));
@@ -1562,7 +1564,9 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
         final isReservationWorkspace = widget.entityType == 'hotel_reservation';
         final visibleRows = rows.where((row) {
           if (isReservationWorkspace && _reservationStatusFilter.isNotEmpty &&
-              row['status']?.toString() != _reservationStatusFilter) return false;
+              row['status']?.toString() != _reservationStatusFilter) {
+            return false;
+          }
           final selectedDate = _selectedReservationDate;
           if (isReservationWorkspace && selectedDate != null) {
             final start = DateTime.tryParse(row['check_in_date']?.toString() ?? '');
