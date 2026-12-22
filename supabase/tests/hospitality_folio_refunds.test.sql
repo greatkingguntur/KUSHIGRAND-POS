@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(27);
 select has_table('public','hospitality_folio_refunds','Guest folio refund requests exist');
 select has_table('public','hospitality_credit_notes','GST credit notes exist');
 select has_table('public','hospitality_folio_financial_audit','Financial audit history exists');
@@ -25,5 +25,8 @@ select ok(exists(select 1 from pg_trigger where tgrelid='public.hospitality_cred
 select ok((select prosecdef from pg_proc where oid='public.request_hospitality_folio_refund(uuid,uuid,uuid,bigint,text,uuid)'::regprocedure),'Refund request RPC is security definer');
 select ok((select prosecdef from pg_proc where oid='public.review_hospitality_folio_refund(uuid,uuid,boolean,text)'::regprocedure),'Refund review RPC is security definer');
 select ok((select prosecdef from pg_proc where oid='public.complete_hospitality_folio_refund(uuid,uuid,text,text)'::regprocedure),'Refund completion RPC is security definer');
+select ok(position('refund_method=p_refund_method' in lower(pg_get_functiondef('public.complete_hospitality_folio_refund(uuid,uuid,text,text)'::regprocedure)))>0,'Processed refund persists the selected refund method');
+select ok(position('reference=nullif(trim(p_reference)' in lower(pg_get_functiondef('public.complete_hospitality_folio_refund(uuid,uuid,text,text)'::regprocedure)))>0,'Processed refund persists its external payment reference');
+select ok(position('refund_processed' in lower(pg_get_functiondef('public.complete_hospitality_folio_refund(uuid,uuid,text,text)'::regprocedure)))>0,'Refund completion writes an immutable financial audit event');
 select * from finish();
 rollback;
