@@ -22,7 +22,7 @@ test("PR11 queues outbound rate changes and exposes tenant-scoped recovery actio
   assert.match(edge, /action === "rate_queue"/);
   assert.match(edge, /action === "retry_rate"/);
   assert.match(edge, /eq\("hotel_id",property\.id\)/);
-  assert.match(edge, /OTA publishing has not happened yet/);
+  assert.match(edge, /This does not publish to the OTA yet/);
 });
 
 test("PR11 prevents direct live activation and requires the server-side certification gate", async () => {
