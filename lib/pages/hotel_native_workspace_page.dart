@@ -558,6 +558,10 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           'id': id,
           'hotel_id': widget.hotelId,
           'operational_status': status,
+          'status_history': [
+            ...((room['status_history'] is List) ? List<Object?>.from(room['status_history'] as List) : const <Object?>[]),
+            {'status': status, 'previous_status': current, 'changed_at': now, 'source': 'android'},
+          ],
           if (status == 'cleaning') 'housekeeping_status': 'dirty',
           if (status == 'available') 'housekeeping_status': 'clean',
           'updated_at': now,
@@ -850,6 +854,33 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
     }
     if (!mounted) return;
     final fields = _fields[widget.entityType] ?? ['name', 'description', 'status'];
+    final referenceTypes = <String, String>{
+      'building_id': 'hotel_building',
+      'floor_id': 'hotel_floor',
+      'room_type_id': 'hotel_room_type',
+    };
+    final references = <String, List<Map<String, Object?>>>{};
+    for (final entry in referenceTypes.entries) {
+      if (fields.contains(entry.key)) {
+        references[entry.key] = await _repository.listForHotel(entityType: entry.value, hotelId: widget.hotelId);
+      }
+    }
+    final selections = <String, String?>{
+      for (final key in referenceTypes.keys)
+        if (fields.contains(key)) key: existing?[key]?.toString(),
+    };
+    const choiceOptions = <String, List<String>>{
+      'operational_status': ['available', 'reserved', 'occupied', 'cleaning', 'maintenance', 'blocked'],
+      'housekeeping_status': ['clean', 'dirty', 'inspected', 'in_progress', 'out_of_order'],
+      'category': ['room', 'bathroom', 'property', 'accessibility'],
+      'rate_plan': ['standard', 'non_refundable', 'corporate', 'seasonal', 'custom'],
+      'tariff_basis': ['per_night', 'per_day', 'per_hour'],
+      'tax_inclusive': ['true', 'false'],
+    };
+    final choiceSelections = <String, String?>{
+      for (final key in choiceOptions.keys)
+        if (fields.contains(key)) key: existing?[key]?.toString() ?? choiceOptions[key]!.first,
+    };
     final controllers = <String, TextEditingController>{
       for (final field in fields)
         field: TextEditingController(text: existing?[field]?.toString() ?? ''),
@@ -872,13 +903,34 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                   for (final field in fields)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
-                      child: TextField(
-                        controller: controllers[field]!,
-                        decoration: InputDecoration(
-                          labelText: field.replaceAll('_', ' '),
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
+                      child: choiceOptions.containsKey(field)
+                        ? DropdownButtonFormField<String>(
+                            initialValue: choiceOptions[field]!.contains(choiceSelections[field]) ? choiceSelections[field] : choiceOptions[field]!.first,
+                            isExpanded: true,
+                            decoration: InputDecoration(labelText: field.replaceAll('_', ' '), border: const OutlineInputBorder()),
+                            items: choiceOptions[field]!.map((value) => DropdownMenuItem(value: value, child: Text(value.replaceAll('_', ' ')))).toList(),
+                            onChanged: (value) => choiceSelections[field] = value,
+                          )
+                        : referenceTypes.containsKey(field)
+                        ? DropdownButtonFormField<String>(
+                            initialValue: references[field]!.any((r) => r['id']?.toString() == selections[field]) ? selections[field] : null,
+                            isExpanded: true,
+                            decoration: InputDecoration(labelText: field.replaceAll('_', ' '), border: const OutlineInputBorder()),
+                            items: references[field]!.map((r) => DropdownMenuItem<String>(
+                              value: r['id']?.toString(),
+                              child: Text((r['name'] ?? r['room_number'] ?? 'Unnamed').toString(), overflow: TextOverflow.ellipsis),
+                            )).where((item) => item.value != null).toList(),
+                            onChanged: (value) => selections[field] = value,
+                          )
+                        : TextField(
+                            controller: controllers[field]!,
+                            keyboardType: const {'floor_number','sort_order','capacity','max_adults','max_children','base_occupancy','size_sqft','layout_x','layout_y','layout_width','layout_height','layout_rotation','tariff_paise','base_rate','extra_adult_rate','extra_child_rate'}.contains(field)
+                              ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+                            maxLines: const {'description','notes','amenities','image_urls','settings','invoice_footer'}.contains(field) ? 3 : 1,
+                            decoration: InputDecoration(labelText: field.replaceAll('_', ' '),
+                              helperText: field == 'image_urls' ? 'Enter image URLs as a JSON array.' : field == 'amenities' ? 'Enter amenity names as a JSON array.' : null,
+                              border: const OutlineInputBorder()),
+                          ),
                     ),
                 ],
               ),
@@ -1114,6 +1166,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                       if (value == 'check_out') { _changeReservationStatus(row, 'checked_out'); }
                       if (value == 'cancel') { _changeReservationStatus(row, 'cancelled'); }
                       if (value == 'no_show') { _changeReservationStatus(row, 'no_show'); }
+                      if (value == 'room_history') { _showRoomHistory(row); }
                       if (value == 'room_available') { _changeRoomStatus(row, 'available'); }
                       if (value == 'room_cleaning') { _changeRoomStatus(row, 'cleaning'); }
                       if (value == 'room_maintenance') { _changeRoomStatus(row, 'maintenance'); }
@@ -1130,6 +1183,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                       return [
                         const PopupMenuItem(value: 'edit', child: Text('Edit')),
                         if (isRoom) ...[
+                          const PopupMenuItem(value: 'room_history', child: Text('View status history')),
                           const PopupMenuItem(value: 'room_available', child: Text('Mark available')),
                           const PopupMenuItem(value: 'room_cleaning', child: Text('Mark cleaning')),
                           const PopupMenuItem(value: 'room_maintenance', child: Text('Mark maintenance')),
