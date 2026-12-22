@@ -32,6 +32,21 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
   final _repository = HotelWorkspaceRepository(AppDatabase.instance);
   late Future<List<Map<String, Object?>>> _records;
 
+  static const _requiredFields = <String, List<String>>{
+    'hotel_room': ['room_number'],
+    'hotel_guest': ['full_name'],
+    'hotel_room_type': ['name', 'base_rate_paise', 'max_occupancy'],
+    'hotel_building': ['name'],
+    'hotel_floor': ['name', 'floor_number'],
+    'hotel_housekeeping_task': ['room_id', 'task_type', 'status'],
+    'hotel_maintenance_request': ['room_id', 'title', 'priority', 'status'],
+    'hotel_maintenance_work_order': ['work_order_number', 'title', 'status', 'priority', 'category'],
+    'hotel_guest_folio': ['reservation_id', 'guest_id', 'status', 'currency_code'],
+    'hotel_folio_charge': ['folio_id', 'description', 'amount', 'charge_type'],
+    'hotel_folio_payment': ['folio_id', 'amount', 'payment_method'],
+    'hotel_room_allocation': ['reservation_id', 'room_id', 'status'],
+  };
+
   static const _fields = <String, List<String>>{
     'hotel_room': ['room_number', 'operational_status', 'room_type_id'],
     'hotel_guest': ['full_name', 'email', 'phone', 'id_document_type', 'id_document_number'],
@@ -63,7 +78,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       return;
     }
     try {
-      final record = await _repository.get(entityType: widget.entityType, entityId: id);
+      final record = await _repository.get(entityType: widget.entityType, entityId: id, hotelId: widget.hotelId);
       if (record != null && mounted) await _edit(record);
     } catch (error) {
       if (mounted) {
@@ -567,7 +582,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       final writes = <HotelWorkspaceWrite>[(entityType: 'hotel_housekeeping_task', entityId: id, hotelId: widget.hotelId, payload: {...task, 'id': id, 'hotel_id': widget.hotelId, 'status': targetStatus, if (targetStatus == 'in_progress') 'started_at': now, if (targetStatus == 'completed') 'completed_at': now, 'updated_at': now})];
       final roomId = task['room_id']?.toString();
       if (targetStatus == 'completed' && roomId != null && roomId.isNotEmpty) {
-        final room = await _repository.get(entityType: 'hotel_room', entityId: roomId);
+        final room = await _repository.get(entityType: 'hotel_room', entityId: roomId, hotelId: widget.hotelId);
         if (room != null) {
           final operational = room['operational_status']?.toString().toLowerCase();
           writes.add((entityType: 'hotel_room', entityId: roomId, hotelId: widget.hotelId, payload: {...room, 'id': roomId, 'hotel_id': widget.hotelId, 'housekeeping_status': 'clean', if (operational == 'cleaning') 'operational_status': 'available', 'updated_at': now}));
@@ -714,6 +729,7 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
           final room = await _repository.get(
             entityType: 'hotel_room',
             entityId: roomId,
+            hotelId: widget.hotelId,
           );
           if (room == null) continue;
           final currentRoomStatus = room['operational_status']?.toString().toLowerCase();
@@ -857,7 +873,23 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
+              onPressed: () {
+                final required = _requiredFields[widget.entityType] ?? const <String>[];
+                final missing = required.where(
+                  (field) => controllers[field]!.text.trim().isEmpty,
+                ).toList();
+                if (missing.isNotEmpty) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Complete required fields: ${missing.map((field) => field.replaceAll('_', ' ')).join(', ')}',
+                      ),
+                    ),
+                  );
+                  return;
+                }
+                Navigator.of(dialogContext).pop(true);
+              },
               child: const Text('Save locally'),
             ),
           ],
