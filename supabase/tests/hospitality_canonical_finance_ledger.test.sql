@@ -17,7 +17,7 @@ select ok(to_regclass('public.hospitality_guest_folios') is not null
   and to_regclass('public.hospitality_folio_charges') is not null
   and to_regclass('public.hospitality_folio_payments') is not null,
   'Canonical hospitality ledger remains available');
-select ok(position('read-only' in coalesce(obj_description('public.hotel_guest_folios'::regclass,'pg_class'),''))>0,
+select ok(position('read-only' in lower(coalesce(obj_description('public.hotel_guest_folios'::regclass,'pg_class'),'')))>0,
   'Legacy table is documented as read-only');
 
 select * from finish();
