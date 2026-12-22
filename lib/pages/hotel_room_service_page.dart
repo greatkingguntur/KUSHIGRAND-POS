@@ -194,12 +194,22 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
         'p_order_id': orderId, 'p_reason': reason,
       });
       await _loadHistory();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Order cancelled and folio charge reversed.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Order cancelled and folio charge reversed.')),
+        );
+      }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Order cancellation failed: $error')));
-    } finally { if (mounted) setState(() => _busy = false); }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Order cancellation failed: $error')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
   }
 
   Future<void> _submit() async {
