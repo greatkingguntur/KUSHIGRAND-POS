@@ -537,6 +537,23 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                             CheckboxListTile(contentPadding: EdgeInsets.zero, title: const Text('Request early check-in'), subtitle: Text(enabled ? 'Fee ₹${(fee * requestedRoomCount).toStringAsFixed(2)} for $requestedRoomCount room(s)' : 'Not available on selected tariff'), value: earlyCheckIn && enabled, onChanged: enabled ? (value) => setDialogState(() { earlyCheckIn = value ?? false; quoteSnapshot = {}; }) : null),
                             OutlinedButton.icon(icon: const Icon(Icons.calculate_outlined), label: const Text('Calculate reservation quote'), onPressed: tariff == null || !checkOut.isAfter(checkIn) ? null : () async {
                               final nights = checkOut.difference(checkIn).inDays;
+                              final validFrom = DateTime.tryParse(tariff['valid_from']?.toString() ?? '');
+                              final validTo = DateTime.tryParse(tariff['valid_to']?.toString() ?? '');
+                              final lastNight = checkOut.subtract(const Duration(days: 1));
+                              if ((validFrom != null && checkIn.isBefore(validFrom)) ||
+                                  (validTo != null && lastNight.isAfter(validTo))) {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The selected tariff does not cover the full stay dates.')));
+                                return;
+                              }
+                              final allowedDays = tariff['days_of_week'] is List
+                                  ? (tariff['days_of_week'] as List).map((day) => int.tryParse(day.toString()) ?? -1).toSet()
+                                  : const {0, 1, 2, 3, 4, 5, 6};
+                              for (var night = checkIn; night.isBefore(checkOut); night = night.add(const Duration(days: 1))) {
+                                if (!allowedDays.contains(night.weekday % 7)) {
+                                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The selected tariff is not valid for every night of this stay.')));
+                                  return;
+                                }
+                              }
                               final baseRate = (tariff['base_rate'] as num?)?.toDouble() ?? 0;
                               final extraAdultRate = (tariff['extra_adult_rate'] as num?)?.toDouble() ?? 0;
                               final extraChildRate = (tariff['extra_child_rate'] as num?)?.toDouble() ?? 0;
