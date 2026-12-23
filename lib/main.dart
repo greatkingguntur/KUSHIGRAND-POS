@@ -44,7 +44,9 @@ import 'services/cloud_pos_device_enrollment_service.dart';
 import 'services/cloud_owner_onboarding_service.dart';
 import 'services/cloud_terminal_secure_store.dart';
 
-const String posAppMode = String.fromEnvironment('POS_APP', defaultValue: 'main');
+// Funtastik ships as one unified POS application. Staff capabilities are
+// selected from the authenticated restaurant membership, never from a build flavor.
+const String posAppMode = 'main';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -239,8 +241,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     try {
       final rows = await CloudOwnerAuthService(AppDatabase.instance).loadMemberships();
       if (!mounted || previous != session) return;
-      final eligible = rows.where((m) => _requiredStaffRole == null
-          ? ['owner', 'manager'].contains(m.role) : m.role == _requiredStaffRole).toList();
+      // One app supports owner, manager and staff memberships. The selected
+      // membership determines the permissions and available workspaces.
+      final eligible = rows;
       final id = await _chooseRestaurantMembership(eligible);
       if (id == null || !mounted || session != previous || id == previous?.restaurantId) return;
       _stopAccess();
@@ -456,13 +459,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       final preferredRestaurantId = currentUserId == null
           ? null
           : await WorkspaceStorage.last(currentUserId);
-      final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(googleOwnerFlow: _requiredStaffRole == null, selectedRestaurantId: selectedId, preferredRestaurantId: preferredRestaurantId, beforeOpen: _openWorkspace, requiredRole: _requiredStaffRole, onMembershipSelectionRequired: _chooseRestaurantMembership);
+      final cloud = await CloudOwnerAuthService(AppDatabase.instance).resolveSession(googleOwnerFlow: false, selectedRestaurantId: selectedId, preferredRestaurantId: preferredRestaurantId, beforeOpen: _openWorkspace, requiredRole: null, onMembershipSelectionRequired: _chooseRestaurantMembership);
       if (sb.Supabase.instance.client.auth.currentUser?.id != cloud.user.id) {
         throw const AuthException('Session changed while signing in.');
-      }
-      if (posAppMode == 'main' && !cloud.isOwner &&
-          cloud.user.role != 'manager' && cloud.user.role != 'account') {
-        throw const AuthException('Use the Billing, Waiter or Kitchen POS app assigned to your staff role.');
       }
       await _ensureMasterCloudEnrollment(cloud);
       if (sb.Supabase.instance.client.auth.currentUser?.id != cloud.user.id) {
