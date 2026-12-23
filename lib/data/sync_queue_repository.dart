@@ -58,11 +58,22 @@ class SyncQueueRepository {
         orderBy: '''
           created_at_utc_ms ASC,
           CASE
-            WHEN entity_type = 'menu_item' THEN 0
-            WHEN entity_type = 'menu_customization' AND payload_json LIKE '%"kind":"group"%' THEN 1
-            WHEN entity_type = 'menu_customization' AND payload_json LIKE '%"kind":"option"%' THEN 2
-            WHEN entity_type = 'menu_customization' AND payload_json LIKE '%"kind":"assignment"%' THEN 3
-            ELSE 4
+            -- Hotel hierarchy parents must reach the Master before their
+            -- dependent snapshots. UUID event IDs are random, so relying on
+            -- the final id sort can send a floor or room before its parents.
+            WHEN entity_type = 'hotel_property' THEN 0
+            WHEN entity_type = 'hotel_building' THEN 1
+            WHEN entity_type = 'hotel_room_type' THEN 2
+            WHEN entity_type = 'hotel_floor' THEN 3
+            WHEN entity_type = 'hotel_amenity' THEN 4
+            WHEN entity_type = 'hotel_tariff' THEN 5
+            WHEN entity_type = 'hotel_room' THEN 6
+            WHEN entity_type LIKE 'hotel_%' THEN 7
+            WHEN entity_type = 'menu_item' THEN 8
+            WHEN entity_type = 'menu_customization' AND payload_json LIKE '%"kind":"group"%' THEN 9
+            WHEN entity_type = 'menu_customization' AND payload_json LIKE '%"kind":"option"%' THEN 10
+            WHEN entity_type = 'menu_customization' AND payload_json LIKE '%"kind":"assignment"%' THEN 11
+            ELSE 12
           END,
           id ASC
         ''',
