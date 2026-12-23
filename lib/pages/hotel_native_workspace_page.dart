@@ -1945,7 +1945,16 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                   title: Text(_label(row)),
                   subtitle: Text(detail.isEmpty ? 'Stored on this device' : detail),
                   onTap: () => _edit(row),
-                  trailing: PopupMenuButton<String>(
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.entityType == 'hotel_reservation')
+                        IconButton(
+                          tooltip: 'Edit reservation',
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () => _edit(row),
+                        ),
+                      PopupMenuButton<String>(
                     onSelected: (value) {
                       if (value == 'edit') { _edit(row); }
                       if (value == 'credentials') { _generateGuestPortalCredentials(row); }
@@ -2013,6 +2022,8 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
                           const PopupMenuItem(value: 'deactivate', child: Text('Deactivate')),
                       ];
                     },
+                      ),
+                    ],
                   ),
                 ),
               );
