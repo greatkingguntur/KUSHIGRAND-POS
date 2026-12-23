@@ -18,6 +18,7 @@ import 'hotel_laundry_vendors_page.dart';
 import 'hotel_channel_manager_page.dart';
 import 'hotel_reports_inventory_page.dart';
 import 'hotel_guest_portal_page.dart';
+import 'hotel_staff_admin_page.dart';
 
 class HotelManagementPage extends StatefulWidget {
   const HotelManagementPage({super.key, required this.actor, this.onSwitch, this.onSignOut});
@@ -31,6 +32,7 @@ class HotelManagementPage extends StatefulWidget {
 
 class _HotelManagementPageState extends State<HotelManagementPage> {
   static const _workspaces = <_HotelWorkspace>[
+    _HotelWorkspace('Staff, Roles & Property Administration', 'Staff directory, departments, access permissions and property configuration', Icons.admin_panel_settings_outlined, 'hotel_staff_admin'),
     _HotelWorkspace('Property profile', 'Hotel identity, address, tax and operating settings', Icons.domain_outlined, 'hotel_property'),
     _HotelWorkspace('Room management', 'Create, edit and manage room status', Icons.bed_outlined, 'hotel_room'),
     _HotelWorkspace('Room types', 'Room categories, capacity and base rates', Icons.king_bed_outlined, 'hotel_room_type'),
@@ -451,7 +453,9 @@ class _HotelManagementPageState extends State<HotelManagementPage> {
                       ? int.tryParse(item.entityType.split(':').last)
                       : null;
                   await Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => item.entityType == 'hotel_ops:6'
+                    builder: (_) => item.entityType == 'hotel_staff_admin'
+                        ? HotelStaffAdminPage(hotelId: hotel['id'] as String, restaurantId: widget.actor.restaurantId!)
+                        : item.entityType == 'hotel_ops:6'
                         ? HotelLaundryVendorsPage(hotelId: hotel['id'] as String)
                         : item.entityType == 'hotel_guest_portal'
                         ? HotelGuestPortalPage(hotelId: hotel['id'] as String)
