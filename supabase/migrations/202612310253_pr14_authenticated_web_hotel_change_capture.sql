@@ -188,7 +188,7 @@ comment on function public.capture_hotel_cloud_change() is
 
 -- PR1's original trigger list predates amenities and tariffs. Install capture
 -- triggers for these later-added canonical hotel entities as part of PR14.
-do $
+do $$
 declare
   v_table text;
 begin
@@ -202,6 +202,6 @@ begin
     end if;
   end loop;
 end;
-$;
+$$;
 
 commit;
