@@ -91,9 +91,9 @@ test("Android artifact workflow builds one unified Funtastik POS APK after succe
   exists(path);
   const source = read(path);
   assert.ok(source.includes("funtastik-pos.apk"), "Android artifact workflow must publish one Funtastik POS APK");
-  assert.doesNotMatch(source, /funtastik-(master|billing|waiter|kitchen|hotel)-pos\\.apk/);
+  assert.doesNotMatch(source, /funtastik-(master|billing|waiter|kitchen|hotel)-pos\.apk/);
   assert.match(source, /workflow_run:/);
-  assert.match(source, /workflows:\\s*\\[Flutter CI\\]/);
+  assert.match(source, /workflows:\s*\[Flutter CI\]/);
   assert.match(source, /conclusion == 'success'/);
-  assert.match(source, /actions\\/upload-artifact@/);
+  assert.match(source, /actions\/upload-artifact@/);
 });
