@@ -53,6 +53,15 @@ class CloudSyncResultIndex {
   }
 }
 
+/// Minimal inbound feed contract so reconciliation can be integration-tested
+/// independently from the authenticated HTTP transport.
+abstract interface class CloudChangesClient {
+  Future<Map<String, dynamic>> pullChanges({
+    required int afterSequenceId,
+    int limit = 100,
+  });
+}
+
 /// Authenticated transport for the restaurant-scoped Supabase sync API.
 ///
 /// The caller supplies the per-device secret from encrypted platform storage.
@@ -60,7 +69,7 @@ class CloudSyncResultIndex {
 /// authenticates the terminal. Neither secret is logged or persisted here.
 /// The durable SQLite outbox remains authoritative:
 /// events are acknowledged only after the server confirms acceptance/duplicate.
-class CloudPosApiClient {
+class CloudPosApiClient implements CloudChangesClient {
   CloudPosApiClient({
     required Uri supabaseUrl,
     required String publishableKey,
@@ -258,6 +267,7 @@ class CloudPosApiClient {
   /// Reads the durable restaurant change feed. Applying changes is deliberately
   /// left to a domain-specific reconciler; callers must persist the returned
   /// cursor only after every change in the page has been applied successfully.
+  @override
   Future<Map<String, dynamic>> pullChanges({
     required int afterSequenceId,
     int limit = 100,

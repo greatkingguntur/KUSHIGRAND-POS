@@ -10,6 +10,7 @@ import 'package:kushigrand_pos/data/restaurant_profile_repository.dart';
 import 'package:kushigrand_pos/data/auth_repository.dart';
 import 'package:kushigrand_pos/data/device_repository.dart';
 import 'package:kushigrand_pos/data/ingredient_repository.dart';
+import 'package:kushigrand_pos/data/hotel_workspace_repository.dart';
 import 'package:kushigrand_pos/data/kitchen_station_repository.dart';
 import 'package:kushigrand_pos/data/order_repository.dart';
 import 'package:kushigrand_pos/data/menu_repository.dart';
@@ -716,4 +717,90 @@ void main() {
     expect(await inbox.getReceived(), isEmpty);
     client.close(force: true);
   });
+
+  test('hotel Android outbox traverses paired LAN transport and applies dependency-ordered snapshots once', () async {
+    const hotelId = 'b1111111-1111-4111-8111-111111111111';
+    const buildingId = 'b2222222-2222-4222-8222-222222222222';
+    const floorId = 'b3333333-3333-4333-8333-333333333333';
+    const roomTypeId = 'b4444444-4444-4444-8444-444444444444';
+    const roomId = 'b5555555-5555-4555-8555-555555555555';
+
+    final hotels = HotelWorkspaceRepository(terminalDb);
+    await hotels.saveMany(writes: [
+      (
+        entityType: 'hotel_property',
+        entityId: hotelId,
+        hotelId: hotelId,
+        payload: {'restaurant_id': 'restaurant-lan-hotel', 'display_name': 'LAN Hotel'},
+      ),
+      (
+        entityType: 'hotel_building',
+        entityId: buildingId,
+        hotelId: hotelId,
+        payload: {'name': 'Main Building', 'code': 'MAIN'},
+      ),
+      (
+        entityType: 'hotel_floor',
+        entityId: floorId,
+        hotelId: hotelId,
+        payload: {'building_id': buildingId, 'name': 'Ground', 'floor_number': 0},
+      ),
+      (
+        entityType: 'hotel_room_type',
+        entityId: roomTypeId,
+        hotelId: hotelId,
+        payload: {'name': 'Standard', 'code': 'STD'},
+      ),
+      (
+        entityType: 'hotel_room',
+        entityId: roomId,
+        hotelId: hotelId,
+        payload: {
+          'room_number': '101',
+          'building_id': buildingId,
+          'floor_id': floorId,
+          'room_type_id': roomTypeId,
+          'operational_status': 'available',
+        },
+      ),
+    ]);
+
+    // Simulate an Android process restart while the master is unavailable.
+    // Both the hotel snapshots and their outbox receipts must survive SQLite reopen.
+    await terminalDb.close();
+    terminalDb = AppDatabase(databasePath: '${databaseDirectory.path}/terminal.db');
+    queue = SyncQueueRepository(terminalDb);
+
+    final client = LanSyncClient(
+      masterUri: masterUri,
+      deviceId: deviceId,
+      pairingToken: token,
+      certificateFingerprint: certificateFingerprint,
+    );
+    final first = await client.syncPending(queue: queue);
+    expect(first['failed'], 0, reason: 'LAN outbox failures: ${await (await terminalDb.database).query("sync_queue", columns: ["entity_type", "entity_id", "status", "last_error", "attempt_count"])}');
+    expect(first['sent'], 6, reason: 'the existing restaurant order and five hotel snapshots must be delivered');
+    expect((await inbox.getStats())['processed'], 6);
+
+    final master = await masterDb.database;
+    final mirrored = await master.query(
+      'hotel_sync_entities',
+      where: 'hotel_id = ?',
+      whereArgs: [hotelId],
+      orderBy: 'entity_type ASC',
+    );
+    expect(mirrored.map((row) => row['entity_type']), containsAll([
+      'hotel_building', 'hotel_floor', 'hotel_property', 'hotel_room',
+      'hotel_room_type',
+    ]));
+    final room = mirrored.singleWhere((row) => row['entity_type'] == 'hotel_room');
+    expect(jsonDecode(room['payload_json'] as String)['room_number'], '101');
+
+    // A second delivery has no pending work and cannot create duplicate mirror rows.
+    final replay = await client.syncPending(queue: queue);
+    expect(replay['sent'], 0);
+    expect(await master.query('hotel_sync_entities', where: 'entity_id = ?', whereArgs: [roomId]), hasLength(1));
+    client.close(force: true);
+  });
+
 }

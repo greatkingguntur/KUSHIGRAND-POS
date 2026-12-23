@@ -185,6 +185,8 @@ class SyncInboxProcessor {
               case 'hotel_building':
               case 'hotel_floor':
               case 'hotel_room_type':
+              case 'hotel_amenity':
+              case 'hotel_tariff':
               case 'hotel_room':
               case 'hotel_guest':
               case 'hotel_reservation':
@@ -2669,7 +2671,7 @@ class SyncInboxProcessor {
   ) async {
     const supported = {
       'hotel_property','hotel_building','hotel_floor','hotel_room_type',
-      'hotel_room','hotel_guest','hotel_reservation','hotel_room_allocation',
+      'hotel_amenity','hotel_tariff','hotel_room','hotel_guest','hotel_reservation','hotel_room_allocation',
       'hotel_housekeeping_task','hotel_maintenance_request',
       'hotel_maintenance_work_order','hotel_guest_folio','hotel_folio_charge',
       'hotel_folio_payment',
@@ -2699,6 +2701,7 @@ class SyncInboxProcessor {
     // Android hotel hierarchy inconsistent until a later manual repair.
     const requiredDependencies = <String, List<(String, String)>>{
       'hotel_floor': [('hotel_building', 'building_id')],
+      'hotel_tariff': [('hotel_room_type', 'room_type_id')],
       'hotel_room': [
         ('hotel_building', 'building_id'),
         ('hotel_floor', 'floor_id'),
