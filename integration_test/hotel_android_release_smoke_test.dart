@@ -10,6 +10,17 @@ import 'package:kushigrand_pos/data/hotel_workspace_repository.dart';
 import 'package:kushigrand_pos/pages/hotel_management_page.dart';
 import 'package:kushigrand_pos/pages/hotel_native_workspace_page.dart';
 
+Future<void> _pumpUntilFound(
+  WidgetTester tester,
+  Finder finder, {
+  int maxPumps = 120,
+}) async {
+  for (var attempt = 0; attempt < maxPumps && finder.evaluate().isEmpty; attempt++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(finder, findsOneWidget);
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -187,7 +198,10 @@ void main() {
       expect(find.text('Room 101'), findsOneWidget);
       await tester.tap(find.text('Room 101').first);
       await tester.pumpAndSettle();
-      expect(find.text('Edit Room management'), findsOneWidget);
+      // Opening a preselected room requires asynchronous local SQLite reads.
+      // pumpAndSettle alone can return before those futures complete.
+      await _pumpUntilFound(tester, find.text('Edit Room management'));
+      expect(find.textContaining('Unable to open room:'), findsNothing);
 
       await tester.tap(find.widgetWithText(TextButton, 'Cancel').last);
       await tester.pumpAndSettle();
