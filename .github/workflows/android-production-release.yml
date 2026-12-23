@@ -16,28 +16,9 @@ concurrency:
 jobs:
   build-signed-android:
     if: github.ref == 'refs/heads/main'
-    name: Build signed ${{ matrix.app }} APK and AAB
+    name: Build signed unified Funtastik POS APK and AAB
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - app: master
-            mode: main
-            application_id: com.kushigrand.pos
-          - app: billing
-            mode: billing
-            application_id: com.kushigrand.billing
-          - app: waiter
-            mode: server
-            application_id: com.kushigrand.server
-          - app: kitchen
-            mode: kitchen
-            application_id: com.kushigrand.kitchen
-          - app: hotel
-            mode: hotel
-            application_id: com.funtastik.hotel
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -81,20 +62,20 @@ jobs:
           chmod 600 android/keystore/funtastik-release.jks
           keytool -list -keystore android/keystore/funtastik-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null
           echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/android/keystore/funtastik-release.jks" >> "$GITHUB_ENV"
-      - name: Configure application ID and release signing
-        run: python3 ops/android_release.py configure-gradle --app "${{ matrix.app }}"
+      - name: Configure unified application ID and release signing
+        run: python3 ops/android_release.py configure-gradle --app funtastik
       - name: Build signed release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: flutter build apk --release --dart-define=POS_APP="${{ matrix.mode }}" --dart-define-from-file=build/pos-client.json
+        run: flutter build apk --release --dart-define-from-file=build/pos-client.json
       - name: Build signed release Android App Bundle
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: flutter build appbundle --release --dart-define=POS_APP="${{ matrix.mode }}" --dart-define-from-file=build/pos-client.json
+        run: flutter build appbundle --release --dart-define-from-file=build/pos-client.json
       - name: Verify package identity, signatures and checksums
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -113,16 +94,16 @@ jobs:
           AAPT="$(dirname "$APKSIGNER")/aapt"
           test -x "$AAPT"
           "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/package.txt"
-          grep -F "package: name='${{ matrix.application_id }}'" "$RUNNER_TEMP/package.txt"
+          grep -F "package: name='com.kushigrand.pos'" "$RUNNER_TEMP/package.txt"
           mkdir -p release-artifacts
-          cp "$APK" "release-artifacts/funtastik-${{ matrix.app }}-pos.apk"
-          cp "$AAB" "release-artifacts/funtastik-${{ matrix.app }}-pos.aab"
+          cp "$APK" release-artifacts/funtastik-pos.apk
+          cp "$AAB" release-artifacts/funtastik-pos.aab
           (cd release-artifacts && sha256sum *.apk *.aab > SHA256SUMS)
           cat release-artifacts/SHA256SUMS
-      - name: Upload signed release artifacts
+      - name: Upload signed unified release artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: funtastik-${{ matrix.app }}-${{ inputs.release_channel }}-${{ github.sha }}
+          name: funtastik-pos-${{ inputs.release_channel }}-${{ github.sha }}
           path: release-artifacts/*
           if-no-files-found: error
           retention-days: 30
