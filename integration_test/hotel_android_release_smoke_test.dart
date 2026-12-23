@@ -1,0 +1,199 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'package:kushigrand_pos/data/app_database.dart';
+import 'package:kushigrand_pos/data/auth_repository.dart';
+import 'package:kushigrand_pos/data/hotel_workspace_repository.dart';
+import 'package:kushigrand_pos/pages/hotel_management_page.dart';
+import 'package:kushigrand_pos/pages/hotel_native_workspace_page.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  const restaurantId = 'a1000000-0000-4000-8000-000000000001';
+  const hotelId = 'a2000000-0000-4000-8000-000000000001';
+  const buildingId = 'a3000000-0000-4000-8000-000000000001';
+  const floorId = 'a4000000-0000-4000-8000-000000000001';
+  const roomTypeId = 'a5000000-0000-4000-8000-000000000001';
+  const roomId = 'a6000000-0000-4000-8000-000000000001';
+  const guestId = 'a7000000-0000-4000-8000-000000000001';
+  const reservationId = 'a8000000-0000-4000-8000-000000000001';
+
+  late HotelWorkspaceRepository repository;
+  late AuthSession owner;
+
+  setUpAll(() async {
+    await Supabase.initialize(
+      url: 'https://example.supabase.co',
+      publishableKey: 'sb_publishable_android_integration_test',
+    );
+    final database = AppDatabase.instance;
+    await database.useWorkspace(restaurantId);
+    final db = await database.database;
+    await db.delete('sync_queue');
+    await db.delete('hotel_sync_entities');
+    repository = HotelWorkspaceRepository(database);
+    owner = AuthSession(
+      const AuthenticatedUser(
+        id: 'a9000000-0000-4000-8000-000000000001',
+        displayName: 'Release Test Owner',
+        role: 'owner',
+        permissions: {},
+      ),
+      restaurantId: restaurantId,
+      restaurantName: 'PR15 Hotel Test',
+    );
+
+    await repository.save(
+      entityType: 'hotel_property',
+      entityId: hotelId,
+      hotelId: hotelId,
+      payload: {
+        'id': hotelId,
+        'hotel_id': hotelId,
+        'restaurant_id': restaurantId,
+        'display_name': 'PR15 Android Test Hotel',
+        'name': 'PR15 Android Test Hotel',
+      },
+    );
+    await repository.save(
+      entityType: 'hotel_building',
+      entityId: buildingId,
+      hotelId: hotelId,
+      payload: {'id': buildingId, 'hotel_id': hotelId, 'name': 'Main Building'},
+    );
+    await repository.save(
+      entityType: 'hotel_floor',
+      entityId: floorId,
+      hotelId: hotelId,
+      payload: {
+        'id': floorId,
+        'hotel_id': hotelId,
+        'building_id': buildingId,
+        'name': 'Ground Floor',
+        'floor_number': 0,
+      },
+    );
+    await repository.save(
+      entityType: 'hotel_room_type',
+      entityId: roomTypeId,
+      hotelId: hotelId,
+      payload: {
+        'id': roomTypeId,
+        'hotel_id': hotelId,
+        'name': 'Standard',
+        'code': 'STD',
+        'max_adults': 2,
+        'max_children': 1,
+        'base_occupancy': 2,
+      },
+    );
+    await repository.save(
+      entityType: 'hotel_room',
+      entityId: roomId,
+      hotelId: hotelId,
+      payload: {
+        'id': roomId,
+        'hotel_id': hotelId,
+        'room_number': '101',
+        'building_id': buildingId,
+        'floor_id': floorId,
+        'room_type_id': roomTypeId,
+        'operational_status': 'available',
+        'housekeeping_status': 'clean',
+        'is_active': true,
+        'capacity': 2,
+      },
+    );
+    await repository.save(
+      entityType: 'hotel_guest',
+      entityId: guestId,
+      hotelId: hotelId,
+      payload: {
+        'id': guestId,
+        'hotel_id': hotelId,
+        'restaurant_id': restaurantId,
+        'full_name': 'PR15 Test Guest',
+      },
+    );
+    await repository.save(
+      entityType: 'hotel_reservation',
+      entityId: reservationId,
+      hotelId: hotelId,
+      payload: {
+        'id': reservationId,
+        'hotel_id': hotelId,
+        'restaurant_id': restaurantId,
+        'guest_id': guestId,
+        'room_type_id': roomTypeId,
+        'check_in_date': DateTime.now().add(const Duration(days: 1)).toIso8601String(),
+        'check_out_date': DateTime.now().add(const Duration(days: 2)).toIso8601String(),
+        'status': 'confirmed',
+        'source': 'walk_in',
+        'rooms_count': 1,
+        'adults': 1,
+        'children': 0,
+      },
+    );
+  });
+
+  tearDownAll(() async {
+    await AppDatabase.instance.close();
+  });
+
+  testWidgets(
+    'native Hotel Dashboard opens a room and safely cancels room and reservation edits',
+    (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: HotelManagementPage(actor: owner),
+      ));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+
+      expect(find.text('Hotel Dashboard'), findsOneWidget);
+      expect(find.text('PR15 Android Test Hotel'), findsOneWidget);
+      expect(find.text('101'), findsOneWidget);
+
+      await tester.tap(find.text('101').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Edit Room management'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Edit Room management'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      final room = await repository.get(
+        entityType: 'hotel_room',
+        entityId: roomId,
+        hotelId: hotelId,
+      );
+      expect(room?['room_number'], '101');
+
+      await tester.pumpWidget(MaterialApp(
+        home: HotelNativeWorkspacePage(
+          title: 'Reservations',
+          hotelId: hotelId,
+          restaurantId: restaurantId,
+          entityType: 'hotel_reservation',
+          initialRecordId: reservationId,
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit reservation'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Edit reservation'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      final reservation = await repository.get(
+        entityType: 'hotel_reservation',
+        entityId: reservationId,
+        hotelId: hotelId,
+      );
+      expect(reservation?['status'], 'confirmed');
+    },
+  );
+}
