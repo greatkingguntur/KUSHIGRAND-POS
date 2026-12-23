@@ -56,7 +56,6 @@ class CloudSyncResultIndex {
 /// Minimal inbound feed contract so reconciliation can be integration-tested
 /// independently from the authenticated HTTP transport.
 abstract interface class CloudChangesClient {
-  @override
   Future<Map<String, dynamic>> pullChanges({
     required int afterSequenceId,
     int limit = 100,
@@ -268,6 +267,7 @@ class CloudPosApiClient implements CloudChangesClient {
   /// Reads the durable restaurant change feed. Applying changes is deliberately
   /// left to a domain-specific reconciler; callers must persist the returned
   /// cursor only after every change in the page has been applied successfully.
+  @override
   Future<Map<String, dynamic>> pullChanges({
     required int afterSequenceId,
     int limit = 100,
