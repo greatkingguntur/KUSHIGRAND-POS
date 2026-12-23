@@ -149,6 +149,8 @@ begin
     when 'hotel_buildings' then 'hotel_building'
     when 'hotel_floors' then 'hotel_floor'
     when 'hotel_room_types' then 'hotel_room_type'
+    when 'hotel_amenities' then 'hotel_amenity'
+    when 'hotel_tariffs' then 'hotel_tariff'
     when 'hotel_rooms' then 'hotel_room'
     when 'hotel_guests' then 'hotel_guest'
     when 'hotel_reservations' then 'hotel_reservation'
