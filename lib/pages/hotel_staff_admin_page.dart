@@ -134,7 +134,35 @@ class _HotelStaffAdminPageState extends State<HotelStaffAdminPage> with SingleTi
 
   Widget _staffTab()=>ListView(padding:const EdgeInsets.all(12),children:[
     Align(alignment:Alignment.centerRight,child:FilledButton.icon(onPressed:()=>_saveStaff(),icon:const Icon(Icons.person_add),label:const Text('Add staff'))),
-    for(final m in staff)Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(m['full_name'].toString()),subtitle:Text((m['job_title']??'Staff').toString()+' · '+(m['employment_status']??'').toString()+' · '+(m['email']??'No email').toString()),trailing:PopupMenuButton<String>(onSelected:(v)async{if(v=='edit')await _saveStaff(m);if(v=='roles')await _assignRoles(m);if(v=='status'){final active=m['employment_status']=='active';try{await _db.from('hotel_staff_profiles').update({'employment_status':active?'inactive':'active','deactivated_at':active?DateTime.now().toUtc().toIso8601String():null}).eq('hotel_id',widget.hotelId).eq('id',m['id']);await _load();}catch(e){_toast('Status update failed: '+e.toString());}}},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('Edit')),PopupMenuItem(value:'roles',child:Text('Assign roles')),PopupMenuItem(value:'status',child:Text('Activate / deactivate'))])))),
+    for (final m in staff)
+      Card(
+        child: ListTile(
+          leading: const CircleAvatar(child: Icon(Icons.person)),
+          title: Text(m['full_name'].toString()),
+          subtitle: Text("${m['job_title'] ?? 'Staff'} · ${m['employment_status'] ?? ''} · ${m['email'] ?? 'No email'}"),
+          trailing: PopupMenuButton<String>(
+            onSelected: (v) async {
+              if (v == 'edit') { await _saveStaff(m); }
+              if (v == 'roles') { await _assignRoles(m); }
+              if (v == 'status') {
+                final active = m['employment_status'] == 'active';
+                try {
+                  await _db.from('hotel_staff_profiles').update({
+                    'employment_status': active ? 'inactive' : 'active',
+                    'deactivated_at': active ? DateTime.now().toUtc().toIso8601String() : null,
+                  }).eq('hotel_id', widget.hotelId).eq('id', m['id']);
+                  await _load();
+                } catch (e) { _toast('Status update failed: ${e}'); }
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'edit', child: Text('Edit')),
+              PopupMenuItem(value: 'roles', child: Text('Assign roles')),
+              PopupMenuItem(value: 'status', child: Text('Activate / deactivate')),
+            ],
+          ),
+        ),
+      ),
   ]);
   Widget _departmentTab()=>ListView(padding:const EdgeInsets.all(12),children:[Align(alignment:Alignment.centerRight,child:FilledButton.icon(onPressed:()=>_saveDepartment(),icon:const Icon(Icons.add),label:const Text('Add department'))),for(final d in departments)Card(child:ListTile(title:Text(d['name'].toString()),subtitle:Text(d['description']?.toString()??''),trailing:IconButton(onPressed:()=>_saveDepartment(d),icon:const Icon(Icons.edit))))]);
   Widget _roleTab()=>ListView(padding:const EdgeInsets.all(12),children:[Align(alignment:Alignment.centerRight,child:FilledButton.icon(onPressed:()=>_editRole(),icon:const Icon(Icons.add),label:const Text('Create role'))),for(final r in roles)Card(child:ListTile(title:Text(r['name'].toString()),subtitle:Text(r['description']?.toString()??(r['is_system']==true?'Built-in role':'Custom role')),trailing:IconButton(onPressed:()=>_editRole(r),icon:const Icon(Icons.tune))))]);
@@ -143,6 +171,24 @@ class _HotelStaffAdminPageState extends State<HotelStaffAdminPage> with SingleTi
   @override
   Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('Hotel Staff & Administration'),bottom:TabBar(controller:_tabs,isScrollable:true,tabs:const [Tab(text:'Staff'),Tab(text:'Departments'),Tab(text:'Roles & access'),Tab(text:'Property')]),actions:[IconButton(onPressed:_load,tooltip:'Refresh',icon:const Icon(Icons.refresh))]),
-    body:_busy?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[Text('Hotel administration unavailable: '+_error!),TextButton(onPressed:_load,child:const Text('Retry'))])):TabBarView(controller:_tabs,children:[_staffTab(),_departmentTab(),_roleTab(),_propertyTab()]),
+    body: _busy
+        ? const Center(child: CircularProgressIndicator())
+        : _error != null
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Hotel administration unavailable: $_error'),
+                      TextButton(onPressed: _load, child: const Text('Retry')),
+                    ],
+                  ),
+                ),
+              )
+            : TabBarView(
+                controller: _tabs,
+                children: [_staffTab(), _departmentTab(), _roleTab(), _propertyTab()],
+              ),
   );
 }
