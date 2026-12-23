@@ -516,13 +516,6 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
   }
 
-  String? get _requiredStaffRole => switch (posAppMode) {
-    'billing' => 'cashier',
-    'server' => 'server',
-    'kitchen' => 'kitchen',
-    _ => null,
-  };
-
   Future<void> _load() async {
     final client = sb.Supabase.instance.client;
     final current = client.auth.currentUser;
