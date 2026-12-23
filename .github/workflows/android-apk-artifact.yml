@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-apk-\${{ github.ref }}
+  group: android-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -76,16 +76,16 @@ jobs:
           gradle_file = Path("android/app/build.gradle.kts")
           source = gradle_file.read_text()
           updated, count = re.subn(
-              r"(?m)^(\\s*compileSdk\\s*=\\s*)(?:flutter\\.compileSdkVersion|\\d+)(\\s*)$",
-              r"\\g<1>37\\g<2>",
+              r"(?m)^(\s*compileSdk\s*=\s*)(?:flutter\.compileSdkVersion|\d+)(\s*)$",
+              r"\g<1>37\g<2>",
               source,
           )
           if count != 1:
               raise SystemExit(f"Expected one compileSdk assignment, found {count}")
           gradle_file.write_text(updated)
           PY
-          mkdir -p "\${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
-          cat > "\${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/funtastik-android-compile-sdk.gradle" <<'GRADLE'
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          cat > "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/funtastik-android-compile-sdk.gradle" <<'GRADLE'
           allprojects {
             afterEvaluate {
               def androidExtension = extensions.findByName("android")
@@ -120,7 +120,7 @@ jobs:
               exit 1
             fi
             delay=$((attempt * 30))
-            echo "Build attempt $attempt failed; retrying in \${delay}s"
+            echo "Build attempt $attempt failed; retrying in ${delay}s"
             sleep "$delay"
           done
           test -s build/pos-artifacts/funtastik-pos.apk
@@ -130,7 +130,7 @@ jobs:
       - name: Publish the single Funtastik POS APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: funtastik-pos-android-\${{ github.sha }}
+          name: funtastik-pos-android-${{ github.sha }}
           path: build/pos-artifacts/funtastik-pos.apk
           if-no-files-found: error
           retention-days: 14
