@@ -101,25 +101,4 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-boot-timeout: 900
-          script: |
-            set -euo pipefail
-            adb -s emulator-5554 wait-for-device
-            echo "Waiting for Android boot and Package Manager readiness..."
-            ready=0
-            for attempt in $(seq 1 180); do
-              boot_completed="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
-              boot_animation="$(adb -s emulator-5554 shell getprop init.svc.bootanim 2>/dev/null | tr -d '\\r' || true)"
-              if [[ "$boot_completed" == "1" && "$boot_animation" == "stopped" ]] && \
-                 adb -s emulator-5554 shell pm list packages >/dev/null 2>&1; then
-                ready=1
-                break
-              fi
-              sleep 2
-            done
-            if [[ "$ready" -ne 1 ]]; then
-              echo "Android emulator did not make Package Manager ready within 6 minutes." >&2
-              adb -s emulator-5554 shell getprop || true
-              adb -s emulator-5554 logcat -d -t 300 || true
-              exit 1
-            fi
-            flutter test integration_test/hotel_android_release_smoke_test.dart -d emulator-5554 --reporter expanded
+          script: bash tool/wait_for_android_package_manager.sh && flutter test integration_test/hotel_android_release_smoke_test.dart -d emulator-5554 --reporter expanded
