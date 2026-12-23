@@ -95,8 +95,20 @@ class _HotelNativeWorkspacePageState extends State<HotelNativeWorkspacePage> {
       return;
     }
     try {
-      final record = await _repository.get(entityType: widget.entityType, entityId: id, hotelId: widget.hotelId);
-      if (record != null && mounted) await _edit(record);
+      // Let the workspace's initial local snapshot load complete before opening
+      // the requested record. This avoids racing the first FutureBuilder query
+      // when a room is opened immediately after navigation.
+      await _records;
+      if (!mounted) return;
+      final record = await _repository.get(
+        entityType: widget.entityType,
+        entityId: id,
+        hotelId: widget.hotelId,
+      );
+      if (record == null) {
+        throw StateError('The requested ${widget.entityType} record was not found in this hotel.');
+      }
+      if (mounted) await _edit(record);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
