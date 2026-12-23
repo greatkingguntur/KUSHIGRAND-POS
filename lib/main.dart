@@ -677,7 +677,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
                             Expanded(child: Divider()),
                           ]),
                         ),
-                        const Text('Staff sign in', style: TextStyle(fontWeight: FontWeight.w700)),
+                        const Text('Owner and staff sign in', style: TextStyle(fontWeight: FontWeight.w700)),
                         const SizedBox(height: 12),
                         TextField(controller: email, keyboardType: TextInputType.emailAddress,
                           autofillHints: const [AutofillHints.username, AutofillHints.email],
@@ -701,7 +701,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
                           icon: submitting
                               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                               : const Icon(Icons.login),
-                          label: Text(submitting ? 'Please wait…' : 'Sign in as Staff'))),
+                          label: Text(submitting ? 'Please wait…' : 'Sign in to Funtastik POS'))),
                         if (posAppMode != 'main')
                           Align(alignment: Alignment.center, child: TextButton(
                             onPressed: submitting ? null : _pairUsingCloudCode,
