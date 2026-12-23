@@ -175,8 +175,16 @@ void main() {
 
       expect(find.text('Hotel Dashboard'), findsOneWidget);
       expect(find.text('PR15 Android Test Hotel'), findsOneWidget);
-      expect(find.text('Room 101'), findsOneWidget);
 
+      // The Dashboard is a long scrollable page. The room grid is below the
+      // operational cards and is lazily built only when it enters the viewport.
+      // Scroll the outer Dashboard list before looking up or tapping the room.
+      await tester.scrollUntilVisible(
+        find.text('Room 101'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Room 101'), findsOneWidget);
       await tester.tap(find.text('Room 101').first);
       await tester.pumpAndSettle();
       expect(find.text('Edit Room management'), findsOneWidget);
