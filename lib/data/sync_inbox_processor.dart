@@ -2669,7 +2669,7 @@ class SyncInboxProcessor {
   ) async {
     const supported = {
       'hotel_property','hotel_building','hotel_floor','hotel_room_type',
-      'hotel_room','hotel_guest','hotel_reservation','hotel_room_allocation',
+      'hotel_amenity','hotel_tariff','hotel_room','hotel_guest','hotel_reservation','hotel_room_allocation',
       'hotel_housekeeping_task','hotel_maintenance_request',
       'hotel_maintenance_work_order','hotel_guest_folio','hotel_folio_charge',
       'hotel_folio_payment',
@@ -2726,6 +2726,7 @@ class SyncInboxProcessor {
     }
     const dependencies = <String, (String, String)>{
       'hotel_reservation': ('hotel_guest', 'primary_guest_id'),
+      'hotel_tariff': ('hotel_room_type', 'room_type_id'),
       'hotel_maintenance_request': ('hotel_room', 'room_id'),
       'hotel_guest_folio': ('hotel_reservation', 'reservation_id'),
       'hotel_folio_charge': ('hotel_guest_folio', 'folio_id'),
