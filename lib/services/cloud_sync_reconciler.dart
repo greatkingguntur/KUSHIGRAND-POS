@@ -17,7 +17,7 @@ class CloudSyncReconciler {
   final AppDatabase _database;
 
   Future<CloudReconcileResult> pullAndApply({
-    required CloudPosApiClient client,
+    required CloudChangesClient client,
     required String restaurantId,
     required String deviceId,
     int pageSize = 100,
