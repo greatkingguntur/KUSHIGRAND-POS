@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -171,7 +172,10 @@ void main() {
       );
       expect(room?['room_number'], '101');
 
+      // The widget receives runtime fixture IDs, so these constructors cannot be const.
+      // ignore: prefer_const_constructors
       await tester.pumpWidget(MaterialApp(
+        // ignore: prefer_const_constructors
         home: HotelNativeWorkspacePage(
           title: 'Reservations',
           hotelId: hotelId,
