@@ -186,4 +186,22 @@ grant execute on function public.capture_hotel_cloud_change() to service_role;
 comment on function public.capture_hotel_cloud_change() is
   'Publishes paired-device and authenticated Web Hotel POS mutations to the shared tenant cloud feed. Web events use a stable synthetic source device; service-role canonical ingestion publishes once through ingest_sync_operation.';
 
+-- PR1's original trigger list predates amenities and tariffs. Install capture
+-- triggers for these later-added canonical hotel entities as part of PR14.
+do $
+declare
+  v_table text;
+begin
+  foreach v_table in array array['hotel_amenities','hotel_tariffs'] loop
+    if to_regclass(format('public.%I',v_table)) is not null then
+      execute format('drop trigger if exists %I on public.%I',
+        v_table||'_cloud_sync_capture',v_table);
+      execute format(
+        'create trigger %I after insert or update or delete on public.%I for each row execute function public.capture_hotel_cloud_change()',
+        v_table||'_cloud_sync_capture',v_table);
+    end if;
+  end loop;
+end;
+$;
+
 commit;
