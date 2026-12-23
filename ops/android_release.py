@@ -6,11 +6,7 @@ import re
 from pathlib import Path
 
 APP_IDS = {
-    "master": "com.kushigrand.pos",
-    "billing": "com.kushigrand.billing",
-    "waiter": "com.kushigrand.server",
-    "kitchen": "com.kushigrand.kitchen",
-    "hotel": "com.funtastik.hotel",
+    "funtastik": "com.kushigrand.pos",
 }
 
 def version_from_pubspec(path: Path) -> str:
