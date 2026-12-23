@@ -220,7 +220,10 @@ void main() {
       );
       expect(reservation?['status'], 'confirmed');
 
+      // Runtime hotel and restaurant IDs make these widget constructors non-constant.
+      // ignore: prefer_const_constructors
       await tester.pumpWidget(MaterialApp(
+        // ignore: prefer_const_constructors
         home: HotelNativeWorkspacePage(
           title: 'Reservations',
           hotelId: hotelId,
