@@ -109,7 +109,7 @@ begin
    (new.id,'Front Desk','front_desk','Reception, reservations and guest arrivals',true),
    (new.id,'Housekeeping','housekeeping','Room cleaning and housekeeping operations',true),
    (new.id,'Finance','finance','Hotel finance and folio operations',true)
-  on conflict(hotel_id,name) do nothing;
+  on conflict(hotel_id,name) do update set role_key=excluded.role_key,is_system=true,is_active=true;
 
   for v_role_id in select id from public.hotel_roles where hotel_id=new.id and role_key in ('manager','front_desk','housekeeping','finance')
   loop
@@ -122,7 +122,7 @@ begin
            'hotel.dashboard.view','hotel.staff.read','hotel.staff.manage',
            'hotel.departments.manage','hotel.roles.manage','hotel.profile.manage',
            'hotel.frontdesk.access','hotel.frontdesk.checkin','hotel.housekeeping.access','hotel.housekeeping.assign',
-           'hotel.finance.access','hotel.reports.read','hotel.operations.configure'
+           'hotel.finance.access','hotel.finance.transactions','hotel.reports.read','hotel.operations.configure'
          ]::text[]
          when 'front_desk' then array[
            'hotel.dashboard.view','hotel.frontdesk.access','hotel.frontdesk.checkin',
@@ -158,7 +158,7 @@ begin
    (p_hotel_id,'Front Desk','front_desk','Reception, reservations and guest arrivals',true),
    (p_hotel_id,'Housekeeping','housekeeping','Room cleaning and housekeeping operations',true),
    (p_hotel_id,'Finance','finance','Hotel finance and folio operations',true)
-  on conflict(hotel_id,name) do nothing;
+  on conflict(hotel_id,name) do update set role_key=excluded.role_key,is_system=true,is_active=true;
   for r in select id,role_key from public.hotel_roles
     where hotel_id=p_hotel_id and role_key in ('manager','front_desk','housekeeping','finance')
   loop
