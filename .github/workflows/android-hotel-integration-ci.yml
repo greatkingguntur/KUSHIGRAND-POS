@@ -1,0 +1,104 @@
+name: Android Hotel Integration CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, 'feat/**', 'feature/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-hotel-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-hotel-integration:
+    name: Native Hotel Dashboard and workflow smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Flutter SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$HOME/flutter"
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+          "$HOME/flutter/bin/flutter" --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Generate Android platform runner
+        run: bash tool/ensure_android_platform.sh
+
+      - name: Install Android API 36 and configure compile SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "Android SDK manager not found under $SDK_ROOT/cmdline-tools" >&2
+            exit 1
+          fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          LICENSE_STATUS=${PIPESTATUS[1]}
+          set -o pipefail
+          if [[ "$LICENSE_STATUS" -ne 0 ]]; then
+            echo "Android SDK license acceptance failed with status $LICENSE_STATUS" >&2
+            exit "$LICENSE_STATUS"
+          fi
+          "$SDKMANAGER" --install 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          source = gradle_file.read_text()
+          updated, replacements = re.subn(
+              r"(?m)^(\s*compileSdk\s*=\s*)(?:flutter\.compileSdkVersion|\d+)(\s*)$",
+              r"\g<1>36\g<2>",
+              source,
+          )
+          if replacements != 1:
+              raise SystemExit(f"Expected exactly one compileSdk assignment, found {replacements}")
+          gradle_file.write_text(updated)
+          PY
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          cat > "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/funtastik-android-compile-sdk.gradle" <<'GRADLE'
+          allprojects {
+            afterEvaluate {
+              def androidExtension = extensions.findByName("android")
+              if (androidExtension != null) {
+                try {
+                  androidExtension.compileSdkVersion(36)
+                } catch (Exception legacyApiUnavailable) {
+                  androidExtension.compileSdk = 36
+                }
+              }
+            }
+          }
+          GRADLE
+          echo "Verified Android app and plugin compile SDK API 36"
+
+      - name: Run native Hotel POS integration test on Android emulator
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          # GitHub Linux runners may not expose KVM. The emulator explicitly
+          # requires this opt-in when the action falls back to software CPU emulation.
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: bash tool/wait_for_android_package_manager.sh && flutter test integration_test/hotel_android_release_smoke_test.dart -d emulator-5554 --reporter expanded
