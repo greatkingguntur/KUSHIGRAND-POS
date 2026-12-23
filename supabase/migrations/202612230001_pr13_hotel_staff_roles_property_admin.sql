@@ -30,7 +30,7 @@ begin
     alter table public.hotel_staff_profiles
       add constraint hotel_staff_profiles_department_fk
       foreign key (hotel_id,department_id)
-      references public.hotel_departments(hotel_id,id) on delete set null;
+      references public.hotel_departments(hotel_id,id) on delete restrict;
   end if;
 end $$;
 
@@ -119,8 +119,9 @@ begin
      where p.permission_key = any (
        case (select r.role_key from public.hotel_roles r where r.id=v_role_id)
          when 'manager' then array[
-           'hotel.dashboard.view','hotel.staff.read','hotel.frontdesk.access',
-           'hotel.frontdesk.checkin','hotel.housekeeping.access','hotel.housekeeping.assign',
+           'hotel.dashboard.view','hotel.staff.read','hotel.staff.manage',
+           'hotel.departments.manage','hotel.roles.manage','hotel.profile.manage',
+           'hotel.frontdesk.access','hotel.frontdesk.checkin','hotel.housekeeping.access','hotel.housekeeping.assign',
            'hotel.finance.access','hotel.reports.read','hotel.operations.configure'
          ]::text[]
          when 'front_desk' then array[
@@ -165,7 +166,7 @@ begin
     select p_hotel_id,r.id,p.id from public.hotel_permissions p
     where p.permission_key=any(
       case r.role_key
-       when 'manager' then array['hotel.dashboard.view','hotel.staff.read','hotel.frontdesk.access','hotel.frontdesk.checkin','hotel.housekeeping.access','hotel.housekeeping.assign','hotel.finance.access','hotel.reports.read','hotel.operations.configure']::text[]
+       when 'manager' then array['hotel.dashboard.view','hotel.staff.read','hotel.staff.manage','hotel.departments.manage','hotel.roles.manage','hotel.profile.manage','hotel.frontdesk.access','hotel.frontdesk.checkin','hotel.housekeeping.access','hotel.housekeeping.assign','hotel.finance.access','hotel.reports.read','hotel.operations.configure']::text[]
        when 'front_desk' then array['hotel.dashboard.view','hotel.frontdesk.access','hotel.frontdesk.checkin','hotel.reports.read']::text[]
        when 'housekeeping' then array['hotel.dashboard.view','hotel.housekeeping.access','hotel.housekeeping.assign']::text[]
        else array['hotel.dashboard.view','hotel.finance.access','hotel.finance.transactions','hotel.reports.read']::text[]
