@@ -63,8 +63,8 @@ jobs:
           gradle_file = Path("android/app/build.gradle.kts")
           source = gradle_file.read_text()
           updated, replacements = re.subn(
-              r"(?m)^(\\s*compileSdk\\s*=\\s*)(?:flutter\\.compileSdkVersion|\\d+)(\\s*)$",
-              r"\\g<1>36\\g<2>",
+              r"(?m)^(\s*compileSdk\s*=\s*)(?:flutter\.compileSdkVersion|\d+)(\s*)$",
+              r"\g<1>36\g<2>",
               source,
           )
           if replacements != 1:
