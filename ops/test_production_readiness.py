@@ -8,14 +8,12 @@ class ProductionReadinessTests(unittest.TestCase):
         self.assertEqual(workflow_errors, [])
         self.assertEqual(len(readiness.REQUIRED_WORKFLOWS), 5)
 
-    def test_five_signed_android_variants_are_declared(self):
+    def test_single_signed_funtastik_android_app_is_declared(self):
         source = (readiness.ROOT / ".github/workflows/android-production-release.yml").read_text()
-        for app, app_id in readiness.ANDROID_IDS.items():
-            self.assertIn(f"app: {app}", source)
-            self.assertIn(app_id, source)
-            mode = {"master": "main", "waiter": "server"}.get(app, app)
-            self.assertRegex(source, rf"- app: {app}\s+mode: {mode}\s+application_id: {app_id}")
-        self.assertEqual(source.count('POS_APP="${{ matrix.mode }}"'), 2)
+        self.assertIn("configure-gradle --app funtastik", source)
+        self.assertIn("com.kushigrand.pos", source)
+        self.assertNotIn("matrix:", source)
+        self.assertNotIn("POS_APP=", source)
         self.assertIn("verify --verbose --print-certs", source)
         self.assertIn("jarsigner -verify", source)
         self.assertIn('dirname "$APKSIGNER"', source)
