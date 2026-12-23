@@ -86,18 +86,14 @@ test("all five requested CI workflows remain pull-request gates", () => {
   }
 });
 
-test("Android artifact workflow builds all four role APKs after successful main Flutter CI", () => {
+test("Android artifact workflow builds one unified Funtastik POS APK after successful main Flutter CI", () => {
   const path = ".github/workflows/android-apk-artifact.yml";
   exists(path);
   const source = read(path);
-  for (const role of ["master", "billing", "waiter", "kitchen"]) {
-    assert.ok(
-      source.includes(`funtastik-${role}-pos.apk`),
-      `Android artifact workflow must publish the ${role} APK`,
-    );
-  }
+  assert.ok(source.includes("funtastik-pos.apk"), "Android artifact workflow must publish one Funtastik POS APK");
+  assert.doesNotMatch(source, /funtastik-(master|billing|waiter|kitchen|hotel)-pos\\.apk/);
   assert.match(source, /workflow_run:/);
-  assert.match(source, /workflows:\s*\[Flutter CI\]/);
+  assert.match(source, /workflows:\\s*\\[Flutter CI\\]/);
   assert.match(source, /conclusion == 'success'/);
-  assert.match(source, /actions\/upload-artifact@/);
+  assert.match(source, /actions\\/upload-artifact@/);
 });
