@@ -224,20 +224,25 @@ void main() {
           hotelId: hotelId,
           restaurantId: restaurantId,
           entityType: 'hotel_reservation',
-          initialRecordId: reservationId,
         ),
       ));
       await tester.pumpAndSettle();
-      // Opening an existing reservation performs multiple asynchronous SQLite
-      // reads (guest, room type, rooms, reservations, allocations and tariffs)
-      // before presenting the editor. Wait for the actual UI state instead of
-      // assuming pumpAndSettle completes platform-channel database work.
+      // Exercise the normal native app workflow: open the reservation from
+      // the list and invoke its editor, rather than relying on initialRecordId.
+      await _pumpUntilFound(tester, find.text(reservationId), maxPumps: 300);
+      final reservationRow = find.ancestor(
+        of: find.text(reservationId),
+        matching: find.byType(ListTile),
+      );
+      await tester.tap(reservationRow);
+      await tester.pumpAndSettle();
+      // The editor loads six local collections before showing its dialog.
       await _pumpUntilFound(
         tester,
         find.text('Edit reservation'),
         maxPumps: 300,
       );
-      expect(find.textContaining('Unable to open room:'), findsNothing);
+      expect(find.textContaining('Unable to save reservation:'), findsNothing);
 
       await tester.tap(find.widgetWithText(TextButton, 'Cancel').last);
       await tester.pumpAndSettle();
