@@ -1,5 +1,5 @@
 begin;
-select plan(9);
+select plan(11);
 
 insert into auth.users (id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values
@@ -73,6 +73,13 @@ select is((select count(*)::integer from public.cloud_change_events
   where restaurant_id='20000000-0000-4000-8000-000000000011'
     and entity_id='30000000-0000-4000-8000-000000000012'),0,
   'Web source attribution cannot publish another tenant hotel entity into this tenant feed');
+
+select ok(exists(
+  select 1 from pg_trigger where tgname='hotel_amenities_cloud_sync_capture' and not tgisinternal
+), 'hotel amenities publish into the shared cloud feed');
+select ok(exists(
+  select 1 from pg_trigger where tgname='hotel_tariffs_cloud_sync_capture' and not tgisinternal
+), 'hotel tariffs publish into the shared cloud feed');
 
 select * from finish();
 rollback;
