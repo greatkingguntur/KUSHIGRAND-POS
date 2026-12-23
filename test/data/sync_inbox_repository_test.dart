@@ -129,6 +129,45 @@ void main() {
       throwsArgumentError);
   });
 
+  test('LAN and Cloud copies of one origin event converge on one inbox receipt', () async {
+    const eventId = 'shared-hotel-room-event-0001';
+    const entityId = 'hotel-room-shared-1';
+    final payload = {
+      'id': entityId,
+      'hotel_id': 'hotel-shared',
+      'room_number': '101',
+    };
+    final lan = await inbox.receive(
+      sourceDeviceId: deviceId,
+      pairingToken: pairingToken,
+      entityType: 'hotel_room',
+      entityId: entityId,
+      operation: 'upsert',
+      idempotencyKey: eventId,
+      payload: payload,
+      receivedAtUtcMs: 1000,
+    );
+    final cloud = await inbox.receiveCloud(
+      sourceDeviceId: deviceId,
+      sequenceId: 77,
+      entityType: 'hotel_room',
+      entityId: entityId,
+      operation: 'upsert',
+      idempotencyKey: eventId,
+      payload: payload,
+      receivedAtUtcMs: 1001,
+    );
+
+    expect(lan.duplicate, isFalse);
+    expect(cloud.duplicate, isTrue);
+    expect(cloud.id, lan.id);
+    final row = (await (await database.database).query(
+      'sync_inbox', where: 'id = ?', whereArgs: [lan.id],
+    )).single;
+    expect(row['remote_version'], 77);
+    expect(row['idempotency_key'], '$deviceId:$eventId');
+  });
+
   test('stores cloud events idempotently without LAN pairing credentials', () async {
     const source = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     final first = await inbox.receiveCloud(
