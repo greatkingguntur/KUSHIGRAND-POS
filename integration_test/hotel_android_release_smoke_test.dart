@@ -230,11 +230,9 @@ void main() {
       // Exercise the normal native app workflow: open the reservation from
       // the list and invoke its editor, rather than relying on initialRecordId.
       await _pumpUntilFound(tester, find.text(reservationId), maxPumps: 300);
-      final reservationRow = find.ancestor(
-        of: find.text(reservationId),
-        matching: find.byType(ListTile),
-      );
-      await tester.tap(reservationRow);
+      final editReservationAction = find.byTooltip('Edit reservation');
+      expect(editReservationAction, findsOneWidget);
+      await tester.tap(editReservationAction);
       await tester.pumpAndSettle();
       // The editor loads six local collections before showing its dialog.
       await _pumpUntilFound(
