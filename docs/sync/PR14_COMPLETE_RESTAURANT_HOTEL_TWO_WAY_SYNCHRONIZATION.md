@@ -27,7 +27,7 @@ Certify one shared synchronization engine for restaurant and hotel entities acro
 | 5 | Reject stale remote updates | `sync_inbox_processor_test.dart`: stale hotel event does not replace the newer room-type snapshot | CI pending |
 | 6 | Android SQLite schema upgrades | `lib/data/app_database.dart`; `test/data/app_database_test.dart` | CI pending; upgrade tests must pass on the PR head |
 | 7 | Durable Android outbox | `test/data/hotel_workspace_repository_test.dart`; new paired-LAN hotel outbox/restart test in `test/services/lan_sync_transport_test.dart` | CI pending |
-| 8 | Web reconciliation | `sync_contract_pr4.test.sql` (Web catalogue change capture); `web/pos/tests/sync-reliability.test.mjs` | CI pending; Web changes remain on the same tenant feed |
+| 8 | Web reconciliation | New `202612310253_pr14_authenticated_web_hotel_change_capture.sql` provisions a tenant-scoped Web source device; `supabase/tests/pr14_authenticated_web_hotel_change_capture.test.sql` exercises authenticated Web updates for two tenants; `sync_contract_pr4.test.sql` covers restaurant catalogue capture | CI pending; new behavioral SQL test must pass on PR head |
 | 9 | Shared event IDs | `202612310230_pr3_shared_sync_event_identity.sql`; `test/data/sync_inbox_repository_test.dart` | CI pending |
 | 10 | Idempotent event processing | `supabase/tests/trusted_sync_ingestion.test.sql`; Android inbox/queue tests | CI pending |
 | 11 | Duplicate event prevention | Shared receipt unique key, feed origin identity index, Android inbox duplicate/conflicting-key tests | CI pending |
@@ -35,9 +35,14 @@ Certify one shared synchronization engine for restaurant and hotel entities acro
 | 13 | Room allocation conflict protection | `202612310241_pr3_cross_table_room_allocation_guard.sql`; `supabase/tests/hotel_pr2_room_allocation_housekeeping_test.sql` | CI pending |
 | 14 | Offline recovery and automatic retry | `test/data/sync_queue_repository_test.dart`, `test/data/sync_recovery_repository_test.dart`, LAN restart/reconnect test, `test/services/terminal_background_sync_test.dart` | CI pending |
 | 15 | Sync monitoring and operator recovery controls | `supabase/tests/pr5_offline_recovery_sync_monitoring.test.sql`; `web/pos/tests/pr5-sync-health-dashboard.test.mjs`; `lib/pages/sync_health_page.dart` | CI pending |
-| 16 | Android ↔ LAN ↔ Cloud ↔ Web end-to-end certification | Android hotel outbox → paired LAN → master inbox test added in PR14; cloud feed/reconciler and Web change-capture suites | Automated CI pending; production Cloud/Web and physical Android device certification remains a PR15 release gate |
+| 16 | Android ↔ LAN ↔ Cloud ↔ Web end-to-end certification | Android hotel outbox → paired LAN → Master inbox test added in PR14; authenticated Web hotel mutations → tenant-scoped source device → shared cloud feed test added in PR14; existing cloud reconciler and Web suites | Automated CI pending; production Cloud/Web and physical Android device certification remains a PR15 release gate |
 
-## New PR14 integration test
+## New PR14 integration tests
+
+### Authenticated Web-to-Android feed publishing
+
+A new database migration adds a stable synthetic Web source device per restaurant. Direct authenticated Web Hotel POS mutations are attributed to that device and published into the same `cloud_change_events` feed as paired Android events. The migration preserves real paired-device attribution, skips service-role canonical writes so they are not duplicated, serializes source-device creation per tenant, and rejects cross-tenant actor attribution. `supabase/tests/pr14_authenticated_web_hotel_change_capture.test.sql` exercises two authenticated tenants, verifies one feed event per update, checks distinct tenant-bound Web source devices, and proves that one tenant's entity does not appear in the other tenant's feed.
+
 
 `test/services/lan_sync_transport_test.dart` now exercises a real two-database Android-terminal/Master LAN session for a hotel property, building, floor, room type and room:
 
