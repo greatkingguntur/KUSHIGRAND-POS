@@ -1,7 +1,7 @@
 name: Android APK Artifact
-# Four-terminal APK release verification for Master, Billing, Waiter and Kitchen.
+# Funtastik POS is distributed as one unified Android application.
+# Staff access is selected after sign-in from the restaurant membership.
 
-# Run only when the owner explicitly requests APK publication.
 on:
   pull_request:
     branches: [main]
@@ -18,13 +18,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-apk-${{ github.ref }}
+  group: android-apk-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-android-apk:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' || github.event.workflow_run.conclusion == 'success'
-    name: Build and publish debug APK
+    name: Build unified Funtastik POS APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -54,67 +54,38 @@ jobs:
       - name: Generate Android platform runner
         run: bash tool/ensure_android_platform.sh
 
-      - name: Use direct Gradle distribution download host
+      - name: Configure Gradle distribution and Android compile SDK
         shell: bash
         run: |
+          set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
           import re
 
           wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
-          if not wrapper.is_file():
-              raise SystemExit(f"Expected generated Gradle wrapper not found: {wrapper}")
-
           source = wrapper.read_text()
-          updated, replacements = re.subn(
+          updated, count = re.subn(
               r"(?m)^distributionUrl=.*$",
               "distributionUrl=https\\://downloads.gradle.org/distributions/gradle-9.5.0-all.zip",
               source,
           )
-          if replacements != 1:
-              raise SystemExit(
-                  f"Expected exactly one Gradle distributionUrl, found {replacements}"
-              )
+          if count != 1:
+              raise SystemExit(f"Expected one Gradle distribution URL, found {count}")
           wrapper.write_text(updated)
-          if "https\\://downloads.gradle.org/distributions/gradle-9.5.0-all.zip" not in updated:
-              raise SystemExit("Direct Gradle distribution URL was not applied")
-          print("Configured Gradle wrapper to use downloads.gradle.org")
-          PY
-
-      - name: Set Android compile SDK for printer permissions
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
 
           gradle_file = Path("android/app/build.gradle.kts")
-          if not gradle_file.is_file():
-              raise SystemExit(f"Expected generated Gradle file not found: {gradle_file}")
-
           source = gradle_file.read_text()
-          updated, replacements = re.subn(
-              r"(?m)^(\s*compileSdk\s*=\s*)(?:flutter\.compileSdkVersion|\d+)(\s*)$",
-              r"\g<1>37\g<2>",
+          updated, count = re.subn(
+              r"(?m)^(\\s*compileSdk\\s*=\\s*)(?:flutter\\.compileSdkVersion|\\d+)(\\s*)$",
+              r"\\g<1>37\\g<2>",
               source,
           )
-          if replacements != 1:
-              raise SystemExit(
-                  f"Expected exactly one compileSdk assignment, found {replacements}; "
-                  "refusing to continue with an unverified Gradle edit."
-              )
+          if count != 1:
+              raise SystemExit(f"Expected one compileSdk assignment, found {count}")
           gradle_file.write_text(updated)
-          if not re.search(r"(?m)^\s*compileSdk\s*=\s*37\s*$", updated):
-              raise SystemExit("compileSdk was not set to 37 as expected")
-          print("Verified Android compileSdk = 37")
           PY
-
-      - name: Enforce Android compile SDK for every Flutter plugin
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
-          cat > "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/funtastik-android-compile-sdk.gradle" <<'GRADLE'
+          mkdir -p "\${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          cat > "\${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/funtastik-android-compile-sdk.gradle" <<'GRADLE'
           allprojects {
             afterEvaluate {
               def androidExtension = extensions.findByName("android")
@@ -128,164 +99,38 @@ jobs:
             }
           }
           GRADLE
-          echo "Configured Gradle init script to compile every Android app and plugin module against API 37"
 
       - name: Cache Gradle dependencies
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           cache-read-only: false
 
-      - name: Prepare APK output directory
-        run: mkdir -p build/pos-artifacts
-
-      - name: Build Master POS APK
-        run: |
-          for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --dart-define=POS_APP=main --dart-define-from-file=build/pos-client.json; then
-              cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-master-pos.apk
-              exit 0
-            fi
-            if [[ "$attempt" -eq 5 ]]; then
-              echo "Master POS APK build failed after 5 attempts" >&2
-              exit 1
-            fi
-            delay=$((attempt * 30))
-            echo "Gradle dependency/build attempt $attempt failed; retrying in ${delay}s"
-            sleep "$delay"
-          done
-
-      - name: Configure Billing POS application ID
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          gradle_file = Path("android/app/build.gradle.kts")
-          lines = gradle_file.read_text().splitlines()
-          matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
-          if len(matches) != 1:
-              raise SystemExit(f"Expected one applicationId, found {len(matches)}")
-          lines[matches[0]] = '    applicationId = "com.kushigrand.billing"'
-          gradle_file.write_text("\n".join(lines) + "\n")
-          PY
-
-      - name: Build Billing POS APK
-        run: |
-          for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --dart-define=POS_APP=billing --dart-define-from-file=build/pos-client.json; then
-              cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-billing-pos.apk
-              exit 0
-            fi
-            if [[ "$attempt" -eq 5 ]]; then
-              echo "Billing POS APK build failed after 5 attempts" >&2
-              exit 1
-            fi
-            delay=$((attempt * 30))
-            echo "Gradle dependency/build attempt $attempt failed; retrying in ${delay}s"
-            sleep "$delay"
-          done
-
-      - name: Configure Waiter POS application ID
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          gradle_file = Path("android/app/build.gradle.kts")
-          lines = gradle_file.read_text().splitlines()
-          matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
-          if len(matches) != 1:
-              raise SystemExit(f"Expected one applicationId, found {len(matches)}")
-          lines[matches[0]] = '    applicationId = "com.kushigrand.server"'
-          gradle_file.write_text("\n".join(lines) + "\n")
-          PY
-
-      - name: Build Waiter POS APK
-        run: |
-          for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --dart-define=POS_APP=server --dart-define-from-file=build/pos-client.json; then
-              cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-waiter-pos.apk
-              exit 0
-            fi
-            if [[ "$attempt" -eq 5 ]]; then
-              echo "Waiter POS APK build failed after 5 attempts" >&2
-              exit 1
-            fi
-            delay=$((attempt * 30))
-            echo "Gradle dependency/build attempt $attempt failed; retrying in ${delay}s"
-            sleep "$delay"
-          done
-
-      - name: Configure Kitchen POS application ID
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          gradle_file = Path("android/app/build.gradle.kts")
-          lines = gradle_file.read_text().splitlines()
-          matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
-          if len(matches) != 1:
-              raise SystemExit(f"Expected one applicationId, found {len(matches)}")
-          lines[matches[0]] = '    applicationId = "com.kushigrand.kitchen"'
-          gradle_file.write_text("\n".join(lines) + "\n")
-          PY
-
-      - name: Build Kitchen POS APK
-        run: |
-          for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --dart-define=POS_APP=kitchen --dart-define-from-file=build/pos-client.json; then
-              cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-kitchen-pos.apk
-              exit 0
-            fi
-            if [[ "$attempt" -eq 5 ]]; then
-              echo "Kitchen POS APK build failed after 5 attempts" >&2
-              exit 1
-            fi
-            delay=$((attempt * 30))
-            echo "Gradle dependency/build attempt $attempt failed; retrying in ${delay}s"
-            sleep "$delay"
-          done
-
-      - name: Configure Hotel POS application ID
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          gradle_file = Path("android/app/build.gradle.kts")
-          lines = gradle_file.read_text().splitlines()
-          matches = [i for i, line in enumerate(lines) if line.strip().startswith('applicationId = "')]
-          if len(matches) != 1:
-              raise SystemExit(f"Expected one applicationId, found {len(matches)}")
-          lines[matches[0]] = '    applicationId = "com.funtastik.hotel"'
-          gradle_file.write_text("\n".join(lines) + "\n")
-          PY
-
-      - name: Build Hotel POS APK
-        run: |
-          for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --dart-define=POS_APP=hotel --dart-define-from-file=build/pos-client.json; then
-              cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-hotel-pos.apk
-              exit 0
-            fi
-            if [[ "$attempt" -eq 5 ]]; then
-              echo "Hotel POS APK build failed after 5 attempts" >&2
-              exit 1
-            fi
-            sleep $((attempt * 30))
-          done
-      - name: Verify all five APKs exist and report sizes
+      - name: Build the single Funtastik POS APK
         shell: bash
         run: |
           set -euo pipefail
-          for apk in master billing waiter kitchen hotel; do
-            test -s "build/pos-artifacts/funtastik-${apk}-pos.apk"
+          for attempt in 1 2 3 4 5; do
+            if flutter build apk --debug --dart-define-from-file=build/pos-client.json; then
+              mkdir -p build/pos-artifacts
+              cp build/app/outputs/flutter-apk/app-debug.apk build/pos-artifacts/funtastik-pos.apk
+              break
+            fi
+            if [[ "$attempt" -eq 5 ]]; then
+              echo "Unified Funtastik POS APK build failed after 5 attempts" >&2
+              exit 1
+            fi
+            delay=$((attempt * 30))
+            echo "Build attempt $attempt failed; retrying in \${delay}s"
+            sleep "$delay"
           done
-          ls -lh build/pos-artifacts/*.apk
-          sha256sum build/pos-artifacts/*.apk
-          test "$(find build/pos-artifacts -maxdepth 1 -name '*.apk' | wc -l)" -eq 5
+          test -s build/pos-artifacts/funtastik-pos.apk
+          sha256sum build/pos-artifacts/funtastik-pos.apk
+          ls -lh build/pos-artifacts/funtastik-pos.apk
 
-      - name: Publish all five Android APKs
+      - name: Publish the single Funtastik POS APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: funtastik-all-pos-apks-${{ github.sha }}
-          path: build/pos-artifacts/*.apk
+          name: funtastik-pos-android-\${{ github.sha }}
+          path: build/pos-artifacts/funtastik-pos.apk
           if-no-files-found: error
           retention-days: 14
