@@ -2699,6 +2699,7 @@ class SyncInboxProcessor {
     // Android hotel hierarchy inconsistent until a later manual repair.
     const requiredDependencies = <String, List<(String, String)>>{
       'hotel_floor': [('hotel_building', 'building_id')],
+      'hotel_tariff': [('hotel_room_type', 'room_type_id')],
       'hotel_room': [
         ('hotel_building', 'building_id'),
         ('hotel_floor', 'floor_id'),
@@ -2726,7 +2727,6 @@ class SyncInboxProcessor {
     }
     const dependencies = <String, (String, String)>{
       'hotel_reservation': ('hotel_guest', 'primary_guest_id'),
-      'hotel_tariff': ('hotel_room_type', 'room_type_id'),
       'hotel_maintenance_request': ('hotel_room', 'room_id'),
       'hotel_guest_folio': ('hotel_reservation', 'reservation_id'),
       'hotel_folio_charge': ('hotel_guest_folio', 'folio_id'),
