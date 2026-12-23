@@ -1840,6 +1840,39 @@ void main() {
       where: 'group_id IN (?, ?)', whereArgs: [firstGroup, secondGroup]), hasLength(2));
   });
 
+  test('applies hotel amenity and tariff events through the shared inbox', () async {
+    const source = 'a5555555-5555-4555-8555-555555555555';
+    const hotel = 'b5555555-5555-4555-8555-555555555555';
+    const roomType = 'c5555555-5555-4555-8555-555555555555';
+    const amenity = 'd5555555-5555-4555-8555-555555555555';
+    const tariff = 'e5555555-5555-4555-8555-555555555555';
+
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 501,
+      entityType: 'hotel_property', entityId: hotel, operation: 'upsert',
+      payload: {'id': hotel, 'restaurant_id': 'restaurant-hotel'});
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 502,
+      entityType: 'hotel_room_type', entityId: roomType, operation: 'upsert',
+      payload: {'id': roomType, 'hotel_id': hotel, 'name': 'Deluxe'});
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 503,
+      entityType: 'hotel_amenity', entityId: amenity, operation: 'upsert',
+      payload: {'id': amenity, 'hotel_id': hotel, 'name': 'Pool', 'category': 'recreation'});
+    await inbox.receiveCloud(sourceDeviceId: source, sequenceId: 504,
+      entityType: 'hotel_tariff', entityId: tariff, operation: 'upsert',
+      payload: {'id': tariff, 'hotel_id': hotel, 'room_type_id': roomType,
+        'name': 'Weekend', 'code': 'WKND', 'base_rate': 8500});
+
+    final result = await processor.processReceived();
+    expect(result.processed, 4);
+    expect(result.rejected, 0);
+    final db = await database.database;
+    final amenityRow = (await db.query('hotel_sync_entities',
+      where: 'entity_type = ? AND entity_id = ?', whereArgs: ['hotel_amenity', amenity])).single;
+    expect(jsonDecode(amenityRow['payload_json'] as String)['name'], 'Pool');
+    final tariffRow = (await db.query('hotel_sync_entities',
+      where: 'entity_type = ? AND entity_id = ?', whereArgs: ['hotel_tariff', tariff])).single;
+    expect(jsonDecode(tariffRow['payload_json'] as String)['room_type_id'], roomType);
+  });
+
   test('applies hotel events transactionally and defers missing dependencies', () async {
     const source = 'a1111111-1111-4111-8111-111111111111';
     const hotel = 'b2222222-2222-4222-8222-222222222222';
