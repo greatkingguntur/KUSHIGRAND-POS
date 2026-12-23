@@ -41,8 +41,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager --install 'platforms;android-37' 'build-tools;37.0.0' >/dev/null
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "Android SDK manager not found under $SDK_ROOT/cmdline-tools" >&2
+            find "$SDK_ROOT" -maxdepth 5 -type f -name sdkmanager -print >&2 || true
+            exit 1
+          fi
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install 'platforms;android-37' 'build-tools;37.0.0' >/dev/null
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -52,14 +60,14 @@ jobs:
               raise SystemExit(f"Expected generated Gradle file not found: {gradle_file}")
           source = gradle_file.read_text()
           updated, replacements = re.subn(
-              r"(?m)^(\\s*compileSdk\\s*=\\s*)(?:flutter\\.compileSdkVersion|\\d+)(\\s*)$",
-              r"\\g<1>37\\g<2>",
+              r"(?m)^(\s*compileSdk\s*=\s*)(?:flutter\.compileSdkVersion|\d+)(\s*)$",
+              r"\g<1>37\g<2>",
               source,
           )
           if replacements != 1:
               raise SystemExit(f"Expected exactly one compileSdk assignment, found {replacements}")
           gradle_file.write_text(updated)
-          if not re.search(r"(?m)^\\s*compileSdk\\s*=\\s*37\\s*$", updated):
+          if not re.search(r"(?m)^\s*compileSdk\s*=\s*37\s*$", updated):
               raise SystemExit("compileSdk was not set to 37")
           PY
           mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
