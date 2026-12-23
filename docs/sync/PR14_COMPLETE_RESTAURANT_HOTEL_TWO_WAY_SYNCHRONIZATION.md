@@ -35,7 +35,7 @@ Certify one shared synchronization engine for restaurant and hotel entities acro
 | 13 | Room allocation conflict protection | `202612310241_pr3_cross_table_room_allocation_guard.sql`; `supabase/tests/hotel_pr2_room_allocation_housekeeping_test.sql` | CI pending |
 | 14 | Offline recovery and automatic retry | `test/data/sync_queue_repository_test.dart`, `test/data/sync_recovery_repository_test.dart`, LAN restart/reconnect test, `test/services/terminal_background_sync_test.dart` | CI pending |
 | 15 | Sync monitoring and operator recovery controls | `supabase/tests/pr5_offline_recovery_sync_monitoring.test.sql`; `web/pos/tests/pr5-sync-health-dashboard.test.mjs`; `lib/pages/sync_health_page.dart` | CI pending |
-| 16 | Android ↔ LAN ↔ Cloud ↔ Web end-to-end certification | Android hotel outbox → paired LAN → Master inbox test added in PR14; authenticated Web hotel mutations → tenant-scoped source device → shared cloud feed test added in PR14; existing cloud reconciler and Web suites | Automated CI pending; production Cloud/Web and physical Android device certification remains a PR15 release gate |
+| 16 | Android ↔ LAN ↔ Cloud ↔ Web end-to-end certification | Android hotel outbox → paired LAN → Master inbox test added in PR14; authenticated Web hotel mutations → tenant-scoped source device → shared cloud feed SQL test; Web-originated hotel feed → Android inbox reconciliation test added in PR14 | Automated CI pending; the Cloud feed boundary is contract-tested with a deterministic client, while production Cloud/Web and physical Android device certification remains a PR15 release gate |
 
 ## New PR14 integration tests
 
