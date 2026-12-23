@@ -74,7 +74,7 @@ as $$
        and rm.status='active'
      where hp.id=p_hotel_id
        and (
-         lower(rm.role)='owner'
+         lower(rm.role) in ('owner','manager')
          or exists (
            select 1
              from public.hotel_staff_profiles sp
