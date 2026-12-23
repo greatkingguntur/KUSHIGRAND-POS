@@ -21,6 +21,7 @@ void main() {
   const roomId = 'a6000000-0000-4000-8000-000000000001';
   const guestId = 'a7000000-0000-4000-8000-000000000001';
   const reservationId = 'a8000000-0000-4000-8000-000000000001';
+  const checkoutReservationId = 'a8100000-0000-4000-8000-000000000001';
 
   late HotelWorkspaceRepository repository;
   late AuthSession owner;
@@ -129,8 +130,28 @@ void main() {
         'restaurant_id': restaurantId,
         'guest_id': guestId,
         'room_type_id': roomTypeId,
-        'check_in_date': DateTime.now().add(const Duration(days: 1)).toIso8601String(),
-        'check_out_date': DateTime.now().add(const Duration(days: 2)).toIso8601String(),
+        'check_in_date': DateTime.now().subtract(const Duration(days: 1)).toIso8601String(),
+        'check_out_date': DateTime.now().add(const Duration(days: 1)).toIso8601String(),
+        'status': 'confirmed',
+        'source': 'walk_in',
+        'rooms_count': 1,
+        'adults': 1,
+        'children': 0,
+      },
+    );
+    await repository.save(
+      entityType: 'hotel_reservation',
+      entityId: checkoutReservationId,
+      hotelId: hotelId,
+      payload: {
+        'id': checkoutReservationId,
+        'hotel_id': hotelId,
+        'restaurant_id': restaurantId,
+        'guest_id': guestId,
+        'room_type_id': roomTypeId,
+        'room_id': roomId,
+        'check_in_date': DateTime.now().subtract(const Duration(days: 1)).toIso8601String(),
+        'check_out_date': DateTime.now().add(const Duration(days: 1)).toIso8601String(),
         'status': 'confirmed',
         'source': 'walk_in',
         'rooms_count': 1,
@@ -198,6 +219,88 @@ void main() {
         hotelId: hotelId,
       );
       expect(reservation?['status'], 'confirmed');
+
+      await tester.pumpWidget(MaterialApp(
+        home: HotelNativeWorkspacePage(
+          title: 'Reservations',
+          hotelId: hotelId,
+          restaurantId: restaurantId,
+          entityType: 'hotel_reservation',
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final cancelRow = find.ancestor(
+        of: find.text(reservationId),
+        matching: find.byType(ListTile),
+      );
+      await tester.tap(find.descendant(
+        of: cancelRow,
+        matching: find.byType(PopupMenuButton<String>),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel reservation').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel reservation'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, 'PR15 integration test cancellation');
+      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+      await tester.pumpAndSettle();
+
+      final cancelled = await repository.get(
+        entityType: 'hotel_reservation',
+        entityId: reservationId,
+        hotelId: hotelId,
+      );
+      expect(cancelled?['status'], 'cancelled');
+      expect(cancelled?['cancellation_reason'], 'PR15 integration test cancellation');
+
+      final checkInRow = find.ancestor(
+        of: find.text(checkoutReservationId),
+        matching: find.byType(ListTile),
+      );
+      await tester.tap(find.descendant(
+        of: checkInRow,
+        matching: find.byType(PopupMenuButton<String>),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Check in guest').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Check in'));
+      await tester.pumpAndSettle();
+
+      final checkedIn = await repository.get(
+        entityType: 'hotel_reservation',
+        entityId: checkoutReservationId,
+        hotelId: hotelId,
+      );
+      expect(checkedIn?['status'], 'checked_in');
+
+      final checkedInRow = find.ancestor(
+        of: find.text(checkoutReservationId),
+        matching: find.byType(ListTile),
+      );
+      await tester.tap(find.descendant(
+        of: checkedInRow,
+        matching: find.byType(PopupMenuButton<String>),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Check out guest').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Check out'));
+      await tester.pumpAndSettle();
+
+      final checkedOut = await repository.get(
+        entityType: 'hotel_reservation',
+        entityId: checkoutReservationId,
+        hotelId: hotelId,
+      );
+      expect(checkedOut?['status'], 'checked_out');
+      final checkedOutRoom = await repository.get(
+        entityType: 'hotel_room',
+        entityId: roomId,
+        hotelId: hotelId,
+      );
+      expect(checkedOutRoom?['operational_status'], 'cleaning');
+      expect(tester.takeException(), isNull);
     },
   );
 }
