@@ -778,7 +778,7 @@ void main() {
       certificateFingerprint: certificateFingerprint,
     );
     final first = await client.syncPending(queue: queue);
-    expect(first['failed'], 0, reason: 'LAN outbox failures: ${await queue.getFailedEvents()}');
+    expect(first['failed'], 0, reason: 'LAN outbox failures: ${await (await terminalDb.database).query("sync_queue", columns: ["entity_type", "entity_id", "status", "last_error", "attempt_count"])}');
     expect(first['sent'], 6, reason: 'the existing restaurant order and five hotel snapshots must be delivered');
     expect((await inbox.getStats())['processed'], 6);
 
