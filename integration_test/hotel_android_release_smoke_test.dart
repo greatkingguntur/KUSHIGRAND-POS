@@ -175,9 +175,9 @@ void main() {
 
       expect(find.text('Hotel Dashboard'), findsOneWidget);
       expect(find.text('PR15 Android Test Hotel'), findsOneWidget);
-      expect(find.text('101'), findsOneWidget);
+      expect(find.text('Room 101'), findsOneWidget);
 
-      await tester.tap(find.text('101').first);
+      await tester.tap(find.text('Room 101').first);
       await tester.pumpAndSettle();
       expect(find.text('Edit Room management'), findsOneWidget);
 
