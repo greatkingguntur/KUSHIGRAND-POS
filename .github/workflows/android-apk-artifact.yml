@@ -104,6 +104,27 @@ jobs:
           print("Verified Android compileSdk = 37")
           PY
 
+      - name: Enforce Android compile SDK for every Flutter plugin
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          cat > "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/funtastik-android-compile-sdk.gradle" <<'GRADLE'
+          allprojects {
+            afterEvaluate {
+              def androidExtension = extensions.findByName("android")
+              if (androidExtension != null) {
+                try {
+                  androidExtension.compileSdkVersion(37)
+                } catch (Exception legacyApiUnavailable) {
+                  androidExtension.compileSdk = 37
+                }
+              }
+            }
+          }
+          GRADLE
+          echo "Configured Gradle init script to compile every Android app and plugin module against API 37"
+
       - name: Cache Gradle dependencies
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
