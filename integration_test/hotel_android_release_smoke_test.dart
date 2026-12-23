@@ -228,7 +228,16 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      expect(find.text('Edit reservation'), findsOneWidget);
+      // Opening an existing reservation performs multiple asynchronous SQLite
+      // reads (guest, room type, rooms, reservations, allocations and tariffs)
+      // before presenting the editor. Wait for the actual UI state instead of
+      // assuming pumpAndSettle completes platform-channel database work.
+      await _pumpUntilFound(
+        tester,
+        find.text('Edit reservation'),
+        maxPumps: 300,
+      );
+      expect(find.textContaining('Unable to open room:'), findsNothing);
 
       await tester.tap(find.widgetWithText(TextButton, 'Cancel').last);
       await tester.pumpAndSettle();
