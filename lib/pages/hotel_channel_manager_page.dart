@@ -250,7 +250,7 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
               if (auth['authorization_status']=='authorized' && auth['sandbox_status']=='passed') OutlinedButton.icon(onPressed: busy ? null : () => run(() async { await call('activate_live', {'connection_id': id}); await reloadData(); }), icon: const Icon(Icons.verified_user), label: const Text('Activate live')), 
             ]),
           ],
-        ));
+        );
       })]),
       panel('OTA mapping coverage',[Text('Room type mappings: '+mappings.length.toString()),Text('Rate plan mappings: '+rateMappings.length.toString()),...mappings.take(20).map((raw){final m=Map<String,dynamic>.from(raw as Map);return ListTile(dense:true,title:Text((m['external_room_type_name']??m['external_room_type_id']).toString()),subtitle:Text('Room type '+(m['room_type_id']??'—').toString()));}),...rateMappings.take(20).map((raw){final m=Map<String,dynamic>.from(raw as Map);return ListTile(dense:true,title:Text((m['external_rate_plan_name']??m['external_rate_plan_id']).toString()),subtitle:Text('Tariff '+(m['tariff_id']??'—').toString()));})]),
       panel('Central inventory and rates',[const Text('Room allotments, stop-sell, restrictions, rate calendars and mapping changes are processed by the shared Channel Manager service. Inventory reconciliation and retry controls are available in Sync & Recovery.')]),
