@@ -28,9 +28,9 @@ Certify one shared synchronization engine for restaurant and hotel entities acro
 | 6 | Android SQLite schema upgrades | `lib/data/app_database.dart`; `test/data/app_database_test.dart` | CI pending; upgrade tests must pass on the PR head |
 | 7 | Durable Android outbox | `test/data/hotel_workspace_repository_test.dart`; new paired-LAN hotel outbox/restart test in `test/services/lan_sync_transport_test.dart` | CI pending |
 | 8 | Web reconciliation | New `202612310253_pr14_authenticated_web_hotel_change_capture.sql` provisions a tenant-scoped Web source device; `supabase/tests/pr14_authenticated_web_hotel_change_capture.test.sql` exercises authenticated Web updates for two tenants; `sync_contract_pr4.test.sql` covers restaurant catalogue capture | CI pending; new behavioral SQL test must pass on PR head |
-| 9 | Shared event IDs | `202612310230_pr3_shared_sync_event_identity.sql`; `test/data/sync_inbox_repository_test.dart` | CI pending |
+| 9 | Shared event IDs | `202612310230_pr3_shared_sync_event_identity.sql`; new LAN/Cloud shared-origin receipt test in `test/data/sync_inbox_repository_test.dart` | CI pending |
 | 10 | Idempotent event processing | `supabase/tests/trusted_sync_ingestion.test.sql`; Android inbox/queue tests | CI pending |
-| 11 | Duplicate event prevention | Shared receipt unique key, feed origin identity index, Android inbox duplicate/conflicting-key tests | CI pending |
+| 11 | Duplicate event prevention | Shared receipt unique key, feed origin identity index, Android inbox duplicate/conflicting-key tests, and new LAN/Cloud cross-transport deduplication test | CI pending |
 | 12 | Financial conflict protection | `202612310231_pr4_financial_room_conflict_protection.sql`; `supabase/tests/pr6_billing_financial_sync.test.sql`; hotel folio lifecycle tests | CI pending |
 | 13 | Room allocation conflict protection | `202612310241_pr3_cross_table_room_allocation_guard.sql`; `supabase/tests/hotel_pr2_room_allocation_housekeeping_test.sql` | CI pending |
 | 14 | Offline recovery and automatic retry | `test/data/sync_queue_repository_test.dart`, `test/data/sync_recovery_repository_test.dart`, LAN restart/reconnect test, `test/services/terminal_background_sync_test.dart` | CI pending |
