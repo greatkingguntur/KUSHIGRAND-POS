@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   build-android-apk:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.workflow_run.conclusion == 'success'
     name: Build and publish debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
