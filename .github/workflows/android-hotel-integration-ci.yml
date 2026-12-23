@@ -49,7 +49,14 @@ jobs:
             exit 1
           fi
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
+          LICENSE_STATUS=${PIPESTATUS[1]}
+          set -o pipefail
+          if [[ "$LICENSE_STATUS" -ne 0 ]]; then
+            echo "Android SDK license acceptance failed with status $LICENSE_STATUS" >&2
+            exit "$LICENSE_STATUS"
+          fi
           "$SDKMANAGER" --install 'platforms;android-37' 'build-tools;37.0.0' >/dev/null
           python3 - <<'PY'
           from pathlib import Path
