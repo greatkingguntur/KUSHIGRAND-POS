@@ -778,7 +778,7 @@ void main() {
       certificateFingerprint: certificateFingerprint,
     );
     final first = await client.syncPending(queue: queue);
-    expect(first['failed'], 0);
+    expect(first['failed'], 0, reason: 'LAN outbox failures: ${await queue.getFailedEvents()}');
     expect(first['sent'], 6, reason: 'the existing restaurant order and five hotel snapshots must be delivered');
     expect((await inbox.getStats())['processed'], 6);
 
