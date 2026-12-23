@@ -234,7 +234,7 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
       ]),
       panel('Connected channels',connections.isEmpty?[empty('No channels configured.')]:connections.map((raw){
         final c=Map<String,dynamic>.from(raw as Map);final id=c['id'].toString();
-        final authRows=(config['authorizations'] as List? ?? []).where((a)=>a['connection_id']==id).toList();
+        final authRows=(config['authorizations'] as List? ?? []).where((dynamic a) => a is Map && a['connection_id'] == id).toList();
         final auth=authRows.isEmpty ? <String,dynamic>{} : Map<String,dynamic>.from(authRows.first as Map);
         return ExpansionTile(
           title: Text(c['provider'].toString()+' · '+c['connection_mode'].toString()),
