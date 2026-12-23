@@ -37,6 +37,48 @@ jobs:
       - name: Generate Android platform runner
         run: bash tool/ensure_android_platform.sh
 
+      - name: Install Android API 37 and configure compile SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install 'platforms;android-37' 'build-tools;37.0.0' >/dev/null
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          if not gradle_file.is_file():
+              raise SystemExit(f"Expected generated Gradle file not found: {gradle_file}")
+          source = gradle_file.read_text()
+          updated, replacements = re.subn(
+              r"(?m)^(\\s*compileSdk\\s*=\\s*)(?:flutter\\.compileSdkVersion|\\d+)(\\s*)$",
+              r"\\g<1>37\\g<2>",
+              source,
+          )
+          if replacements != 1:
+              raise SystemExit(f"Expected exactly one compileSdk assignment, found {replacements}")
+          gradle_file.write_text(updated)
+          if not re.search(r"(?m)^\\s*compileSdk\\s*=\\s*37\\s*$", updated):
+              raise SystemExit("compileSdk was not set to 37")
+          PY
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          cat > "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/funtastik-android-compile-sdk.gradle" <<'GRADLE'
+          allprojects {
+            afterEvaluate {
+              def androidExtension = extensions.findByName("android")
+              if (androidExtension != null) {
+                try {
+                  androidExtension.compileSdkVersion(37)
+                } catch (Exception legacyApiUnavailable) {
+                  androidExtension.compileSdk = 37
+                }
+              }
+            }
+          }
+          GRADLE
+          echo "Verified Android app and plugin compile SDK API 37"
+
       - name: Run native Hotel POS integration test on Android emulator
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
