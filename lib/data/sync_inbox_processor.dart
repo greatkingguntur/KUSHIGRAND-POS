@@ -185,6 +185,8 @@ class SyncInboxProcessor {
               case 'hotel_building':
               case 'hotel_floor':
               case 'hotel_room_type':
+              case 'hotel_amenity':
+              case 'hotel_tariff':
               case 'hotel_room':
               case 'hotel_guest':
               case 'hotel_reservation':
