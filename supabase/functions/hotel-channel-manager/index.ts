@@ -106,6 +106,40 @@ Deno.serve(async req => {
       return json({events:events.data||[],jobs:jobs.data||[],notifications:notifications.data||[]});
     }
 
+    if (action === "rate_queue") {
+      const {data,error}=await admin.from("hotel_channel_rate_jobs")
+        .select("id,connection_id,tariff_id,stay_date,status,attempts,next_attempt_at,last_error,updated_at")
+        .eq("hotel_id",property.id).in("status",["queued","processing","retry","dead_letter","blocked"])
+        .order("updated_at",{ascending:false}).limit(200);
+      if(error) throw error;
+      return json({jobs:data||[]});
+    }
+
+    if (action === "retry_rate") {
+      const jobId=String(body.job_id||"");
+      if(!jobId) return json({error:"Choose a rate publication job."},400);
+      const {data,error}=await admin.from("hotel_channel_rate_jobs")
+        .update({status:"queued",attempts:0,next_attempt_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()})
+        .eq("hotel_id",property.id).eq("id",jobId).in("status",["retry","dead_letter","blocked"])
+        .select("id,status").maybeSingle();
+      if(error) throw error;
+      if(!data) return json({error:"Only retryable, blocked or dead-letter rate jobs can be requeued."},409);
+      return json({job:data,message:"Rate publication requeued. Delivery is still pending a certified provider adapter."});
+    }
+
+    if (action === "activate_live") {
+      const connectionId=String(body.connection_id||"");
+      if(!connectionId) return json({error:"Choose a channel connection."},400);
+      const {data:connection,error:connectionError}=await admin.from("hotel_channel_connections")
+        .select("provider").eq("hotel_id",property.id).eq("id",connectionId).maybeSingle();
+      if(connectionError) throw connectionError;
+      if(!connection) return json({error:"Channel connection not found for this hotel."},404);
+      const {data,error}=await admin.rpc("hotel_channel_activate_live_connection",{p_connection_id:connectionId});
+      if(error) throw error;
+      await log(connection.provider,connectionId,"live_activation","pending","Live activation gate passed. A provider health check is still required.",{result:data});
+      return json({result:data});
+    }
+
     if (action === "revenue_intelligence") {
       const from=String(body.from_date||new Date(Date.now()-29*86400000).toISOString().slice(0,10));
       const to=String(body.to_date||new Date().toISOString().slice(0,10));
@@ -170,22 +204,26 @@ Deno.serve(async req => {
     }
 
     if (action === "list") {
-      const [connections, mappings, logs, roomTypes, tariffs, rateMappings] = await Promise.all([
+      const [connections, mappings, logs, roomTypes, tariffs, rateMappings, authorizations, providerRuns, rateJobs] = await Promise.all([
         admin.from("hotel_channel_connections").select("id,provider,connection_mode,external_property_id,status,last_error,last_tested_at,metadata,created_at,updated_at").eq("hotel_id", property.id).order("provider"),
         admin.from("hotel_channel_room_mappings").select("id,connection_id,room_type_id,external_room_type_id,external_room_type_name,updated_at").eq("hotel_id", property.id),
         admin.from("integration_sync_logs").select("id,connection_id,provider,event_type,status,message,created_at").eq("hotel_id", property.id).order("created_at", { ascending: false }).limit(50),
         admin.from("hotel_room_types").select("id,name,code,base_occupancy,max_adults,max_children").eq("hotel_id", property.id).eq("is_active", true).order("name"),
         admin.from("hotel_tariffs").select("id,room_type_id,name,code,rate_plan,base_rate,extra_adult_rate,extra_child_rate,is_refundable,minimum_stay_nights,maximum_stay_nights,closed_to_arrival,closed_to_departure,valid_from,valid_to,days_of_week").eq("hotel_id", property.id).eq("is_active", true).order("name"),
         admin.from("hotel_channel_rate_mappings").select("id,connection_id,tariff_id,external_rate_plan_id,external_rate_plan_name").eq("hotel_id", property.id),
+        admin.from("hotel_channel_provider_authorizations").select("connection_id,provider,authorization_status,sandbox_status,provider_account_reference,authorized_scopes,authorized_at,authorization_expires_at,last_sandbox_test_at,last_sandbox_error,adapter_version").eq("hotel_id", property.id),
+        admin.from("hotel_channel_provider_sync_runs").select("id,connection_id,provider,operation,execution_mode,status,error_category,error_code,error_message,provider_request_id,started_at,completed_at").eq("hotel_id", property.id).order("started_at", {ascending:false}).limit(100),
+        admin.from("hotel_channel_rate_jobs").select("id,connection_id,tariff_id,stay_date,status,attempts,next_attempt_at,last_error,updated_at").eq("hotel_id", property.id).order("updated_at", {ascending:false}).limit(150),
       ]);
-      for (const result of [connections,mappings,logs,roomTypes,tariffs,rateMappings]) if (result.error) throw result.error;
-      return json({ property, connections: connections.data || [], mappings: mappings.data || [], logs: logs.data || [], room_types: roomTypes.data || [], tariffs: tariffs.data || [], rate_mappings: rateMappings.data || [] });
+      for (const result of [connections,mappings,logs,roomTypes,tariffs,rateMappings,authorizations,providerRuns,rateJobs]) if (result.error) throw result.error;
+      return json({ property, connections: connections.data || [], mappings: mappings.data || [], logs: logs.data || [], room_types: roomTypes.data || [], tariffs: tariffs.data || [], rate_mappings: rateMappings.data || [], authorizations: authorizations.data || [], provider_runs: providerRuns.data || [], rate_jobs: rateJobs.data || [] });
     }
 
     if (action === "save_connection") {
       const provider = String(body.provider || "");
       const mode = String(body.connection_mode || "mock");
       if (!providers.has(provider) || !modes.has(mode)) return json({ error: "Unsupported provider or connection mode." }, 400);
+      if (mode === "live") return json({ error: "Live mode cannot be selected directly. Complete provider authorization and sandbox certification, then use the server-side live activation workflow." }, 403);
       const connectionId = typeof body.connection_id === "string" ? body.connection_id : null;
       const encryptedCredentials = body.credentials && typeof body.credentials === "object" && !Array.isArray(body.credentials)
         ? await encryptCredentials(body.credentials as Record<string, unknown>) : null;
@@ -409,8 +447,18 @@ Deno.serve(async req => {
       if(!rows.length) return json({error:"No dates in the selected range match the weekday/weekend pattern."},400);
       const {error}=await admin.from("hotel_rate_calendar").upsert(rows,{onConflict:"hotel_id,tariff_id,stay_date"});
       if(error) throw error;
-      await log(connection.provider,connectionId,"rate_calendar_updated","success","Rate calendar validated and saved locally. OTA publishing is handled by the channel sync phase.",{tariff_id:tariffId,start_date:start,end_date:end,updated_days:rows.length,day_pattern:pattern});
-      return json({updated_days:rows.length,message:"Rate calendar validated and saved. This does not push rates to the OTA yet."});
+      const outboundRows=rows.map((row:any)=>({
+        hotel_id:property.id,connection_id:connectionId,tariff_id:tariffId,stay_date:row.stay_date,
+        status:"queued",attempts:0,next_attempt_at:new Date().toISOString(),last_error:null,
+        payload:{nightly_rate:row.nightly_rate,extra_adult_rate:row.extra_adult_rate,extra_child_rate:row.extra_child_rate,
+          is_refundable:row.is_refundable,minimum_stay_nights:row.minimum_stay_nights,
+          maximum_stay_nights:row.maximum_stay_nights,closed_to_arrival:row.closed_to_arrival,
+          closed_to_departure:row.closed_to_departure}
+      }));
+      const {error:queueError}=await admin.from("hotel_channel_rate_jobs").upsert(outboundRows,{onConflict:"connection_id,tariff_id,stay_date"});
+      if(queueError) throw queueError;
+      await log(connection.provider,connectionId,"rate_calendar_updated","pending","Rate calendar saved and outbound OTA rate publication jobs queued. Queueing does not confirm provider delivery.",{tariff_id:tariffId,start_date:start,end_date:end,updated_days:rows.length,day_pattern:pattern,queued_days:outboundRows.length});
+      return json({updated_days:rows.length,queued_days:outboundRows.length,message:"Rate calendar saved and outbound publication queued. This does not publish to the OTA yet; provider delivery remains pending until a certified adapter processes the queue."});
     }
 
     if (action === "test_connection" || action === "reconnect") {
@@ -428,7 +476,9 @@ Deno.serve(async req => {
         return json({ connection: data, message: "Reconnect queued. This connection is not represented as live." });
       }
       if (connection.connection_mode !== "mock") {
-        const reason = "Live provider handshakes are not enabled in HCM-PR1. Configure provider authorization and sandbox adapters in the provider integration phase.";
+        const reason = connection.connection_mode === "sandbox"
+          ? "Sandbox adapter certification is not yet enabled for this provider. The connection remains pending; no sandbox success is claimed."
+          : "Live mode requires verified provider authorization and a passed sandbox certification.";
         await admin.from("hotel_channel_connections").update({ status: "pending", last_error: reason, last_tested_at: new Date().toISOString() }).eq("id", connectionId);
         await log(connection.provider, connectionId, "connection_test", "warning", reason);
         return json({ connection: { id: connectionId, status: "pending", last_error: reason }, message: reason });
