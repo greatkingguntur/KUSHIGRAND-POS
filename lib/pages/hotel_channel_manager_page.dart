@@ -232,7 +232,7 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
         Align(alignment:Alignment.centerRight,child:FilledButton(onPressed:busy?null:()=>run(()async{if(property.text.trim().isEmpty)throw Exception('Enter external property ID');await call('save_connection',{'provider':provider,'connection_mode':mode,'external_property_id':property.text.trim()});final v=await call('list');if(mounted)setState(()=>data['configuration']=v);}),child:const Text('Save channel'))),
         const Text('Provider credentials are encrypted by the server. Live activation stays locked until partner authorization and sandbox certification are verified.'),
       ]),
-      panel('Connected channels',connections.isEmpty ? [empty('No channels configured.') ] :connections.map((raw){
+      panel('Connected channels',[if (connections.isEmpty) empty('No channels configured.'), ...connections.map((raw){
         final c=Map<String,dynamic>.from(raw as Map);final id=c['id'].toString();
         final authRows=(config['authorizations'] as List? ?? []).where((dynamic item) { if (item is! Map) return false; return item['connection_id'] == id; }).toList();
         final auth=authRows.isEmpty ? <String,dynamic>{} : Map<String,dynamic>.from(authRows.first as Map);
@@ -251,7 +251,7 @@ class _HotelChannelManagerPageState extends State<HotelChannelManagerPage> with 
             ]),
           ],
         ));
-      }).toList()),
+      })]),
       panel('OTA mapping coverage',[Text('Room type mappings: '+mappings.length.toString()),Text('Rate plan mappings: '+rateMappings.length.toString()),...mappings.take(20).map((raw){final m=Map<String,dynamic>.from(raw as Map);return ListTile(dense:true,title:Text((m['external_room_type_name']??m['external_room_type_id']).toString()),subtitle:Text('Room type '+(m['room_type_id']??'—').toString()));}),...rateMappings.take(20).map((raw){final m=Map<String,dynamic>.from(raw as Map);return ListTile(dense:true,title:Text((m['external_rate_plan_name']??m['external_rate_plan_id']).toString()),subtitle:Text('Tariff '+(m['tariff_id']??'—').toString()));})]),
       panel('Central inventory and rates',[const Text('Room allotments, stop-sell, restrictions, rate calendars and mapping changes are processed by the shared Channel Manager service. Inventory reconciliation and retry controls are available in Sync & Recovery.')]),
     ]);
