@@ -227,8 +227,12 @@ void main() {
           initialRecordId: reservationId,
         ),
       ));
-      await tester.pumpAndSettle();
-      expect(find.text('Edit reservation'), findsOneWidget);
+      // Opening an initial reservation performs several sequential SQLite
+      // reads (reservation, guests, room types, rooms, allocations and tariffs).
+      // pumpAndSettle can finish while those Futures are still pending, so wait
+      // for the actual editor instead of asserting immediately after navigation.
+      await _pumpUntilFound(tester, find.text('Edit reservation'));
+      expect(find.textContaining('Unable to save reservation:'), findsNothing);
 
       await tester.tap(find.widgetWithText(TextButton, 'Cancel').last);
       await tester.pumpAndSettle();
