@@ -20,8 +20,8 @@ Certify one shared synchronization engine for restaurant and hotel entities acro
 
 | # | Requirement | Automated evidence in repository | PR14 verification |
 |---:|---|---|---|
-| 1 | Hotel-domain cloud event publishing | `202612310228_hotel_cloud_change_capture.sql`, `202612310229_hotel_cloud_change_device_attribution.sql`; `hotel_sync_contract_pr7.test.sql` | CI pending; trigger/device attribution contract is covered, live cloud execution still requires the SQL test run |
-| 2 | Shared cloud change feed for hotel entities | `202612310230_pr3_shared_sync_event_identity.sql`; `cloud_change_feed_read.test.sql`; `hotel_sync_contract_pr7.test.sql` | CI pending |
+| 1 | Hotel-domain cloud event publishing | `202612310228_hotel_cloud_change_capture.sql`, `202612310229_hotel_cloud_change_device_attribution.sql`, PR14 authenticated Web capture migration and `supabase/tests/pr14_authenticated_web_hotel_change_capture.test.sql` | CI pending; authenticated Web event publishing and tenant attribution are now behavior-tested, pending Cloud Database CI |
+| 2 | Shared cloud change feed for hotel entities | `202612310230_pr3_shared_sync_event_identity.sql`; `cloud_change_feed_read.test.sql`; `hotel_sync_contract_pr7.test.sql`; PR14 two-tenant Web feed test | CI pending |
 | 3 | Android inbox event handlers | `test/data/sync_inbox_processor_test.dart`: hotel dependency ordering, room hierarchy, tombstones and invalid snapshots | CI pending |
 | 4 | Entity version tracking | `test/data/sync_entity_version_repository_test.dart`; hotel cloud-sequence test in `sync_inbox_processor_test.dart` | CI pending |
 | 5 | Reject stale remote updates | `sync_inbox_processor_test.dart`: stale hotel event does not replace the newer room-type snapshot | CI pending |
