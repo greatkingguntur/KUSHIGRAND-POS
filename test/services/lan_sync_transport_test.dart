@@ -765,6 +765,12 @@ void main() {
       ),
     ]);
 
+    // Simulate an Android process restart while the master is unavailable.
+    // Both the hotel snapshots and their outbox receipts must survive SQLite reopen.
+    await terminalDb.close();
+    terminalDb = AppDatabase(databasePath: '${databaseDirectory.path}/terminal.db');
+    queue = SyncQueueRepository(terminalDb);
+
     final client = LanSyncClient(
       masterUri: masterUri,
       deviceId: deviceId,
