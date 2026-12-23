@@ -4,6 +4,9 @@ name: Android APK Artifact
 # Run only when the owner explicitly requests APK publication.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android-apk-artifact.yml']
   workflow_run:
     workflows: [Flutter CI]
     types: [completed]
