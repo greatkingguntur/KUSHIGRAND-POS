@@ -136,6 +136,7 @@ begin
            'hotel.reports.read'
          ]::text[]
        end
+     )
     on conflict do nothing;
   end loop;
   return new;
