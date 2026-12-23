@@ -6,8 +6,10 @@ import '../data/app_database.dart';
 import '../data/auth_repository.dart';
 import 'cloud_restaurant_membership.dart';
 
-/// Supabase is the identity provider for every POS app. Device-local records
-/// remain operational/offline data only; they are not used to authenticate.
+/// Supabase is the identity provider for the unified Funtastik POS app.
+/// Owners, managers and staff sign in through the same flow; the selected
+/// restaurant membership supplies the role and permissions. Device-local
+/// records remain operational/offline data only and are never credentials.
 class CloudOwnerAuthService {
   CloudOwnerAuthService(this.database);
   final AppDatabase database;
