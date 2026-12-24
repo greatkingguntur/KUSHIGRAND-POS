@@ -17,7 +17,7 @@ if(!root||!window.supabase?.createClient)return;
 const cfg=window.FUNTASTIK_SUPABASE_CONFIG||{};
 if(!cfg.url||!cfg.anonKey)return;
 const client=window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}});
-const tables=["menu_categories","menu_items","menu_item_options","dining_tables","restaurant_orders","restaurant_order_items","kitchen_tickets","kitchen_ticket_items","payment_transactions"];
+const tables=["menu_categories","menu_items","menu_item_options","dining_tables","restaurant_orders","restaurant_order_items","kitchen_tickets","kitchen_ticket_items","payment_transactions","web_pos_restaurant_profiles"];
 let rid="",timer=null,channel=null,starting=false;
 function notify(table,event){
  window.dispatchEvent(new CustomEvent("funtastik:realtime-change",{detail:{table,event}}));

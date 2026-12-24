@@ -1,0 +1,14 @@
+begin;
+select plan(10);
+select has_column('public','web_pos_restaurant_profiles','currency_code','shared profile stores currency code');
+select has_column('public','web_pos_restaurant_profiles','gst_supply_type','shared profile stores place-of-supply mode');
+select has_column('public','web_pos_restaurant_profiles','enabled_order_types','shared profile stores enabled order types');
+select has_column('public','web_pos_restaurant_profiles','enabled_modules','shared profile stores enabled modules');
+select has_function('public','apply_sync_canonical_entity',array['uuid','uuid','text','text','text','jsonb'],'canonical dispatcher supports shared restaurant profiles');
+select ok(has_function_privilege('service_role','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'trusted backend can apply shared profile changes');
+select ok(not has_function_privilege('authenticated','public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb)','EXECUTE'),'clients cannot bypass trusted sync ingestion');
+select ok(to_regprocedure('public.apply_sync_canonical_entity_pre_profile(uuid,uuid,text,text,text,jsonb)') is not null,'previous canonical entity handlers remain reachable');
+select ok(exists(select 1 from pg_trigger where tgname='web_sync_restaurant_profile' and not tgisinternal),'Web profile writes publish to durable cloud feed');
+select ok(exists(select 1 from pg_trigger where tgname='web_prevent_restaurant_profile_delete' and not tgisinternal),'profile deletion is blocked rather than silently diverging clients');
+select * from finish();
+rollback;

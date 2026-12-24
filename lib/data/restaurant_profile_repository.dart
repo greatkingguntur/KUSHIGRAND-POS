@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:sqflite/sqflite.dart';
 
@@ -8,6 +9,11 @@ import 'auth_repository.dart';
 class RestaurantProfileRepository {
   RestaurantProfileRepository(this._database);
   final AppDatabase _database;
+
+  static String _newId() {
+    final random = Random.secure();
+    return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
+  }
 
   static const businessTypes = <String, String>{
     'full_service': 'Full-service restaurant',
@@ -122,20 +128,54 @@ class RestaurantProfileRepository {
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     await db.transaction((txn) async {
       await _authorize(txn, actor);
+      final existing = await txn.query('restaurant_profile',
+        columns: ['restaurant_id', 'created_at_utc_ms'],
+        where: "id = 'default'", limit: 1);
+      final restaurantId = actor.restaurantId ??
+          (existing.isNotEmpty ? existing.single['restaurant_id'] as String? : null);
+      final createdAt = existing.isNotEmpty
+          ? existing.single['created_at_utc_ms'] as int : now;
+      final orderTypesJson = jsonEncode(orderTypes.keys.where(enabledOrderTypes.contains).toList());
+      final modulesJson = jsonEncode(modules.keys.where(enabledModules.contains).toList());
       await txn.insert('restaurant_profile', {
-      'id': 'default',
-      'restaurant_name': name,
-      'business_type': businessType,
-      'currency_code': 'INR',
-      'tax_mode': taxMode,
-      'gst_treatment': gstTreatment,
-      'gst_supply_type': gstSupplyType,
-      'gstin': gstin?.trim().isEmpty == true ? null : gstin?.trim(),
-      'enabled_order_types_json': jsonEncode(orderTypes.keys.where(enabledOrderTypes.contains).toList()),
-      'enabled_modules_json': jsonEncode(modules.keys.where(enabledModules.contains).toList()),
-      'created_at_utc_ms': now,
-      'updated_at_utc_ms': now,
+        'id': 'default', 'restaurant_id': restaurantId,
+        'restaurant_name': name, 'business_type': businessType,
+        'currency_code': 'INR', 'tax_mode': taxMode,
+        'gst_treatment': gstTreatment, 'gst_supply_type': gstSupplyType,
+        'gstin': gstin?.trim().isEmpty == true ? null : gstin?.trim(),
+        'enabled_order_types_json': orderTypesJson,
+        'enabled_modules_json': modulesJson,
+        'created_at_utc_ms': createdAt, 'updated_at_utc_ms': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
+      if (restaurantId != null) {
+        if (!RegExp(r'^[0-9a-fA-F-]{36}
+    });
+  }
+}
+).hasMatch(restaurantId)) {
+          throw StateError('The active restaurant workspace has an invalid cloud tenant ID.');
+        }
+        await txn.update('restaurants', {'name': name, 'updated_at_utc_ms': now},
+          where: 'id = ?', whereArgs: [restaurantId]);
+        final payload = <String, Object?>{
+          'id': restaurantId, 'restaurant_id': restaurantId,
+          'display_name': name, 'business_type': businessType,
+          'currency_code': 'INR', 'tax_mode': taxMode,
+          'gstin': gstin?.trim().isEmpty == true ? null : gstin?.trim(),
+          'gst_treatment': gstTreatment, 'gst_supply_type': gstSupplyType,
+          'enabled_order_types': orderTypes.keys.where(enabledOrderTypes.contains).toList(),
+          'enabled_modules': modules.keys.where(enabledModules.contains).toList(),
+          'updated_at_utc_ms': now,
+        };
+        await txn.insert('sync_queue', {
+          'id': _newId(), 'entity_type': 'restaurant_profile',
+          'entity_id': restaurantId, 'operation': 'upsert',
+          'payload_json': jsonEncode(payload),
+          'idempotency_key': 'restaurant-profile:$restaurantId:$now:${_newId()}',
+          'status': 'pending', 'attempt_count': 0,
+          'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+        });
+      }
     });
   }
 }
