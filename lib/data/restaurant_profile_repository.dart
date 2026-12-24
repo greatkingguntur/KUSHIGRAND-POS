@@ -129,7 +129,7 @@ class RestaurantProfileRepository {
     await db.transaction((txn) async {
       await _authorize(txn, actor);
       final existing = await txn.query('restaurant_profile',
-        columns: ['restaurant_id', 'created_at_utc_ms'],
+        columns: ['restaurant_id', 'created_at_utc_ms', 'phone', 'email', 'address'],
         where: "id = 'default'", limit: 1);
       final restaurantId = actor.restaurantId ??
           (existing.isNotEmpty ? existing.single['restaurant_id'] as String? : null);
@@ -140,6 +140,9 @@ class RestaurantProfileRepository {
       await txn.insert('restaurant_profile', {
         'id': 'default', 'restaurant_id': restaurantId,
         'restaurant_name': name, 'business_type': businessType,
+        'phone': existing.isNotEmpty ? existing.single['phone'] : null,
+        'email': existing.isNotEmpty ? existing.single['email'] : null,
+        'address': existing.isNotEmpty ? existing.single['address'] : null,
         'currency_code': 'INR', 'tax_mode': taxMode,
         'gst_treatment': gstTreatment, 'gst_supply_type': gstSupplyType,
         'gstin': gstin?.trim().isEmpty == true ? null : gstin?.trim(),
@@ -160,6 +163,9 @@ class RestaurantProfileRepository {
         final payload = <String, Object?>{
           'id': restaurantId, 'restaurant_id': restaurantId,
           'display_name': name, 'business_type': businessType,
+          'phone': existing.isNotEmpty ? existing.single['phone'] : null,
+          'email': existing.isNotEmpty ? existing.single['email'] : null,
+          'address': existing.isNotEmpty ? existing.single['address'] : null,
           'currency_code': 'INR', 'tax_mode': taxMode,
           'gstin': gstin?.trim().isEmpty == true ? null : gstin?.trim(),
           'gst_treatment': gstTreatment, 'gst_supply_type': gstSupplyType,

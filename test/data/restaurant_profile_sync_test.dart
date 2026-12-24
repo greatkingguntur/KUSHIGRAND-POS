@@ -9,7 +9,7 @@ import 'package:kushigrand_pos/data/sync_inbox_repository.dart';
 
 void main() {
  late AppDatabase database;
- setUpAll(() { sqfliteFfiInit(); databaseFactory=sqfliteFfiInit as dynamic; });
+ setUpAll(() { sqfliteFfiInit(); databaseFactory=databaseFactoryFfi; });
  setUp(() async { database=AppDatabase(databasePath:inMemoryDatabasePath); await database.database; });
  tearDown(() async { await database.close(); });
 
