@@ -152,6 +152,32 @@ class RestaurantProfileRepository {
       }, conflictAlgorithm: ConflictAlgorithm.replace);
       if (restaurantId != null) {
         if (!RegExp(r'^[0-9a-fA-F-]{36}
+          throw StateError('The active restaurant workspace has an invalid cloud tenant ID.');
+        }
+        await txn.update('restaurants', {'name': name, 'updated_at_utc_ms': now},
+          where: 'id = ?', whereArgs: [restaurantId]);
+        final payload = <String, Object?>{
+          'id': restaurantId, 'restaurant_id': restaurantId,
+          'display_name': name, 'business_type': businessType,
+          'phone': existing.isNotEmpty ? existing.single['phone'] : null,
+          'email': existing.isNotEmpty ? existing.single['email'] : null,
+          'address': existing.isNotEmpty ? existing.single['address'] : null,
+          'currency_code': 'INR', 'tax_mode': taxMode,
+          'gstin': gstin?.trim().isEmpty == true ? null : gstin?.trim(),
+          'gst_treatment': gstTreatment, 'gst_supply_type': gstSupplyType,
+          'enabled_order_types': orderTypes.keys.where(enabledOrderTypes.contains).toList(),
+          'enabled_modules': modules.keys.where(enabledModules.contains).toList(),
+          'updated_at_utc_ms': now,
+        };
+        await txn.insert('sync_queue', {
+          'id': _newId(), 'entity_type': 'restaurant_profile',
+          'entity_id': restaurantId, 'operation': 'upsert',
+          'payload_json': jsonEncode(payload),
+          'idempotency_key': 'restaurant-profile:$restaurantId:$now:${_newId()}',
+          'status': 'pending', 'attempt_count': 0,
+          'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+        });
+      }
     });
   }
 }
