@@ -12,7 +12,7 @@ if [[ ! -d android ]]; then
     .
 fi
 
-# Keep the launcher label identical across Master, Billing, Waiter and Kitchen APKs.
+# Use one launcher identity for the unified Funtastik POS application.
 python3 - <<'PY'
 from pathlib import Path
 import re

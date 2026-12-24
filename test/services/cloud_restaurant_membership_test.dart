@@ -53,6 +53,30 @@ void main() {
     );
   });
 
+  test('unified POS membership selection accepts staff roles without app-specific role filters', () {
+    final memberships = [
+      membership('cashier-restaurant', 'cashier'),
+      membership('waiter-restaurant', 'waiter'),
+      membership('kitchen-restaurant', 'kitchen'),
+    ];
+
+    for (final expected in memberships) {
+      final selected = CloudRestaurantMembershipSelector.select(
+        memberships,
+        selectedRestaurantId: expected.restaurantId,
+        ownerFlow: false,
+      );
+      expect(selected?.restaurantId, expected.restaurantId);
+    }
+    expect(
+      () => CloudRestaurantMembershipSelector.select(
+        memberships,
+        ownerFlow: false,
+      ),
+      throwsFormatException,
+    );
+  });
+
   test('rejects incomplete membership payloads', () {
     expect(
       () => CloudRestaurantMembership.fromJson({'restaurant_id': 'r1'}),

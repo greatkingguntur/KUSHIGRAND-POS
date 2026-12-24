@@ -17,11 +17,7 @@ REQUIRED_WORKFLOWS = {
     ".github/workflows/web-pos-ci.yml": "Web POS CI",
 }
 ANDROID_IDS = {
-    "master": "com.kushigrand.pos",
-    "billing": "com.kushigrand.billing",
-    "waiter": "com.kushigrand.server",
-    "kitchen": "com.kushigrand.kitchen",
-    "hotel": "com.funtastik.hotel",
+    "funtastik": "com.kushigrand.pos",
 }
 EVIDENCE = {
     "Database migration and restore rehearsal": [
@@ -59,7 +55,7 @@ EVIDENCE = {
 MANUAL_GATES = [
     "Apply production database migrations and deploy every Edge Function; verify ACTIVE state against the actual production project.",
     "Verify live Google OAuth provider settings, authorized domains, redirect URLs and sign-in on real production accounts.",
-    "Build, install and upgrade all five signed Android variants on supported physical Android versions/devices; verify signing identity and store metadata.",
+    "Build, install and upgrade the single signed Funtastik POS Android app on supported physical Android versions/devices; verify signing identity and store metadata.",
     "Verify the published custom domain, HTTPS certificate, security headers and browser matrix from external networks.",
     "Complete end-to-end payment, tax, refund, settlement and cash reconciliation using real provider test/production accounts.",
     "Run physical LAN/offline recovery tests and certify each supported Bluetooth, USB and network printer and payment terminal model.",
@@ -90,13 +86,13 @@ def check():
     else:
         source = android.read_text()
         for app, app_id in ANDROID_IDS.items():
-            if f"app: {app}" not in source or app_id not in source:
-                errors.append(f"Signed Android release matrix missing {app}/{app_id}")
+            if f"--app {app}" not in source or app_id not in source:
+                errors.append(f"Unified signed Android release missing {app}/{app_id}")
         for marker in ("ANDROID_KEYSTORE_BASE64", "verify --verbose --print-certs", "jarsigner -verify", "SHA256SUMS"):
             if marker not in source:
                 errors.append(f"Android artifact verification missing: {marker}")
         if not errors:
-            passed.append("Five-variant signed APK/AAB release matrix and signature/checksum verification present")
+            passed.append("Single-app signed APK/AAB release and signature/checksum verification present")
 
     for group, paths in EVIDENCE.items():
         missing = [path for path in paths if not (ROOT / path).is_file()]
