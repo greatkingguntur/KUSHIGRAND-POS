@@ -151,7 +151,7 @@ class RestaurantProfileRepository {
         'created_at_utc_ms': createdAt, 'updated_at_utc_ms': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
       if (restaurantId != null) {
-        if (!RegExp(r'^[0-9a-fA-F-]{36}
+        if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(restaurantId)) {
           throw StateError('The active restaurant workspace has an invalid cloud tenant ID.');
         }
         await txn.update('restaurants', {'name': name, 'updated_at_utc_ms': now},
