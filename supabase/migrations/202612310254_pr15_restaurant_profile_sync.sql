@@ -63,8 +63,8 @@ begin
   or v_gst_supply_type not in ('intra_state','inter_state')
   or v_currency !~ '^[A-Z]{3}$'
   or jsonb_typeof(v_order_types)<>'array' or jsonb_typeof(v_modules)<>'array'
-  or case when jsonb_typeof(v_order_types)='array' then jsonb_array_length(v_order_types)<1 else true end
-  or case when jsonb_typeof(v_modules)='array' then jsonb_array_length(v_modules)<1 else true end
+  or coalesce(jsonb_array_length(case when jsonb_typeof(v_order_types)='array' then v_order_types else '[]'::jsonb end),0)<1
+  or coalesce(jsonb_array_length(case when jsonb_typeof(v_modules)='array' then v_modules else '[]'::jsonb end),0)<1
   or case when jsonb_typeof(v_order_types)='array' then exists(
     select 1 from jsonb_array_elements_text(v_order_types) as e(value)
     where value not in ('dine_in','pickup','delivery')) else true end
