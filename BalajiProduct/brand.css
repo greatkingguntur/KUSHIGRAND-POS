@@ -938,3 +938,162 @@ body:not(.public-home) tr:nth-child(even) td { background:#f8faff !important; }
 .pos-signout:hover,.pos-signout:focus-visible{background:#ffe2e5!important;border-color:#d98b95!important}
 .pos-signout:disabled{opacity:.65;cursor:wait}
 @media(max-width:700px){body.restaurant-app header .pos-signout{font-size:12px;padding:7px 9px;min-height:36px}}
+
+
+/* ================================================================
+   Unified Funtastik POS visual system — pastel lavender
+   Shared by restaurant, billing, waiter, kitchen, master and hotel
+   workspaces. Keep this layer last so legacy inline themes cannot
+   reintroduce dark navy/green surfaces.
+   ================================================================ */
+:root {
+  color-scheme: light;
+  --ft-page: #faf8ff;
+  --ft-surface: #ffffff;
+  --ft-surface-soft: #f4efff;
+  --ft-surface-muted: #eee7fb;
+  --ft-primary: #7655b5;
+  --ft-primary-strong: #62439e;
+  --ft-primary-soft: #e8defa;
+  --ft-ink: #302645;
+  --ft-muted: #70677f;
+  --ft-border: #e3daf2;
+  --ft-success-bg: #eaf6ef;
+  --ft-success-ink: #246744;
+  --ft-danger-bg: #fff0f1;
+  --ft-danger-ink: #a43b48;
+  --ft-shadow: 0 8px 26px rgba(68, 48, 105, .07);
+}
+html { color-scheme: light !important; }
+body.restaurant-app,
+body:has(.hotel-app) {
+  color: var(--ft-ink) !important;
+  background: var(--ft-page) !important;
+  background-image: none !important;
+}
+body.restaurant-app :is(main,.page,.page-shell,.dashboard-shell,.workspace-shell,.content,.content-shell,.app-shell),
+body:has(.hotel-app) :is(main,.page,.page-shell,.dashboard-shell,.workspace-shell,.content,.content-shell,.app-shell) {
+  color: var(--ft-ink) !important;
+}
+body.restaurant-app :is(.top,.topbar,.dash-header,.more-header,.module-header,header),
+body:has(.hotel-app) :is(.top,.topbar,.dash-header,.more-header,.module-header,header) {
+  color: var(--ft-ink) !important;
+  background: var(--ft-surface) !important;
+  background-image: none !important;
+  border-color: var(--ft-border) !important;
+  box-shadow: 0 2px 14px rgba(68,48,105,.045) !important;
+}
+body.restaurant-app :is(.brand,.brand-text,.topbar .brand,.dash-header .brand-text),
+body:has(.hotel-app) :is(.brand,.brand-text,.topbar .brand,.dash-header .brand-text) {
+  color: transparent !important;
+}
+body.restaurant-app :is(h1,h2,h3,h4,h5,h6,strong,b,label,th,td,summary),
+body:has(.hotel-app) :is(h1,h2,h3,h4,h5,h6,strong,b,label,th,td,summary) {
+  color: var(--ft-ink) !important;
+}
+body.restaurant-app :is(p,small,.muted,.hint,.description,.meta,.eyebrow,.helper,.timestamp,.subtle),
+body:has(.hotel-app) :is(p,small,.muted,.hint,.description,.meta,.eyebrow,.helper,.timestamp,.subtle) {
+  color: var(--ft-muted) !important;
+}
+body.restaurant-app :is(.panel,.card,.feature,.section-card,.form-panel,.table-panel,.settings-card,.content-card,.metric,.stat-card,.summary-card,.ticket,.queue,.item,.menu-product,.order-card,.totals,.empty,.empty-state,.workspace-tile,.more-tile-grid a),
+body:has(.hotel-app) :is(.panel,.card,.feature,.section-card,.form-panel,.table-panel,.settings-card,.content-card,.metric,.stat-card,.summary-card,.ticket,.queue,.item,.menu-product,.order-card,.totals,.empty,.empty-state,.room-panel,.side-panel,.room-card,.room-card button) {
+  color: var(--ft-ink) !important;
+  background: var(--ft-surface) !important;
+  background-image: none !important;
+  border-color: var(--ft-border) !important;
+  box-shadow: var(--ft-shadow) !important;
+}
+body.restaurant-app :is(.workspace-tile,.more-tile-grid a,.module-card,.menu-tile),
+body:has(.hotel-app) :is(.workspace-tile,.more-tile-grid a,.module-card,.menu-tile) {
+  background: var(--ft-surface-soft) !important;
+  border-color: var(--ft-border) !important;
+}
+body.restaurant-app :is(.workspace-tile:hover,.more-tile-grid a:hover,.module-card:hover,.menu-tile:hover),
+body:has(.hotel-app) :is(.workspace-tile:hover,.more-tile-grid a:hover,.module-card:hover,.menu-tile:hover) {
+  background: var(--ft-primary-soft) !important;
+  border-color: #cbb9eb !important;
+}
+body.restaurant-app :is(input,select,textarea),
+body:has(.hotel-app) :is(input,select,textarea) {
+  color: var(--ft-ink) !important;
+  background: #fff !important;
+  border: 1px solid #d8cdea !important;
+  border-radius: 10px;
+}
+body.restaurant-app :is(input,select,textarea):focus,
+body:has(.hotel-app) :is(input,select,textarea):focus {
+  outline: 3px solid rgba(118,85,181,.17) !important;
+  border-color: var(--ft-primary) !important;
+}
+body.restaurant-app :is(button,.btn,.button,[role=button],[role=tab],.tab,input[type=button],input[type=submit]),
+body:has(.hotel-app) :is(button,.btn,.button,[role=button],[role=tab],.tab,input[type=button],input[type=submit]) {
+  color: var(--ft-ink) !important;
+  background: var(--ft-surface-soft) !important;
+  background-image: none !important;
+  border: 1px solid var(--ft-border) !important;
+  border-radius: 10px;
+  box-shadow: 0 2px 7px rgba(68,48,105,.055) !important;
+  text-shadow: none !important;
+  font-weight: 750;
+}
+body.restaurant-app :is(button:hover,.btn:hover,.button:hover,[role=button]:hover,[role=tab]:hover),
+body:has(.hotel-app) :is(button:hover,.btn:hover,.button:hover,[role=button]:hover,[role=tab]:hover) {
+  background: var(--ft-primary-soft) !important;
+  border-color: #cbb9eb !important;
+}
+body.restaurant-app :is(.primary,.btn.primary,.btn-primary,.button-primary,button[type=submit],input[type=submit],[data-primary]),
+body:has(.hotel-app) :is(.primary,.btn.primary,.btn-primary,.button-primary,button[type=submit],input[type=submit],[data-primary]) {
+  color: #fff !important;
+  background: var(--ft-primary) !important;
+  border-color: var(--ft-primary) !important;
+}
+body.restaurant-app :is(.primary:hover,.btn.primary:hover,.btn-primary:hover,button[type=submit]:hover),
+body:has(.hotel-app) :is(.primary:hover,.btn.primary:hover,.btn-primary:hover,button[type=submit]:hover) {
+  color: #fff !important;
+  background: var(--ft-primary-strong) !important;
+}
+body.restaurant-app :is(.danger,.btn-danger,.pos-signout),
+body:has(.hotel-app) :is(.danger,.btn-danger,.pos-signout) {
+  color: var(--ft-danger-ink) !important;
+  background: var(--ft-danger-bg) !important;
+  border-color: #f0cbd0 !important;
+}
+body.restaurant-app :is(.success,.status-success,.badge-success),
+body:has(.hotel-app) :is(.success,.status-success,.badge-success) {
+  color: var(--ft-success-ink) !important;
+  background: var(--ft-success-bg) !important;
+}
+body.restaurant-app :is(.nav a,.tabs a,.tabs button,.hotel-nav a,.sidebar a,.side-nav a,.workspace-nav a,.more-header nav a),
+body:has(.hotel-app) :is(.nav a,.tabs a,.tabs button,.hotel-nav a,.sidebar a,.side-nav a,.workspace-nav a,.more-header nav a) {
+  color: var(--ft-ink) !important;
+  background: var(--ft-surface-soft) !important;
+  border-color: var(--ft-border) !important;
+}
+body.restaurant-app :is(.nav a.active,.tabs .active,.tab.active,.hotel-nav a.active,.sidebar a.active,[aria-current=page],[aria-selected=true]),
+body:has(.hotel-app) :is(.nav a.active,.tabs .active,.tab.active,.hotel-nav a.active,.sidebar a.active,[aria-current=page],[aria-selected=true]) {
+  color: var(--ft-primary-strong) !important;
+  background: var(--ft-primary-soft) !important;
+  border-color: #cbb9eb !important;
+}
+body.restaurant-app th,
+body:has(.hotel-app) th { background: var(--ft-surface-soft) !important; }
+body.restaurant-app tr:nth-child(even) td,
+body:has(.hotel-app) tr:nth-child(even) td { background: #fcfaff !important; }
+body.restaurant-app :is(.notice,.info,.alert-info),
+body:has(.hotel-app) :is(.notice,.info,.alert-info) {
+  color: #55416f !important; background: #f2edfc !important; border-color: #dfd3f3 !important;
+}
+body.restaurant-app :is(.modal,.dialog,.popover,.dropdown-menu),
+body:has(.hotel-app) :is(.modal,.dialog,.popover,.dropdown-menu) {
+  color: var(--ft-ink) !important; background: #fff !important; border-color: var(--ft-border) !important;
+  box-shadow: 0 18px 55px rgba(43,31,69,.18) !important;
+}
+body.restaurant-app :is(.metric strong,.stat-value,.kpi-value),
+body:has(.hotel-app) :is(.metric strong,.stat-value,.kpi-value) { color: var(--ft-primary-strong) !important; }
+body.restaurant-app :is(.tile-icon,.workspace-icon,.action-icon),
+body:has(.hotel-app) :is(.tile-icon,.workspace-icon,.action-icon) { color: var(--ft-primary-strong) !important; }
+@media (max-width: 700px) {
+  body.restaurant-app :is(.topbar,.top,.dash-header,.more-header),
+  body:has(.hotel-app) :is(.topbar,.top,.dash-header,.more-header) { gap: 8px; }
+  body.restaurant-app :is(.workspace-grid,.more-tile-grid) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
