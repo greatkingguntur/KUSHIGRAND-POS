@@ -80,7 +80,7 @@ class KushiGrandPosApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF9B82D6),
+          seedColor: const Color(0xFF7655B5),
           brightness: Brightness.light,
         ),
         scaffoldBackgroundColor: const Color(0xFFFAF8FF),
@@ -91,13 +91,13 @@ class KushiGrandPosApp extends StatelessWidget {
           elevation: 0,
         ),
         navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: const Color(0xFFF1ECFB),
-          indicatorColor: const Color(0xFFDCCFF5),
+          backgroundColor: const Color(0xFFFFFFFF),
+          indicatorColor: const Color(0xFFE8DEFA),
           labelTextStyle: WidgetStateProperty.resolveWith(
             (states) => TextStyle(
               color: states.contains(WidgetState.selected)
-                  ? const Color(0xFF513B7A)
-                  : const Color(0xFF665D73),
+                  ? const Color(0xFF62439E)
+                  : const Color(0xFF70677F),
               fontWeight: states.contains(WidgetState.selected)
                   ? FontWeight.w700
                   : FontWeight.w500,
@@ -110,7 +110,7 @@ class KushiGrandPosApp extends StatelessWidget {
           elevation: 1,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
-            side: const BorderSide(color: Color(0xFFE8E0F5)),
+            side: const BorderSide(color: Color(0xFFE3DAF2)),
           ),
         ),
       ),
