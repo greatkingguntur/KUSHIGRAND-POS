@@ -560,3 +560,68 @@ a { color:#326fc5 !important; }
   .shell > .brand { width:190px; margin-bottom:18px; }
   .shell > .brand img { width:190px; }
 }
+
+
+/* Unified Funtastik account and sign-in palette: pastel lavender. */
+:root {
+  color-scheme: light !important;
+  --bg: #faf8ff !important;
+  --panel: #ffffff !important;
+  --text: #302645 !important;
+  --muted: #70677f !important;
+  --accent: #7655b5 !important;
+  --line: #e3daf2 !important;
+}
+body {
+  color: #302645 !important;
+  background: #faf8ff !important;
+  background-image: none !important;
+}
+.panel,.purchase-enquiry,.setup-success,.auth-card,.login-card {
+  color: #302645 !important;
+  background: #ffffff !important;
+  border-color: #e3daf2 !important;
+  box-shadow: 0 8px 26px rgba(68,48,105,.07) !important;
+}
+h1,h2,h3,h4,label,.brand-fallback { color: #302645 !important; }
+.intro,.hint,.switch,.back,footer,.purchase-enquiry>p,.setup-success p,
+p,small,.muted { color: #70677f !important; }
+input,select,textarea {
+  color: #302645 !important;
+  background: #ffffff !important;
+  border: 1px solid #d8cdea !important;
+}
+input:focus,select:focus,textarea:focus {
+  border-color: #7655b5 !important;
+  outline: 3px solid rgba(118,85,181,.17) !important;
+}
+button,.btn,.button,button[type=submit] {
+  color: #ffffff !important;
+  background: #7655b5 !important;
+  border: 1px solid #7655b5 !important;
+}
+button:hover,.btn:hover,.button:hover,button[type=submit]:hover {
+  color: #ffffff !important;
+  background: #62439e !important;
+}
+button.quiet,.quiet {
+  color: #62439e !important;
+  background: #f4efff !important;
+  border-color: #e3daf2 !important;
+}
+.notice {
+  color: #55416f !important;
+  background: #f2edfc !important;
+  border-color: #dfd3f3 !important;
+}
+.notice[data-kind=success],.setup-success {
+  color: #246744 !important;
+  background: #eaf6ef !important;
+  border-color: #c9e7d4 !important;
+}
+.notice[data-kind=error] {
+  color: #a43b48 !important;
+  background: #fff0f1 !important;
+  border-color: #f0cbd0 !important;
+}
+a { color: #7655b5 !important; }
