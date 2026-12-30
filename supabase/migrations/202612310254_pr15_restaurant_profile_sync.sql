@@ -62,10 +62,11 @@ begin
   or v_gst_treatment not in ('not_registered','restaurant_5','specified_premises_18','exempt')
   or v_gst_supply_type not in ('intra_state','inter_state')
   or v_currency !~ '^[A-Z]{3}$'
-  or jsonb_typeof(v_order_types)<>'array' or jsonb_typeof(v_modules)<>'array'
-  or jsonb_array_length(case when jsonb_typeof(v_order_types)='array' then v_order_types else '[]'::jsonb end)<1
-  or jsonb_array_length(case when jsonb_typeof(v_modules)='array' then v_modules else '[]'::jsonb end)<1 then
+  or jsonb_typeof(v_order_types)<>'array' or jsonb_typeof(v_modules)<>'array' then
   raise exception 'Restaurant profile fields or enabled features are invalid' using errcode='22023';
+ end if;
+ if jsonb_array_length(v_order_types)<1 or jsonb_array_length(v_modules)<1 then
+  raise exception 'At least one order type and module must remain enabled' using errcode='22023';
  end if;
  if exists (
    select 1 from jsonb_array_elements_text(v_order_types) as e(value)
@@ -73,9 +74,12 @@ begin
  ) or exists (
    select 1 from jsonb_array_elements_text(v_modules) as e(value)
    where value not in ('billing','menu','orders','kitchen','tables','inventory','reports')
- ) or not (v_order_types ? 'dine_in' or v_order_types ? 'pickup' or v_order_types ? 'delivery')
+ ) then
+  raise exception 'Restaurant profile contains an unsupported order type or module' using errcode='22023';
+ end if;
+ if not (v_order_types ? 'dine_in' or v_order_types ? 'pickup' or v_order_types ? 'delivery')
    or not (v_modules ? 'billing') or not (v_modules ? 'orders') then
-  raise exception 'Restaurant profile fields or enabled features are invalid' using errcode='22023';
+  raise exception 'Restaurant profile must keep an order type, billing and orders enabled' using errcode='22023';
  end if;
  if v_gst_treatment in ('restaurant_5','specified_premises_18') and v_gstin is null then
   raise exception 'GSTIN is required for the selected taxable GST treatment' using errcode='22023';
