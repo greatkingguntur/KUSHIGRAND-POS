@@ -63,16 +63,18 @@ begin
   or v_gst_supply_type not in ('intra_state','inter_state')
   or v_currency !~ '^[A-Z]{3}$'
   or jsonb_typeof(v_order_types)<>'array' or jsonb_typeof(v_modules)<>'array'
-  or coalesce(jsonb_array_length(case when jsonb_typeof(v_order_types)='array' then v_order_types else '[]'::jsonb end),0)<1
-  or coalesce(jsonb_array_length(case when jsonb_typeof(v_modules)='array' then v_modules else '[]'::jsonb end),0)<1
-  or case when jsonb_typeof(v_order_types)='array' then exists(
-    select 1 from jsonb_array_elements_text(v_order_types) as e(value)
-    where value not in ('dine_in','pickup','delivery')) else true end
-  or case when jsonb_typeof(v_modules)='array' then exists(
-    select 1 from jsonb_array_elements_text(v_modules) as e(value)
-    where value not in ('billing','menu','orders','kitchen','tables','inventory','reports')) else true end
-  or not (v_order_types ? 'dine_in' or v_order_types ? 'pickup' or v_order_types ? 'delivery')
-  or not (v_modules ? 'billing') or not (v_modules ? 'orders') then
+  or jsonb_array_length(case when jsonb_typeof(v_order_types)='array' then v_order_types else '[]'::jsonb end)<1
+  or jsonb_array_length(case when jsonb_typeof(v_modules)='array' then v_modules else '[]'::jsonb end)<1 then
+  raise exception 'Restaurant profile fields or enabled features are invalid' using errcode='22023';
+ end if;
+ if exists (
+   select 1 from jsonb_array_elements_text(v_order_types) as e(value)
+   where value not in ('dine_in','pickup','delivery')
+ ) or exists (
+   select 1 from jsonb_array_elements_text(v_modules) as e(value)
+   where value not in ('billing','menu','orders','kitchen','tables','inventory','reports')
+ ) or not (v_order_types ? 'dine_in' or v_order_types ? 'pickup' or v_order_types ? 'delivery')
+   or not (v_modules ? 'billing') or not (v_modules ? 'orders') then
   raise exception 'Restaurant profile fields or enabled features are invalid' using errcode='22023';
  end if;
  if v_gst_treatment in ('restaurant_5','specified_premises_18') and v_gstin is null then
