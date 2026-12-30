@@ -62,7 +62,29 @@ begin
        or v_profile_tax_mode not in ('inclusive','exclusive')
        or v_profile_gst_treatment not in ('not_registered','restaurant_5','specified_premises_18','exempt')
        or v_profile_gst_supply_type not in ('intra_state','inter_state')
-       or char_length(v_profile_currency)<>3 or v_profile_currency !~ '^[A-Z]{3}
+       or char_length(v_profile_currency)<>3 or v_profile_currency !~ '^[A-Z][A-Z][A-Z]'
+       or jsonb_typeof(v_profile_order_types)<>'array' or jsonb_typeof(v_profile_modules)<>'array' then
+      raise exception 'Restaurant profile fields or enabled features are invalid' using errcode='22023';
+    end if;
+    if jsonb_array_length(v_profile_order_types)<1 or jsonb_array_length(v_profile_modules)<1 then
+      raise exception 'At least one order type and module must remain enabled' using errcode='22023';
+    end if;
+    if exists(select 1 from jsonb_array_elements_text(v_profile_order_types) e(value) where value not in ('dine_in','pickup','delivery'))
+       or exists(select 1 from jsonb_array_elements_text(v_profile_modules) e(value) where value not in ('billing','menu','orders','kitchen','tables','inventory','reports')) then
+      raise exception 'Restaurant profile contains an unsupported order type or module' using errcode='22023';
+    end if;
+    if not (v_profile_modules ? 'billing') or not (v_profile_modules ? 'orders') then
+      raise exception 'Restaurant profile must keep billing and orders enabled' using errcode='22023';
+    end if;
+    if v_profile_gst_treatment in ('restaurant_5','specified_premises_18') and v_profile_gstin is null then
+      raise exception 'GSTIN is required for the selected taxable GST treatment' using errcode='22023';
+    end if;
+    update public.restaurants set name=v_profile_name,updated_at=now() where id=p_restaurant_id;
+    insert into public.web_pos_restaurant_profiles(restaurant_id,display_name,business_type,gstin,gst_treatment,tax_mode,currency_code,gst_supply_type,enabled_order_types,enabled_modules,phone,email,address,updated_by,updated_at)
+    values(p_restaurant_id,v_profile_name,v_profile_business_type,v_profile_gstin,v_profile_gst_treatment,v_profile_tax_mode,v_profile_currency,v_profile_gst_supply_type,v_profile_order_types,v_profile_modules,nullif(trim(p_payload->>'phone'),''),nullif(trim(p_payload->>'email'),''),nullif(trim(p_payload->>'address'),''),p_actor_user_id,now())
+    on conflict(restaurant_id) do update set display_name=excluded.display_name,business_type=excluded.business_type,gstin=excluded.gstin,gst_treatment=excluded.gst_treatment,tax_mode=excluded.tax_mode,currency_code=excluded.currency_code,gst_supply_type=excluded.gst_supply_type,enabled_order_types=excluded.enabled_order_types,enabled_modules=excluded.enabled_modules,phone=excluded.phone,email=excluded.email,address=excluded.address,updated_by=excluded.updated_by,updated_at=now();
+    return;
+  end if;
     perform public.apply_sync_canonical_entity_pre_hotel(
       p_actor_user_id,p_restaurant_id,p_entity_type,p_entity_id,p_operation,p_payload
     );
