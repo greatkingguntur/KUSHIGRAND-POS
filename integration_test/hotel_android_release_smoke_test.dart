@@ -18,7 +18,11 @@ Future<void> _pumpUntilFound(
   for (var attempt = 0; attempt < maxPumps && finder.evaluate().isEmpty; attempt++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
-  expect(finder, findsOneWidget);
+  expect(
+    finder,
+    findsOneWidget,
+    reason: 'The expected Hotel POS editor did not appear after waiting for asynchronous local data reads.',
+  );
 }
 
 void main() {
