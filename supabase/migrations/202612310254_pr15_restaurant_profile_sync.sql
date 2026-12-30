@@ -29,57 +29,40 @@ declare
   v_updates text;
   v_has_active boolean;
   v_existing_tenant uuid;
-  v_profile_name text;
-  v_profile_business_type text;
-  v_profile_tax_mode text;
-  v_profile_gst_treatment text;
-  v_profile_gst_supply_type text;
-  v_profile_currency text;
-  v_profile_gstin text;
-  v_profile_order_types jsonb;
-  v_profile_modules jsonb;
+  v_profile_name text; v_profile_business_type text; v_profile_tax_mode text;
+  v_profile_gst_treatment text; v_profile_gst_supply_type text; v_profile_currency text;
+  v_profile_gstin text; v_profile_order_types jsonb; v_profile_modules jsonb;
 begin
   if p_entity_type = 'restaurant_profile' then
-    if p_actor_user_id is null or p_restaurant_id is null or p_entity_id is null
-       or p_payload is null or jsonb_typeof(p_payload) <> 'object'
-       or p_operation is distinct from 'upsert' then
+    if p_actor_user_id is null or p_restaurant_id is null or p_entity_id is null or p_payload is null
+       or jsonb_typeof(p_payload)<>'object' or p_operation is distinct from 'upsert' then
       raise exception 'Invalid restaurant profile sync operation' using errcode='22023';
     end if;
-    if p_payload->>'id' is distinct from p_entity_id
-       or coalesce(p_payload->>'restaurant_id',p_entity_id) is distinct from p_entity_id then
+    if p_payload->>'id' is distinct from p_entity_id or coalesce(p_payload->>'restaurant_id',p_entity_id) is distinct from p_entity_id then
       raise exception 'Restaurant profile identity does not match its tenant' using errcode='22023';
     end if;
-    begin
-      v_id := p_entity_id::uuid;
-    exception when invalid_text_representation then
-      raise exception 'Restaurant profile tenant ID must be a UUID' using errcode='22023';
-    end;
-    if v_id is distinct from p_restaurant_id then
-      raise exception 'Restaurant profile cannot be written across tenants' using errcode='42501';
-    end if;
-    select m.role into v_role
-      from public.restaurant_memberships m
-      join public.restaurants r on r.id=m.restaurant_id
-     where m.restaurant_id=p_restaurant_id and m.user_id=p_actor_user_id
-       and m.status='active' and r.status='active';
+    begin v_id:=p_entity_id::uuid; exception when invalid_text_representation then
+      raise exception 'Restaurant profile tenant ID must be a UUID' using errcode='22023'; end;
+    if v_id is distinct from p_restaurant_id then raise exception 'Restaurant profile cannot be written across tenants' using errcode='42501'; end if;
+    select m.role into v_role from public.restaurant_memberships m join public.restaurants r on r.id=m.restaurant_id
+     where m.restaurant_id=p_restaurant_id and m.user_id=p_actor_user_id and m.status='active' and r.status='active';
     if not found or lower(v_role) not in ('owner','manager') then
-      raise exception 'Only active restaurant owners and managers can update the profile' using errcode='42501';
-    end if;
-    v_profile_name := nullif(trim(coalesce(p_payload->>'display_name',p_payload->>'restaurant_name')),'');
-    v_profile_business_type := coalesce(p_payload->>'business_type','full_service');
-    v_profile_tax_mode := coalesce(p_payload->>'tax_mode','exclusive');
-    v_profile_gst_treatment := coalesce(p_payload->>'gst_treatment','not_registered');
-    v_profile_gst_supply_type := coalesce(p_payload->>'gst_supply_type','intra_state');
-    v_profile_currency := coalesce(p_payload->>'currency_code','INR');
-    v_profile_gstin := nullif(trim(p_payload->>'gstin'),'');
-    v_profile_order_types := coalesce(p_payload->'enabled_order_types','["dine_in","pickup","delivery"]'::jsonb);
-    v_profile_modules := coalesce(p_payload->'enabled_modules','["billing","menu","orders","kitchen","tables","inventory","reports"]'::jsonb);
+      raise exception 'Only active restaurant owners and managers can update the profile' using errcode='42501'; end if;
+    v_profile_name:=nullif(trim(coalesce(p_payload->>'display_name',p_payload->>'restaurant_name')),'');
+    v_profile_business_type:=coalesce(p_payload->>'business_type','full_service');
+    v_profile_tax_mode:=coalesce(p_payload->>'tax_mode','exclusive');
+    v_profile_gst_treatment:=coalesce(p_payload->>'gst_treatment','not_registered');
+    v_profile_gst_supply_type:=coalesce(p_payload->>'gst_supply_type','intra_state');
+    v_profile_currency:=coalesce(p_payload->>'currency_code','INR');
+    v_profile_gstin:=nullif(trim(p_payload->>'gstin'),'');
+    v_profile_order_types:=coalesce(p_payload->'enabled_order_types','["dine_in","pickup","delivery"]'::jsonb);
+    v_profile_modules:=coalesce(p_payload->'enabled_modules','["billing","menu","orders","kitchen","tables","inventory","reports"]'::jsonb);
     if v_profile_name is null or char_length(v_profile_name)>160
        or v_profile_business_type not in ('full_service','quick_service','cafe','bakery_sweets','cloud_kitchen','catering','other')
        or v_profile_tax_mode not in ('inclusive','exclusive')
        or v_profile_gst_treatment not in ('not_registered','restaurant_5','specified_premises_18','exempt')
        or v_profile_gst_supply_type not in ('intra_state','inter_state')
-       or char_length(v_profile_currency)<>3 or v_profile_currency !~ '^[A-Z][A-Z][A-Z]  if p_entity_type not like 'hotel\_%' then
+       or char_length(v_profile_currency)<>3 or v_profile_currency !~ '^[A-Z]{3}
     perform public.apply_sync_canonical_entity_pre_hotel(
       p_actor_user_id,p_restaurant_id,p_entity_type,p_entity_id,p_operation,p_payload
     );
@@ -214,45 +197,24 @@ begin
   end if;
 end;
 $$;
-       or jsonb_typeof(v_profile_order_types)<>'array'
-       or jsonb_typeof(v_profile_modules)<>'array' then
-      raise exception 'Restaurant profile fields or enabled features are invalid' using errcode='22023';
-    end if;
+
+       or jsonb_typeof(v_profile_order_types)<>'array' or jsonb_typeof(v_profile_modules)<>'array' then
+      raise exception 'Restaurant profile fields or enabled features are invalid' using errcode='22023'; end if;
     if jsonb_array_length(v_profile_order_types)<1 or jsonb_array_length(v_profile_modules)<1 then
-      raise exception 'At least one order type and module must remain enabled' using errcode='22023';
-    end if;
-    if exists (select 1 from jsonb_array_elements_text(v_profile_order_types) e(value)
-      where value not in ('dine_in','pickup','delivery'))
-       or exists (select 1 from jsonb_array_elements_text(v_profile_modules) e(value)
-      where value not in ('billing','menu','orders','kitchen','tables','inventory','reports')) then
-      raise exception 'Restaurant profile contains an unsupported order type or module' using errcode='22023';
-    end if;
-    if not (v_profile_order_types ? 'dine_in' or v_profile_order_types ? 'pickup' or v_profile_order_types ? 'delivery')
-       or not (v_profile_modules ? 'billing') or not (v_profile_modules ? 'orders') then
-      raise exception 'Restaurant profile must keep an order type, billing and orders enabled' using errcode='22023';
-    end if;
+      raise exception 'At least one order type and module must remain enabled' using errcode='22023'; end if;
+    if exists(select 1 from jsonb_array_elements_text(v_profile_order_types) e(value) where value not in ('dine_in','pickup','delivery'))
+       or exists(select 1 from jsonb_array_elements_text(v_profile_modules) e(value) where value not in ('billing','menu','orders','kitchen','tables','inventory','reports')) then
+      raise exception 'Restaurant profile contains an unsupported order type or module' using errcode='22023'; end if;
+    if not (v_profile_modules ? 'billing') or not (v_profile_modules ? 'orders') then
+      raise exception 'Restaurant profile must keep billing and orders enabled' using errcode='22023'; end if;
     if v_profile_gst_treatment in ('restaurant_5','specified_premises_18') and v_profile_gstin is null then
-      raise exception 'GSTIN is required for the selected taxable GST treatment' using errcode='22023';
-    end if;
+      raise exception 'GSTIN is required for the selected taxable GST treatment' using errcode='22023'; end if;
     update public.restaurants set name=v_profile_name,updated_at=now() where id=p_restaurant_id;
-    insert into public.web_pos_restaurant_profiles(
-      restaurant_id,display_name,business_type,gstin,gst_treatment,tax_mode,currency_code,
-      gst_supply_type,enabled_order_types,enabled_modules,phone,email,address,updated_by,updated_at
-    ) values (
-      p_restaurant_id,v_profile_name,v_profile_business_type,v_profile_gstin,v_profile_gst_treatment,
-      v_profile_tax_mode,v_profile_currency,v_profile_gst_supply_type,v_profile_order_types,
-      v_profile_modules,nullif(trim(p_payload->>'phone'),''),nullif(trim(p_payload->>'email'),''),
-      nullif(trim(p_payload->>'address'),''),p_actor_user_id,now()
-    )
-    on conflict(restaurant_id) do update set
-      display_name=excluded.display_name,business_type=excluded.business_type,gstin=excluded.gstin,
-      gst_treatment=excluded.gst_treatment,tax_mode=excluded.tax_mode,currency_code=excluded.currency_code,
-      gst_supply_type=excluded.gst_supply_type,enabled_order_types=excluded.enabled_order_types,
-      enabled_modules=excluded.enabled_modules,phone=excluded.phone,email=excluded.email,
-      address=excluded.address,updated_by=excluded.updated_by,updated_at=now();
+    insert into public.web_pos_restaurant_profiles(restaurant_id,display_name,business_type,gstin,gst_treatment,tax_mode,currency_code,gst_supply_type,enabled_order_types,enabled_modules,phone,email,address,updated_by,updated_at)
+    values(p_restaurant_id,v_profile_name,v_profile_business_type,v_profile_gstin,v_profile_gst_treatment,v_profile_tax_mode,v_profile_currency,v_profile_gst_supply_type,v_profile_order_types,v_profile_modules,nullif(trim(p_payload->>'phone'),''),nullif(trim(p_payload->>'email'),''),nullif(trim(p_payload->>'address'),''),p_actor_user_id,now())
+    on conflict(restaurant_id) do update set display_name=excluded.display_name,business_type=excluded.business_type,gstin=excluded.gstin,gst_treatment=excluded.gst_treatment,tax_mode=excluded.tax_mode,currency_code=excluded.currency_code,gst_supply_type=excluded.gst_supply_type,enabled_order_types=excluded.enabled_order_types,enabled_modules=excluded.enabled_modules,phone=excluded.phone,email=excluded.email,address=excluded.address,updated_by=excluded.updated_by,updated_at=now();
     return;
   end if;
-
   if p_entity_type not like 'hotel\_%' then
     perform public.apply_sync_canonical_entity_pre_hotel(
       p_actor_user_id,p_restaurant_id,p_entity_type,p_entity_id,p_operation,p_payload
@@ -388,8 +350,6 @@ $$;
   end if;
 end;
 $$;
-revoke all on function public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb) from public,anon,authenticated;
-grant execute on function public.apply_sync_canonical_entity(uuid,uuid,text,text,text,jsonb) to service_role;
 
 create or replace function public.emit_web_restaurant_profile_change()
 returns trigger language plpgsql security definer set search_path=''
