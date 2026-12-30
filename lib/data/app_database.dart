@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 31;
+  static const int schemaVersion = 32;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -57,6 +57,7 @@ class AppDatabase {
     await _createAdvancedKitchenSchema(db, includeItemColumns: true);
     await _createStaffRoleOverrides(db);
     await _createRestaurantProfileSchema(db);
+    await _upgradeRestaurantProfileSyncSchema(db);
     await _upgradeGstConfigurationSchema(db);
     await _createDiningTableManagementSchema(db);
     await _upgradeDiningTableOperationsSchema(db);
@@ -236,6 +237,9 @@ class AppDatabase {
     }
     if (oldVersion < 31) {
       await _createHotelSyncSchema(db);
+    }
+    if (oldVersion < 32) {
+      await _upgradeRestaurantProfileSyncSchema(db);
     }
     await _createKioskSchema(db);
     await _createKioskOrderingSchema(db);
@@ -612,7 +616,11 @@ class AppDatabase {
   Future<void> _createRestaurantProfileSchema(Database db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS restaurant_profile (
       id TEXT PRIMARY KEY CHECK (id = 'default'),
+      restaurant_id TEXT,
       restaurant_name TEXT NOT NULL,
+      phone TEXT,
+      email TEXT,
+      address TEXT,
       business_type TEXT NOT NULL CHECK (business_type IN
         ('full_service', 'quick_service', 'cafe', 'bakery_sweets', 'cloud_kitchen', 'catering', 'other')),
       currency_code TEXT NOT NULL DEFAULT 'INR',
@@ -623,6 +631,16 @@ class AppDatabase {
       created_at_utc_ms INTEGER NOT NULL,
       updated_at_utc_ms INTEGER NOT NULL
     )''');
+  }
+
+  Future<void> _upgradeRestaurantProfileSyncSchema(Database db) async {
+    final rows = await db.rawQuery("PRAGMA table_info(restaurant_profile)");
+    if (rows.isEmpty) return;
+    final names = rows.map((row) => row['name'] as String).toSet();
+    if (!names.contains('restaurant_id')) await db.execute('ALTER TABLE restaurant_profile ADD COLUMN restaurant_id TEXT');
+    if (!names.contains('phone')) await db.execute('ALTER TABLE restaurant_profile ADD COLUMN phone TEXT');
+    if (!names.contains('email')) await db.execute('ALTER TABLE restaurant_profile ADD COLUMN email TEXT');
+    if (!names.contains('address')) await db.execute('ALTER TABLE restaurant_profile ADD COLUMN address TEXT');
   }
 
   Future<void> _upgradeGstConfigurationSchema(Database db) async {

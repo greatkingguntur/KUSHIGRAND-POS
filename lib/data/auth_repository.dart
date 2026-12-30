@@ -192,12 +192,19 @@ class AuthRepository {
         }
       }
     }
-    return AuthSession(AuthenticatedUser(
-      id: userId,
-      displayName: row['display_name'] as String,
-      role: effectiveRole,
-      permissions: permissions,
-    ));
+    final workspaceRows = await db.query(
+      'restaurants', columns: ['id', 'name'],
+      orderBy: 'created_at_utc_ms ASC', limit: 1,
+    );
+    final workspace = workspaceRows.isEmpty ? null : workspaceRows.single;
+    return AuthSession(
+      AuthenticatedUser(
+        id: userId, displayName: row['display_name'] as String,
+        role: effectiveRole, permissions: permissions,
+      ),
+      restaurantId: workspace?['id'] as String?,
+      restaurantName: workspace?['name'] as String?,
+    );
   }
 
   Future<String> createStaff({

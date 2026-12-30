@@ -110,6 +110,9 @@ class SyncInboxProcessor {
                 );
               }
               switch (event['entity_type']) {
+              case 'restaurant_profile':
+                await _applyRestaurantProfile(txn, event, decoded);
+                break;
               case 'menu_category':
                 await _applyMenuCategory(txn, event, decoded);
                 break;
@@ -311,6 +314,63 @@ class SyncInboxProcessor {
       }
       return count;
     });
+  }
+
+  Future<void> _applyRestaurantProfile(
+    Transaction txn, Map<String, Object?> event, Map<String, dynamic> payload,
+  ) async {
+    final id = event['entity_id'];
+    final payloadId = payload['id'];
+    final tenantId = payload['restaurant_id'] ?? payloadId;
+    final name = payload['display_name'] ?? payload['restaurant_name'];
+    final businessType = payload['business_type'] ?? 'full_service';
+    final taxMode = payload['tax_mode'] ?? 'exclusive';
+    final gstTreatment = payload['gst_treatment'] ?? 'not_registered';
+    final gstSupplyType = payload['gst_supply_type'] ?? 'intra_state';
+    if (id is! String || id.isEmpty || payloadId != id || tenantId != id ||
+        name is! String || name.trim().isEmpty || name.length > 160 ||
+        businessType is! String || ![
+          'full_service','quick_service','cafe','bakery_sweets','cloud_kitchen','catering','other',
+        ].contains(businessType) ||
+        taxMode is! String || !['inclusive','exclusive'].contains(taxMode) ||
+        gstTreatment is! String || ![
+          'not_registered','restaurant_5','specified_premises_18','exempt',
+        ].contains(gstTreatment) ||
+        gstSupplyType is! String || !['intra_state','inter_state'].contains(gstSupplyType)) {
+      throw const FormatException('Restaurant profile sync payload is invalid or belongs to another tenant.');
+    }
+    final gstin = payload['gstin'];
+    final phone = payload['phone'];
+    final email = payload['email'];
+    final address = payload['address'];
+    if ((gstin != null && gstin is! String) || (phone != null && phone is! String) ||
+        (email != null && email is! String) || (address != null && address is! String)) {
+      throw const FormatException('Restaurant profile contact fields are invalid.');
+    }
+    final orderTypes = payload['enabled_order_types'];
+    final modules = payload['enabled_modules'];
+    const allowedOrderTypes = {'dine_in','pickup','delivery'};
+    const allowedModules = {'billing','menu','orders','kitchen','tables','inventory','reports'};
+    if ((orderTypes != null && (orderTypes is! List || orderTypes.isEmpty ||
+          orderTypes.any((v) => v is! String || !allowedOrderTypes.contains(v)))) ||
+        (modules != null && (modules is! List || modules.isEmpty ||
+          modules.any((v) => v is! String || !allowedModules.contains(v))))) {
+      throw const FormatException('Restaurant profile feature configuration is invalid.');
+    }
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await txn.insert('restaurant_profile', {
+      'id': 'default', 'restaurant_id': id, 'restaurant_name': name.trim(),
+      'business_type': businessType,
+      'currency_code': payload['currency_code'] is String ? payload['currency_code'] : 'INR',
+      'phone': phone, 'email': email, 'address': address,
+      'tax_mode': taxMode, 'gstin': gstin, 'gst_treatment': gstTreatment,
+      'gst_supply_type': gstSupplyType,
+      'enabled_order_types_json': jsonEncode(orderTypes ?? ['dine_in','pickup','delivery']),
+      'enabled_modules_json': jsonEncode(modules ?? ['billing','menu','orders','kitchen','tables','inventory','reports']),
+      'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await txn.update('restaurants', {'name': name.trim(), 'updated_at_utc_ms': now},
+      where: 'id = ?', whereArgs: [id]);
   }
 
   Future<void> _applyMenuCategory(
@@ -2795,6 +2855,8 @@ class SyncInboxProcessor {
     }
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     switch (event['entity_type']) {
+      case 'restaurant_profile':
+        throw const FormatException('Restaurant profiles cannot be deleted; archive the business through its owner workflow.');
       case 'hotel_property':
       case 'hotel_building':
       case 'hotel_floor':
