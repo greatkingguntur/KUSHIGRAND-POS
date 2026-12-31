@@ -140,7 +140,7 @@ void main() {
     await db.insert('hotel_room_service_outbox', {
       'idempotency_key': 'outbox-key-1', 'hotel_id': 'hotel-1',
       'restaurant_id': 'restaurant-1', 'reservation_id': 'reservation-1',
-      'request_json': '{\"items\":[{\"menu_item_id\":\"item-1\",\"quantity\":1}],\"notes\":null}',
+      'request_json': '''{"items":[{"menu_item_id":"item-1","quantity":1}],"notes":null}''',
       'status': 'pending', 'attempt_count': 0,
       'created_at_utc_ms': now, 'updated_at_utc_ms': now,
     });
