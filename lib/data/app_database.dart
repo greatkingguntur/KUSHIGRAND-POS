@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 33;
+  static const int schemaVersion = 34;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -246,6 +246,7 @@ class AppDatabase {
     await _createKioskOrderingSchema(db);
     await _createKioskOperationsSchema(db);
     if (oldVersion < 33) await _createHotelRoomServiceOutboxSchema(db);
+    if (oldVersion < 34) await _upgradeHotelRoomServiceRetrySchema(db);
   }
 
   Future<void> _createHotelRoomServiceOutboxSchema(Database db) async {
@@ -257,12 +258,25 @@ class AppDatabase {
       request_json TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','failed','submitted')),
       attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+      next_retry_at_utc_ms INTEGER,
+      is_permanent_failure INTEGER NOT NULL DEFAULT 0 CHECK (is_permanent_failure IN (0,1)),
       server_order_id TEXT,
       last_error TEXT,
       created_at_utc_ms INTEGER NOT NULL,
       updated_at_utc_ms INTEGER NOT NULL
     )''');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_hotel_room_service_outbox_status ON hotel_room_service_outbox(status, created_at_utc_ms)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_hotel_room_service_outbox_retry ON hotel_room_service_outbox(status, is_permanent_failure, next_retry_at_utc_ms)');
+  }
+
+  Future<void> _upgradeHotelRoomServiceRetrySchema(Database db) async {
+    final tables = await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'hotel_room_service_outbox'");
+    if (tables.isEmpty) return;
+    final columns = await db.rawQuery('PRAGMA table_info(hotel_room_service_outbox)');
+    final names = columns.map((row) => row['name']).toSet();
+    if (!names.contains('next_retry_at_utc_ms')) await db.execute('ALTER TABLE hotel_room_service_outbox ADD COLUMN next_retry_at_utc_ms INTEGER');
+    if (!names.contains('is_permanent_failure')) await db.execute('ALTER TABLE hotel_room_service_outbox ADD COLUMN is_permanent_failure INTEGER NOT NULL DEFAULT 0 CHECK (is_permanent_failure IN (0,1))');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_hotel_room_service_outbox_retry ON hotel_room_service_outbox(status, is_permanent_failure, next_retry_at_utc_ms)');
   }
 
   Future<void> _ensureMenuImageColumn(Database db) async {
