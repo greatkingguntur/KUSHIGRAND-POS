@@ -231,6 +231,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
     final key = row['idempotency_key'] as String;
     final request = jsonDecode(row['request_json'] as String) as Map<String, dynamic>;
     try {
+      await _outbox.markAttemptStarted(key);
       final result = await _client.rpc('place_hotel_food_order', params: {
         'p_hotel_id': row['hotel_id'], 'p_reservation_id': row['reservation_id'],
         'p_items': request['items'], 'p_notes': request['notes'],
@@ -238,7 +239,26 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
       });
       await _outbox.markSubmitted(key, result.toString());
     } catch (error) {
-      await _outbox.markFailed(key, error);
+      final permanent = error is PostgrestException &&
+        (error.code == '42501' || error.code == '23514' || error.code == '23503' ||
+         (error.code?.startsWith('22') ?? false));
+      await _outbox.markFailed(key, error, permanent: permanent);
+    }
+  }
+
+  Future<void> _retrySingleOutboxRow(Map<String, Object?> row) async {
+    if (_retryingOutbox || _busy) return;
+    _retryingOutbox = true;
+    try {
+      final key = row['idempotency_key'] as String;
+      await _outbox.retryNow(key);
+      final due = await _outbox.pending();
+      final match = due.where((item) => item['idempotency_key'] == key).toList();
+      if (match.isNotEmpty) await _deliverOutboxRow(match.first);
+      await _refreshOutbox();
+      if (mounted) await _loadHistory();
+    } finally {
+      _retryingOutbox = false;
     }
   }
 
@@ -420,7 +440,10 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
           leading: Icon(queued['status'] == 'submitted' ? Icons.cloud_done : Icons.cloud_upload_outlined),
           title: Text('Request ${queued['idempotency_key']}'),
           subtitle: Text('${queued['status']} · attempts ${queued['attempt_count']}${queued['last_error'] == null ? '' : ' · ${queued['last_error']}'}'),
-          trailing: queued['status'] == 'submitted' ? const Icon(Icons.check_circle_outline) : const Text('Queued')),
+          trailing: queued['status'] == 'submitted' ? const Icon(Icons.check_circle_outline) :
+            (queued['status'] == 'failed' || queued['is_permanent_failure'] == 1
+              ? TextButton(onPressed: _busy || _retryingOutbox ? null : () => _retrySingleOutboxRow(queued), child: const Text('Retry'))
+              : const Text('Queued'))),
         const Divider(height: 32),
         Row(children: [Expanded(child: Text('Room-service order history', style: Theme.of(context).textTheme.titleLarge)),
           IconButton(onPressed: _busy ? null : () => _loadHistory(showError: true), icon: const Icon(Icons.refresh))]),
