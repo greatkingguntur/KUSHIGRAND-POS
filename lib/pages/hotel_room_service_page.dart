@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../data/app_database.dart';
+import '../data/hotel_room_service_outbox.dart';
 
 /// Native room-service ordering using the existing atomic hotel food-order RPC.
 class HotelRoomServicePage extends StatefulWidget {
@@ -15,6 +19,9 @@ class HotelRoomServicePage extends StatefulWidget {
 
 class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
   final _client = Supabase.instance.client;
+  late final HotelRoomServiceOutbox _outbox = HotelRoomServiceOutbox(AppDatabase.instance);
+  bool _retryingOutbox = false;
+  List<Map<String, Object?>> _outboxRows = [];
   final _notes = TextEditingController();
   late Future<void> _loading;
   List<Map<String, dynamic>> _stays = [];
@@ -39,6 +46,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
     _loading = _load();
     _historyTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (mounted && !_busy && _stayId != null) _loadHistory();
+      if (mounted && !_retryingOutbox) _retryOutbox();
     });
   }
   @override
@@ -212,6 +220,41 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
     }
   }
 
+  Future<void> _refreshOutbox() async {
+    final stayId = _stayId;
+    if (stayId == null) return;
+    final rows = await _outbox.recentForReservation(stayId);
+    if (mounted) setState(() => _outboxRows = rows);
+  }
+
+  Future<void> _deliverOutboxRow(Map<String, Object?> row) async {
+    final key = row['idempotency_key'] as String;
+    final request = jsonDecode(row['request_json'] as String) as Map<String, dynamic>;
+    try {
+      final result = await _client.rpc('place_hotel_food_order', params: {
+        'p_hotel_id': row['hotel_id'], 'p_reservation_id': row['reservation_id'],
+        'p_items': request['items'], 'p_notes': request['notes'],
+        'p_idempotency_key': key,
+      });
+      await _outbox.markSubmitted(key, result.toString());
+    } catch (error) {
+      await _outbox.markFailed(key, error);
+    }
+  }
+
+  Future<void> _retryOutbox() async {
+    if (_retryingOutbox) return;
+    _retryingOutbox = true;
+    try {
+      final rows = await _outbox.pending();
+      for (final row in rows) { await _deliverOutboxRow(row); }
+      await _refreshOutbox();
+      if (mounted && _stayId != null) await _loadHistory();
+    } finally {
+      _retryingOutbox = false;
+    }
+  }
+
   Future<void> _submit() async {
     final stayId = _stayId;
     final items = _menu.where((item) => (_quantities[item['id'].toString()] ?? 0) > 0)
@@ -222,24 +265,34 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
       }).toList();
     if (stayId == null || items.isEmpty || _busy) return;
     setState(() => _busy = true);
+    final key = HotelRoomServiceOutbox.createKey();
+    final notes = _notes.text.trim().isEmpty ? null : _notes.text.trim();
     try {
-      final orderId = await _client.rpc('place_hotel_food_order', params: {
-        'p_hotel_id': widget.hotelId, 'p_reservation_id': stayId,
-        'p_items': items, 'p_notes': _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+      await _outbox.enqueue(key: key, hotelId: widget.hotelId,
+        restaurantId: widget.restaurantId, reservationId: stayId, items: items, notes: notes);
+      await _deliverOutboxRow({
+        'idempotency_key': key, 'hotel_id': widget.hotelId,
+        'reservation_id': stayId, 'request_json': jsonEncode({'items': items, 'notes': notes}),
       });
-      if (!mounted) { return; }
-      setState(() { _quantities.clear(); _selectedOptions.clear(); _specialInstructions.clear(); _notes.clear(); });
-      await _loadHistory();
-      if (!mounted) {
-        return;
+      await _refreshOutbox();
+      final rows = await _outbox.recentForReservation(stayId);
+      final submitted = rows.where((row) => row['idempotency_key'] == key && row['status'] == 'submitted').toList();
+      if (!mounted) return;
+      if (submitted.isNotEmpty) {
+        setState(() { _quantities.clear(); _selectedOptions.clear(); _specialInstructions.clear(); _notes.clear(); });
+        await _loadHistory();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('KOT sent and guest folio charged · ${submitted.first['server_order_id']}')));
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Order saved on this device. It will retry automatically when the connection is available.')));
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('KOT sent and guest folio charged · ${orderId.toString()}')),
-      );
     } catch (error) {
-      if (mounted) { ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Room-service order failed: $error')),
-      ); }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Order could not be saved locally: $error')));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -359,6 +412,15 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
           icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
             : const Icon(Icons.restaurant),
           label: Text(_busy ? 'Sending order…' : (!_hasRequiredSelections() ? 'Complete required menu selections' : 'Send KOT to Kitchen & charge folio'))),
+        const Divider(height: 32),
+        Row(children: [Expanded(child: Text('Device outbox', style: Theme.of(context).textTheme.titleLarge)),
+          IconButton(onPressed: _busy ? null : _retryOutbox, tooltip: 'Retry pending orders', icon: const Icon(Icons.sync))]),
+        if (_outboxRows.isEmpty) const Text('No locally queued room-service orders.'),
+        for (final queued in _outboxRows) ListTile(dense: true,
+          leading: Icon(queued['status'] == 'submitted' ? Icons.cloud_done : Icons.cloud_upload_outlined),
+          title: Text('Request ${queued['idempotency_key']}'),
+          subtitle: Text('${queued['status']} · attempts ${queued['attempt_count']}${queued['last_error'] == null ? '' : ' · ${queued['last_error']}'}'),
+          trailing: queued['status'] == 'submitted' ? const Icon(Icons.check_circle_outline) : const Text('Queued')),
         const Divider(height: 32),
         Row(children: [Expanded(child: Text('Room-service order history', style: Theme.of(context).textTheme.titleLarge)),
           IconButton(onPressed: _busy ? null : () => _loadHistory(showError: true), icon: const Icon(Icons.refresh))]),

@@ -78,6 +78,7 @@ void main() {
       'kiosk_checkout_attempts',
       'kiosk_token_sequences',
       'kiosk_operational_events',
+      'hotel_room_service_outbox',
       'audit_logs',
     ]));
 
@@ -132,6 +133,29 @@ void main() {
 
     await upgraded.close();
     await directory.delete(recursive: true);
+  });
+
+  test('persists room-service outbox requests and retry state', () async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.insert('hotel_room_service_outbox', {
+      'idempotency_key': 'outbox-key-1', 'hotel_id': 'hotel-1',
+      'restaurant_id': 'restaurant-1', 'reservation_id': 'reservation-1',
+      'request_json': '''{"items":[{"menu_item_id":"item-1","quantity":1}],"notes":null}''',
+      'status': 'pending', 'attempt_count': 0,
+      'created_at_utc_ms': now, 'updated_at_utc_ms': now,
+    });
+    await db.update('hotel_room_service_outbox', {
+      'status': 'failed', 'attempt_count': 1, 'last_error': 'offline',
+    }, where: 'idempotency_key = ?', whereArgs: ['outbox-key-1']);
+    final saved = (await db.query('hotel_room_service_outbox',
+      where: 'idempotency_key = ?', whereArgs: ['outbox-key-1'])).single;
+    expect(saved['status'], 'failed');
+    expect(saved['attempt_count'], 1);
+    expect(saved['request_json'], contains('item-1'));
+    await db.update('hotel_room_service_outbox', {
+      'status': 'submitted', 'server_order_id': 'server-order-1', 'last_error': null,
+    }, where: 'idempotency_key = ?', whereArgs: ['outbox-key-1']);
+    expect((await db.query('hotel_room_service_outbox')).single['server_order_id'], 'server-order-1');
   });
 
   test('stores prices as integer paise and enforces unique payment keys', () async {
