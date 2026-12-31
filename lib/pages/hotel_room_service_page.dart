@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -284,7 +283,7 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
         await _loadHistory();
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('KOT sent and guest folio charged · ' + submitted.first['server_order_id'].toString())));
+          content: Text('KOT sent and guest folio charged · ${submitted.first['server_order_id']}')));
       } else {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Order saved on this device. It will retry automatically when the connection is available.')));
@@ -417,9 +416,8 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
         if (_outboxRows.isEmpty) const Text('No locally queued room-service orders.'),
         for (final queued in _outboxRows) ListTile(dense: true,
           leading: Icon(queued['status'] == 'submitted' ? Icons.cloud_done : Icons.cloud_upload_outlined),
-          title: Text('Request ' + queued['idempotency_key'].toString()),
-          subtitle: Text(queued['status'].toString() + ' · attempts ' + queued['attempt_count'].toString() +
-            (queued['last_error'] == null ? '' : ' · ' + queued['last_error'].toString())),
+          title: Text('Request ${queued['idempotency_key']}'),
+          subtitle: Text('${queued['status']} · attempts ${queued['attempt_count']}${queued['last_error'] == null ? '' : ' · ${queued['last_error']}'}'),
           trailing: queued['status'] == 'submitted' ? const Icon(Icons.check_circle_outline) : const Text('Queued')),
         const Divider(height: 32),
         Row(children: [Expanded(child: Text('Room-service order history', style: Theme.of(context).textTheme.titleLarge)),

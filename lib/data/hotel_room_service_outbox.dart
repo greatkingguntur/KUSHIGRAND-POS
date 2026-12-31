@@ -16,8 +16,7 @@ class HotelRoomServiceOutbox {
     bytes[6] = (bytes[6] & 15) | 64;
     bytes[8] = (bytes[8] & 63) | 128;
     final value = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    return value.substring(0, 8) + '-' + value.substring(8, 12) + '-' +
-      value.substring(12, 16) + '-' + value.substring(16, 20) + '-' + value.substring(20);
+    return '${value.substring(0, 8)}-${value.substring(8, 12)}-${value.substring(12, 16)}-${value.substring(16, 20)}-${value.substring(20)}';
   }
 
   Future<void> enqueue({required String key, required String hotelId,
