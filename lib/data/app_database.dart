@@ -14,7 +14,7 @@ class AppDatabase {
 
   static final AppDatabase instance = AppDatabase._();
 
-  static const int schemaVersion = 32;
+  static const int schemaVersion = 33;
   static const String databaseFileName = 'kushigrand_pos.db';
 
   final String? _databasePath;
@@ -71,6 +71,7 @@ class AppDatabase {
     await _createKioskSchema(db);
     await _createKioskOrderingSchema(db);
     await _createKioskOperationsSchema(db);
+    await _createHotelRoomServiceOutboxSchema(db);
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -244,8 +245,25 @@ class AppDatabase {
     await _createKioskSchema(db);
     await _createKioskOrderingSchema(db);
     await _createKioskOperationsSchema(db);
+    if (oldVersion < 33) await _createHotelRoomServiceOutboxSchema(db);
   }
 
+  Future<void> _createHotelRoomServiceOutboxSchema(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS hotel_room_service_outbox (
+      idempotency_key TEXT PRIMARY KEY,
+      hotel_id TEXT NOT NULL,
+      restaurant_id TEXT NOT NULL,
+      reservation_id TEXT NOT NULL,
+      request_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','failed','submitted')),
+      attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+      server_order_id TEXT,
+      last_error TEXT,
+      created_at_utc_ms INTEGER NOT NULL,
+      updated_at_utc_ms INTEGER NOT NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_hotel_room_service_outbox_status ON hotel_room_service_outbox(status, created_at_utc_ms)');
+  }
 
   Future<void> _ensureMenuImageColumn(Database db) async {
     final columns = await db.rawQuery('PRAGMA table_info(menu_items)');
