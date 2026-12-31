@@ -289,8 +289,10 @@ class _HotelRoomServicePageState extends State<HotelRoomServicePage> {
           content: Text('Order saved on this device. It will retry automatically when the connection is available.')));
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Order could not be saved locally: $error')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Order could not be saved locally: $error')));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
